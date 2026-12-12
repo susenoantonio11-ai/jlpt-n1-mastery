@@ -193,3 +193,29 @@ def test_kanji_and_vocabulary_library(client, env):
     # isolasi: user lain tidak melihat kosakata soal milik user pertama
     register(client, email="other2@example.com")
     assert client.get("/api/v1/library/vocabulary").json()["total"] == 0
+
+
+def test_kanji_detail_reference_and_ai_note(client, env):
+    register(client)
+    # Kanji yang belum ada di soal tetap punya data referensi terbuka (KANJIDIC2/JMdict)
+    d = client.get("/api/v1/library/kanji/翻").json()
+    assert d["has_reference"] and d["strokes"] == 18 and d["frequency"] == 1465 and d["jlpt"] == 1
+    assert d["radical"]["character"] == "羽" and d["radical"]["number"] == 124
+    assert "ホン" in d["onyomi"] and any(w["word"] == "翻訳" for w in d["common_words"])
+    assert d["note"] is None and d["meaning_id"] is None and "KANJIDIC2" in d["attribution"]
+    # pencarian berdasarkan bacaan kun/on dan arti Inggris
+    hits = client.get("/api/v1/library/kanji?q=ひるがえ").json()["items"]
+    assert any(i["character"] == "翻" for i in hits)
+    assert any(i["character"] == "翻" for i in client.get("/api/v1/library/kanji?q=ホン").json()["items"])
+
+    client.post("/api/v1/ai/consent", json={"consent": True})
+    r = client.post("/api/v1/library/kanji/翻/explain")
+    assert r.status_code == 200, r.text
+    n = r.json()["note"]
+    assert n["origin"] == "ai_generated" and n["examples"][0]["tokens"]
+    assert all(rk["character"] != "翻" for rk in n["related_kanji"])
+    assert r.json()["meaning_id"].startswith("[MOCK]")
+    # catatan per user
+    register(client, email="other3@example.com")
+    assert client.get("/api/v1/library/kanji/翻").json()["note"] is None
+    assert client.get("/api/v1/library/kanji/x").status_code == 422

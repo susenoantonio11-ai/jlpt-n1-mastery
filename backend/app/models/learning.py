@@ -194,3 +194,19 @@ class StudyCard(TimestampMixin, Base):
         sa.UniqueConstraint("user_id", "kind", "term", "reading", name="uq_study_cards_user_kind_term"),
         sa.Index("ix_study_cards_user_kind", "user_id", "kind"),
     )
+
+
+class KanjiNote(TimestampMixin, Base):
+    """Penjelasan lengkap satu kanji per user (dibuat AI, berlabel perlu dicek). Data referensi (goresan, radikal,
+    frekuensi) tidak disimpan di sini karena dibaca dari app/data/kanji_ref.json."""
+    __tablename__ = "kanji_notes"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    character: Mapped[str] = mapped_column(sa.String(1), nullable=False)
+    content: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    origin: Mapped[ContentOrigin] = mapped_column(str_enum(ContentOrigin, "content_origin"), nullable=False)
+    llm_model: Mapped[str | None] = mapped_column(sa.String(64))
+    prompt_version: Mapped[str | None] = mapped_column(sa.String(32))
+
+    __table_args__ = (sa.UniqueConstraint("user_id", "character", name="uq_kanji_notes_user_char"),)

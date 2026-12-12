@@ -15,11 +15,12 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Kanji, MediaAsset, MediaFolder, Question, QuestionExplanation, QuestionOption, StudyCard, User
+from app.models import Kanji, KanjiNote, MediaAsset, MediaFolder, Question, QuestionExplanation, QuestionOption, StudyCard, User
 from app.models.enums import ContentOrigin, ExplanationKind, MediaKind, StudyCardKind
 from app.schemas.library import (
-    KanjiDetail, KanjiEntry, KanjiList, LibAudio, LibQuestion, VocabDetail, VocabEntry, VocabList,
+    KanjiDetail, KanjiEntry, KanjiList, KanjiNoteOut, LibAudio, LibQuestion, VocabDetail, VocabEntry, VocabList,
 )
+from app.services import furigana, kanji_ref
 from app.services.question_service import visible_clause
 
 KANJI_RE = re.compile(r"[一-鿿㐀-䶿]")
@@ -149,7 +150,12 @@ def _kanji_index(db: Session, user: User) -> dict[str, set]:
     return idx
 
 
+def _kata(s: str) -> str:
+    return "".join(chr(ord(c) + 0x60) if "ぁ" <= c <= "ゖ" else c for c in s)
+
+
 def _kanji_info(db: Session, user: User) -> dict[str, dict]:
+    """Info kanji dari AI/kartu user. Arti Indonesia hanya dari sini (referensi terbuka hanya punya arti Inggris)."""
     info: dict[str, dict] = {}
     for k in db.scalars(select(Kanji)):
         info[k.character] = {"onyomi": list(k.onyomi or []), "kunyomi": list(k.kunyomi or []),
@@ -169,6 +175,11 @@ def _kanji_info(db: Session, user: User) -> dict[str, dict]:
                 for r in it.get(key) or []:
                     if r and r not in cur[key] and len(cur[key]) < 12:
                         cur[key].append(r)
+    for ch, content in db.execute(select(KanjiNote.character, KanjiNote.content).where(KanjiNote.user_id == user.id)):
+        cur = info.setdefault(ch, {"onyomi": [], "kunyomi": [], "meaning_id": None, "words": [],
+                                   "origin": ContentOrigin.AI_GENERATED.value})
+        if not cur["meaning_id"] and isinstance(content, dict):
+            cur["meaning_id"] = _clean(content.get("meaning_id")) or None
     for c in db.scalars(select(StudyCard).where(StudyCard.user_id == user.id, StudyCard.kind == StudyCardKind.KANJI)):
         ch = c.term.strip()
         if len(ch) != 1:
@@ -186,8 +197,12 @@ def _kanji_info(db: Session, user: User) -> dict[str, dict]:
 
 def _kanji_entry(ch: str, qids: set, inf: dict | None) -> KanjiEntry:
     inf = inf or {}
-    return KanjiEntry(character=ch, onyomi=inf.get("onyomi", []), kunyomi=inf.get("kunyomi", []),
-                      meaning_id=inf.get("meaning_id"), question_count=len(qids), card_id=inf.get("card_id"),
+    ref = kanji_ref.get(ch) or {}
+    on = inf.get("onyomi") or [_kata(r) for r in ref.get("on", [])]
+    kun = inf.get("kunyomi") or list(ref.get("kun", []))
+    return KanjiEntry(character=ch, onyomi=on, kunyomi=kun, meaning_id=inf.get("meaning_id"),
+                      meaning_en=", ".join(ref.get("en", [])[:4]) or None, jlpt=ref.get("j"), strokes=ref.get("s"),
+                      frequency=ref.get("f"), question_count=len(qids), card_id=inf.get("card_id"),
                       origin=inf.get("origin"))
 
 
@@ -195,12 +210,32 @@ def list_kanji(db: Session, user: User, q: str | None, with_info: bool, limit: i
     idx, info = _kanji_index(db, user), _kanji_info(db, user)
     # Kanji yang punya kartu tetap tampil walau belum muncul di soal mana pun
     chars = set(idx) | {c for c, i in info.items() if i.get("card_id")}
+    hits: set[str] = set()
+    if q and q.strip():
+        qs = q.strip()
+        hits = set(kanji_ref.search(qs)) | {c for c in qs if KANJI_RE.match(c)}
+        chars |= hits
     entries = [_kanji_entry(c, idx.get(c, set()), info.get(c)) for c in chars]
     n_info = sum(1 for e in entries if e.meaning_id)
-    entries = [e for e in entries if (not with_info or e.meaning_id)
-               and _match(q, e.character, e.meaning_id, " ".join(e.onyomi + e.kunyomi))]
-    entries.sort(key=lambda e: (-e.question_count, e.meaning_id is None, e.character))
-    return KanjiList(items=entries[offset:offset + limit], total=len(entries), with_info=n_info)
+    if q and q.strip():
+        entries = [e for e in entries if e.character in hits
+                   or _match(q, e.character, e.meaning_id, e.meaning_en, " ".join(e.onyomi + e.kunyomi))]
+    if with_info:
+        entries = [e for e in entries if e.meaning_id]
+    entries.sort(key=lambda e: (-e.question_count, e.frequency or 9999, e.character))
+    return KanjiList(items=entries[offset:offset + limit], total=len(entries), with_info=n_info,
+                     attribution=kanji_ref.ATTRIBUTION)
+
+
+def _note_out(n: KanjiNote | None) -> KanjiNoteOut | None:
+    if n is None:
+        return None
+    c = n.content or {}
+    examples = [{**ex, "tokens": furigana.tokens(ex.get("ja"))} for ex in c.get("examples", []) if ex.get("ja")]
+    return KanjiNoteOut(explanation_id=c.get("explanation_id"), meaning_id=c.get("meaning_id"), examples=examples,
+                        synonyms=c.get("synonyms", []), antonyms=c.get("antonyms", []),
+                        related_kanji=c.get("related_kanji", []), tips=c.get("tips", []), origin=n.origin.value,
+                        llm_model=n.llm_model, updated_at=n.updated_at)
 
 
 def kanji_detail(db: Session, user: User, ch: str) -> KanjiDetail:
@@ -209,9 +244,48 @@ def kanji_detail(db: Session, user: User, ch: str) -> KanjiDetail:
         raise HTTPException(422, detail={"code": "not_kanji", "message": "Masukkan satu karakter kanji"})
     qids = _kanji_index(db, user).get(ch, set())
     inf = _kanji_info(db, user).get(ch)
-    if not qids and not inf:
-        raise HTTPException(404, detail={"code": "not_found", "message": "Kanji ini belum ada di soal maupun kartu kamu"})
+    ref = kanji_ref.get(ch)
+    if not qids and not inf and not ref:
+        raise HTTPException(404, detail={"code": "not_found", "message": "Kanji ini belum ada di soal, kartu, maupun data referensi"})
     vocab = sorted((v for v in _vocab_map(db, user).values() if ch in v.word),
                    key=lambda v: (-(len(v.questions) + len(v.audios)), v.word))[:40]
-    return KanjiDetail(**_kanji_entry(ch, qids, inf).model_dump(), words=(inf or {}).get("words", []),
-                       vocabulary=[_vocab_entry(v) for v in vocab], questions=_questions(db, user, qids))
+    note = db.scalar(select(KanjiNote).where(KanjiNote.user_id == user.id, KanjiNote.character == ch))
+    entry = _kanji_entry(ch, qids, inf)
+    if entry.meaning_id is None and note and isinstance(note.content, dict):
+        entry.meaning_id = note.content.get("meaning_id")
+    ref = ref or {}
+    rad = None
+    if ref.get("r"):
+        rad = {"number": ref["r"], "character": ref.get("rc"), "name_en": ref.get("rn")}
+    same = [{"character": c, "meaning_en": ", ".join((kanji_ref.get(c) or {}).get("en", [])[:2])}
+            for c in kanji_ref.same_radical(ch)]
+    return KanjiDetail(
+        **entry.model_dump(), words=(inf or {}).get("words", []), vocabulary=[_vocab_entry(v) for v in vocab],
+        questions=_questions(db, user, qids), grade=ref.get("g"), radical=rad,
+        meanings_en=ref.get("en", []), kunyomi_plain=[kanji_ref.strip_kun(k) for k in ref.get("kun", [])],
+        common_words=[{"word": w[0], "reading": w[1], "meaning_en": w[2]} for w in ref.get("w", [])],
+        same_radical=same, note=_note_out(note), attribution=kanji_ref.ATTRIBUTION, has_reference=bool(ref))
+
+
+def explain_kanji(db: Session, user: User, ch: str) -> KanjiDetail:
+    from app.ai.kanji_study import KANJI_PROMPT_VERSION, KANJI_SYSTEM, KanjiStudy, kanji_block
+    from app.services.ai_service import _call
+    ch = ch.strip()
+    if len(ch) != 1 or not KANJI_RE.match(ch):
+        raise HTTPException(422, detail={"code": "not_kanji", "message": "Masukkan satu karakter kanji"})
+    words = [v.word for v in _vocab_map(db, user).values() if ch in v.word]
+    res, usage = _call(db, user, system=KANJI_SYSTEM, content=kanji_block(ch, kanji_ref.get(ch), words),
+                       schema=KanjiStudy, prompt_version=KANJI_PROMPT_VERSION, purpose="kanji")
+    content = res.model_dump()
+    content["examples"] = [e for e in content["examples"] if ch in e["ja"]][:5]
+    content["related_kanji"] = [r for r in content["related_kanji"]
+                                if len(r["character"]) == 1 and r["character"] != ch][:5]
+    note = db.scalar(select(KanjiNote).where(KanjiNote.user_id == user.id, KanjiNote.character == ch))
+    if note is None:
+        note = KanjiNote(user_id=user.id, character=ch, content=content, origin=ContentOrigin.AI_GENERATED)
+        db.add(note)
+    else:
+        note.content, note.origin = content, ContentOrigin.AI_GENERATED
+    note.llm_model, note.prompt_version = usage.model, KANJI_PROMPT_VERSION
+    db.flush()
+    return kanji_detail(db, user, ch)

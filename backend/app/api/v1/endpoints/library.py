@@ -28,3 +28,11 @@ def kanji(user: CurrentUser, db: DbSession, q: str | None = Query(default=None, 
 @router.get("/kanji/{char}", response_model=KanjiDetail)
 def kanji_detail(char: str, user: CurrentUser, db: DbSession):
     return svc.kanji_detail(db, user, char)
+
+
+@router.post("/kanji/{char}/explain", response_model=KanjiDetail)
+def explain_kanji(char: str, user: CurrentUser, db: DbSession):
+    """Buat (atau buat ulang) penjelasan lengkap kanji dengan AI. Memakai kuota AI."""
+    out = svc.explain_kanji(db, user, char)
+    db.commit()
+    return out
