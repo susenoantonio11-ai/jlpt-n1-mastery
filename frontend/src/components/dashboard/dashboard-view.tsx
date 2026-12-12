@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   AlertCircle,
+  Award,
+  BarChart3,
   CalendarDays,
   CheckCircle2,
+  Clock3,
   Flame,
+  GraduationCap,
   Info,
   Library,
   RefreshCw,
+  Sparkles,
   Target,
-  TrendingDown,
   XCircle,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -25,6 +29,7 @@ import { api } from "@/lib/api";
 import { CATEGORY_LABEL, MODE_LABEL, PLAN_KIND_LABEL } from "@/lib/labels";
 import { dashboardSchema, type Dashboard } from "@/lib/schemas";
 import { CategoryPerformance } from "./category-performance";
+import { SakuraBackdrop } from "./sakura-backdrop";
 import { StatCard } from "./stat-card";
 import { WeeklyActivityChart } from "./weekly-activity-chart";
 
@@ -62,7 +67,13 @@ export function DashboardView() {
     void load();
   }, [load]);
 
-  if (loading && !data) return <DashboardSkeleton />;
+  if (loading && !data)
+    return (
+      <>
+        <SakuraBackdrop />
+        <DashboardSkeleton />
+      </>
+    );
   if (error && !data)
     return (
       <Alert variant="destructive" className="max-w-xl">
@@ -82,8 +93,10 @@ export function DashboardView() {
   const isEmpty = totals.total_answers === 0;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="manabi-dash flex flex-col gap-6">
+      <SakuraBackdrop />
       <PageHeader
+        accent
         title={`${greeting(data.timezone)}, ${data.display_name}`}
         description={
           isEmpty
@@ -91,7 +104,14 @@ export function DashboardView() {
             : `Kamu sudah menjawab ${target.answered_today} dari ${target.target} soal target hari ini.`
         }
         actions={
-          <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading} aria-label="Muat ulang">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void load()}
+            disabled={loading}
+            aria-label="Muat ulang"
+            className="border-primary/30 text-primary hover:bg-card hover:text-primary rounded-xl bg-white/75 font-semibold dark:bg-white/5"
+          >
             <RefreshCw className={loading ? "size-4 animate-spin" : "size-4"} /> Muat ulang
           </Button>
         }
@@ -146,7 +166,9 @@ export function DashboardView() {
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <Card className="min-w-0 lg:col-span-3">
           <CardHeader>
-            <CardTitle>Aktivitas mingguan</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <BarChart3 className="text-primary size-[18px]" aria-hidden /> Aktivitas mingguan
+            </CardTitle>
             <CardDescription>Jumlah jawaban benar dan salah, 7 hari terakhir ({data.timezone})</CardDescription>
           </CardHeader>
           <CardContent>
@@ -155,7 +177,9 @@ export function DashboardView() {
         </Card>
         <Card className="min-w-0 lg:col-span-2">
           <CardHeader>
-            <CardTitle>Performa per kategori</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <Award className="text-primary size-[18px]" aria-hidden /> Performa per kategori
+            </CardTitle>
             <CardDescription>Akurasi berdasarkan seluruh jawaban</CardDescription>
           </CardHeader>
           <CardContent>
@@ -168,7 +192,7 @@ export function DashboardView() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <TrendingDown className="size-4" /> Grammar terlemah
+              <GraduationCap className="text-primary size-[18px]" aria-hidden /> Grammar terlemah
             </CardTitle>
             <CardDescription>Hanya pola dengan minimal {data.recommendations.min_attempts_required} percobaan</CardDescription>
           </CardHeader>
@@ -200,10 +224,12 @@ export function DashboardView() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Rekomendasi latihan</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <Sparkles className="text-primary size-[18px]" aria-hidden /> Rekomendasi latihan
+            </CardTitle>
             <CardDescription>Berdasarkan data performa kamu</CardDescription>
             <CardAction>
-              <Badge variant="outline" title="Aturan berbasis data, bukan output LLM">
+              <Badge variant="outline" className="border-primary/30 text-primary rounded-full" title="Aturan berbasis data, bukan output LLM">
                 Berbasis data
               </Badge>
             </CardAction>
@@ -231,20 +257,32 @@ export function DashboardView() {
                 ))}
               </ul>
             )}
-            <p className="text-muted-foreground mt-3 text-xs">Mode latihan tersedia di Phase 5.</p>
+            <p className="text-muted-foreground mt-3 text-xs">
+              Latih langsung di{" "}
+              <Link href="/practice" className="text-primary font-medium underline-offset-4 hover:underline">
+                Practice Center
+              </Link>
+              .
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <CalendarDays className="size-4" /> Jadwal belajar
+              <CalendarDays className="text-primary size-[18px]" aria-hidden /> Jadwal belajar
             </CardTitle>
             <CardDescription>7 hari ke depan</CardDescription>
           </CardHeader>
           <CardContent>
             {data.upcoming_schedule.length === 0 ? (
-              <EmptyNote text="Belum ada rencana belajar. Study Planner tersedia di Phase 6." />
+              <EmptyNote>
+                Belum ada rencana belajar. Buat rencana di{" "}
+                <Link href="/planner" className="text-primary font-medium underline-offset-4 hover:underline">
+                  Study Planner
+                </Link>
+                .
+              </EmptyNote>
             ) : (
               <ul className="flex flex-col gap-3">
                 {data.upcoming_schedule.map((s) => (
@@ -267,7 +305,9 @@ export function DashboardView() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Aktivitas terbaru</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <Clock3 className="text-primary size-[18px]" aria-hidden /> Aktivitas terbaru
+          </CardTitle>
           <CardDescription>Jawaban terakhir kamu</CardDescription>
         </CardHeader>
         <CardContent>
@@ -303,19 +343,23 @@ export function DashboardView() {
 
       {isEmpty && (
         <p className="text-muted-foreground text-sm">
-          Bank soal saat ini berisi {totals.questions_available} soal contoh.{" "}
+          Bank soal saat ini berisi {totals.questions_available} soal. Lihat atau tambah soal di{" "}
           <Link href="/questions" className="text-primary underline-offset-4 hover:underline">
             Question Bank
-          </Link>{" "}
-          tersedia di Phase 2.
+          </Link>
+          .
         </p>
       )}
     </div>
   );
 }
 
-function EmptyNote({ text }: { text: string }) {
-  return <p className="text-muted-foreground rounded-md border border-dashed p-4 text-center text-sm">{text}</p>;
+function EmptyNote({ text, children }: { text?: string; children?: ReactNode }) {
+  return (
+    <p className="text-muted-foreground rounded-xl border border-dashed border-[rgb(128_112_130/0.28)] bg-white/35 p-4 text-center text-sm leading-relaxed dark:bg-white/5">
+      {children ?? text}
+    </p>
+  );
 }
 
 function DashboardSkeleton() {

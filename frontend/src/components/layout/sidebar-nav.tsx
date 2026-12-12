@@ -13,7 +13,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     <nav aria-label="Navigasi utama" className="flex flex-col gap-5">
       {groups.map((group) => (
         <div key={group} className="flex flex-col gap-0.5">
-          <p className="text-muted-foreground px-3 pb-1 text-[11px] font-medium tracking-wider uppercase">
+          <p className="px-3 pb-1 text-[11px] font-bold tracking-[0.1em] text-[#C62835] uppercase dark:text-[#F08A98]">
             {NAV_GROUP_LABEL[group]}
           </p>
           {NAV_ITEMS.filter((i) => i.group === group).map((item) => {
@@ -26,16 +26,16 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
+                  "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-[#C62835]/40 focus-visible:outline-none",
                   active
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
-                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+                    ? "bg-[#C62835] font-semibold text-white shadow-[0_6px_16px_rgb(198_40_53/0.22)]"
+                    : "text-sidebar-foreground/80 hover:bg-[#C62835]/8 hover:text-[#C62835] dark:hover:bg-[#C62835]/15 dark:hover:text-[#F6C3CC]",
                 )}
               >
-                <Icon className="size-4 shrink-0" />
+                <Icon className="size-[17px] shrink-0" strokeWidth={1.8} />
                 <span className="flex-1 truncate">{item.label}</span>
                 {item.phase > 1 && !item.ready && (
-                  <span className="text-muted-foreground text-[10px] tabular-nums" title={`Dijadwalkan di Phase ${item.phase}`}>
+                  <span className={cn("text-[10px] tabular-nums", active ? "text-white/80" : "text-muted-foreground")} title={`Dijadwalkan di Phase ${item.phase}`}>
                     P{item.phase}
                   </span>
                 )}

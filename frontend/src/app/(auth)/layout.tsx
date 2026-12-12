@@ -1,10 +1,6 @@
 import Image from "next/image";
-import { Noto_Serif_JP } from "next/font/google";
 import { ManabiMark } from "@/components/brand/manabi-logo";
 import { Proverb, SakuraPetals, SceneLights } from "@/components/auth/japan-scene";
-
-// Serif hanya dipakai di halaman auth (slogan & judul ログイン), jadi dimuat di sini, bukan di root.
-const notoSerifJp = Noto_Serif_JP({ variable: "--font-serif-jp", weight: ["500", "600", "700"], preload: false });
 
 function BrandBadge({ className }: { className?: string }) {
   return (
@@ -24,7 +20,7 @@ function BrandBadge({ className }: { className?: string }) {
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
     <div
-      className={`auth-scene ${notoSerifJp.variable} min-h-svh overflow-x-hidden bg-[#F8EEF0] md:grid md:h-svh md:grid-cols-[55%_45%] md:overflow-hidden lg:grid-cols-[60%_40%]`}
+      className={`auth-scene min-h-svh overflow-x-hidden bg-[#F8EEF0] md:grid md:h-svh md:grid-cols-[55%_45%] md:overflow-hidden lg:grid-cols-[60%_40%]`}
     >
       <section
         aria-label="Pemandangan Jepang"
