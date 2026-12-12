@@ -1,63 +1,43 @@
-import Image from "next/image";
 import { ManabiMark } from "@/components/brand/manabi-logo";
-import { Proverb, SakuraPetals, SceneLights } from "@/components/auth/japan-scene";
-
-function BrandBadge({ className }: { className?: string }) {
-  return (
-    <div
-      className={`absolute flex items-center gap-2.5 rounded-[30px] bg-white/88 px-[17px] py-[9px] text-[13px] font-bold tracking-[0.06em] text-[#25334A] shadow-[0_4px_20px_rgb(0_0_0/0.08)] backdrop-blur-md ${className ?? ""}`}
-    >
-      <ManabiMark className="size-[27px]" />
-      <span>MANABI</span>
-    </div>
-  );
-}
+import { Proverb, SakuraPetals } from "@/components/auth/japan-scene";
 
 /**
- * Layout login/register MANABI: pemandangan 60% kiri, panel form 40% kanan (desktop),
- * 55/45 di tablet, dan bertumpuk (pemandangan lalu kartu) di mobile.
+ * Layout login/register MANABI: satu pemandangan full-screen (cover, center) di belakang seluruh
+ * halaman. Sisi kanan transparan, hanya kartu kaca (frosted glass) yang mengapung di atasnya.
+ * Urutan lapisan: pemandangan (z-0) -> kelopak sakura (z-[1]) -> badge, slogan, kartu (z-10).
+ * Kelopak tetap terlihat di seluruh viewport, termasuk di balik kartu kaca, tanpa menghalangi klik.
  */
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
-    <div
-      className={`auth-scene min-h-svh overflow-x-hidden bg-[#F8EEF0] md:grid md:h-svh md:grid-cols-[55%_45%] md:overflow-hidden lg:grid-cols-[60%_40%]`}
-    >
-      <section
-        aria-label="Pemandangan Jepang"
-        className="relative h-[270px] overflow-hidden min-[481px]:h-[360px] md:h-auto md:min-h-svh"
-      >
-        {/* Desktop/tablet memakai pemandangan lebar, mobile memakai potongan tengah (pagoda + Fuji) */}
-        <Image
-          src="/auth/scene-desktop.webp"
-          alt="Teras rumah kayu Jepang dengan lentera, maneki-neko, pohon sakura, pagoda, jembatan merah, dan Gunung Fuji saat pagi"
-          fill
-          priority
-          unoptimized
-          sizes="60vw"
-          className="hidden object-cover object-center md:block"
-        />
-        <Image
-          src="/auth/scene-mobile.webp"
-          alt="Pagoda, jembatan merah, dan Gunung Fuji di antara pohon sakura"
-          fill
-          priority
-          unoptimized
-          sizes="100vw"
-          className="object-cover object-[center_45%] md:hidden"
-        />
-        <SceneLights className="hidden md:block" />
-        <div aria-hidden className="absolute inset-0 bg-[linear-gradient(to_top,rgb(25_27_39/0.62),transparent_40%)]" />
-        <SakuraPetals className="z-10" />
-        <BrandBadge className="top-4 left-4 z-20 min-[481px]:top-[26px] min-[481px]:left-[30px]" />
-        <Proverb compact className="absolute bottom-5 left-5 z-20 min-[481px]:hidden" />
-        <Proverb className="absolute bottom-7 left-[38px] z-20 hidden min-[481px]:block" />
-      </section>
+    <div className="auth-scene relative isolate min-h-svh overflow-x-hidden bg-[#e9dce8]">
+      {/* Pemandangan full-screen. Gradasi tipis di kiri bawah hanya untuk keterbacaan slogan. */}
+      <div
+        aria-hidden
+        className="fixed inset-0 z-0 bg-cover bg-[58%_center] bg-no-repeat md:bg-center"
+        style={{ backgroundImage: "url(/auth/manabi-japan-background.webp)" }}
+      />
+      <div
+        aria-hidden
+        className="fixed inset-0 z-0 bg-[radial-gradient(ellipse_at_0%_100%,rgb(27_24_35/0.45),transparent_45%),linear-gradient(90deg,rgb(255_240_246/0.02),rgb(255_240_246/0.10))]"
+      />
+      <SakuraPetals className="fixed z-[1]" />
 
-      <main className="flex items-center justify-center bg-[radial-gradient(circle_at_100%_100%,#F0DDE4,transparent_60%),#F8F5F6] px-5 py-[35px] md:overflow-y-auto md:p-[35px]">
-        <div className="auth-card-in w-full max-w-[400px] rounded-[26px] border border-white/90 bg-white/91 px-[23px] py-[30px] shadow-[0_15px_50px_rgb(57_44_63/0.09)] backdrop-blur-md min-[481px]:px-[31px] min-[481px]:pt-9 min-[481px]:pb-[29px]">
-          {children}
-        </div>
-      </main>
+      <div className="absolute top-4 left-4 z-10 flex items-center gap-2.5 rounded-full border border-white/90 bg-white/88 px-[13px] py-[7px] text-[13px] font-extrabold tracking-[0.04em] text-[#25334A] shadow-[0_6px_22px_rgb(48_35_54/0.12)] backdrop-blur-md md:top-[26px] md:left-[30px] md:px-[17px] md:py-[9px] md:text-[15px]">
+        <ManabiMark className="size-[27px] md:size-8" />
+        <span>MANABI</span>
+      </div>
+
+      <div className="relative z-10 grid min-h-svh grid-cols-1 p-4 pt-[78px] pb-[118px] md:grid-cols-[minmax(0,1fr)_minmax(360px,46%)] md:items-center md:p-[18px] lg:grid-cols-[minmax(0,1fr)_minmax(420px,40%)] lg:p-[clamp(22px,3vw,48px)]">
+        <Proverb className="absolute right-4 bottom-2 left-4 px-3 py-2.5 md:hidden" compact />
+        <Proverb className="hidden max-w-[520px] self-end justify-self-start px-[22px] pt-5 pb-[17px] md:block" />
+
+        {/* Kontainer kanan sengaja transparan: tanpa background, border, shadow, atau blur */}
+        <main className="flex items-center justify-center bg-transparent md:px-3 md:py-8">
+          <div className="auth-card-in w-full max-w-[420px] rounded-[24px] border border-white/80 bg-[rgb(255_247_251/0.74)] px-[21px] pt-[22px] pb-[19px] text-center shadow-[0_18px_55px_rgb(51_37_66/0.17),inset_0_1px_0_rgb(255_255_255/0.72)] backdrop-blur-[19px] backdrop-saturate-[1.35] md:max-w-[440px] md:rounded-[30px] md:bg-[rgb(255_247_251/0.66)] md:px-8 md:pt-[30px] md:pb-[25px]">
+            {children}
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

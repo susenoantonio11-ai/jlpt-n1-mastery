@@ -23,11 +23,10 @@ function safeNext(raw: string | null): string {
   return raw;
 }
 
-// Input di atas panel kaca: selalu terang, sudut membulat, ikon di kiri
-// Ukuran mengikuti desain MANABI: tinggi 47px, radius 12px, border #E4E4E8. Font 16px di mobile
-// agar iOS tidak auto-zoom saat fokus, 14px mulai sm.
+// Input kaca di atas kartu frosted glass: putih 84%, tinggi 49px, radius 15px, ikon di kiri.
+// Font 16px di mobile agar iOS tidak auto-zoom saat fokus, 14px mulai sm.
 const fieldInput =
-  "h-[47px] rounded-xl border-[#E4E4E8] bg-white pl-[42px] text-base text-[#25334A] shadow-[0_2px_4px_rgb(0_0_0/0.04)] placeholder:text-[#A3A6AD] dark:bg-white sm:text-sm md:text-sm focus-visible:border-[#C62835] focus-visible:ring-[3px] focus-visible:ring-[#C62835]/8";
+  "h-[49px] rounded-[15px] border-white/95 bg-white/84 pl-[44px] text-base text-[#25334A] shadow-[0_3px_12px_rgb(43_37_55/0.06)] placeholder:text-[#8A91A0] dark:bg-white/84 sm:text-sm md:text-sm focus-visible:border-[#C62835]/50 focus-visible:ring-[3px] focus-visible:ring-[#C62835]/10";
 
 export function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
@@ -77,12 +76,19 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const isLogin = mode === "login";
   return (
     <div className="flex flex-col">
-      <header className="mb-[26px] flex flex-col items-center text-center">
-        <ManabiLogo className="mb-[13px] h-[60px] w-[68px]" />
-        <h1 lang="ja" className="auth-serif text-[30px] font-bold tracking-[3px] text-[#25334A]" style={{ lineHeight: 1.3 }}>
+      <header className="mb-4 flex flex-col items-center text-center md:mb-5">
+        <ManabiLogo className="mb-0.5 h-[54px] w-[60px] md:h-[68px] md:w-[76px]" />
+        <p className="text-[29px] leading-[1.12] font-extrabold tracking-[1px] text-[#25334A] md:text-[35px]">MANABI</p>
+        <p
+          lang="ja"
+          className="auth-serif mt-[3px] mb-[5px] flex items-center justify-center gap-3 text-xl leading-tight font-bold text-[#C62835] before:h-0.5 before:w-10 before:bg-[#C62835]/85 after:h-0.5 after:w-10 after:bg-[#C62835]/85 md:text-2xl"
+        >
+          学び
+        </p>
+        <h1 lang="ja" className="auth-serif mt-1 text-[28px] font-bold text-[#25334A] md:text-[34px]" style={{ lineHeight: 1.2 }}>
           {isLogin ? "ログイン" : "新規登録"}
         </h1>
-        <p className="mt-1 text-[13px] text-[#646B78]">
+        <p className="mt-0.5 text-sm text-[#586579]">
           {isLogin ? "Selamat datang kembali!" : "Buat akun dan mulai persiapan JLPT kamu."}
         </p>
       </header>
@@ -94,7 +100,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </Alert>
       )}
 
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-[17px]" aria-busy={pending}>
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3.5 text-left" aria-busy={pending}>
         {!isLogin && (
           <Field id="display_name" label="Nama" error={fieldErrors.display_name} icon={<UserRound />}>
             <Input
@@ -153,9 +159,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </Field>
 
         {isLogin && (
-          <div className="mt-[5px] mb-2.5 flex flex-col gap-2">
+          <div className="-mt-1 mb-1.5 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-3 text-[13px] sm:text-xs">
-              <label htmlFor="remember" className="flex min-h-10 cursor-pointer items-center gap-[7px] text-[#555D6A] select-none">
+              <label htmlFor="remember" className="flex min-h-10 cursor-pointer items-center gap-2 font-medium text-[#25334A] select-none">
                 <input
                   id="remember"
                   name="remember"
@@ -192,14 +198,14 @@ export function AuthForm({ mode }: { mode: Mode }) {
         <Button
           type="submit"
           disabled={pending}
-          className="h-[46px] rounded-xl bg-[#C62835] text-sm font-bold text-white shadow-[0_7px_15px_rgb(198_40_53/0.19)] transition-all duration-250 hover:-translate-y-px hover:bg-[#AD202D] active:translate-y-0 disabled:cursor-wait disabled:opacity-65"
+          className="h-[51px] rounded-[15px] bg-[linear-gradient(100deg,#C62835,#D71935)] text-base font-bold text-white shadow-[0_8px_20px_rgb(198_40_53/0.23)] transition-all duration-200 hover:-translate-y-px hover:shadow-[0_11px_24px_rgb(198_40_53/0.27)] active:translate-y-0 disabled:cursor-wait disabled:opacity-65"
         >
           {pending && <Spinner />}
           {pending ? (isLogin ? "Memproses…" : "Membuat akun…") : isLogin ? "Masuk" : "Daftar"}
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-[13px] text-[#646B78]">
+      <p className="mt-[19px] text-center text-[13px] font-medium text-[#25334A]">
         {isLogin ? "Belum memiliki akun? " : "Sudah memiliki akun? "}
         <Link
           href={isLogin ? "/register" : "/login"}
@@ -208,7 +214,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           {isLogin ? "Daftar" : "Masuk"}
         </Link>
       </p>
-      <p className="mt-[15px] text-center text-[10px] leading-[1.6] text-[#9295A0]">
+      <p className="mt-[13px] text-center text-[10px] leading-normal text-[#697487]">
         Skor latihan di aplikasi ini adalah estimasi, bukan skor resmi JLPT.
       </p>
     </div>
@@ -233,12 +239,12 @@ function Field({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id} className="text-xs font-semibold text-[#414A5A]">
+    <div className="flex flex-col gap-[7px]">
+      <Label htmlFor={id} className="text-[13px] font-semibold text-[#25334A]">
         {label}
       </Label>
       <div className="relative">
-        <span aria-hidden className="pointer-events-none absolute top-1/2 left-[14px] -translate-y-1/2 text-[#9299A4] [&_svg]:size-[17px]">
+        <span aria-hidden className="pointer-events-none absolute top-1/2 left-[14px] -translate-y-1/2 text-[#657187] [&_svg]:size-[19px]">
           {icon}
         </span>
         {children}

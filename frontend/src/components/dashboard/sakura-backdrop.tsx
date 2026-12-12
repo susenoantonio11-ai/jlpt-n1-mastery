@@ -23,7 +23,7 @@ export function SakuraBackdrop() {
       {/* Lapisan terang agar teks dan kartu tetap mudah dibaca */}
       <div className="absolute inset-0 bg-[linear-gradient(180deg,rgb(255_247_250/0.15),rgb(255_247_250/0.7)_70%)] dark:bg-[linear-gradient(180deg,rgb(20_20_30/0.55),rgb(20_20_30/0.85))]" />
       <div className="absolute inset-0 opacity-55 dark:opacity-25">
-        <SakuraPetals className="z-0" />
+        <SakuraPetals className="z-0" count={12} />
       </div>
     </div>
   );
