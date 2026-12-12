@@ -28,7 +28,10 @@ async function page(ctxOpts) {
   const noVScroll = await p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight);
   check("desktop tanpa scroll horizontal/vertikal", noHScroll && noVScroll);
   check("heading ログイン", await p.getByRole("heading", { name: "ログイン" }).isVisible());
-  check("peribahasa terlihat", await p.getByText("継続は力なり").first().isVisible());
+  check("peribahasa terlihat", await p.getByText("継続は力なり").locator("visible=true").first().isVisible());
+  check("badge MANABI", await p.getByText("MANABI", { exact: true }).locator("visible=true").first().isVisible());
+  check("disclaimer skor", await p.getByText("bukan skor resmi JLPT").isVisible());
+  check("judul tab MANABI", (await p.title()).includes("MANABI"));
   // validasi kosong
   await p.getByRole("button", { name: "Masuk" }).click();
   check("validasi email", await p.getByText("Format email tidak valid").isVisible());
@@ -69,6 +72,16 @@ async function page(ctxOpts) {
   await p.screenshot({ path: `${OUT}/login-1280-dark.png` });
   check("1280 tanpa scroll horizontal", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   check("1280 tanpa console error", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+}
+// Tablet 820x1180: tetap dua kolom
+{
+  const { ctx, p, errors } = await page({ viewport: { width: 820, height: 1180 } });
+  await p.goto(`${BASE}/login`);
+  await p.waitForTimeout(1000);
+  await p.screenshot({ path: `${OUT}/login-tablet.png` });
+  check("tablet tanpa scroll horizontal", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  check("tablet tanpa console error", errors.length === 0, errors.join(" | "));
   await ctx.close();
 }
 // Mobile

@@ -1,50 +1,45 @@
 import Image from "next/image";
 import { Noto_Serif_JP } from "next/font/google";
-import { BrandMark, Proverb, SakuraPetals, SceneLights } from "@/components/auth/japan-scene";
+import { ManabiMark } from "@/components/brand/manabi-logo";
+import { Proverb, SakuraPetals, SceneLights } from "@/components/auth/japan-scene";
 
-// Serif hanya dipakai di halaman auth (peribahasa & judul ログイン), jadi dimuat di sini, bukan di root.
-const notoSerifJp = Noto_Serif_JP({ variable: "--font-serif-jp", weight: ["600", "700"], preload: false });
+// Serif hanya dipakai di halaman auth (slogan & judul ログイン), jadi dimuat di sini, bukan di root.
+const notoSerifJp = Noto_Serif_JP({ variable: "--font-serif-jp", weight: ["500", "600", "700"], preload: false });
 
+function BrandBadge({ className }: { className?: string }) {
+  return (
+    <div
+      className={`absolute flex items-center gap-2.5 rounded-[30px] bg-white/88 px-[17px] py-[9px] text-[13px] font-bold tracking-[0.06em] text-[#25334A] shadow-[0_4px_20px_rgb(0_0_0/0.08)] backdrop-blur-md ${className ?? ""}`}
+    >
+      <ManabiMark className="size-[27px]" />
+      <span>MANABI</span>
+    </div>
+  );
+}
+
+/**
+ * Layout login/register MANABI: pemandangan 60% kiri, panel form 40% kanan (desktop),
+ * 55/45 di tablet, dan bertumpuk (pemandangan lalu kartu) di mobile.
+ */
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
     <div
-      className={`auth-scene ${notoSerifJp.variable} relative min-h-svh overflow-x-hidden bg-[#fff9f5] lg:grid lg:h-svh lg:grid-cols-[3fr_2fr] lg:overflow-hidden`}
+      className={`auth-scene ${notoSerifJp.variable} min-h-svh overflow-x-hidden bg-[#F8EEF0] md:grid md:h-svh md:grid-cols-[55%_45%] md:overflow-hidden lg:grid-cols-[60%_40%]`}
     >
-      {/* Latar seluruh halaman: versi blur kecil dari pemandangan + lapisan pastel */}
-      <div
-        aria-hidden
-        className="absolute inset-0 scale-110 bg-cover bg-center"
-        style={{ backgroundImage: "url(/auth/scene-blur.webp)" }}
-      />
-      <div
-        aria-hidden
-        className="absolute inset-0 bg-[linear-gradient(160deg,rgb(233_230_245/0.75)_0%,rgb(255_249_245/0.55)_45%,rgb(244_183_197/0.45)_100%)]"
-      />
-
-      {/* Desktop: pemandangan ~60% kiri */}
-      <section aria-label="Pemandangan Jepang" className="relative hidden overflow-hidden lg:block">
+      <section
+        aria-label="Pemandangan Jepang"
+        className="relative h-[270px] overflow-hidden min-[481px]:h-[360px] md:h-auto md:min-h-svh"
+      >
+        {/* Desktop/tablet memakai pemandangan lebar, mobile memakai potongan tengah (pagoda + Fuji) */}
         <Image
           src="/auth/scene-desktop.webp"
-          alt="Teras rumah kayu Jepang dengan lentera, pohon sakura, pagoda, jembatan merah, dan Gunung Fuji saat pagi"
+          alt="Teras rumah kayu Jepang dengan lentera, maneki-neko, pohon sakura, pagoda, jembatan merah, dan Gunung Fuji saat pagi"
           fill
           priority
           unoptimized
           sizes="60vw"
-          className="object-cover object-center"
+          className="hidden object-cover object-center md:block"
         />
-        <SceneLights />
-        {/* Gradasi kanan agar pemandangan menyatu dengan panel login */}
-        <div aria-hidden className="absolute inset-y-0 right-0 w-40 bg-gradient-to-r from-transparent to-[rgb(233_230_245/0.85)]" />
-        <div aria-hidden className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[rgb(37_51_74/0.6)] via-[rgb(37_51_74/0.2)] to-transparent" />
-        <div className="absolute top-6 left-8 flex items-center gap-2.5 rounded-full bg-white/70 py-1.5 pr-4 pl-2 shadow-sm backdrop-blur-md">
-          <BrandMark className="h-7 w-9" />
-          <span className="text-sm font-semibold text-[#25334A]">JLPT N1 Mastery</span>
-        </div>
-        <Proverb className="absolute bottom-10 left-10 max-w-md" />
-      </section>
-
-      {/* Mobile/tablet: banner pemandangan yang lebih sederhana + peribahasa tetap terlihat */}
-      <section aria-label="Pemandangan Jepang" className="relative h-[38svh] min-h-60 overflow-hidden lg:hidden">
         <Image
           src="/auth/scene-mobile.webp"
           alt="Pagoda, jembatan merah, dan Gunung Fuji di antara pohon sakura"
@@ -52,23 +47,21 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
           priority
           unoptimized
           sizes="100vw"
-          className="object-cover object-[center_45%]"
+          className="object-cover object-[center_45%] md:hidden"
         />
-        <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[rgb(37_51_74/0.65)] via-transparent to-transparent" />
-        <div className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-white/75 py-1 pr-3 pl-1.5 shadow-sm backdrop-blur-md">
-          <BrandMark className="h-6 w-8" />
-          <span className="text-xs font-semibold text-[#25334A]">JLPT N1 Mastery</span>
-        </div>
-        <Proverb compact className="absolute bottom-10 left-5" />
+        <SceneLights className="hidden md:block" />
+        <div aria-hidden className="absolute inset-0 bg-[linear-gradient(to_top,rgb(25_27_39/0.62),transparent_40%)]" />
+        <SakuraPetals className="z-10" />
+        <BrandBadge className="top-4 left-4 z-20 min-[481px]:top-[26px] min-[481px]:left-[30px]" />
+        <Proverb compact className="absolute bottom-5 left-5 z-20 min-[481px]:hidden" />
+        <Proverb className="absolute bottom-7 left-[38px] z-20 hidden min-[481px]:block" />
       </section>
 
-      <main className="relative z-10 -mt-6 flex items-start justify-center px-4 pb-10 lg:mt-0 lg:items-center lg:overflow-y-auto lg:px-10 lg:py-8">
-        <div className="auth-card-in w-full max-w-[420px] rounded-[28px] border border-white/70 bg-white/75 p-6 shadow-[0_24px_60px_-20px_rgb(37_51_74/0.35)] backdrop-blur-[25px] sm:p-8">
+      <main className="flex items-center justify-center bg-[radial-gradient(circle_at_100%_100%,#F0DDE4,transparent_60%),#F8F5F6] px-5 py-[35px] md:overflow-y-auto md:p-[35px]">
+        <div className="auth-card-in w-full max-w-[400px] rounded-[26px] border border-white/90 bg-white/91 px-[23px] py-[30px] shadow-[0_15px_50px_rgb(57_44_63/0.09)] backdrop-blur-md min-[481px]:px-[31px] min-[481px]:pt-9 min-[481px]:pb-[29px]">
           {children}
         </div>
       </main>
-
-      <SakuraPetals />
     </div>
   );
 }
