@@ -80,3 +80,17 @@ Migrasi `471f0fb55f69` (turun ke `c94928131444`):
 - Coba satu PDF choukai asli dan satu audio pendek di produksi untuk memverifikasi Gemini (transkrip, potongan gambar).
 - Opsional: tombol "Lengkapi info kanji dengan AI" yang meminta arti beberapa puluh kanji sekaligus.
 - Opsional: potong audio panjang per soal langsung di aplikasi.
+
+## 7. Tambahan: detail Kanji Library sesuai mockup
+- Halaman baru `/library/kanji/[kanji]`: kartu kanji besar, tombol Play Pronunciation (suara Text-to-Speech bawaan
+  browser, bukan rekaman penutur asli), badge level, onyomi/kunyomi, arti Indonesia dan Inggris, panel Info Penting
+  (JLPT, jumlah goresan, radikal, frekuensi, jumlah soal), tab Detail / Contoh Kalimat / Sinonim & Antonim / Related Kanji /
+  Tips Belajar, Contoh Penggunaan Lain, dan tombol Simpan ke Bookmark (kartu hafalan).
+- Data faktual dari sumber terbuka, bukan AI: `backend/app/data/kanji_ref.json` (3.122 kanji) dari KANJIDIC2 dan JMdict
+  (EDRDG, CC BY-SA 4.0, atribusi tampil di halaman). Level JLPT adalah perkiraan dari daftar Jonathan Waller karena JLPT
+  tidak merilis daftar kanji resmi sejak 2010. Frekuensi = peringkat pemakaian di koran (1-2500). Lihat `app/data/NOTICE.md`.
+- Arti Indonesia, penjelasan, contoh kalimat, sinonim/antonim, kanji mirip, dan tips dibuat AI sekali per kanji lewat
+  `POST /library/kanji/{kanji}/explain` (prompt `kanji-v1`), disimpan per user di tabel baru `kanji_notes`
+  (migrasi `ab12aff52920`), selalu berlabel "Dibuat AI, perlu dicek". Furigana contoh kalimat dibuat Sudachi lokal.
+- Bagian yang datanya kosong disembunyikan. Pencarian kanji sekarang juga mencari kunyomi, onyomi, dan arti Inggris di data referensi.
+- Gambar ilustrasi di mockup tidak dibuat (tidak ada sumber gambar yang sah untuk setiap kanji).

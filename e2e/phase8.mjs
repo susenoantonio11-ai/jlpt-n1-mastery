@@ -118,10 +118,29 @@ await page.screenshot({ path: `${out}/p8-07-vocab.png`, fullPage: true });
 await page.keyboard.press("Escape");
 await page.goto(`${B}/library/kanji`);
 await page.waitForSelector("[data-testid=kanji-grid] li");
-await page.locator("[data-testid=kanji-grid] li button").first().click();
-await page.getByRole("dialog").getByText(/Muncul di soal/).waitFor();
-step("Kanji Library dan detail kanji");
-await page.screenshot({ path: `${out}/p8-08-kanji.png`, fullPage: true });
+await page.locator("[data-testid=kanji-grid] li a").first().click();
+await page.waitForURL(/\/library\/kanji\/.+/);
+await page.waitForSelector("[data-testid=kanji-detail]");
+step("Kanji Library: grid membuka halaman detail");
+// Kanji di luar soal tetap punya data referensi terbuka; cari lewat bacaan
+await page.goto(`${B}/library/kanji`);
+await page.fill("input[aria-label='Cari kanji']", "ひるがえ");
+await page.locator("[data-testid=kanji-grid] a[href$='%E7%BF%BB']").click();
+await page.waitForSelector("[data-testid=kanji-info]");
+await page.getByText("Jumlah Goresan").waitFor();
+await page.getByText("翻訳").first().waitFor();
+await page.screenshot({ path: `${out}/p8-08-kanji-ref.png`, fullPage: true });
+await page.getByTestId("kanji-explain").first().click();
+await page.getByText("Dibuat AI, perlu dicek").first().waitFor();
+await page.locator("ruby").first().waitFor();
+step("detail kanji: info referensi + penjelasan AI dengan contoh berfurigana");
+await page.screenshot({ path: `${out}/p8-09-kanji-detail.png`, fullPage: true });
+for (const tab of ["Contoh Kalimat", "Sinonim & Antonim", "Related Kanji", "Tips Belajar"]) {
+  await page.getByRole("tab", { name: tab }).click();
+}
+await page.getByRole("button", { name: "Simpan ke Bookmark" }).click();
+await page.getByText("Tersimpan di kartu").waitFor();
+step("tab detail kanji dan simpan ke bookmark");
 
 if (errors.length) { console.error("console errors:", errors); process.exitCode = 1; }
 else console.log("Phase 8 e2e OK");

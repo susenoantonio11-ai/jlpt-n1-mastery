@@ -13,7 +13,26 @@ def _key(user_content: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def mock_kanji(user_content: str):
+    from app.ai.kanji_study import Example, KanjiStudy, RelatedKanji, Tip, WordItem
+    import re
+    m = re.search(r"<kanji>(.)</kanji>", user_content)
+    ch = m.group(1) if m else "字"
+    return KanjiStudy(
+        meaning_id="[MOCK] membalik, mengubah",
+        explanation_id=f"[MOCK] Kanji {ch} dipakai untuk makna membalik atau mengubah arah.",
+        examples=[Example(ja=f"ページを{ch}す。", id="[MOCK] Membalik halaman.")],
+        synonyms=[WordItem(word="変更", reading="へんこう", meaning_id="[MOCK] perubahan")],
+        antonyms=[],
+        related_kanji=[RelatedKanji(character="番", reason_id="[MOCK] bentuk kiri mirip")],
+        tips=[Tip(title="[MOCK] Perhatikan konteks", body="[MOCK] Lihat kata di sekitarnya.")],
+    )
+
+
 def mock_for(schema, user_content: str):
+    from app.ai.kanji_study import KanjiStudy
+    if schema is KanjiStudy:
+        return mock_kanji(user_content)
     from app.ai.enrichment import (
         AssistResult, Enrichment, GrammarItem, KanjiItem, OptionNote, PatternSegment, ReadingGuide, SentencePattern,
         TutorReply, VocabItem,
