@@ -2,19 +2,35 @@
 
 Dokumen ini berisi laporan kesiapan deploy, konfigurasi produksi yang dipakai, langkah deploy, prosedur backup, dan cara memperbarui aplikasi. Ditulis 12 Desember 2026.
 
-## 1. Ringkasan status
+## 1. Ringkasan status (diperbarui 12 Desember 2026, 08:36 WIB)
 
 | Komponen | Status | Keterangan |
 |---|---|---|
-| Kesiapan kode untuk produksi | SUCCESS | Blocker sudah diperbaiki, 36 test backend lulus, lint dan build frontend lulus |
-| Stack produksi diuji lokal (HTTPS, Docker) | SUCCESS | `docker-compose.production.yml` + Caddy, smoke test browser 14/14 lulus |
-| Frontend live (Vercel) | REQUIRES USER ACTION | Butuh akun Vercel milik pemilik repo |
-| Backend live (Render) | REQUIRES USER ACTION | Butuh akun Render |
-| Database produksi (Neon) | REQUIRES USER ACTION | Butuh akun Neon. Migrasi jalan otomatis saat backend start |
-| Penyimpanan file (S3) | PENDING | Belum ada fitur upload. Dibutuhkan mulai Phase 3 |
-| Integrasi AI | PENDING | Belum dibangun (Phase 3 dan 4). `AI_PROVIDER=none` |
-| HTTPS | PENDING | Otomatis dari Vercel dan Render setelah deploy. Belum terverifikasi karena belum ada URL live |
-| URL aplikasi live | PENDING | Belum ada. Tidak ada URL yang diklaim sebelum smoke test live lulus |
+| Aplikasi live | SUCCESS | https://jlpt.nexstudio.id (cadangan: https://jlpt-n1-mastery-ten.vercel.app) |
+| Frontend (Vercel project `jlpt-n1-mastery`) | SUCCESS | Next.js, region Singapura (sin1) |
+| Backend (Vercel project `jlpt-n1-api`) | SUCCESS | FastAPI sebagai Vercel Function, sin1. Akses langsung ditolak (403), hanya lewat frontend |
+| Dokumentasi API | Dimatikan di production | Swagger tersedia saat development di `/api/docs` |
+| Database (Neon, PostgreSQL 18) | SUCCESS | Region Singapura, migrasi `cffeab92e5b1` diterapkan, 31 tabel, ekstensi `vector` dan `pg_trgm` aktif |
+| HTTPS | SUCCESS | Sertifikat otomatis Vercel untuk `jlpt.nexstudio.id` (CNAME di DNS Hostinger) |
+| Penyimpanan file (S3) | PENDING | Belum ada fitur upload (Phase 3) |
+| Integrasi AI | PENDING | Belum dibangun (Phase 3 dan 4), `AI_PROVIDER=none` |
+| Backup otomatis | REQUIRES USER ACTION | Isi secret repo `PROD_DATABASE_URL` agar workflow `DB backup` aktif. Neon instant restore 6 jam sudah aktif bawaan |
+
+### Hasil uji di URL live
+
+| Uji | Hasil |
+|---|---|
+| Homepage (redirect ke /login), HTTPS di domain sendiri | SUCCESS |
+| Health API + koneksi database | SUCCESS |
+| Registrasi, login, logout, sesi dicabut setelah logout | SUCCESS |
+| Password salah ditolak (401) | SUCCESS |
+| Dashboard API dan halaman aplikasi (questions, practice, analytics, settings) | SUCCESS |
+| Cookie sesi tidak terbaca JavaScript (httpOnly) | SUCCESS |
+| Akses langsung ke backend tanpa rahasia proxy ditolak (403) | SUCCESS |
+| IP pengunjung asli tercatat di audit log (bukan IP Vercel) | SUCCESS |
+| Fitur nomor 5 sampai 21 dan 23 dari daftar uji | Tidak berlaku, fitur belum dibangun |
+
+Pengujian membuat dua akun uji `smoke-...@example.com` di database production.
 
 ## 2. Audit proyek
 
