@@ -16,6 +16,9 @@ from app.ai.providers.base import Attachment, LLMProviderError, LLMUsage, T, sch
 
 log = logging.getLogger("app.ai.gemini")
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+UPLOAD_API = "https://generativelanguage.googleapis.com/upload/v1beta/files"
+FILES_API = "https://generativelanguage.googleapis.com/v1beta/{name}"
+LONG_TIMEOUT = 280  # transkripsi audio panjang; tetap di bawah maxDuration 300 dtk Vercel Function
 DEFAULT_MODEL = "gemini-3.6-flash"
 
 
@@ -30,8 +33,41 @@ class GeminiProvider:
         self._timeout = timeout
         self._client = client
 
-    def _post(self, model: str, body: dict) -> dict:
-        client = self._client or httpx.Client(timeout=self._timeout)
+    def upload_file(self, mime_type: str, data: bytes, display_name: str = "audio") -> str:
+        """Upload ke Gemini Files API (resumable, 2 langkah) lalu tunggu status ACTIVE. Return file URI.
+        File dihapus otomatis oleh Google setelah 48 jam."""
+        client = self._client or httpx.Client(timeout=LONG_TIMEOUT)
+        try:
+            start = client.post(UPLOAD_API, headers={
+                "x-goog-api-key": self._key, "X-Goog-Upload-Protocol": "resumable", "X-Goog-Upload-Command": "start",
+                "X-Goog-Upload-Header-Content-Length": str(len(data)), "X-Goog-Upload-Header-Content-Type": mime_type,
+            }, json={"file": {"display_name": display_name[:100]}})
+            url = start.headers.get("x-goog-upload-url")
+            if start.status_code >= 400 or not url:
+                raise LLMProviderError(f"Gagal menyiapkan upload audio ke AI ({start.status_code}).", code="ai_upload")
+            done = client.post(url, headers={"X-Goog-Upload-Offset": "0", "X-Goog-Upload-Command": "upload, finalize"},
+                               content=data)
+            if done.status_code >= 400:
+                raise LLMProviderError(f"Gagal mengupload audio ke AI ({done.status_code}).", code="ai_upload")
+            f = done.json().get("file", {})
+            for _ in range(30):
+                if f.get("state") in (None, "ACTIVE"):
+                    break
+                if f.get("state") == "FAILED":
+                    raise LLMProviderError("AI gagal memproses file audio.", code="ai_upload")
+                time.sleep(2)
+                f = client.get(FILES_API.format(name=f["name"]), headers={"x-goog-api-key": self._key}).json()
+            if not f.get("uri"):
+                raise LLMProviderError("AI tidak mengembalikan alamat file audio.", code="ai_upload")
+            return f["uri"]
+        except httpx.HTTPError as e:
+            raise LLMProviderError("Tidak bisa mengupload audio ke layanan AI.", retryable=True, code="ai_network") from e
+        finally:
+            if self._client is None:
+                client.close()
+
+    def _post(self, model: str, body: dict, timeout: int | None = None) -> dict:
+        client = self._client or httpx.Client(timeout=timeout or self._timeout)
         try:
             r = client.post(API.format(model=model), json=body, headers={"x-goog-api-key": self._key})
         except httpx.TimeoutException as e:
@@ -63,7 +99,11 @@ class GeminiProvider:
                             attachments: list[Attachment] | None = None) -> tuple[T, LLMUsage]:
         parts: list[dict] = [{"text": user_content}]
         for a in attachments or []:
-            parts.append({"inline_data": {"mime_type": a.mime_type, "data": base64.b64encode(a.data).decode()}})
+            if a.file_uri:
+                parts.append({"file_data": {"mime_type": a.mime_type, "file_uri": a.file_uri}})
+            else:
+                parts.append({"inline_data": {"mime_type": a.mime_type, "data": base64.b64encode(a.data).decode()}})
+        timeout = LONG_TIMEOUT if any(a.mime_type.startswith("audio/") for a in attachments or []) else None
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": parts}],
@@ -76,11 +116,11 @@ class GeminiProvider:
         model = self.model
         start = time.perf_counter()
         try:
-            data = self._post(model, body)
+            data = self._post(model, body, timeout)
         except LLMProviderError as e:
             if e.code == "ai_rate_limited" and self.fallback_model and self.fallback_model != model:
                 model = self.fallback_model
-                data = self._post(model, body)
+                data = self._post(model, body, timeout)
             else:
                 raise
         last_error: Exception | None = None
@@ -102,7 +142,7 @@ class GeminiProvider:
                         {"role": "user", "parts": [{"text": f"Output tidak valid terhadap skema: {str(e)[:500]}. "
                                                             "Kirim ulang JSON lengkap yang valid saja."}]},
                     ]
-                    data = self._post(model, body)
+                    data = self._post(model, body, timeout)
         raise LLMProviderError("AI mengembalikan format yang tidak valid.", retryable=True, code="ai_invalid_output",
                                details={"error": str(last_error)[:500]})
 

@@ -11,10 +11,11 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models import MediaAsset, MediaFolder, Question, User
+from app.models import Document, MediaAsset, MediaFolder, Question, User
 from app.models.enums import MediaKind
 from app.schemas.media import (
-    AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, FolderCrumb, FolderIn, FolderOut, FolderPatch,
+    AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, FolderCrumb, FolderDocument, FolderIn, FolderOut,
+    FolderPatch,
 )
 from app.services.question_service import visible_clause
 from app.services.storage import StorageError, get_storage, media_prefix, safe_name
@@ -95,9 +96,21 @@ def _folder_out(db: Session, folders: list[MediaFolder]) -> list[FolderOut]:
                              .group_by(MediaAsset.folder_id)).all())
     subs = dict(db.execute(select(MediaFolder.parent_id, func.count()).where(MediaFolder.parent_id.in_(ids))
                            .group_by(MediaFolder.parent_id)).all())
+    docs = dict(db.execute(select(Document.folder_id, func.count()).where(
+        Document.folder_id.in_(ids), Document.deleted_at.is_(None)).group_by(Document.folder_id)).all())
+    qs = dict(db.execute(select(Question.folder_id, func.count()).where(
+        Question.folder_id.in_(ids), Question.deleted_at.is_(None)).group_by(Question.folder_id)).all())
     return [FolderOut(id=f.id, parent_id=f.parent_id, name=f.name, description=f.description,
-                      asset_count=assets.get(f.id, 0), folder_count=subs.get(f.id, 0), created_at=f.created_at)
+                      asset_count=assets.get(f.id, 0), folder_count=subs.get(f.id, 0),
+                      document_count=docs.get(f.id, 0), question_count=qs.get(f.id, 0), created_at=f.created_at)
             for f in folders]
+
+
+def folder_name_map(db: Session, ids) -> dict[uuid.UUID, str]:
+    ids = {i for i in ids if i}
+    if not ids:
+        return {}
+    return dict(db.execute(select(MediaFolder.id, MediaFolder.name).where(MediaFolder.id.in_(ids))).all())
 
 
 def create_folder(db: Session, user: User, body: FolderIn) -> MediaFolder:
@@ -130,8 +143,13 @@ def delete_folder(db: Session, user: User, folder_id: uuid.UUID) -> None:
     f = own_folder(db, user, folder_id)
     busy = db.scalar(select(func.count()).select_from(MediaAsset).where(MediaAsset.folder_id == f.id)) or 0
     busy += db.scalar(select(func.count()).select_from(MediaFolder).where(MediaFolder.parent_id == f.id)) or 0
+    busy += db.scalar(select(func.count()).select_from(Document).where(
+        Document.folder_id == f.id, Document.deleted_at.is_(None))) or 0
+    busy += db.scalar(select(func.count()).select_from(Question).where(
+        Question.folder_id == f.id, Question.deleted_at.is_(None))) or 0
     if busy:
-        raise _err(409, "folder_not_empty", "Folder masih berisi file atau subfolder. Pindahkan atau hapus isinya dulu.")
+        raise _err(409, "folder_not_empty",
+                   "Folder masih berisi file, dokumen, soal, atau subfolder. Pindahkan atau hapus isinya dulu.")
     db.delete(f)
 
 
@@ -145,10 +163,26 @@ def browse(db: Session, user: User, folder_id: uuid.UUID | None, kind: MediaKind
     if kind:
         stmt = stmt.where(MediaAsset.kind == kind)
     assets = list(db.scalars(stmt.order_by(MediaAsset.title)))
+    documents: list[FolderDocument] = []
+    qcount = 0
+    if folder:
+        docs = list(db.scalars(select(Document).where(
+            Document.owner_id == user.id, Document.folder_id == folder.id, Document.deleted_at.is_(None))
+            .order_by(Document.created_at.desc())))
+        per_doc = dict(db.execute(select(Question.source_document_id, func.count()).where(
+            Question.source_document_id.in_([d.id for d in docs] or [uuid.uuid4()]), Question.deleted_at.is_(None))
+            .group_by(Question.source_document_id)).all())
+        documents = [FolderDocument(id=d.id, filename=d.original_filename, mime_type=d.mime_type,
+                                    status=str(d.status.value if hasattr(d.status, "value") else d.status),
+                                    page_count=d.page_count, question_count=per_doc.get(d.id, 0),
+                                    created_at=d.created_at) for d in docs]
+        qcount = db.scalar(select(func.count()).select_from(Question).where(
+            Question.folder_id == folder.id, Question.deleted_at.is_(None))) or 0
     return BrowseOut(
         folder=_folder_out(db, [folder])[0] if folder else None,
         path=[FolderCrumb(id=p.id, name=p.name) for p in _path(db, folder)] if folder else [],
-        folders=_folder_out(db, folders), assets=_assets_out(db, assets))
+        folders=_folder_out(db, folders), assets=_assets_out(db, assets), documents=documents,
+        question_count=qcount)
 
 
 # ------------------------------------------------------------------ asset
@@ -258,7 +292,12 @@ def patch_asset(db: Session, user: User, asset_id: uuid.UUID, body: AssetPatch) 
             own_folder(db, user, body.folder_id)
         a.folder_id = body.folder_id
     if body.transcript_ja is not None:
-        a.transcript_ja = body.transcript_ja.strip() or None
+        new = body.transcript_ja.strip() or None
+        if new != a.transcript_ja:
+            a.transcript_ja = new
+            # Skrip diedit manual: tandai sebagai tulisan user. Segmen AI dibuang agar tidak beda isi.
+            a.transcript_origin = "user" if new else None
+            a.transcript_segments = None
     if body.note is not None:
         a.note = body.note.strip() or None
     if body.duration_seconds is not None:

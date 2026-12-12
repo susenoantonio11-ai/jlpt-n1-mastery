@@ -22,7 +22,9 @@ from app.ai.extraction import (
 )
 from app.ai.providers import Attachment, LLMProviderError, get_provider
 from app.core.config import get_settings
-from app.models import Document, ExtractedQuestion, ExtractionJob, Question, QuestionOption, User
+from app.models import (
+    Document, ExtractedQuestion, ExtractionJob, MediaFolder, Question, QuestionExplanation, QuestionOption, User,
+)
 from app.models.enums import (
     AnswerOrigin, ContentOrigin, DocumentStatus, ExplanationKind, JobStatus, ReviewStatus, SourceType,
     VerificationStatus,
@@ -36,7 +38,8 @@ from app.services.document_reader import (
     ALLOWED_EXT, MIME_BY_EXT, DocumentReadError, Unit, ext_of, page_pdf_bytes, read_units, sniff_mime,
 )
 from app.services.rule_extractor import extract as rule_extract
-from app.services.storage import StorageError, get_storage, sha256, tmp_cache_path, user_prefix
+from app.services.figures import FigureError, crop_png
+from app.services.storage import StorageError, get_storage, media_prefix, sha256, tmp_cache_path, user_prefix
 
 log = logging.getLogger("app.imports")
 STEP_TIME_BUDGET_S = 150  # jangan mulai unit baru setelah ini (maxDuration function 300 dtk)
@@ -68,8 +71,12 @@ def config() -> ImportConfig:
     )
 
 
-def _register(db: Session, user: User, filename: str, data: bytes, key: str | None, backend: str) -> tuple[Document, bool]:
+def _register(db: Session, user: User, filename: str, data: bytes, key: str | None, backend: str,
+              folder_id: uuid.UUID | None = None) -> tuple[Document, bool]:
     s = get_settings()
+    if folder_id is not None:
+        from app.services.media_service import own_folder
+        own_folder(db, user, folder_id)
     if len(data) == 0:
         raise _err(422, "empty_file", "File kosong")
     if len(data) > s.max_upload_mb * 1024 * 1024:
@@ -86,6 +93,8 @@ def _register(db: Session, user: User, filename: str, data: bytes, key: str | No
     if existing is not None and existing.deleted_at is None:
         if key:  # file kembar yang baru diupload ke Blob tidak dipakai
             storage.delete(key)
+        if folder_id is not None and existing.folder_id is None:
+            existing.folder_id = folder_id
         return existing, True
     if key is None:
         key = storage.put(user.id, filename, data)
@@ -94,26 +103,30 @@ def _register(db: Session, user: User, filename: str, data: bytes, key: str | No
         existing.storage_key, existing.storage_backend = key, backend
         existing.original_filename, existing.mime_type, existing.size_bytes = filename[:255], mime, len(data)
         existing.status = DocumentStatus.UPLOADED
+        existing.folder_id = folder_id
         existing.created_at = datetime.now(UTC)
         doc = existing
     else:
         doc = Document(owner_id=user.id, original_filename=filename[:255], mime_type=mime, size_bytes=len(data),
-                       sha256=digest, storage_key=key, storage_backend=backend, status=DocumentStatus.UPLOADED)
+                       sha256=digest, storage_key=key, storage_backend=backend, status=DocumentStatus.UPLOADED,
+                       folder_id=folder_id)
         db.add(doc)
     db.flush()
     audit.record(db, "document.uploaded", user.id, "document", str(doc.id), meta={"size": len(data), "mime": mime})
     return doc, False
 
 
-def upload_direct(db: Session, user: User, filename: str, data: bytes) -> tuple[Document, bool]:
+def upload_direct(db: Session, user: User, filename: str, data: bytes,
+                  folder_id: uuid.UUID | None = None) -> tuple[Document, bool]:
     if get_settings().resolved_storage_backend == "unavailable":
         raise _err(503, "storage_not_configured", "Penyimpanan file (Vercel Blob) belum terhubung ke server API")
     if get_settings().resolved_storage_backend != "local":
         raise _err(400, "use_blob_upload", "Server memakai Vercel Blob. Upload lewat jalur client upload.")
-    return _register(db, user, filename, data, None, "local")
+    return _register(db, user, filename, data, None, "local", folder_id)
 
 
-def register_blob(db: Session, user: User, pathname: str, filename: str) -> tuple[Document, bool]:
+def register_blob(db: Session, user: User, pathname: str, filename: str,
+                  folder_id: uuid.UUID | None = None) -> tuple[Document, bool]:
     if get_settings().resolved_storage_backend != "vercel_blob":
         raise _err(400, "blob_disabled", "Vercel Blob belum dikonfigurasi di server")
     # File hanya boleh berasal dari folder milik user ini (token upload dibuat dengan prefix tersebut)
@@ -125,7 +138,7 @@ def register_blob(db: Session, user: User, pathname: str, filename: str) -> tupl
     except StorageError as e:
         raise _err(404, "blob_not_found", "File upload tidak ditemukan. Ulangi upload.") from e
     try:
-        return _register(db, user, filename, data, pathname, "vercel_blob")
+        return _register(db, user, filename, data, pathname, "vercel_blob", folder_id)
     except HTTPException:
         storage.delete(pathname)
         raise
@@ -195,9 +208,11 @@ def job_brief(job: ExtractionJob, counts: dict[str, int]) -> JobBrief:
     )
 
 
-def list_documents(db: Session, user: User) -> list[DocumentOut]:
-    docs = list(db.scalars(select(Document).where(Document.owner_id == user.id, Document.deleted_at.is_(None))
-                           .order_by(Document.created_at.desc()).limit(200)))
+def list_documents(db: Session, user: User, folder_id: uuid.UUID | None = None) -> list[DocumentOut]:
+    stmt = select(Document).where(Document.owner_id == user.id, Document.deleted_at.is_(None))
+    if folder_id is not None:
+        stmt = stmt.where(Document.folder_id == folder_id)
+    docs = list(db.scalars(stmt.order_by(Document.created_at.desc()).limit(200)))
     if not docs:
         return []
     jobs = list(db.scalars(select(ExtractionJob).where(ExtractionJob.document_id.in_([d.id for d in docs]))
@@ -209,11 +224,28 @@ def list_documents(db: Session, user: User) -> list[DocumentOut]:
     saved = dict(db.execute(select(Question.source_document_id, func.count()).where(
         Question.source_document_id.in_([d.id for d in docs]), Question.deleted_at.is_(None),
         Question.owner_id == user.id).group_by(Question.source_document_id)).all())
+    fids = {d.folder_id for d in docs if d.folder_id}
+    folders = dict(db.execute(select(MediaFolder.id, MediaFolder.name).where(MediaFolder.id.in_(fids))).all()) if fids else {}
     return [DocumentOut(id=d.id, original_filename=d.original_filename, mime_type=d.mime_type, size_bytes=d.size_bytes,
-                        page_count=d.page_count, status=d.status, created_at=d.created_at,
+                        page_count=d.page_count, status=d.status, created_at=d.created_at, folder_id=d.folder_id,
+                        folder_name=folders.get(d.folder_id) if d.folder_id else None,
                         latest_job=job_brief(latest[d.id], counts.get(latest[d.id].id, {})) if d.id in latest else None,
                         questions_saved=saved.get(d.id, 0))
             for d in docs]
+
+
+def move_document(db: Session, user: User, doc_id: uuid.UUID, folder_id: uuid.UUID | None, move_questions: bool) -> Document:
+    """Pindahkan dokumen ke folder. Bila move_questions, soal yang sudah disimpan dari dokumen ini ikut pindah."""
+    doc = own_document(db, user, doc_id)
+    if folder_id is not None:
+        from app.services.media_service import own_folder
+        own_folder(db, user, folder_id)
+    doc.folder_id = folder_id
+    if move_questions:
+        db.execute(update(Question).where(Question.source_document_id == doc.id, Question.owner_id == user.id)
+                   .values(folder_id=folder_id))
+    db.flush()
+    return doc
 
 
 def document_out(db: Session, user: User, doc: Document, duplicate: bool = False) -> DocumentOut:
@@ -244,7 +276,8 @@ def job_out(db: Session, job: ExtractionJob, doc: Document) -> JobOut:
 
 # ------------------------------------------------------------------ job
 
-def start_job(db: Session, user: User, doc_id: uuid.UUID, *, use_ai: bool, ai_consent: bool) -> ExtractionJob:
+def start_job(db: Session, user: User, doc_id: uuid.UUID, *, use_ai: bool, ai_consent: bool,
+              vision: bool = False) -> ExtractionJob:
     doc = own_document(db, user, doc_id)
     active = db.scalar(select(ExtractionJob).where(ExtractionJob.document_id == doc.id, ExtractionJob.status.in_(ACTIVE)))
     if active is not None:
@@ -255,7 +288,8 @@ def start_job(db: Session, user: User, doc_id: uuid.UUID, *, use_ai: bool, ai_co
         raise _err(422, "ai_consent_required", "Setujui pengiriman isi dokumen ke layanan AI, atau pilih mode tanpa AI")
     data = _load_bytes(doc)
     try:
-        units, page_count, warnings = read_units(data, doc.mime_type, s.max_pages_per_document)
+        units, page_count, warnings = read_units(data, doc.mime_type, s.max_pages_per_document,
+                                                 force_scan=vision and engine == "ai")
     except DocumentReadError as e:
         doc.status = DocumentStatus.FAILED
         raise _err(422, "unreadable", str(e)) from e
@@ -485,6 +519,7 @@ def _candidate_data(c: ExtractedQuestion) -> tuple[CandidateData | None, str | N
             passage_ja=d.get("passage_ja"), stem_ja=d["stem_ja"], target_text=(d.get("target_text") or None) and d["target_text"][:64],
             options=d.get("options", []), correct_position=ans.get("position") if ans.get("source") != "none" else None,
             answer_confirmed=False, explanation=d.get("explanation_from_source"),
+            figure_description=d.get("figure_description_id"), include_figure=bool(d.get("figure_box")),
         ), None
     except (ValueError, KeyError) as e:
         return None, f"Struktur hasil deteksi tidak lengkap: {str(e)[:200]}"
@@ -575,6 +610,8 @@ def approve(db: Session, user: User, ids: list[uuid.UUID], tags: list[str]) -> A
         )
         q = question_service.create_question(db, user, qin, source_type=SourceType.DOCUMENT, source_document_id=doc.id,
                                              source_page=c.page_number, answer_origin=origin)
+        q.folder_id = doc.folder_id  # soal masuk ke folder yang sama dengan dokumennya
+        _attach_figure(db, user, q, c, doc)
         if data.explanation:
             # Penjelasan dari dokumen sumber (atau hasil edit user) disimpan dengan asal yang jujur
             src_expl = c.detected.get("explanation_from_source")
@@ -587,6 +624,53 @@ def approve(db: Session, user: User, ids: list[uuid.UUID], tags: list[str]) -> A
     if created:
         audit.record(db, "import.approved", user.id, "extraction_job", None, meta={"count": len(created)})
     return ApproveOut(approved=len(created), question_ids=created, skipped=skipped)
+
+
+def candidate_figure(db: Session, user: User, cid: uuid.UUID) -> bytes:
+    """PNG potongan gambar soal untuk pratinjau di layar review."""
+    c, _, doc = _own_candidate(db, user, cid)
+    box = c.detected.get("figure_box")
+    if not box or not c.page_number:
+        raise _err(404, "no_figure", "Soal ini tidak punya gambar")
+    try:
+        return crop_png(_load_bytes(doc), doc.mime_type, c.page_number, box)
+    except FigureError as e:
+        raise _err(422, "figure_failed", str(e)) from e
+
+
+def _attach_figure(db: Session, user: User, q: Question, c: ExtractedQuestion, doc: Document) -> None:
+    """Simpan potongan gambar soal ke Media Library (folder dokumen) dan penjelasan isinya."""
+    data, _ = _candidate_data(c)
+    if data is None:
+        return
+    box = c.detected.get("figure_box")
+    if data.include_figure and box and c.page_number:
+        try:
+            png = crop_png(_load_bytes(doc), doc.mime_type, c.page_number, box)
+        except FigureError as e:
+            log.warning("figure crop gagal untuk kandidat %s: %s", c.id, e)
+            png = None
+        if png:
+            from app.models import MediaAsset
+            from app.models.enums import MediaKind
+            backend = get_settings().resolved_storage_backend
+            name = f"{doc.original_filename.rsplit('.', 1)[0]}-hal{c.page_number}-{c.detected.get('number') or c.sequence_no}.png"
+            key = get_storage(backend).put(user.id, name, png, prefix=media_prefix(user.id))
+            title = f"Gambar {c.detected.get('section') or ''} {c.detected.get('number') or ''} hal. {c.page_number}".replace("  ", " ")
+            asset = MediaAsset(owner_id=user.id, folder_id=doc.folder_id, kind=MediaKind.IMAGE, title=title.strip()[:160],
+                               filename=name[:255], mime_type="image/png", size_bytes=len(png), storage_backend=backend,
+                               storage_key=key, note=f"Dipotong otomatis dari {doc.original_filename}"[:255])
+            db.add(asset)
+            db.flush()
+            q.image_asset_id = asset.id
+    if data.figure_description:
+        src = c.detected.get("figure_description_id")
+        origin = ContentOrigin.AI_GENERATED if data.figure_description == src else ContentOrigin.USER
+        db.add(QuestionExplanation(
+            question_id=q.id, kind=ExplanationKind.IMAGE_DESCRIPTION, language="id",
+            content={"text": data.figure_description}, origin=origin, created_by=user.id,
+            verification_status=VerificationStatus.NEEDS_REVIEW if origin == ContentOrigin.AI_GENERATED else VerificationStatus.VERIFIED,
+            llm_model=c.detected.get("_model") if origin == ContentOrigin.AI_GENERATED else None))
 
 
 def reject(db: Session, user: User, ids: list[uuid.UUID]) -> int:

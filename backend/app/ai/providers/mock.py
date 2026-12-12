@@ -15,8 +15,15 @@ class MockProvider:
         if schema is ExtractionResult:
             from app.services.rule_extractor import extract
             if attachments:
-                return ExtractionResult(transcribed_text="", questions=[],
-                                        notes="Provider mock tidak bisa membaca gambar."), LLMUsage(0, 0, self.model)
+                # Tiruan OCR: satu soal choukai bergambar per halaman, agar alur potong gambar bisa diuji
+                from app.ai.extraction import DetectedAnswer, DetectedQuestion
+                q = DetectedQuestion(
+                    number="1", section="問題1", category="listening", question_type="listening_task",
+                    stem_ja="[MOCK] 1番 男の人はこのあと何をしますか。", options=["1", "2", "3", "4"],
+                    answer=DetectedAnswer(source="none"), confidence=0.5,
+                    figure_description_id="[MOCK] Empat gambar: 1 kantor pos, 2 bank, 3 toko buku, 4 stasiun.",
+                    figure_box=[100, 100, 600, 900])
+                return ExtractionResult(transcribed_text="[MOCK] 1番", questions=[q]), LLMUsage(0, 0, self.model)
             body = user_content.split("<document>", 1)[-1].rsplit("</document>", 1)[0]
             res = extract(body)
             for q in res.questions:
@@ -24,5 +31,9 @@ class MockProvider:
                     # Tiruan perilaku AI: memberi saran jawaban yang WAJIB diverifikasi
                     q.answer.position, q.answer.source = 1, "ai_suggested"
             return res, LLMUsage(len(user_content), 0, self.model)
+        from app.ai.transcription import Transcript
+        if schema is Transcript:
+            from app.ai.mock_enrichment import mock_transcript
+            return mock_transcript(), LLMUsage(0, 0, self.model)
         from app.ai.mock_enrichment import mock_for
         return mock_for(schema, user_content), LLMUsage(len(user_content), 0, self.model)

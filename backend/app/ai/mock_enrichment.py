@@ -44,6 +44,7 @@ def mock_for(schema, user_content: str):
                 question_focus_id="[MOCK] Fokus soal.", evidence_ja="[MOCK]", evidence_id="[MOCK] Bukti.",
                 signal_words=["しかし"],
             ) if "<category>reading" in user_content else None,
+            image_explanation_id="[MOCK] Gambar menunjukkan empat tempat." if "<image_attached/>" in user_content else None,
             confidence=0.5,
         )
     if schema is AssistResult:
@@ -54,3 +55,12 @@ def mock_for(schema, user_content: str):
         last = user_content.rsplit("<student>", 1)[-1].split("</student>", 1)[0].strip()
         return TutorReply(reply=f"[MOCK] Kamu bertanya: {last[:200]}")
     raise NotImplementedError(f"Mock untuk {schema.__name__} belum tersedia")
+
+
+def mock_transcript():
+    from app.ai.transcription import Segment, Transcript, TranscriptVocab
+    return Transcript(
+        segments=[Segment(start=0, end=1.0, speaker="女", text_ja="[MOCK] すみません、会議室はどこですか。"),
+                  Segment(start=1.0, end=2.0, speaker="男", text_ja="[MOCK] 三階の奥です。")],
+        vocabulary=[TranscriptVocab(word="会議室", reading="かいぎしつ", meaning_id="[MOCK] ruang rapat")],
+        summary_id="[MOCK] Seorang perempuan menanyakan letak ruang rapat.")

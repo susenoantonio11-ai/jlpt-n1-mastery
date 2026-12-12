@@ -71,6 +71,7 @@ class ExplanationKind(StrEnum):
     EXAM_STRATEGY = "exam_strategy"
     SIMILAR_PATTERNS = "similar_patterns"
     EXAMPLES = "examples"
+    IMAGE_DESCRIPTION = "image_description"  # penjelasan isi gambar/ilustrasi soal
 
 
 class DocumentStatus(StrEnum):

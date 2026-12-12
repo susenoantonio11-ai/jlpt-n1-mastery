@@ -15,7 +15,8 @@ T = TypeVar("T", bound=BaseModel)
 @dataclass(frozen=True)
 class Attachment:
     mime_type: str
-    data: bytes
+    data: bytes = b""
+    file_uri: str | None = None  # file yang sudah diupload ke provider (mis. Gemini Files API) untuk audio besar
 
 
 @dataclass(frozen=True)

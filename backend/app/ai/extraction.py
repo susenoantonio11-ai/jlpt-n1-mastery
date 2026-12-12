@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.models.enums import Category
 
-PROMPT_VERSION = "extract-v1"
+PROMPT_VERSION = "extract-v2"
 
 AnswerSource = Literal["document", "ai_suggested", "none"]
 
@@ -39,6 +39,13 @@ class DetectedQuestion(BaseModel):
     options: list[str] = Field(description="Pilihan jawaban persis seperti di dokumen, tanpa nomor urut")
     answer: DetectedAnswer
     explanation_from_source: str | None = Field(default=None, description="Penjelasan yang TERTULIS di dokumen, bila ada")
+    figure_description_id: str | None = Field(default=None, description=(
+        "Bila soal memakai gambar/ilustrasi/tabel/grafik/peta: jelaskan isinya secara rinci dalam Bahasa Indonesia, "
+        "termasuk isi tiap pilihan bila pilihannya berupa gambar, sehingga soal bisa dipahami tanpa melihat gambar. "
+        "null bila tidak ada gambar"))
+    figure_box: list[int] | None = Field(default=None, description=(
+        "Kotak gambar soal pada halaman, [ymin, xmin, ymax, xmax] skala 0-1000. Hanya untuk input gambar/scan. "
+        "null bila tidak ada gambar"))
     confidence: float = Field(ge=0, le=1, description="Keyakinan bahwa soal dan pilihan terbaca dan terstruktur benar")
     uncertain_spans: list[str] = Field(default_factory=list, description="Potongan teks yang mungkin salah baca (OCR)")
 
@@ -46,6 +53,14 @@ class DetectedQuestion(BaseModel):
     @classmethod
     def _opts(cls, v: list[str]) -> list[str]:
         return [o.strip() for o in v if o and o.strip()][:6]
+
+    @field_validator("figure_box")
+    @classmethod
+    def _box(cls, v: list[int] | None) -> list[int] | None:
+        if not v or len(v) != 4:
+            return None
+        y0, x0, y1, x1 = (max(0, min(1000, int(n))) for n in v)
+        return [y0, x0, y1, x1] if y1 - y0 >= 20 and x1 - x0 >= 20 else None
 
 
 class AnswerKeyEntry(BaseModel):
@@ -80,6 +95,9 @@ Aturan wajib:
 8. confidence rendah (< 0.6) bila teks sulit dibaca, soal terpotong di tepi halaman, atau struktur tidak jelas. Isi uncertain_spans dengan potongan yang meragukan.
 9. Soal yang terpotong (lanjut ke halaman berikutnya) tetap dimasukkan dengan confidence rendah.
 10. Bila tidak ada soal, kembalikan questions kosong. Jangan mengarang soal.
+11. Gambar soal: bila soal memakai gambar (ilustrasi, tabel, grafik, peta, pilihan bergambar), isi figure_description_id dengan penjelasan isi gambar yang rinci dan netral (jangan menyebut jawaban), dan untuk input gambar/scan isi figure_box dengan kotak gambar itu.
+12. Pilihan bergambar: bila pilihan berupa gambar tanpa teks, isi options dengan nomornya ("1", "2", "3", "4") dan jelaskan isi tiap gambar di figure_description_id.
+13. Choukai (聴解): lembar soal biasanya hanya berisi pilihan dan gambar. Bila pertanyaan tidak tertulis, isi stem_ja dengan instruksi singkat seperti tertulis di lembar (mis. 「1番」 atau kalimat pertanyaannya bila ada). Skrip audio (スクリプト) bila tertulis dimasukkan ke passage_ja soal yang sesuai.
 """
 
 

@@ -85,6 +85,15 @@ def delete_asset(asset_id: uuid.UUID, user: CurrentUser, db: DbSession):
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.post("/assets/{asset_id}/transcribe", response_model=AssetOut)
+def transcribe(asset_id: uuid.UUID, user: CurrentUser, db: DbSession, overwrite: bool = False):
+    """Transkripsi audio dengan AI (segmen bertimestamp + kosakata). Memakai kuota provider AI."""
+    from app.services import ai_service
+    a = ai_service.transcribe(db, user, asset_id, overwrite)
+    db.commit()
+    return svc.asset_out(db, a)
+
+
 @router.get("/assets/{asset_id}/locate", response_model=AssetLocation)
 def locate(asset_id: uuid.UUID, user: CurrentUser, db: DbSession):
     """Dipakai route Next.js /api/media/{id} untuk membuat URL Blob bertanda tangan berumur pendek."""

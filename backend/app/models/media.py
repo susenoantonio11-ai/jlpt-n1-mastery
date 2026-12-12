@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -11,6 +11,7 @@ from app.models.enums import MediaKind, str_enum
 
 
 class MediaFolder(TimestampMixin, Base):
+    """Folder bersama: berisi audio/gambar, dokumen import, dan soal Question Bank (questions.folder_id)."""
     __tablename__ = "media_folders"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -36,5 +37,9 @@ class MediaAsset(TimestampMixin, Base):
     duration_seconds: Mapped[float | None] = mapped_column(sa.Float)
     transcript_ja: Mapped[str | None] = mapped_column(sa.Text, comment="Skrip audio (opsional), dari sumber atau diketik user")
     note: Mapped[str | None] = mapped_column(sa.String(255), comment="Catatan bebas, mis. sumber buku atau tahun")
+    transcript_segments: Mapped[list | None] = mapped_column(JSONB, comment="[{start, end, speaker, text_ja}] detik")
+    transcript_vocab: Mapped[list | None] = mapped_column(JSONB, comment="[{word, reading, meaning_id, note_id}]")
+    transcript_origin: Mapped[str | None] = mapped_column(sa.String(16), comment="ai_generated | user")
+    transcript_model: Mapped[str | None] = mapped_column(sa.String(64))
 
     __table_args__ = (sa.Index("ix_media_assets_owner_folder", "owner_id", "folder_id"),)

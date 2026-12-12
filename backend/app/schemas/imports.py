@@ -21,6 +21,12 @@ class ImportConfig(BaseModel):
 class BlobRegisterIn(BaseModel):
     pathname: str = Field(min_length=1, max_length=512)
     filename: str = Field(min_length=1, max_length=255)
+    folder_id: uuid.UUID | None = None
+
+
+class DocumentMoveIn(BaseModel):
+    folder_id: uuid.UUID | None = None
+    move_questions: bool = True
 
 
 class JobBrief(BaseModel):
@@ -47,6 +53,8 @@ class DocumentOut(BaseModel):
     page_count: int | None
     status: DocumentStatus
     created_at: datetime
+    folder_id: uuid.UUID | None = None
+    folder_name: str | None = None
     duplicate: bool = False
     latest_job: JobBrief | None = None
     questions_saved: int = 0
@@ -56,6 +64,8 @@ class StartJobIn(BaseModel):
     rights_confirmed: bool
     use_ai: bool = True
     ai_consent: bool = False
+    # Baca setiap halaman PDF sebagai gambar agar ilustrasi/pilihan bergambar (mis. choukai) ikut terbaca
+    vision: bool = False
 
     @model_validator(mode="after")
     def _check(self):
@@ -99,6 +109,9 @@ class CandidateData(BaseModel):
     answer_confirmed: bool = False
     explanation: str | None = Field(default=None, max_length=20000)
     difficulty: int = Field(default=3, ge=1, le=5)
+    # Gambar soal: penjelasan isi gambar (dibuat AI saat ekstraksi, bisa diedit) dan apakah potongan gambar disimpan
+    figure_description: str | None = Field(default=None, max_length=4000)
+    include_figure: bool = True
 
     @field_validator("options")
     @classmethod

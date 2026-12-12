@@ -6,7 +6,8 @@ from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile, 
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import get_settings
 from app.schemas.imports import (
-    ApproveIn, ApproveOut, BlobRegisterIn, CandidateData, CandidateList, CandidateOut, DocumentOut, ImportConfig, JobOut,
+    ApproveIn, ApproveOut, BlobRegisterIn, CandidateData, CandidateList, CandidateOut, DocumentMoveIn, DocumentOut,
+    ImportConfig, JobOut,
     RejectIn, StartJobIn,
 )
 from app.services import import_service as svc
@@ -20,26 +21,40 @@ def import_config(user: CurrentUser):
 
 
 @router.get("/documents", response_model=list[DocumentOut])
-def list_documents(user: CurrentUser, db: DbSession):
-    return svc.list_documents(db, user)
+def list_documents(user: CurrentUser, db: DbSession, folder_id: uuid.UUID | None = None):
+    return svc.list_documents(db, user, folder_id)
 
 
 @router.post("/documents", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
-async def upload_document(user: CurrentUser, db: DbSession, file: UploadFile = File(...), filename: str | None = Form(default=None)):
+async def upload_document(user: CurrentUser, db: DbSession, file: UploadFile = File(...), filename: str | None = Form(default=None),
+                          folder_id: uuid.UUID | None = Form(default=None)):
     limit = get_settings().max_upload_mb * 1024 * 1024
     data = await file.read(limit + 1)
     if len(data) > limit:
         raise HTTPException(413, detail={"code": "file_too_large", "message": f"Ukuran file maksimal {get_settings().max_upload_mb} MB"})
-    doc, dup = svc.upload_direct(db, user, (filename or file.filename or "dokumen")[:255], data)
+    doc, dup = svc.upload_direct(db, user, (filename or file.filename or "dokumen")[:255], data, folder_id)
     db.commit()
     return svc.document_out(db, user, doc, duplicate=dup)
 
 
 @router.post("/documents/blob", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
 def register_blob(body: BlobRegisterIn, user: CurrentUser, db: DbSession):
-    doc, dup = svc.register_blob(db, user, body.pathname, body.filename)
+    doc, dup = svc.register_blob(db, user, body.pathname, body.filename, body.folder_id)
     db.commit()
     return svc.document_out(db, user, doc, duplicate=dup)
+
+
+@router.get("/candidates/{cid}/figure")
+def candidate_figure(cid: uuid.UUID, user: CurrentUser, db: DbSession):
+    png = svc.candidate_figure(db, user, cid)
+    return Response(content=png, media_type="image/png", headers={"cache-control": "private, max-age=300"})
+
+
+@router.patch("/documents/{doc_id}", response_model=DocumentOut)
+def move_document(doc_id: uuid.UUID, body: DocumentMoveIn, user: CurrentUser, db: DbSession):
+    doc = svc.move_document(db, user, doc_id, body.folder_id, body.move_questions)
+    db.commit()
+    return svc.document_out(db, user, doc)
 
 
 @router.get("/documents/{doc_id}", response_model=DocumentOut)
@@ -72,7 +87,7 @@ def delete_document(doc_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 @router.post("/documents/{doc_id}/jobs", response_model=JobOut, status_code=status.HTTP_201_CREATED)
 def start_job(doc_id: uuid.UUID, body: StartJobIn, user: CurrentUser, db: DbSession):
-    job = svc.start_job(db, user, doc_id, use_ai=body.use_ai, ai_consent=body.ai_consent)
+    job = svc.start_job(db, user, doc_id, use_ai=body.use_ai, ai_consent=body.ai_consent, vision=body.vision)
     db.commit()
     job, doc = svc.own_job(db, user, job.id)
     return svc.job_out(db, job, doc)

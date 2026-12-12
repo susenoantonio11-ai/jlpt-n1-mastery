@@ -21,6 +21,9 @@ class AnthropicProvider:
                             attachments: list[Attachment] | None = None) -> tuple[T, LLMUsage]:
         content: list[dict] = []
         for a in attachments or []:
+            if a.mime_type.startswith("audio/"):
+                raise LLMProviderError("Provider AI ini belum mendukung transkripsi audio. Pakai Gemini.",
+                                       code="ai_unsupported")
             data = base64.standard_b64encode(a.data).decode()
             if a.mime_type == "application/pdf":
                 content.append({"type": "document", "source": {"type": "base64", "media_type": a.mime_type, "data": data}})
