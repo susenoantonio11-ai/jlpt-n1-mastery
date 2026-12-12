@@ -175,7 +175,7 @@ export function RecentCollected({ kind }: { kind: CollectKind }) {
         {items.map(({ card, sentence, source }) => (
           <Link
             key={card.id}
-            href={kind === "kanji" ? `/library/kanji/${encodeURIComponent(card.term)}` : `/library/vocabulary?word=${encodeURIComponent(card.term)}`}
+            href={kind === "kanji" ? `/library/kanji/${encodeURIComponent(card.term)}` : `/library/vocabulary?tab=my&q=${encodeURIComponent(card.term)}`}
             className="hover:bg-muted/50 w-48 shrink-0 rounded-md border p-2"
             title={sentence ?? undefined}
           >

@@ -166,8 +166,8 @@ await page.waitForSelector("text=Konteks baru ditambahkan ke 周囲");
 pass(5, "周囲 terdeteksi sudah ada, user memilih Tambah konteks sumber, tidak ada kartu ganda");
 
 // TEST 8 + 6: muncul di library tanpa refresh, tetap ada setelah reload, konteks bacaan tersimpan
-await page.goto(`${B}/library/vocabulary`);
-await page.waitForSelector("[data-testid=recent-collected] >> text=周囲");
+await page.goto(`${B}/library/vocabulary?tab=my`);
+await page.waitForSelector("[data-testid=word-row] >> text=周囲");
 await page.goto(`${B}/library/vocabulary?word=${encodeURIComponent("周囲")}`);
 await page.reload();
 await page.waitForSelector("[data-testid=collection-contexts] li >> nth=1");
@@ -194,7 +194,7 @@ await page.waitForSelector("[data-testid=collection-panel]");
 if ((await page.inputValue("[data-testid=collection-status]")) !== "learning") throw new Error("status tidak tersimpan");
 await page.screenshot({ path: `${out}/c-06-kanji-detail-collection.png`, fullPage: true });
 // entri baru muncul di halaman library yang sedang terbuka (tanpa refresh)
-await page.goto(`${B}/library/vocabulary`);
+await page.goto(`${B}/library/vocabulary?tab=my&view=found`);
 await page.waitForSelector("[data-testid=vocab-list]");
 await page.evaluate(() => {
   const z = document.createElement("p");
@@ -208,7 +208,8 @@ await page.click("[data-testid=collect-vocab]");
 await page.waitForSelector("[data-testid=collect-ai-label]");
 await page.click("[data-testid=collect-save]");
 await page.waitForSelector("[data-testid=vocab-list] >> text=停滞");
-await page.waitForSelector("[data-testid=recent-collected] >> text=停滞");
+await page.reload();
+await page.waitForSelector("[data-testid=vocab-list] >> text=停滞");
 pass(8, "entri baru langsung muncul di library yang sedang terbuka (tanpa refresh) dan tetap ada setelah reload");
 await ctx.close();
 

@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { VocabularyLibrary } from "@/components/library/vocabulary-library";
+import { VocabLibrary } from "@/components/vocab/vocab-library";
 
-export const metadata: Metadata = { title: "Kosakata Library" };
+export const metadata: Metadata = { title: "Vocabulary Library" };
 
 export default function Page() {
   return (
     <Suspense fallback={null}>
-      <VocabularyLibrary />
+      <VocabLibrary />
     </Suspense>
   );
 }

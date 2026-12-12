@@ -109,7 +109,7 @@ step("detail soal: gambar dan penjelasan gambar tampil");
 await page.screenshot({ path: `${out}/p8-06-question-image.png`, fullPage: true });
 
 // 4. Library
-await page.goto(`${B}/library/vocabulary`);
+await page.goto(`${B}/library/vocabulary?tab=my&view=found`);
 await page.waitForSelector("[data-testid=vocab-list] li");
 await page.locator("[data-testid=vocab-list] li button").first().click();
 await page.getByRole("dialog").getByText(/Muncul di soal/).waitFor();

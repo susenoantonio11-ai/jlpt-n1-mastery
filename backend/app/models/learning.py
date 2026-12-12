@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
 from app.models.enums import (
-    ChatRole, CollectionSource, CollectionStatus, ContentOrigin, ExamKind, ExamStatus, LearningItemType, PlanItemKind, PracticeMode, StudyCardKind, str_enum,
+    ChatRole, CollectionSource, CollectionStatus, ContentOrigin, ExamKind, ExamStatus, LearningItemType, PlanItemKind, PracticeMode, StudyCardKind, VocabSource, str_enum,
 )
 
 
@@ -195,8 +195,16 @@ class StudyCard(TimestampMixin, Base):
     bookmarked: Mapped[bool] = mapped_column(sa.Boolean, default=False, server_default=sa.false(), nullable=False)
     difficulty: Mapped[int | None] = mapped_column(sa.SmallInteger)
     tags: Mapped[list[str]] = mapped_column(ARRAY(sa.String(40)), default=list, server_default="{}", nullable=False)
+    # Vocabulary Library: kaitan ke database JLPT (master), level, set pribadi, dan sumber (manual/otomatis).
+    vocabulary_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("vocabulary.id", ondelete="SET NULL"))
+    jlpt_level: Mapped[int | None] = mapped_column(sa.ForeignKey("jlpt_levels.level"))
+    set_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("vocab_sets.id", ondelete="SET NULL"), index=True)
+    vocab_source: Mapped[VocabSource] = mapped_column(str_enum(VocabSource, "vocab_source"), default=VocabSource.MANUAL,
+                                                      server_default="manual", nullable=False)
 
     __table_args__ = (
+        sa.Index("uq_study_cards_user_vocabulary", "user_id", "vocabulary_id", unique=True,
+                 postgresql_where=sa.text("vocabulary_id IS NOT NULL")),
         sa.CheckConstraint("difficulty IS NULL OR difficulty BETWEEN 1 AND 5", name="difficulty_range"),
         sa.UniqueConstraint("user_id", "kind", "term", "reading", name="uq_study_cards_user_kind_term"),
         sa.Index("ix_study_cards_user_kind", "user_id", "kind"),

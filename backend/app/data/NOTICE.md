@@ -23,3 +23,19 @@ rn=nama radikal (Inggris), w=[kata, bacaan, arti Inggris] kata umum dari JMdict.
 - Skrip pembuat: `backend/scripts/data_build/build_vocab_ref.py`.
 
 Kolom entri: k=bentuk kanji, r=bacaan, p=kelas kata ringkas, g=arti Inggris per makna, c=1 bila umum, j=level JLPT perkiraan.
+
+# Sumber data database kosakata JLPT (`jlpt_vocab.json`, Vocabulary Library)
+
+- Daftar kata dan level JLPT N5-N1: CSV `src/n1..n5.csv` dari github.com/jamsinclair/open-anki-jlpt-decks (MIT), berbasis
+  daftar Jonathan Waller (tanos.co.uk). Kata yang muncul di dua level memakai level termudah. Perkiraan, bukan daftar resmi.
+- Arti Inggris, kelas kata, dan pita frekuensi (tag JMdict nfXX/news/ichi, untuk urutan dalam set): **JMdict** (EDRDG,
+  CC BY-SA 4.0) dari paket PyPI `jamdict-data` 1.5. File ini turunan, jadi CC BY-SA 4.0.
+- Contoh kalimat + terjemahan Inggris: **Tanaka Corpus / Tatoeba** (CC BY 2.0 FR), dari crate `tanaka` 0.1.0 (crates.io) yang
+  mendistribusikan ulang `examples.utf` tanpa perubahan. Dipilih kalimat bertanda "~" (contoh yang sudah dicek) bila ada.
+  Kolom `x.id` = nomor kalimat Tatoeba (Jepang_Inggris).
+- Bacaan hiragana contoh kalimat: SudachiPy (analisis otomatis, bisa keliru, mis. 私 dibaca わたくし).
+- Arti dan terjemahan Indonesia TIDAK ada di file ini. Diisi AI saat user menekan "Lengkapi arti Indonesia" (berlabel).
+- Skrip pembuat: `backend/scripts/data_build/build_jlpt_vocab.py`.
+
+Kolom entri: t=kata, r=bacaan, l=level (1=N1), g=arti Inggris per makna, p=kelas kata, f=pita frekuensi (kecil = sering),
+s=nomor entri JMdict, x=contoh {ja, en, id, r=bacaan}.

@@ -29,7 +29,7 @@ FUNC_POS = {"助詞", "助動詞", "補助記号", "空白", "記号"}
 SUDACHI_POS = {"名詞": "noun", "動詞": "verb", "形容詞": "i-adj", "形状詞": "na-adj", "副詞": "adverb",
                "連体詞": "pre-noun", "接続詞": "conjunction", "感動詞": "interjection", "代名詞": "pronoun",
                "接尾辞": "suffix", "接頭辞": "prefix"}
-LIB_URL = {"vocabulary": "/library/vocabulary?word={term}", "kanji": "/library/kanji/{term}"}
+LIB_URL = {"vocabulary": "/library/vocabulary?tab=my&q={term}", "kanji": "/library/kanji/{term}"}
 
 
 def _clean(text: str) -> str:
@@ -317,6 +317,18 @@ def _note_form(card: StudyCard, selected: str) -> None:
         card.details = d
 
 
+def _link_vocab(db: Session, user: User, card: StudyCard, body: SaveIn) -> None:
+    """Kosakata yang disimpan dari Bank Soal/teks ikut masuk Vocabulary Library: level dari pilihan user, set pribadi,
+    tautan ke database JLPT bila katanya ada, dan rujukan ke soal asalnya."""
+    if card.kind != StudyCardKind.VOCABULARY:
+        return
+    from app.services import vocab_service
+    if body.jlpt and body.action in ("create", "update"):
+        if card.jlpt_level != body.jlpt:
+            card.jlpt_level, card.set_id = body.jlpt, None
+    vocab_service.link_card(db, user, card, body.context.question_id if body.context else None)
+
+
 def save(db: Session, user: User, body: SaveIn) -> SaveOut:
     term, reading = body.term.strip(), body.reading.strip()
     if body.kind == "kanji" and (len(term) != 1 or not KANJI_RE.match(term)):
@@ -339,6 +351,7 @@ def save(db: Session, user: User, body: SaveIn) -> SaveOut:
         db.add(card)
         db.flush()
         added = _add_context(db, user, card, body.context)
+        _link_vocab(db, user, card, body)
         db.flush()
         return SaveOut(card=card_out(db, user, card), created=True, action="create", context_added=added, library_url=url)
 
@@ -367,6 +380,7 @@ def save(db: Session, user: User, body: SaveIn) -> SaveOut:
         d["examples"] = exs[:15]
         card.details = d
     added = _add_context(db, user, card, body.context)
+    _link_vocab(db, user, card, body)
     db.flush()
     return SaveOut(card=card_out(db, user, card), created=False, action=body.action, context_added=added, library_url=url)
 
