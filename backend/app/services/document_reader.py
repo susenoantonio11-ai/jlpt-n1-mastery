@@ -2,6 +2,7 @@
 
 - PDF: teks per halaman via pypdf. Halaman dengan teks Jepang terlalu sedikit dianggap hasil scan
   dan dikirim ke AI vision (OCR) per halaman.
+- XLSX: setiap baris sheet menjadi satu paragraf (sel dipisah spasi lebar), nomor "halaman" = nomor sheet.
 - DOCX/PPTX/TXT: teks (paragraf, tabel, slide) dipotong per ~6.000 karakter di batas paragraf.
 - DOC (Word 97-2003): ekstraksi teks kasar dari stream UTF-16. Hasilnya perkiraan, disarankan konversi ke DOCX.
 - JPG/PNG: satu unit vision.
@@ -19,6 +20,7 @@ MIME_BY_EXT = {
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "doc": "application/msword",
     "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "txt": "text/plain",
     "jpg": "image/jpeg",
     "jpeg": "image/jpeg",
@@ -60,9 +62,9 @@ def sniff_mime(data: bytes, filename: str) -> str:
     if data.startswith(b"\xff\xd8\xff"):
         return MIME_BY_EXT["jpg"]
     if data.startswith(b"PK\x03\x04"):
-        if ext in ("docx", "pptx"):
+        if ext in ("docx", "pptx", "xlsx"):
             return MIME_BY_EXT[ext]
-        raise DocumentReadError("File ZIP tidak dikenali sebagai DOCX/PPTX")
+        raise DocumentReadError("File ZIP tidak dikenali sebagai DOCX/PPTX/XLSX")
     if data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
         if ext == "doc":
             return MIME_BY_EXT["doc"]
@@ -70,7 +72,7 @@ def sniff_mime(data: bytes, filename: str) -> str:
     if ext == "txt":
         decode_text(data)  # validasi bisa didecode
         return MIME_BY_EXT["txt"]
-    raise DocumentReadError("Format file tidak didukung. Gunakan PDF, DOCX, DOC, PPTX, TXT, JPG, atau PNG.")
+    raise DocumentReadError("Format file tidak didukung. Gunakan PDF, DOCX, DOC, PPTX, XLSX, TXT, JPG, atau PNG.")
 
 
 def decode_text(data: bytes) -> str:
@@ -206,6 +208,12 @@ def read_units(data: bytes, mime: str, max_pages: int, force_scan: bool = False)
                         paras.append((n, "　".join(c.text.strip() for c in row.cells if c.text.strip())))
         return _chunk(paras), len(prs.slides), warnings
 
+    if mime == MIME_BY_EXT["xlsx"]:
+        rows, n_sheets = _xlsx_rows(data, max_pages)
+        if n_sheets > max_pages:
+            warnings.append(f"Hanya {max_pages} sheet pertama yang diproses.")
+        return _chunk(rows), n_sheets, warnings
+
     if mime == MIME_BY_EXT["txt"]:
         text = decode_text(data)
         return _chunk([(1, p) for p in text.split("\n")]), None, warnings
@@ -218,6 +226,74 @@ def read_units(data: bytes, mime: str, max_pages: int, force_scan: bool = False)
         return _chunk([(1, p) for p in text.split("\n")]), None, warnings
 
     raise DocumentReadError("Format file tidak didukung")
+
+
+XLSX_MAX_XML_BYTES = 30 * 1024 * 1024  # batas isi XML yang dibaca (cegah zip bomb)
+
+
+def _xlsx_rows(data: bytes, max_sheets: int) -> tuple[list[tuple[int, str]], int]:
+    """Baca teks sel XLSX tanpa dependensi tambahan (zipfile + ElementTree).
+    Mengembalikan [(nomor_sheet, teks_baris)] dan jumlah sheet. Rumus tidak dihitung: dipakai nilai cache-nya."""
+    import zipfile
+    from xml.etree import ElementTree as ET
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    rel_ns = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as e:
+        raise DocumentReadError("XLSX rusak atau tidak bisa dibaca") from e
+    names = set(z.namelist())
+
+    def read(name: str) -> bytes:
+        info = z.getinfo(name)
+        if info.file_size > XLSX_MAX_XML_BYTES:
+            raise DocumentReadError("Isi XLSX terlalu besar untuk diproses")
+        return z.read(name)
+
+    shared: list[str] = []
+    if "xl/sharedStrings.xml" in names:
+        root = ET.fromstring(read("xl/sharedStrings.xml"))
+        for si in root.iter(f"{ns}si"):
+            shared.append("".join(t.text or "" for t in si.iter(f"{ns}t")))
+    # Urutan sheet sesuai workbook.xml (bukan urutan file di zip)
+    sheet_files: list[str] = []
+    try:
+        wb = ET.fromstring(read("xl/workbook.xml"))
+        rels = ET.fromstring(read("xl/_rels/workbook.xml.rels"))
+        target = {r.get("Id"): r.get("Target", "") for r in rels}
+        for sh in wb.iter(f"{ns}sheet"):
+            t = target.get(sh.get(f"{rel_ns}id"), "")
+            t = t.lstrip("/")
+            sheet_files.append(t if t.startswith("xl/") else f"xl/{t}")
+    except (KeyError, ET.ParseError):
+        sheet_files = sorted(n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml$", n))
+    if not sheet_files:
+        raise DocumentReadError("XLSX tidak berisi sheet")
+    rows: list[tuple[int, str]] = []
+    for n, name in enumerate(sheet_files[:max_sheets], start=1):
+        if name not in names:
+            continue
+        try:
+            root = ET.fromstring(read(name))
+        except ET.ParseError as e:
+            raise DocumentReadError("Sheet XLSX rusak") from e
+        for row in root.iter(f"{ns}row"):
+            cells = []
+            for c in row.iter(f"{ns}c"):
+                typ = c.get("t")
+                if typ == "inlineStr":
+                    val = "".join(t.text or "" for t in c.iter(f"{ns}t"))
+                else:
+                    v = c.find(f"{ns}v")
+                    val = v.text if v is not None and v.text else ""
+                    if typ == "s" and val.isdigit() and int(val) < len(shared):
+                        val = shared[int(val)]
+                val = (val or "").strip()
+                if val:
+                    cells.append(val)
+            if cells:
+                rows.append((n, "　".join(cells)))
+    return rows, len(sheet_files)
 
 
 def _doc_text(data: bytes) -> str:

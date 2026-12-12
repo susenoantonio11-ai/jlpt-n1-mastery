@@ -1,5 +1,5 @@
 from app.models.content import (  # noqa: F401
-    Document, ExtractedQuestion, ExtractionJob, GrammarPattern, GrammarRelation, Kanji, Question,
+    Document, ExtractedGrammar, ExtractedQuestion, ExtractionJob, GrammarPattern, GrammarRelation, GrammarUserState, Kanji, Question,
     QuestionExplanation, QuestionOption, Tag, Vocabulary, question_grammar, question_kanji,
     question_tags, question_vocabulary,
 )

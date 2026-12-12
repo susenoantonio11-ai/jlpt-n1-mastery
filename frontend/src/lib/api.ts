@@ -6,6 +6,7 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public fields?: { field: string; message: string }[],
+    public extra?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -29,7 +30,7 @@ async function parseError(res: Response): Promise<ApiError> {
   try {
     const body = await res.json();
     const e = body?.error ?? {};
-    return new ApiError(res.status, e.code ?? "error", e.message ?? res.statusText, e.fields);
+    return new ApiError(res.status, e.code ?? "error", e.message ?? res.statusText, e.fields, e);
   } catch {
     return new ApiError(res.status, "network_error", "Tidak dapat terhubung ke server");
   }

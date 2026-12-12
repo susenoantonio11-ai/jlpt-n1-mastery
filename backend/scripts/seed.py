@@ -28,19 +28,32 @@ from app.models.enums import (
     AnswerOrigin, Category, ContentOrigin, GrammarRelationType, PlanItemKind, PracticeMode, SourceType,
     VerificationStatus,
 )
-from app.seed.sample_content import GRAMMAR, QUESTIONS, RELATIONS, STUDY_ITEMS
+from app.seed.sample_content import CATEGORIES, GRAMMAR, QUESTIONS, RELATIONS, STUDY_ITEMS
 
 DEMO_EMAIL = "demo@example.com"
 TZ = "Asia/Jakarta"
 
 
 def seed_content(db) -> dict[str, GrammarPattern]:
-    by_pattern = {g.pattern: g for g in db.scalars(select(GrammarPattern))}
+    from app.models.enums import GrammarLevelSource
+    from app.services.grammar_norm import normalize
+    from app.services.romaji import to_romaji
+    by_norm = {g.normalized: g for g in db.scalars(select(GrammarPattern).where(GrammarPattern.owner_id.is_(None)))}
+    by_pattern: dict[str, GrammarPattern] = {}
     for g in GRAMMAR:
-        if g["pattern"] not in by_pattern:
-            gp = GrammarPattern(**g, origin=ContentOrigin.USER, verification_status=VerificationStatus.NEEDS_REVIEW)
+        data = {**g, "category": g.get("category") or CATEGORIES.get(g["pattern"])}
+        gp = by_norm.get(normalize(g["pattern"]))
+        if gp is None:
+            gp = GrammarPattern(**data, owner_id=None, normalized=normalize(g["pattern"]), romaji=to_romaji(g["reading"]),
+                                level_source=GrammarLevelSource.SEED, origin=ContentOrigin.USER,
+                                verification_status=VerificationStatus.NEEDS_REVIEW,
+                                field_origin={k: "user" for k in data if k not in ("jlpt_level",)})
             db.add(gp)
-            by_pattern[g["pattern"]] = gp
+        else:
+            # Lengkapi kolom baru pada pola contoh lama tanpa menimpa isi yang sudah ada
+            gp.romaji = gp.romaji or to_romaji(gp.reading)
+            gp.category = gp.category or data["category"]
+        by_pattern[g["pattern"]] = gp
     db.flush()
     existing_rel = {(r.from_grammar_id, r.to_grammar_id, r.relation_type) for r in db.scalars(select(GrammarRelation))}
     for a, b, t, note in RELATIONS:
