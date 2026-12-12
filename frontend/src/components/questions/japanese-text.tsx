@@ -21,14 +21,25 @@ export function StemText({ text, target, className }: { text: string; target?: s
 }
 
 /** Render token furigana sebagai <ruby>. Token tanpa bacaan dirender polos. */
-export function FuriganaText({ tokens, target, className }: { tokens: FuriganaToken[]; target?: string | null; className?: string }) {
+export function FuriganaText({
+  tokens,
+  target,
+  className,
+  inline = false,
+}: {
+  tokens: FuriganaToken[];
+  target?: string | null;
+  className?: string;
+  inline?: boolean;
+}) {
+  const Tag = inline ? "span" : "p";
   // Garis bawahi rentang target bila cocok dengan gabungan token
   const full = tokens.map((t) => t.s).join("");
   const start = target ? full.indexOf(target) : -1;
   const end = start >= 0 ? start + target!.length : -1;
   const offsets = tokens.reduce<number[]>((acc, t, i) => [...acc, i === 0 ? 0 : acc[i - 1] + tokens[i - 1].s.length], []);
   return (
-    <p lang="ja" className={className}>
+    <Tag lang="ja" className={className}>
       {tokens.map((t, i) => {
         const inTarget = start >= 0 && offsets[i] >= start && offsets[i] < end;
         const node = t.r && t.r !== t.s ? (
@@ -49,7 +60,7 @@ export function FuriganaText({ tokens, target, className }: { tokens: FuriganaTo
           <Fragment key={i}>{node}</Fragment>
         );
       })}
-    </p>
+    </Tag>
   );
 }
 
@@ -64,4 +75,8 @@ export function tokensFrom(content: Record<string, unknown> | undefined): Furiga
     }
   }
   return out.length ? out : null;
+}
+
+export function tokenArrayFrom(value: unknown): FuriganaToken[] | null {
+  return tokensFrom({ tokens: value });
 }

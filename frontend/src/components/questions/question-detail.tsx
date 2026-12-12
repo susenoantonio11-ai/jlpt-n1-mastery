@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   AlertCircle,
@@ -32,6 +32,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
+import { enrichOutSchema } from "@/lib/ai-schemas";
 import { MODE_LABEL } from "@/lib/labels";
 import {
   historySchema,
@@ -41,7 +42,7 @@ import {
   type QuestionHistory,
 } from "@/lib/question-schemas";
 import { AnswerOriginBadge, CategoryBadge, DifficultyDots, OriginTag, VerificationBadge } from "./badges";
-import { FuriganaText, StemText, tokensFrom } from "./japanese-text";
+import { FuriganaText, StemText, tokenArrayFrom, tokensFrom } from "./japanese-text";
 import { EnrichmentPanel } from "./enrichment-panel";
 
 const dt = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
@@ -71,6 +72,17 @@ export function QuestionDetailView() {
     void load();
   }, [load]);
 
+  // Furigana dibuat otomatis (analisis morfologi di server, tanpa AI) saat pertama kali dibutuhkan
+  const needsFurigana = !!q && showFurigana && !q.explanations.some((e) => e.kind === "furigana" && e.language === "ja");
+  const furiganaRequested = useRef(false);
+  useEffect(() => {
+    if (!needsFurigana || furiganaRequested.current) return;
+    furiganaRequested.current = true;
+    api(`/questions/${id}/furigana`, enrichOutSchema, { method: "POST" })
+      .then((r) => setQ(r.question))
+      .catch(() => undefined);
+  }, [needsFurigana, id]);
+
   if (error)
     return (
       <Alert variant="destructive" className="max-w-xl">
@@ -86,8 +98,14 @@ export function QuestionDetailView() {
     );
   if (!q) return <Skeleton className="h-96 w-full" />;
 
-  const furigana = q.explanations.find((e) => e.kind === "furigana");
+  // Furigana analisis morfologi (bahasa "ja") diutamakan, bacaan manual user sebagai cadangan
+  const furigana =
+    q.explanations.find((e) => e.kind === "furigana" && e.language === "ja") ??
+    q.explanations.find((e) => e.kind === "furigana");
   const stemTokens = tokensFrom(furigana?.content);
+  const promptTokens = tokenArrayFrom(furigana?.content.prompt);
+  const passageTokens = tokenArrayFrom(furigana?.content.passage);
+  const optionTokens = Array.isArray(furigana?.content.options) ? (furigana.content.options as unknown[]).map(tokenArrayFrom) : [];
 
   async function toggleBookmark() {
     const on = !q!.is_bookmarked;
@@ -188,17 +206,21 @@ export function QuestionDetailView() {
               </CardAction>
             </CardHeader>
             <CardContent className="space-y-4">
-              {q.prompt_ja && (
-                <p lang="ja" className="text-muted-foreground text-sm">
-                  {q.prompt_ja}
-                </p>
-              )}
+              <div className={`space-y-4 ${showFurigana ? "" : "furigana-hidden"}`}>
+              {q.prompt_ja &&
+                (promptTokens ? (
+                  <FuriganaText tokens={promptTokens} className="text-muted-foreground text-sm leading-loose" />
+                ) : (
+                  <p lang="ja" className="text-muted-foreground text-sm">
+                    {q.prompt_ja}
+                  </p>
+                ))}
               {q.passage_ja && (
-                <div lang="ja" className="bg-muted/50 max-h-96 overflow-y-auto rounded-md p-4 text-base whitespace-pre-wrap">
-                  {q.passage_ja}
+                <div lang="ja" className="bg-muted/50 max-h-96 overflow-y-auto rounded-md p-4 text-base leading-loose whitespace-pre-wrap">
+                  {passageTokens ? <FuriganaText tokens={passageTokens} inline /> : q.passage_ja}
                 </div>
               )}
-              <div className={showFurigana ? "" : "furigana-hidden"}>
+              <div>
                 {stemTokens ? (
                   <FuriganaText tokens={stemTokens} target={q.target_text} className="text-xl leading-[2.4]" />
                 ) : (
@@ -210,7 +232,7 @@ export function QuestionDetailView() {
                   </p>
                 )}
                 {showFurigana && !stemTokens && !q.reading && (
-                  <p className="text-muted-foreground mt-1 text-xs">Belum ada bacaan furigana untuk soal ini.</p>
+                  <p className="text-muted-foreground mt-1 text-xs">Menyiapkan furigana...</p>
                 )}
               </div>
 
@@ -220,14 +242,18 @@ export function QuestionDetailView() {
                   return (
                     <li key={o.id} className={`flex items-center gap-3 rounded-md border px-3 py-2 ${mark ? "border-emerald-500 bg-emerald-500/10" : ""}`}>
                       <span className="text-muted-foreground w-4 text-sm">{o.position}</span>
-                      <span lang="ja" className="flex-1 text-base">
-                        {o.text_ja}
+                      <span lang="ja" className="flex-1 text-base leading-loose">
+                        {optionTokens[o.position - 1] ? <FuriganaText tokens={optionTokens[o.position - 1]!} inline /> : o.text_ja}
                       </span>
                       {mark && <CheckCircle2 className="size-4 text-emerald-600" aria-label="Jawaban benar" />}
                     </li>
                   );
                 })}
               </ol>
+              </div>
+              {furigana?.origin === "analyzer" && showFurigana && (
+                <p className="text-muted-foreground text-xs">Furigana dari analisis morfologi otomatis. Bacaan kata langka bisa keliru.</p>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="secondary" size="sm" onClick={() => setShowAnswer((s) => !s)}>
                   {showAnswer ? <EyeOff /> : <Eye />} {showAnswer ? "Sembunyikan jawaban" : "Tampilkan jawaban"}
@@ -237,7 +263,7 @@ export function QuestionDetailView() {
               {showAnswer && q.answer_origin === "ai_suggested" && (
                 <Alert>
                   <AlertCircle />
-                  <AlertTitle>AI Suggested Answer, Requires Verification</AlertTitle>
+                  <AlertTitle>AI Suggested Answer (Requires Verification)</AlertTitle>
                   <AlertDescription>Kunci ini ditebak AI karena dokumen sumber tidak menyertakan kunci jawaban. Jangan dianggap kunci resmi sebelum kamu verifikasi.</AlertDescription>
                 </Alert>
               )}

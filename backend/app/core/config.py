@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     ai_model: str | None = None  # kosong = default per provider
     ai_fallback_model: str | None = None  # dipakai bila model utama kena rate limit (429)
     ai_timeout_seconds: int = 120
+    # Batas panggilan AI per user per hari (melindungi kuota free tier). 0 = tanpa batas.
+    ai_daily_limit_per_user: int = 150
     gemini_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
 

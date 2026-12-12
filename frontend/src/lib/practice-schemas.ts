@@ -1,0 +1,94 @@
+import { z } from "zod";
+import { answerOriginSchema } from "./question-schemas";
+import { categorySchema } from "./schemas";
+
+export const availabilitySchema = z.object({
+  total: z.number(),
+  by_category: z.record(z.string(), z.number()),
+  due: z.number(),
+  wrong: z.number(),
+  bookmarked: z.number(),
+  unverified_keys: z.number(),
+});
+export type Availability = z.infer<typeof availabilitySchema>;
+
+const estimateSchema = z
+  .object({
+    sections: z.array(
+      z.object({ section: z.string(), total: z.number(), correct: z.number(), scaled_estimate: z.number(), meets_sectional_19: z.boolean() }),
+    ),
+    max_per_section: z.number(),
+    official_pass_total: z.number(),
+    official_sectional_min: z.number(),
+    listening_tested: z.boolean(),
+    disclaimer: z.string(),
+  })
+  .nullable();
+
+export const sessionBriefSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  mode: z.string(),
+  status: z.enum(["in_progress", "submitted", "expired", "abandoned"]),
+  started_at: z.string(),
+  submitted_at: z.string().nullable(),
+  time_limit_seconds: z.number().nullable(),
+  total_questions: z.number(),
+  answered: z.number(),
+  correct_count: z.number().nullable(),
+  title: z.string(),
+  estimated_result: estimateSchema,
+});
+export type SessionBrief = z.infer<typeof sessionBriefSchema>;
+
+export const sessionItemSchema = z.object({
+  position: z.number(),
+  question_id: z.string(),
+  code: z.string(),
+  section: z.string().nullable(),
+  marked: z.boolean(),
+  category: categorySchema,
+  question_type: z.string().nullable(),
+  prompt_ja: z.string().nullable(),
+  passage_ja: z.string().nullable(),
+  stem_ja: z.string(),
+  target_text: z.string().nullable(),
+  options: z.array(z.object({ id: z.string(), position: z.number(), text_ja: z.string() })),
+  furigana: z.record(z.string(), z.unknown()).nullable(),
+  answer: z
+    .object({ selected_option_id: z.string().nullable(), is_correct: z.boolean().nullable(), correct_option_id: z.string().nullable() })
+    .nullable(),
+  revealed: z.boolean(),
+  answer_origin: answerOriginSchema.nullable(),
+  explanation: z.string().nullable(),
+  translation_id: z.string().nullable(),
+});
+export type SessionItem = z.infer<typeof sessionItemSchema>;
+
+export const sessionSchema = sessionBriefSchema.extend({
+  instant_feedback: z.boolean(),
+  remaining_seconds: z.number().nullable(),
+  config: z.record(z.string(), z.unknown()),
+  items: z.array(sessionItemSchema),
+  breakdown: z
+    .array(z.object({ category: z.string(), section: z.string().nullable(), total: z.number(), correct: z.number(), answered: z.number() }))
+    .nullable(),
+});
+export type PracticeSession = z.infer<typeof sessionSchema>;
+
+export const PRACTICE_MODES = [
+  { value: "learning", label: "Belajar", desc: "Kunci dan penjelasan langsung muncul setelah menjawab." },
+  { value: "exam", label: "Ujian", desc: "Jawaban bisa diganti, hasil keluar setelah dikumpulkan. Bisa pakai timer." },
+  { value: "review", label: "Review", desc: "Soal yang jatuh tempo SRS atau terakhir dijawab salah." },
+  { value: "random", label: "Acak", desc: "Campuran acak dari semua soal yang cocok filter." },
+  { value: "bookmark", label: "Bookmark", desc: "Hanya soal yang kamu bookmark." },
+] as const;
+
+export function formatClock(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(s).padStart(2, "0");
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}

@@ -283,12 +283,17 @@ def set_text_explanation(db: Session, user: User, q: Question, kind: Explanation
         # Penyuntingan user atas konten AI mengubah asalnya menjadi user (sudah ditinjau manusia)
         current.content = {**current.content, "text": text}
         current.origin = origin
-        current.verification_status = VerificationStatus.VERIFIED if origin == ContentOrigin.USER else current.verification_status
+        current.verification_status = _text_status(origin)
         current.created_by = user.id
     else:
         db.add(QuestionExplanation(question_id=q.id, kind=kind, language="id", content={"text": text}, origin=origin,
-                                   verification_status=VerificationStatus.VERIFIED if origin == ContentOrigin.USER
-                                   else VerificationStatus.UNVERIFIED, created_by=user.id))
+                                   verification_status=_text_status(origin), created_by=user.id))
+
+
+def _text_status(origin: ContentOrigin) -> VerificationStatus:
+    if origin == ContentOrigin.USER:
+        return VerificationStatus.VERIFIED
+    return VerificationStatus.NEEDS_REVIEW if origin == ContentOrigin.AI_GENERATED else VerificationStatus.UNVERIFIED
 
 
 def _apply(db: Session, user: User, q: Question, data: QuestionIn, *, answer_origin_if_set: AnswerOrigin) -> None:
@@ -333,7 +338,8 @@ def create_question(db: Session, user: User, data: QuestionIn, *, source_type: S
     _apply(db, user, q, data, answer_origin_if_set=answer_origin)
     db.flush()
     for field, kind in TEXT_FIELDS.items():
-        set_text_explanation(db, user, q, kind, getattr(data, field), origin=text_origin)
+        origin = ContentOrigin(data.generated_fields[field]) if field in data.generated_fields else text_origin
+        set_text_explanation(db, user, q, kind, getattr(data, field), origin=origin)
     set_tags(db, user, q, data.tags)
     add_revision(db, user, q, data.change_note or "Dibuat")
     audit.record(db, "question.created", user.id, "question", str(q.id), meta={"source": source_type.value})
@@ -342,9 +348,15 @@ def create_question(db: Session, user: User, data: QuestionIn, *, source_type: S
 
 def update_question(db: Session, user: User, qid: uuid.UUID, data: QuestionIn) -> Question:
     q = get_owned(db, user, qid)
+    before = (q.prompt_ja, q.stem_ja, q.passage_ja, q.target_text, [o.text_ja for o in sorted(q.options, key=lambda o: o.position)])
+    after = (data.prompt_ja, data.stem_ja, data.passage_ja, data.target_text, [o.text_ja for o in data.options])
+    if before != after:
+        from app.services.ai_service import invalidate_generated
+        invalidate_generated(db, q)
     _apply(db, user, q, data, answer_origin_if_set=AnswerOrigin.USER_VERIFIED)
     for field, kind in TEXT_FIELDS.items():
-        set_text_explanation(db, user, q, kind, getattr(data, field))
+        origin = ContentOrigin(data.generated_fields[field]) if field in data.generated_fields else ContentOrigin.USER
+        set_text_explanation(db, user, q, kind, getattr(data, field), origin=origin)
     set_tags(db, user, q, data.tags)
     q.updated_at = datetime.now(UTC)
     add_revision(db, user, q, data.change_note or "Diubah")

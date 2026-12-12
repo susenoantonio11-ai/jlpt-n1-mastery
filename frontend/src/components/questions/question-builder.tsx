@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { questionDetailSchema, type QuestionDetail } from "@/lib/question-schemas";
+import { AIAssistant } from "./ai-assistant";
 import { QuestionForm } from "./question-form";
 
 export function QuestionBuilder({ edit = false }: { edit?: boolean }) {
@@ -17,7 +18,7 @@ function NewQuestion() {
   return (
     <>
       <PageHeader title="Manual Question Builder" description="Buat soal sendiri. Kunci jawaban yang kamu isi dicatat sebagai diverifikasi user." />
-      <QuestionForm />
+      <QuestionForm aiSlot={(f, set) => <AIAssistant f={f} set={set} />} />
     </>
   );
 }
@@ -47,7 +48,7 @@ function EditLoader() {
   return (
     <>
       <PageHeader title={`Edit ${q.code}`} description="Setiap simpan membuat revisi baru di riwayat soal." />
-      <QuestionForm initial={q} />
+      <QuestionForm initial={q} aiSlot={(f, set) => <AIAssistant f={f} set={set} />} />
     </>
   );
 }
