@@ -17,4 +17,4 @@ def health(db: DbSession):
     except Exception:
         db_status = "unavailable"
     return HealthOut(status="ok" if db_status == "ok" else "degraded", database=db_status,
-                     version=__version__, ai_provider=get_settings().ai_provider)
+                     version=__version__, ai_provider=get_settings().resolved_ai_provider)

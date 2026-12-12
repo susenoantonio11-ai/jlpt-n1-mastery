@@ -27,7 +27,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/mock-exam", label: "Mock Examination", icon: Timer, phase: 5, group: "belajar" },
   { href: "/tutor", label: "AI Tutor", icon: Bot, phase: 4, group: "belajar" },
   { href: "/questions", label: "Question Bank", icon: Library, phase: 2, group: "konten", ready: true },
-  { href: "/import", label: "Document Import", icon: FileUp, phase: 3, group: "konten" },
+  { href: "/import", label: "Document Import", icon: FileUp, phase: 3, group: "konten", ready: true },
   { href: "/grammar", label: "Grammar Library", icon: BookOpenText, phase: 4, group: "konten" },
   { href: "/analytics", label: "Analytics", icon: BarChart3, phase: 6, group: "evaluasi" },
   { href: "/planner", label: "Study Planner", icon: CalendarCheck, phase: 6, group: "evaluasi" },

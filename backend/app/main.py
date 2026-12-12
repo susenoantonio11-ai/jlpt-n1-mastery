@@ -37,6 +37,9 @@ PROXY_EXEMPT_PATHS = {f"{settings.api_v1_prefix}/health"}
 _proxy_secret = settings.proxy_shared_secret.get_secret_value().encode() if settings.proxy_shared_secret else None
 _RID_RE = re.compile(r"[^A-Za-z0-9_.-]")
 _max_body = settings.max_request_kb * 1024
+# Upload langsung (mode storage lokal) punya batas sendiri: ukuran file + overhead multipart
+UPLOAD_PATH_SUFFIX = "/imports/documents"
+_max_upload_body = settings.max_upload_mb * 1024 * 1024 + 64 * 1024
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -53,9 +56,10 @@ async def request_context(request: Request, call_next):
     origin = request.headers.get("origin")
     if request.method in UNSAFE_METHODS and origin and origin not in settings.cors_origins:
         return _error(403, "bad_origin", "Origin tidak diizinkan")
-    # Tolak body berukuran besar sebelum dibaca (endpoint upload Phase 3 akan punya batas sendiri)
+    # Tolak body berukuran besar sebelum dibaca (endpoint upload punya batas sendiri)
     length = request.headers.get("content-length")
-    if length and length.isdigit() and int(length) > _max_body:
+    limit = _max_upload_body if request.url.path.endswith(UPLOAD_PATH_SUFFIX) else _max_body
+    if length and length.isdigit() and int(length) > limit:
         return _error(413, "payload_too_large", "Ukuran request terlalu besar")
     # Request id dari klien disaring agar tidak bisa menyisipkan baris palsu ke log
     rid = _RID_RE.sub("", request.headers.get("x-request-id", ""))[:64] or uuid.uuid4().hex[:12]

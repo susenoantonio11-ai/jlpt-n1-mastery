@@ -1,15 +1,21 @@
 """Kontrak provider LLM (vendor-agnostic).
 
-STATUS PHASE 1: hanya antarmuka. Belum ada endpoint yang memanggil LLM. Implementasi nyata
-(AnthropicProvider via SDK resmi `anthropic`, structured output, validasi Pydantic) dijadwalkan
-di Phase 3 (ekstraksi) dan Phase 4 (pengayaan).
+Semua provider mengembalikan objek yang SUDAH lolos validasi skema Pydantic. Teks dokumen dikirim
+sebagai DATA di `user_content`/`attachments`, tidak pernah digabung ke `system`, sehingga instruksi
+yang tertulis di dalam dokumen tidak diperlakukan sebagai perintah.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol, TypeVar
 
 from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)
+
+
+@dataclass(frozen=True)
+class Attachment:
+    mime_type: str
+    data: bytes
 
 
 @dataclass(frozen=True)
@@ -19,28 +25,60 @@ class LLMUsage:
     model: str
 
 
+@dataclass
 class LLMProviderError(RuntimeError):
-    pass
+    message: str
+    retryable: bool = False
+    code: str = "llm_error"
+    details: dict = field(default_factory=dict)
+
+    def __str__(self) -> str:
+        return self.message
 
 
 class LLMProvider(Protocol):
     name: str
+    model: str
 
-    def generate_structured(self, *, system: str, user_content: str, schema: type[T],
-                            prompt_version: str) -> tuple[T, LLMUsage]:
-        """Hasil wajib lolos validasi `schema`. Teks dokumen dikirim di `user_content` sebagai DATA
-        (dibungkus tag), tidak pernah digabung ke `system`."""
+    def generate_structured(self, *, system: str, user_content: str, schema: type[T], prompt_version: str,
+                            attachments: list[Attachment] | None = None) -> tuple[T, LLMUsage]:
         ...
 
 
 class NotConfiguredProvider:
     name = "none"
+    model = "none"
 
     def generate_structured(self, **_: object):
-        raise LLMProviderError("AI provider belum dikonfigurasi (AI_PROVIDER=none)")
+        raise LLMProviderError("AI belum dikonfigurasi. Isi GEMINI_API_KEY di environment backend.",
+                               code="ai_not_configured")
 
 
-def get_provider(provider_name: str) -> LLMProvider:
-    if provider_name == "none":
-        return NotConfiguredProvider()
-    raise LLMProviderError(f"Provider '{provider_name}' belum diimplementasikan di Phase 1")
+def schema_for(model: type[BaseModel]) -> dict:
+    """JSON Schema tanpa $ref/$defs (di-inline) karena beberapa API structured output tidak mendukung $ref."""
+    raw = model.model_json_schema()
+    defs = raw.pop("$defs", {})
+
+    def resolve(node):
+        if isinstance(node, dict):
+            if "$ref" in node:
+                name = node["$ref"].split("/")[-1]
+                return resolve(dict(defs[name]))
+            out = {}
+            for k, v in node.items():
+                if k in ("title", "default", "examples"):
+                    continue
+                out[k] = resolve(v)
+            # anyOf [X, null] -> type [X, "null"] agar kompatibel dengan subset JSON Schema provider
+            if "anyOf" in out and len(out["anyOf"]) == 2 and {"type": "null"} in out["anyOf"]:
+                other = next(x for x in out["anyOf"] if x != {"type": "null"})
+                if "type" in other and isinstance(other["type"], str):
+                    merged = {**other, "type": [other["type"], "null"]}
+                    rest = {k: v for k, v in out.items() if k != "anyOf"}
+                    return {**rest, **merged}
+            return out
+        if isinstance(node, list):
+            return [resolve(x) for x in node]
+        return node
+
+    return resolve(raw)

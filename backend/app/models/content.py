@@ -29,6 +29,8 @@ class Document(TimestampMixin, Base):
     size_bytes: Mapped[int] = mapped_column(sa.BigInteger, nullable=False)
     sha256: Mapped[str] = mapped_column(sa.String(64), nullable=False)
     storage_key: Mapped[str] = mapped_column(sa.String(512), nullable=False, unique=True)
+    storage_backend: Mapped[str] = mapped_column(sa.String(16), nullable=False, server_default="local",
+                                                 comment="local | vercel_blob")
     page_count: Mapped[int | None] = mapped_column(sa.Integer)
     status: Mapped[DocumentStatus] = mapped_column(str_enum(DocumentStatus, "document_status"), default=DocumentStatus.UPLOADED, nullable=False)
     rights_confirmed: Mapped[bool] = mapped_column(sa.Boolean, default=False, nullable=False, comment="User menyatakan berhak memakai materi ini")
@@ -50,6 +52,11 @@ class ExtractionJob(TimestampMixin, Base):
     llm_provider: Mapped[str | None] = mapped_column(sa.String(32))
     llm_model: Mapped[str | None] = mapped_column(sa.String(64))
     prompt_version: Mapped[str | None] = mapped_column(sa.String(32))
+    engine: Mapped[str] = mapped_column(sa.String(16), nullable=False, server_default="ai",
+                                        comment="ai (LLM) | rule (deteksi pola tanpa AI)")
+    cursor: Mapped[int] = mapped_column(sa.Integer, nullable=False, server_default="0",
+                                        comment="Indeks unit (halaman/potongan) berikutnya yang diproses")
+    meta: Mapped[dict | None] = mapped_column(JSONB, comment="Kunci jawaban terdeteksi, peringatan, statistik")
     error_message: Mapped[str | None] = mapped_column(sa.Text)
     started_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))

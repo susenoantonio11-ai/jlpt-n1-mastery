@@ -129,7 +129,7 @@ export type QuestionInput = {
 export const ANSWER_ORIGIN_LABEL: Record<AnswerOrigin, string> = {
   source_document: "Kunci dari dokumen sumber",
   user_verified: "Kunci diverifikasi user",
-  ai_suggested: "Saran AI, perlu verifikasi",
+  ai_suggested: "AI Suggested Answer (Requires Verification)",
   unknown: "Kunci jawaban belum ada",
 };
 
