@@ -4,7 +4,7 @@ from app.models.content import (  # noqa: F401
     question_tags, question_vocabulary,
 )
 from app.models.learning import (  # noqa: F401
-    AIConversation, AIMessage, Bookmark, ExamSession, ExamSessionQuestion, KanjiNote, LearningProgress,
+    AIConversation, AIMessage, Bookmark, CollectionContext, ExamSession, ExamSessionQuestion, KanjiNote, LearningProgress,
     QuestionRevision, StudyCard, StudyNote, StudyPlan, StudyPlanItem, UserAnswer,
 )
 from app.models.media import MediaAsset, MediaFolder  # noqa: F401

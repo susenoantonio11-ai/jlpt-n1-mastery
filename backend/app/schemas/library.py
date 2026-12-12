@@ -3,6 +3,8 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
+from app.schemas.collection import CardCollection
+
 
 class LibQuestion(BaseModel):
     id: uuid.UUID
@@ -26,6 +28,9 @@ class VocabEntry(BaseModel):
     audio_count: int
     card_id: uuid.UUID | None = None
     origin: str  # user (kartu dicek user) | ai_generated (dari pembahasan/transkrip AI)
+    status: str | None = None  # status belajar bila sudah dikoleksi (new/learning/familiar/mastered)
+    pos: str | None = None  # kelas kata (JMdict atau isian user)
+    jlpt: int | None = None  # perkiraan (daftar Tanos), bukan resmi
 
 
 class VocabList(BaseModel):
@@ -36,6 +41,9 @@ class VocabList(BaseModel):
 class VocabDetail(VocabEntry):
     questions: list[LibQuestion]
     audios: list[LibAudio]
+    meanings_en: list[str] = []  # JMdict
+    pos_label: str | None = None
+    collection: CardCollection | None = None
 
 
 class KanjiEntry(BaseModel):
@@ -50,6 +58,7 @@ class KanjiEntry(BaseModel):
     question_count: int
     card_id: uuid.UUID | None = None
     origin: str | None  # None bila belum ada info (baru terdeteksi di teks soal)
+    status: str | None = None  # status belajar bila sudah dikoleksi
 
 
 class KanjiList(BaseModel):
@@ -86,3 +95,4 @@ class KanjiDetail(KanjiEntry):
     note: KanjiNoteOut | None = None
     attribution: str = ""
     has_reference: bool = False
+    collection: CardCollection | None = None

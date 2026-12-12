@@ -24,8 +24,10 @@ def _not_found() -> HTTPException:
     return HTTPException(404, detail={"code": "card_not_found", "message": "Kartu tidak ditemukan."})
 
 
-def to_out(card: StudyCard, lp: LearningProgress | None) -> CardOut:
+def to_out(card: StudyCard, lp: LearningProgress | None, context_count: int = 0) -> CardOut:
     return CardOut(
+        status=card.status, bookmarked=card.bookmarked, difficulty=card.difficulty, tags=list(card.tags or []),
+        context_count=context_count,
         id=card.id, kind=card.kind, term=card.term, reading=card.reading, meaning_id=card.meaning_id,
         details=card.details or {}, note=card.note, source_question_id=card.source_question_id, origin=card.origin,
         created_at=card.created_at,
@@ -108,8 +110,25 @@ def patch(db: Session, user: User, card_id: uuid.UUID, body: CardPatch) -> Study
         card.note = body.note or None
     if body.verified:
         card.origin = ContentOrigin.USER
+    if body.status is not None:
+        card.status = body.status
+    if body.bookmarked is not None:
+        card.bookmarked = body.bookmarked
+    if body.difficulty is not None:
+        card.difficulty = body.difficulty or None
+    if body.tags is not None:
+        card.tags = clean_tags(body.tags)
     db.flush()
     return card
+
+
+def clean_tags(tags: list[str]) -> list[str]:
+    out: list[str] = []
+    for t in tags:
+        t = t.strip().lstrip("#")[:40]
+        if t and t not in out:
+            out.append(t)
+    return out[:20]
 
 
 def delete(db: Session, user: User, card_id: uuid.UUID) -> None:

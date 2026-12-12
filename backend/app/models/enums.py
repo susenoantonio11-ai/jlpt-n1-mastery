@@ -161,3 +161,22 @@ class MediaKind(StrEnum):
 class StudyCardKind(StrEnum):
     VOCABULARY = "vocabulary"
     KANJI = "kanji"
+
+
+class CollectionStatus(StrEnum):
+    """Status belajar kartu koleksi (diatur user). Tidak menyatakan kebenaran isi."""
+    NEW = "new"
+    LEARNING = "learning"
+    FAMILIAR = "familiar"
+    MASTERED = "mastered"
+
+
+class CollectionSource(StrEnum):
+    """Modul tempat kata/kanji dikoleksi."""
+    QUESTION_BANK = "question_bank"
+    READING = "reading"
+    IMPORT = "import"
+    PRACTICE = "practice"
+    TUTOR = "tutor"
+    LIBRARY = "library"
+    OTHER = "other"
