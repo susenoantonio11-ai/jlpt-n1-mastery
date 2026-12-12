@@ -32,6 +32,7 @@ class Document(TimestampMixin, Base):
     storage_backend: Mapped[str] = mapped_column(sa.String(16), nullable=False, server_default="local",
                                                  comment="local | vercel_blob")
     page_count: Mapped[int | None] = mapped_column(sa.Integer)
+    folder_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("media_folders.id", ondelete="SET NULL"), index=True)
     status: Mapped[DocumentStatus] = mapped_column(str_enum(DocumentStatus, "document_status"), default=DocumentStatus.UPLOADED, nullable=False)
     rights_confirmed: Mapped[bool] = mapped_column(sa.Boolean, default=False, nullable=False, comment="User menyatakan berhak memakai materi ini")
     deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
@@ -109,6 +110,7 @@ class Question(TimestampMixin, Base):
     passage_ja: Mapped[str | None] = mapped_column(sa.Text)
     audio_storage_key: Mapped[str | None] = mapped_column(sa.String(512))
     audio_asset_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("media_assets.id", ondelete="SET NULL"))
+    folder_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("media_folders.id", ondelete="SET NULL"), index=True)
     image_asset_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("media_assets.id", ondelete="SET NULL"))
     difficulty: Mapped[int] = mapped_column(sa.SmallInteger, default=3, nullable=False)
     answer_origin: Mapped[AnswerOrigin] = mapped_column(str_enum(AnswerOrigin, "answer_origin"), default=AnswerOrigin.UNKNOWN, nullable=False)

@@ -18,6 +18,9 @@ vercel-blob==0.6.4
 pypdf==7.3.1
 python-docx==1.2.0
 python-pptx==1.0.2
+# Render halaman PDF dan potong gambar soal (figure) untuk soal bergambar/choukai
+pypdfium2==5.15.2
+pillow==13.0.0
 anthropic==2.20.0
 SudachiPy==0.7.0
 SudachiDict-small==20261015

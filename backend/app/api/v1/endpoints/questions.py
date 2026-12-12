@@ -22,6 +22,7 @@ def list_questions(
     grammar_id: uuid.UUID | None = None,
     difficulty: list[int] | None = Query(default=None),
     source_document_id: uuid.UUID | None = None,
+    folder_id: uuid.UUID | None = None,
     tag: str | None = Query(default=None, max_length=48),
     bookmarked: bool = False,
     verification: VerificationStatus | None = None,
@@ -33,7 +34,7 @@ def list_questions(
     page_size: int = Query(default=20, ge=1, le=100),
 ):
     return svc.list_questions(db, user, q=q, category=category, grammar_id=grammar_id, difficulty=difficulty,
-                              source_document_id=source_document_id, tag=tag, bookmarked=bookmarked,
+                              source_document_id=source_document_id, folder_id=folder_id, tag=tag, bookmarked=bookmarked,
                               verification=verification, answer_origin=answer_origin, ownership=ownership,
                               unanswered=unanswered, sort=sort, page=page, page_size=page_size)
 

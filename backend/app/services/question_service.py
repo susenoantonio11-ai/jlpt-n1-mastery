@@ -13,14 +13,14 @@ from sqlalchemy import Select, and_, case, delete, exists, func, insert, or_, se
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
-    Bookmark, Document, GrammarPattern, MediaAsset, Question, QuestionExplanation, QuestionOption, QuestionRevision,
+    Bookmark, Document, GrammarPattern, MediaAsset, MediaFolder, Question, QuestionExplanation, QuestionOption, QuestionRevision,
     StudyNote, Tag, User, UserAnswer, question_grammar, question_tags,
 )
 from app.models.enums import (
     AnswerOrigin, Category, ContentOrigin, ExplanationKind, MediaKind, SourceType, VerificationStatus,
 )
 from app.schemas.questions import (
-    AttemptOut, FacetsOut, GrammarBrief, MediaRef, NoteIn, NoteOut, QuestionDetail, QuestionHistory, QuestionIn,
+    AttemptOut, FacetsOut, FolderBrief, GrammarBrief, MediaRef, NoteIn, NoteOut, QuestionDetail, QuestionHistory, QuestionIn,
     QuestionListItem, QuestionListOut, RevisionOut, SortKey, SourceDocBrief, TagOut, VerificationIn,
 )
 from app.services import audit
@@ -96,6 +96,7 @@ def list_questions(
     db: Session, user: User, *, q: str | None = None, category: Category | None = None,
     grammar_id: uuid.UUID | None = None, difficulty: list[int] | None = None,
     source_document_id: uuid.UUID | None = None, tag: str | None = None, bookmarked: bool = False,
+    folder_id: uuid.UUID | None = None,
     verification: VerificationStatus | None = None, answer_origin: AnswerOrigin | None = None,
     ownership: str | None = None, unanswered: bool = False, sort: SortKey = "newest", page: int = 1,
     page_size: int = 20,
@@ -127,6 +128,8 @@ def list_questions(
         stmt = stmt.where(Question.difficulty.in_(difficulty))
     if source_document_id:
         stmt = stmt.where(Question.source_document_id == source_document_id)
+    if folder_id:
+        stmt = stmt.where(Question.folder_id == folder_id)
     if tag:
         stmt = stmt.where(exists().where(question_tags.c.question_id == Question.id, question_tags.c.tag_id == Tag.id,
                                          Tag.owner_id == user.id, func.lower(Tag.name) == tag.strip().lower()))
@@ -169,6 +172,7 @@ def list_questions(
     docs = _docs_for(db, questions)
     bm = set(db.scalars(select(Bookmark.question_id).where(Bookmark.user_id == user.id, Bookmark.question_id.in_(qids)))) if qids else set()
     noted = set(db.scalars(select(StudyNote.question_id).where(StudyNote.user_id == user.id, StudyNote.question_id.in_(qids)))) if qids else set()
+    fnames = _folder_names(db, user, questions)
     items = [
         QuestionListItem(
             id=q.id, code=q.code, category=q.category, question_type=q.question_type, stem_ja=q.stem_ja,
@@ -178,10 +182,25 @@ def list_questions(
             is_own=q.owner_id == user.id, is_bookmarked=q.id in bm, has_note=q.id in noted,
             grammar=[GrammarBrief.model_validate(g) for g in q.grammar_patterns], tags=tags.get(q.id, []),
             attempts=int(attempts), correct=int(correct), created_at=q.created_at, has_audio=q.audio_asset_id is not None,
+            folder=_folder_brief(q, fnames),
         )
         for q, attempts, correct in rows
     ]
     return QuestionListOut(items=items, total=total, page=page, page_size=page_size)
+
+
+def _folder_names(db: Session, user: User, questions: list[Question]) -> dict[uuid.UUID, str]:
+    ids = {q.folder_id for q in questions if q.folder_id and q.owner_id == user.id}
+    if not ids:
+        return {}
+    return dict(db.execute(select(MediaFolder.id, MediaFolder.name).where(
+        MediaFolder.id.in_(ids), MediaFolder.owner_id == user.id)).all())
+
+
+def _folder_brief(q: Question, names: dict[uuid.UUID, str]) -> FolderBrief | None:
+    if q.folder_id and q.folder_id in names:
+        return FolderBrief(id=q.folder_id, name=names[q.folder_id])
+    return None
 
 
 def _text_explanations(expls: list[QuestionExplanation]) -> dict[str, str | None]:
@@ -215,7 +234,8 @@ def question_detail(db: Session, user: User, q: Question) -> QuestionDetail:
         created_at=q.created_at, updated_at=q.updated_at, prompt_ja=q.prompt_ja, passage_ja=q.passage_ja,
         source_page=q.source_page, options=q.options, explanations=expls,
         notes=[NoteOut.model_validate(n) for n in notes], has_audio=q.audio_asset_id is not None,
-        audio=_media_ref(db, q.audio_asset_id), image=_media_ref(db, q.image_asset_id), **texts,
+        audio=_media_ref(db, q.audio_asset_id), image=_media_ref(db, q.image_asset_id),
+        folder=_folder_brief(q, _folder_names(db, user, [q])), **texts,
     )
 
 
@@ -238,6 +258,7 @@ def snapshot(db: Session, q: Question) -> dict:
         "grammar": [g.pattern for g in q.grammar_patterns],
         "audio_asset_id": str(q.audio_asset_id) if q.audio_asset_id else None,
         "image_asset_id": str(q.image_asset_id) if q.image_asset_id else None,
+        "folder_id": str(q.folder_id) if q.folder_id else None,
         **_text_explanations(list(expls)),
     }
 
@@ -343,6 +364,11 @@ def _set_media(db: Session, user: User, q: Question, data: QuestionIn) -> None:
             raise HTTPException(422, detail={"code": "media_wrong_kind", "message": f"File yang dipilih bukan {label}"})
     q.audio_asset_id = data.audio_asset_id
     q.image_asset_id = data.image_asset_id
+    if "folder_id" in data.model_fields_set:
+        if data.folder_id is not None:
+            from app.services.media_service import own_folder
+            own_folder(db, user, data.folder_id)
+        q.folder_id = data.folder_id
 
 
 def create_question(db: Session, user: User, data: QuestionIn, *, source_type: SourceType = SourceType.MANUAL,
@@ -401,7 +427,8 @@ def duplicate_question(db: Session, user: User, qid: uuid.UUID) -> Question:
         options=[{"text_ja": o.text_ja} for o in src.options], correct_position=correct,
         difficulty=src.difficulty, grammar_ids=[g.id for g in src.grammar_patterns],
         tags=_tags_for(db, user, [src.id]).get(src.id, []), change_note=f"Duplikat dari {src.code}",
-        audio_asset_id=src.audio_asset_id, image_asset_id=src.image_asset_id, **texts,
+        audio_asset_id=src.audio_asset_id, image_asset_id=src.image_asset_id,
+        **({"folder_id": src.folder_id} if src.owner_id == user.id and src.folder_id else {}), **texts,
     )
     q = create_question(db, user, data, source_type=src.source_type if src.source_type != SourceType.SEED else SourceType.MANUAL,
                         source_document_id=src.source_document_id, source_page=src.source_page,
@@ -502,7 +529,14 @@ def facets(db: Session, user: User) -> FacetsOut:
         .outerjoin(Question, and_(Question.id == question_tags.c.question_id, vis))
         .where(Tag.owner_id == user.id).group_by(Tag.id, Tag.name).order_by(Tag.name)).all()
     grammar = db.scalars(select(GrammarPattern).order_by(GrammarPattern.pattern)).all()
+    folder_rows = db.execute(
+        select(MediaFolder.id, MediaFolder.name, func.count(Question.id))
+        .select_from(MediaFolder).outerjoin(Question, and_(Question.folder_id == MediaFolder.id,
+                                                          Question.deleted_at.is_(None)))
+        .where(MediaFolder.owner_id == user.id).group_by(MediaFolder.id, MediaFolder.name)
+        .order_by(MediaFolder.name)).all()
     return FacetsOut(
+        folders=[FolderBrief(id=i, name=n, question_count=c) for i, n, c in folder_rows],
         documents=[SourceDocBrief(id=i, filename=f) for i, f in docs],
         tags=[TagOut(id=i, name=n, question_count=c) for i, n, c in tag_rows],
         grammar=[GrammarBrief.model_validate(g) for g in grammar],

@@ -45,6 +45,7 @@ import { AnswerOriginBadge, CategoryBadge, DifficultyDots, OriginTag, Verificati
 import { FuriganaText, StemText, tokenArrayFrom, tokensFrom } from "./japanese-text";
 import { EnrichmentPanel } from "./enrichment-panel";
 import { AudioPlayer, MediaImage } from "@/components/media/audio-player";
+import { LiveTranscript } from "@/components/media/live-transcript";
 
 const dt = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
@@ -53,6 +54,7 @@ export function QuestionDetailView() {
   const router = useRouter();
   const { user } = useAuth();
   const [q, setQ] = useState<QuestionDetail | null>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [showFurigana, setShowFurigana] = useState(user?.settings?.show_furigana ?? true);
   const [showAnswer, setShowAnswer] = useState(false);
@@ -157,11 +159,13 @@ export function QuestionDetailView() {
     }
   }
 
+  const imageDesc = q.explanations.find((e) => e.kind === "image_description");
+
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Button variant="ghost" size="sm" asChild>
-          <Link href="/questions">
+          <Link href={q.folder ? `/questions?folder_id=${q.folder.id}` : "/questions"}>
             <ArrowLeft /> Question Bank
           </Link>
         </Button>
@@ -216,20 +220,50 @@ export function QuestionDetailView() {
                     {q.prompt_ja}
                   </p>
                 ))}
-              {q.audio && <AudioPlayer assetId={q.audio.id} title={q.audio.title} />}
+              {q.audio && <AudioPlayer assetId={q.audio.id} title={q.audio.title} audioRef={audioRef} />}
               {q.image && <MediaImage assetId={q.image.id} alt={q.image.title} />}
+              {imageDesc && (
+                <div className="rounded-md border p-3 text-sm" data-testid="image-description">
+                  <div className="mb-1 flex flex-wrap items-center gap-2">
+                    <span className="font-medium">Penjelasan gambar</span>
+                    {imageDesc.origin === "ai_generated" ? (
+                      <Badge variant="outline" className="border-amber-400 text-amber-700">
+                        Dibuat AI, perlu dicek
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary">Ditulis user</Badge>
+                    )}
+                  </div>
+                  <p className="whitespace-pre-wrap">{String(imageDesc.content.text ?? "")}</p>
+                </div>
+              )}
               {q.category === "listening" && !q.audio && (
                 <p className="text-sm text-amber-700 dark:text-amber-400">
                   Soal choukai ini belum punya audio, jadi belum bisa dikerjakan di Practice Center. Tempel audio lewat tombol Edit.
                 </p>
               )}
-              {q.audio?.transcript_ja && (
-                <details className="text-sm">
-                  <summary className="cursor-pointer">Skrip audio</summary>
-                  <p lang="ja" className="mt-1 whitespace-pre-wrap">
-                    {q.audio.transcript_ja}
-                  </p>
-                </details>
+              {q.audio && (
+                <LiveTranscript
+                  asset={q.audio}
+                  audioRef={audioRef}
+                  canTranscribe={q.is_own}
+                  onUpdated={(a) =>
+                    setQ((cur) =>
+                      cur && cur.audio
+                        ? {
+                            ...cur,
+                            audio: {
+                              ...cur.audio,
+                              transcript_ja: a.transcript_ja,
+                              transcript_segments: a.transcript_segments,
+                              transcript_vocab: a.transcript_vocab,
+                              transcript_origin: a.transcript_origin,
+                            },
+                          }
+                        : cur,
+                    )
+                  }
+                />
               )}
               {q.passage_ja && (
                 <div lang="ja" className="bg-muted/50 max-h-96 overflow-y-auto rounded-md p-4 text-base leading-loose whitespace-pre-wrap">

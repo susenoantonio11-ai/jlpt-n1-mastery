@@ -55,6 +55,8 @@ class QuestionIn(BaseModel):
     # Media dari Media Library (soal 聴解: audio wajib untuk latihan, gambar opsional)
     audio_asset_id: uuid.UUID | None = None
     image_asset_id: uuid.UUID | None = None
+    # Folder bersama (Media Library). Hanya diterapkan bila field ini dikirim.
+    folder_id: uuid.UUID | None = None
     # Field teks yang isinya diterapkan dari saran AI Assistant / analisis morfologi tanpa diubah user.
     # Disimpan dengan origin yang jujur (ai_generated/analyzer), bukan "ditulis user".
     generated_fields: dict[Literal["reading", "translation_id", "explanation"], Literal["ai_generated", "analyzer"]] = Field(
@@ -123,6 +125,12 @@ class SourceDocBrief(BaseModel):
     filename: str
 
 
+class FolderBrief(BaseModel):
+    id: uuid.UUID
+    name: str
+    question_count: int = 0
+
+
 class QuestionListItem(BaseModel):
     id: uuid.UUID
     code: str
@@ -144,6 +152,7 @@ class QuestionListItem(BaseModel):
     correct: int
     created_at: datetime
     has_audio: bool = False
+    folder: FolderBrief | None = None
 
 
 class QuestionListOut(BaseModel):
@@ -181,6 +190,9 @@ class MediaRef(BaseModel):
     mime_type: str
     duration_seconds: float | None
     transcript_ja: str | None
+    transcript_segments: list[dict] | None = None
+    transcript_vocab: list[dict] | None = None
+    transcript_origin: str | None = None
 
 
 class QuestionDetail(QuestionListItem):
@@ -245,6 +257,7 @@ class FacetsOut(BaseModel):
     documents: list[SourceDocBrief]
     tags: list[TagOut]
     grammar: list[GrammarBrief]
+    folders: list[FolderBrief] = []
 
 
 SortKey = Literal["newest", "oldest", "difficulty_asc", "difficulty_desc", "code", "weakest"]

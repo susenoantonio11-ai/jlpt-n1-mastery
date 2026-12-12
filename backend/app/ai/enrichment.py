@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.models.enums import Category
 
-ENRICH_PROMPT_VERSION = "enrich-v2"
+ENRICH_PROMPT_VERSION = "enrich-v3"
 ASSIST_PROMPT_VERSION = "assist-v1"
 TUTOR_PROMPT_VERSION = "tutor-v1"
 
@@ -80,6 +80,9 @@ class Enrichment(BaseModel):
     sentence_pattern: SentencePattern | None = Field(
         description="WAJIB untuk soal tata bahasa (文法) dan kosakata konteks: pola kalimat inti. null untuk soal lain")
     reading_guide: ReadingGuide | None = Field(description="WAJIB untuk soal membaca (読解): panduan teks. null untuk soal lain")
+    image_explanation_id: str | None = Field(default=None, description=(
+        "WAJIB bila ada gambar terlampir (<image_attached/>): jelaskan isi gambar secara rinci (termasuk tiap pilihan "
+        "bergambar) dan hubungannya dengan soal. null bila tidak ada gambar"))
     confidence: float = Field(ge=0, le=1, description="Keyakinan kamu terhadap analisis ini")
 
 
@@ -101,7 +104,9 @@ Aturan:
      kata penanda). key_points berisi cara menemukan jawaban di teks.
    - kanji dan vocabulary: isi kanji[] untuk kanji di kata yang diuji. key_points berisi bacaan atau arti yang mudah
      tertukar.
-8. Kutipan evidence_ja harus benar-benar ada di teks. Jangan membuat kutipan sendiri."""
+8. Kutipan evidence_ja harus benar-benar ada di teks. Jangan membuat kutipan sendiri.
+9. Bila ada <image_attached/>, gambar terlampir adalah bagian dari soal (ilustrasi atau pilihan bergambar). Pakai gambar itu dalam penjelasan dan isi image_explanation_id. <image_note> (bila ada) adalah penjelasan gambar sebelumnya yang mungkin keliru.
+10. Untuk 聴解 (listening), <transcript> adalah skrip audio (bisa hasil transkripsi AI). Jelaskan bagian percakapan yang menjadi kunci jawaban."""
 
 
 class AssistResult(BaseModel):
@@ -139,8 +144,15 @@ bertanda unverified belum pasti benar. Jangan memakai tanda pisah panjang (em da
 
 def question_block(*, prompt: str | None, passage: str | None, stem: str, target: str | None, options: list[str],
                    answer_position: int | None, answer_status: Literal["verified", "unverified", "none"],
-                   category: str | None = None) -> str:
+                   category: str | None = None, image_attached: bool = False, image_note: str | None = None,
+                   transcript: str | None = None) -> str:
     lines = [f"<category>{category}</category>"] if category else []
+    if image_attached:
+        lines.append("<image_attached/>")
+    if image_note:
+        lines.append(f"<image_note>{image_note[:2000]}</image_note>")
+    if transcript:
+        lines.append(f"<transcript>\n{transcript[:12000]}\n</transcript>")
     lines.append("<question>")
     if prompt:
         lines.append(f"指示: {prompt}")

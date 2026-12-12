@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from app.api.deps import CurrentUser, DbSession
 from app.models.enums import MediaKind
 from app.schemas.media import (
-    AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, FolderIn, FolderOut, FolderPatch,
+    AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, FolderIn, FolderOption, FolderOut, FolderPatch,
 )
 from app.services import media_service as svc
 from app.services.storage import StorageError, get_storage
@@ -17,6 +17,11 @@ router = APIRouter(prefix="/media", tags=["media"])
 @router.get("/browse", response_model=BrowseOut)
 def browse(user: CurrentUser, db: DbSession, folder_id: uuid.UUID | None = None, kind: MediaKind | None = None):
     return svc.browse(db, user, folder_id, kind)
+
+
+@router.get("/folders", response_model=list[FolderOption])
+def all_folders(user: CurrentUser, db: DbSession):
+    return svc.all_folders(db, user)
 
 
 @router.post("/folders", response_model=FolderOut, status_code=status.HTTP_201_CREATED)
@@ -83,6 +88,15 @@ def delete_asset(asset_id: uuid.UUID, user: CurrentUser, db: DbSession):
     svc.delete_asset(db, user, asset_id)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/assets/{asset_id}/transcribe", response_model=AssetOut)
+def transcribe(asset_id: uuid.UUID, user: CurrentUser, db: DbSession, overwrite: bool = False):
+    """Transkripsi audio dengan AI (segmen bertimestamp + kosakata). Memakai kuota provider AI."""
+    from app.services import ai_service
+    a = ai_service.transcribe(db, user, asset_id, overwrite)
+    db.commit()
+    return svc.asset_out(db, a)
 
 
 @router.get("/assets/{asset_id}/locate", response_model=AssetLocation)

@@ -123,8 +123,8 @@ def _chunk(paragraphs: list[tuple[int, str]], start_index: int = 0) -> list[Unit
     return units
 
 
-def read_units(data: bytes, mime: str, max_pages: int) -> tuple[list[Unit], int | None, list[str]]:
-    """Kembalikan (units, page_count, warnings)."""
+def read_units(data: bytes, mime: str, max_pages: int, force_scan: bool = False) -> tuple[list[Unit], int | None, list[str]]:
+    """Kembalikan (units, page_count, warnings). force_scan: setiap halaman PDF dibaca AI sebagai gambar."""
     warnings: list[str] = []
     if mime == MIME_BY_EXT["pdf"]:
         from pypdf import PdfReader
@@ -148,7 +148,7 @@ def read_units(data: bytes, mime: str, max_pages: int) -> tuple[list[Unit], int 
                 t = reader.pages[i].extract_text() or ""
             except Exception:  # noqa: BLE001 - satu halaman rusak tidak boleh menggagalkan semua
                 t = ""
-            if len(JP.findall(t)) >= MIN_JP_CHARS_TEXT_PAGE:
+            if not force_scan and len(JP.findall(t)) >= MIN_JP_CHARS_TEXT_PAGE:
                 text_paras.append((i + 1, t))
             else:
                 # Flush teks sebelumnya agar urutan unit tetap mengikuti urutan halaman

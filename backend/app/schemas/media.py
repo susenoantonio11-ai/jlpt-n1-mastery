@@ -39,7 +39,17 @@ class FolderOut(BaseModel):
     description: str | None
     asset_count: int
     folder_count: int
+    document_count: int = 0
+    question_count: int = 0
     created_at: datetime
+
+
+class FolderOption(BaseModel):
+    id: uuid.UUID
+    name: str
+    path: str  # "N1 2023 Juli / Mondai 1"
+    question_count: int = 0
+    document_count: int = 0
 
 
 class FolderCrumb(BaseModel):
@@ -58,6 +68,10 @@ class AssetOut(BaseModel):
     size_bytes: int
     duration_seconds: float | None
     transcript_ja: str | None
+    transcript_segments: list[dict] | None = None
+    transcript_vocab: list[dict] | None = None
+    transcript_origin: str | None = None
+    transcript_model: str | None = None
     note: str | None
     created_at: datetime
     question_count: int = 0
@@ -72,6 +86,20 @@ class MediaBrief(BaseModel):
     mime_type: str
     duration_seconds: float | None
     transcript_ja: str | None
+    transcript_segments: list[dict] | None = None
+    transcript_vocab: list[dict] | None = None
+    transcript_origin: str | None = None
+
+
+class FolderDocument(BaseModel):
+    """Dokumen soal yang diimport ke folder ini."""
+    id: uuid.UUID
+    filename: str
+    mime_type: str
+    status: str
+    page_count: int | None
+    question_count: int
+    created_at: datetime
 
 
 class BrowseOut(BaseModel):
@@ -79,6 +107,8 @@ class BrowseOut(BaseModel):
     path: list[FolderCrumb]
     folders: list[FolderOut]
     assets: list[AssetOut]
+    documents: list[FolderDocument] = []
+    question_count: int = 0
 
 
 class AssetBlobIn(BaseModel):

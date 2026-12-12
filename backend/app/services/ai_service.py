@@ -11,9 +11,10 @@ from app.ai.enrichment import (
     ASSIST_PROMPT_VERSION, ASSIST_SYSTEM, ENRICH_PROMPT_VERSION, ENRICH_SYSTEM, TUTOR_PROMPT_VERSION, TUTOR_SYSTEM,
     AssistResult, Enrichment, TutorReply, question_block,
 )
-from app.ai.providers import LLMProviderError, get_provider
+from app.ai.providers import Attachment, LLMProviderError, get_provider
+from app.ai.transcription import TRANSCRIBE_PROMPT_VERSION, TRANSCRIBE_SYSTEM, Transcript
 from app.core.config import get_settings
-from app.models import AuditLog, GrammarPattern, Question, QuestionExplanation, User
+from app.models import AuditLog, GrammarPattern, MediaAsset, Question, QuestionExplanation, User
 from app.models.enums import AnswerOrigin, ChatRole, ContentOrigin, ExplanationKind, VerificationStatus
 from app.models import AIConversation, AIMessage
 from app.services import audit, furigana
@@ -41,12 +42,19 @@ def ensure_ai(db: Session, user: User) -> None:
             raise _err(429, "ai_daily_limit", f"Batas {limit} permintaan AI per 24 jam tercapai. Coba lagi besok.")
 
 
-def _call(db: Session, user: User, *, system: str, content: str, schema, prompt_version: str, purpose: str):
+def _call(db: Session, user: User, *, system: str, content: str, schema, prompt_version: str, purpose: str,
+          attachments: list[Attachment] | None = None, upload_large: tuple[str, bytes] | None = None):
     ensure_ai(db, user)
     prov = get_provider()
     try:
+        if upload_large is not None:
+            # File besar (audio) diupload dulu ke provider lalu dirujuk lewat URI
+            if not hasattr(prov, "upload_file"):
+                raise LLMProviderError("Provider AI ini tidak mendukung file sebesar ini.", code="ai_unsupported")
+            mime, data = upload_large
+            attachments = [Attachment(mime, file_uri=prov.upload_file(mime, data))]
         result, usage = prov.generate_structured(system=system, user_content=content, schema=schema,
-                                                 prompt_version=prompt_version)
+                                                 prompt_version=prompt_version, attachments=attachments)
     except LLMProviderError as e:
         status = 429 if e.code == "ai_rate_limited" else 503 if e.retryable or e.code == "ai_not_configured" else 502
         headers = {"Retry-After": "30"} if status == 429 else None
@@ -110,10 +118,15 @@ def enrich(db: Session, user: User, qid: uuid.UUID) -> dict:
     q = get_visible(db, user, qid)
     pos, status = _answer(q)
     opts = [o.text_ja for o in sorted(q.options, key=lambda o: o.position)]
+    image = _image_attachment(db, q)
+    image_note = next((e.content.get("text") for e in _expls(db, q) if e.kind == ExplanationKind.IMAGE_DESCRIPTION), None)
+    audio = db.get(MediaAsset, q.audio_asset_id) if q.audio_asset_id else None
     content = question_block(prompt=q.prompt_ja, passage=q.passage_ja, stem=q.stem_ja, target=q.target_text,
-                             options=opts, answer_position=pos, answer_status=status, category=q.category.value)
+                             options=opts, answer_position=pos, answer_status=status, category=q.category.value,
+                             image_attached=image is not None, image_note=image_note,
+                             transcript=audio.transcript_ja if audio else None)
     res, usage = _call(db, user, system=ENRICH_SYSTEM, content=content, schema=Enrichment,
-                       prompt_version=ENRICH_PROMPT_VERSION, purpose="enrich")
+                       prompt_version=ENRICH_PROMPT_VERSION, purpose="enrich", attachments=[image] if image else None)
     ai_pos = res.answer_position if res.answer_position and 1 <= res.answer_position <= len(opts) else None
     if pos is None:
         key_status = "ai_suggested" if ai_pos else "unknown"
@@ -139,6 +152,8 @@ def enrich(db: Session, user: User, qid: uuid.UUID) -> dict:
     _upsert(db, user, q, ExplanationKind.VOCABULARY, {"items": [v.model_dump() for v in res.vocabulary[:12]]}, ai, **kw)
     _upsert(db, user, q, ExplanationKind.GRAMMAR, {"items": [g.model_dump() for g in res.grammar[:5]]}, ai, **kw)
     _upsert(db, user, q, ExplanationKind.KANJI, {"items": [k.model_dump() for k in res.kanji[:10]]}, ai, **kw)
+    if res.image_explanation_id:
+        _upsert(db, user, q, ExplanationKind.IMAGE_DESCRIPTION, {"text": res.image_explanation_id}, ai, **kw)
     _upsert(db, user, q, ExplanationKind.EXAM_STRATEGY,
             {"text": res.strategy_id, "confidence": res.confidence, "key_points": res.key_points[:6]}, ai, **kw)
     linked = _link_grammar(db, user, q, [g.pattern for g in res.grammar])
@@ -147,6 +162,55 @@ def enrich(db: Session, user: User, qid: uuid.UUID) -> dict:
         generate_furigana(db, user, q.id)
     db.flush()
     return {"key_status": key_status, "skipped_human_content": skipped, "linked_grammar": linked}
+
+
+def _image_attachment(db: Session, q: Question) -> Attachment | None:
+    """Gambar soal ikut dikirim ke AI agar ilustrasi/pilihan bergambar ikut dijelaskan."""
+    if not q.image_asset_id:
+        return None
+    from app.services.storage import StorageError, get_storage
+    a = db.get(MediaAsset, q.image_asset_id)
+    if a is None or a.size_bytes > 10 * 1024 * 1024:
+        return None
+    try:
+        return Attachment(a.mime_type, get_storage(a.storage_backend).get(a.storage_key))
+    except StorageError:
+        return None
+
+
+MAX_TRANSCRIBE_MB = 60
+INLINE_AUDIO_MB = 14  # batas request inline Gemini 20 MB termasuk base64
+
+
+def transcribe(db: Session, user: User, asset_id: uuid.UUID, overwrite: bool = False) -> MediaAsset:
+    from app.models.enums import MediaKind
+    from app.services.media_service import own_asset
+    from app.services.storage import StorageError, get_storage
+    a = own_asset(db, user, asset_id, MediaKind.AUDIO)
+    if a.transcript_ja and a.transcript_origin != "ai_generated" and not overwrite:
+        raise _err(409, "transcript_exists", "Audio ini sudah punya skrip yang kamu tulis. Pilih timpa untuk membuat transkrip AI.")
+    if a.size_bytes > MAX_TRANSCRIBE_MB * 1024 * 1024 or (a.duration_seconds or 0) > 40 * 60:
+        raise _err(413, "audio_too_long", f"Audio terlalu panjang untuk ditranskripsi sekaligus (maks {MAX_TRANSCRIBE_MB} MB "
+                                          "atau 40 menit). Potong per soal atau per mondai.")
+    try:
+        data = get_storage(a.storage_backend).get(a.storage_key)
+    except StorageError as e:
+        raise _err(410, "file_missing", "File audio tidak ditemukan di storage") from e
+    dur = f" Durasi sekitar {round(a.duration_seconds)} detik." if a.duration_seconds else ""
+    content = f"Transkripsikan audio choukai terlampir ({a.title}).{dur}"
+    large = len(data) > INLINE_AUDIO_MB * 1024 * 1024
+    res, usage = _call(db, user, system=TRANSCRIBE_SYSTEM, content=content, schema=Transcript,
+                       prompt_version=TRANSCRIBE_PROMPT_VERSION, purpose="transcribe",
+                       attachments=None if large else [Attachment(a.mime_type, data)],
+                       upload_large=(a.mime_type, data) if large else None)
+    segs = sorted((s for s in res.segments if s.text_ja), key=lambda s: s.start)
+    a.transcript_segments = [s.model_dump() for s in segs]
+    a.transcript_vocab = [v.model_dump() for v in res.vocabulary[:30]]
+    a.transcript_ja = "\n".join(f"{s.speaker}：{s.text_ja}" if s.speaker else s.text_ja for s in segs)[:20000]
+    a.transcript_origin, a.transcript_model = "ai_generated", usage.model
+    a.note = a.note or (f"Ringkasan AI: {res.summary_id}"[:255] if res.summary_id else None)
+    db.flush()
+    return a
 
 
 def _expls(db: Session, q: Question) -> list[QuestionExplanation]:

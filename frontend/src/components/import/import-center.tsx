@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { upload as blobUpload } from "@vercel/blob/client";
-import { Eye, FileText, FileUp, Loader2, Play, RotateCw, ShieldAlert, Sparkles, Trash2, UploadCloud } from "lucide-react";
+import { Eye, FileText, FileUp, Folder, Loader2, Play, RotateCw, ShieldAlert, Sparkles, Trash2, UploadCloud } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FolderSelect } from "@/components/media/folder-select";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,11 +43,12 @@ type UploadItem = { key: string; name: string; size: number; status: "waiting" |
 
 const meSchema = z.object({ id: z.string() });
 
-async function uploadDirect(file: File): Promise<ImportDocument> {
+async function uploadDirect(file: File, folderId: string): Promise<ImportDocument> {
   const send = () => {
     const fd = new FormData();
     fd.append("file", file);
     fd.append("filename", file.name);
+    if (folderId) fd.append("folder_id", folderId);
     return fetch("/api/v1/imports/documents", { method: "POST", body: fd, credentials: "same-origin" });
   };
   let res = await send();
@@ -57,7 +61,7 @@ async function uploadDirect(file: File): Promise<ImportDocument> {
   return documentSchema.parse(body);
 }
 
-async function uploadViaBlob(file: File, userId: string, onPct: (n: number) => void): Promise<ImportDocument> {
+async function uploadViaBlob(file: File, userId: string, folderId: string, onPct: (n: number) => void): Promise<ImportDocument> {
   const ext = extOf(file.name);
   const blob = await blobUpload(`uploads/${userId}/${safeBlobName(file.name)}`, file, {
     access: "private",
@@ -68,12 +72,18 @@ async function uploadViaBlob(file: File, userId: string, onPct: (n: number) => v
   });
   return api("/imports/documents/blob", documentSchema, {
     method: "POST",
-    body: { pathname: blob.pathname, filename: file.name },
+    body: { pathname: blob.pathname, filename: file.name, folder_id: folderId || null },
   });
 }
 
 export function ImportCenter() {
   const router = useRouter();
+  const params = useSearchParams();
+  const [folderId, setFolderId] = useState(params.get("folder") ?? "");
+  const [folderName, setFolderName] = useState<string | null>(null);
+  const [onlyFolder, setOnlyFolder] = useState(!!params.get("folder"));
+  const [allFolders, setAllFolders] = useState<{ id: string; path: string }[]>([]);
+  const wantedDoc = params.get("doc");
   const [config, setConfig] = useState<ImportConfig | null>(null);
   const [docs, setDocs] = useState<ImportDocument[] | null>(null);
   const [queue, setQueue] = useState<UploadItem[]>([]);
@@ -85,12 +95,14 @@ export function ImportCenter() {
 
   const reload = useCallback(async () => {
     try {
-      const [c, d] = await Promise.all([
+      const [c, d, f] = await Promise.all([
         api("/imports/config", importConfigSchema),
         api("/imports/documents", z.array(documentSchema)),
+        api("/media/folders", z.array(z.object({ id: z.string(), path: z.string() }))).catch(() => []),
       ]);
       setConfig(c);
       setDocs(d);
+      setAllFolders(f);
       setLoadError(null);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Gagal memuat data import");
@@ -102,12 +114,44 @@ export function ImportCenter() {
     void reload();
   }, [reload]);
 
+  // Dibuka dari Media Library (?doc=): langsung lanjutkan dokumen itu
+  const handledDoc = useRef(false);
+  useEffect(() => {
+    if (!wantedDoc || !docs || handledDoc.current) return;
+    handledDoc.current = true;
+    const d = docs.find((x) => x.id === wantedDoc);
+    if (!d) return;
+    const job = d.latest_job;
+    if (job && job.status !== "cancelled" && job.status !== "failed") router.push(`/import/jobs/${job.id}`);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- membuka dialog proses untuk dokumen dari tautan
+    else setProcessDoc(d);
+  }, [wantedDoc, docs, router]);
+
+  async function moveDoc(d: ImportDocument, target: string) {
+    try {
+      await api(`/imports/documents/${d.id}`, documentSchema, {
+        method: "PATCH",
+        body: { folder_id: target || null, move_questions: true },
+      });
+      toast.success(target ? "Dokumen dan soalnya dipindah ke folder" : "Dokumen dikeluarkan dari folder");
+      await reload();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal memindahkan");
+    }
+  }
+
+  const shownDocs = docs && onlyFolder && folderId ? docs.filter((d) => d.folder_id === folderId) : docs;
+
   function patchItem(key: string, patch: Partial<UploadItem>) {
     setQueue((q) => q.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   }
 
   async function handleFiles(list: FileList | File[]) {
     if (!config) return;
+    if (!folderId) {
+      toast.error("Pilih atau buat folder dulu agar soal hasil import tersimpan rapi.");
+      return;
+    }
     if (config.upload_mode === "unavailable") {
       toast.error("Upload belum tersedia: penyimpanan file belum terhubung.");
       return;
@@ -141,8 +185,8 @@ export function ImportCenter() {
       try {
         const doc =
           config.upload_mode === "blob" && userId
-            ? await uploadViaBlob(file, userId, (pct) => patchItem(item.key, { pct }))
-            : await uploadDirect(file);
+            ? await uploadViaBlob(file, userId, folderId, (pct) => patchItem(item.key, { pct }))
+            : await uploadDirect(file, folderId);
         patchItem(item.key, { status: "done", pct: 100, error: doc.duplicate ? "File yang sama sudah pernah diupload" : undefined });
       } catch (e) {
         patchItem(item.key, { status: "error", error: e instanceof Error ? e.message : "Upload gagal" });
@@ -167,11 +211,20 @@ export function ImportCenter() {
     <>
       <PageHeader
         title="Document Import"
-        description="Upload dokumen soal, biarkan sistem mendeteksi soalnya, lalu periksa sebelum disimpan ke Question Bank."
+        description="Pilih folder dulu, upload dokumen soal, biarkan sistem mendeteksi soalnya, lalu periksa sebelum disimpan ke Question Bank di folder yang sama."
         actions={
-          <Button variant="outline" asChild>
-            <Link href="/questions">Question Bank</Link>
-          </Button>
+          <>
+            {folderId && (
+              <Button variant="outline" asChild>
+                <Link href={`/media?folder=${folderId}`}>
+                  <Folder /> Buka folder
+                </Link>
+              </Button>
+            )}
+            <Button variant="outline" asChild>
+              <Link href={folderId ? `/questions?folder_id=${folderId}` : "/questions"}>Question Bank</Link>
+            </Button>
+          </>
         }
       />
 
@@ -209,8 +262,28 @@ export function ImportCenter() {
       )}
 
       <Card className="mb-6">
-        <CardContent>
+        <CardContent className="space-y-4">
+          <div className="space-y-1">
+            <Label htmlFor="import-folder" className="font-medium">
+              1. Folder tujuan
+            </Label>
+            <FolderSelect
+              id="import-folder"
+              value={folderId}
+              emptyLabel="Pilih folder..."
+              onChange={(v, o) => {
+                setFolderId(v);
+                setFolderName(o?.path ?? null);
+              }}
+            />
+            <p className="text-muted-foreground text-xs">
+              Dokumen, gambar soal yang dipotong otomatis, dan soal yang kamu simpan akan masuk ke folder ini. Folder yang
+              sama dipakai Media Library untuk audio choukai, jadi satu tes bisa disimpan di satu tempat.
+            </p>
+          </div>
+          <p className="font-medium">2. Upload file soal{folderName ? ` ke ${folderName}` : ""}</p>
           <div
+            aria-disabled={!folderId}
             role="button"
             tabIndex={0}
             aria-label="Pilih atau jatuhkan file di sini"
@@ -228,10 +301,12 @@ export function ImportCenter() {
             }}
             className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors ${
               dragging ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"
-            }`}
+            } ${folderId ? "" : "opacity-60"}`}
           >
             <UploadCloud className="text-muted-foreground size-10" />
-            <p className="font-medium">Jatuhkan file di sini atau klik untuk memilih</p>
+            <p className="font-medium">
+              {folderId ? "Jatuhkan file di sini atau klik untuk memilih" : "Pilih folder dulu, lalu jatuhkan file di sini"}
+            </p>
             <p className="text-muted-foreground text-sm">
               PDF, DOCX, DOC, PPTX, TXT, JPG, PNG. Maksimal {config?.max_upload_mb ?? 25} MB per file dan {config?.max_pages ?? 60}{" "}
               halaman. Bisa beberapa file sekaligus.
@@ -271,13 +346,21 @@ export function ImportCenter() {
         </CardContent>
       </Card>
 
-      <h2 className="mb-3 text-lg font-semibold">Riwayat import</h2>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <h2 className="text-lg font-semibold">Riwayat import</h2>
+        {folderId && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={onlyFolder} onChange={(e) => setOnlyFolder(e.target.checked)} />
+            Hanya folder ini
+          </label>
+        )}
+      </div>
       {docs === null && !loadError ? (
         <div className="space-y-2">
           <Skeleton className="h-20 w-full" />
           <Skeleton className="h-20 w-full" />
         </div>
-      ) : docs && docs.length === 0 ? (
+      ) : shownDocs && shownDocs.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -289,10 +372,12 @@ export function ImportCenter() {
         </Empty>
       ) : (
         <div className="space-y-3">
-          {docs?.map((d) => (
+          {shownDocs?.map((d) => (
             <DocumentRow
               key={d.id}
               doc={d}
+              folders={allFolders}
+              onMove={(t) => void moveDoc(d, t)}
               onProcess={() => setProcessDoc(d)}
               onDelete={() => setDeleteDoc(d)}
               onOpenJob={(id) => router.push(`/import/jobs/${id}`)}
@@ -336,11 +421,15 @@ export function ImportCenter() {
 
 function DocumentRow({
   doc,
+  folders,
+  onMove,
   onProcess,
   onDelete,
   onOpenJob,
 }: {
   doc: ImportDocument;
+  folders: { id: string; path: string }[];
+  onMove: (folderId: string) => void;
   onProcess: () => void;
   onDelete: () => void;
   onOpenJob: (id: string) => void;
@@ -361,6 +450,22 @@ function DocumentRow({
             {new Date(doc.created_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
             {doc.questions_saved > 0 && ` · ${doc.questions_saved} soal tersimpan`}
           </p>
+          <div className="mt-2 flex items-center gap-2 text-xs">
+            <Folder className="size-3.5 text-amber-500" />
+            <NativeSelect
+              aria-label={`Folder ${doc.original_filename}`}
+              className="w-56"
+              value={doc.folder_id ?? ""}
+              onChange={(e) => onMove(e.target.value)}
+            >
+              <option value="">Tanpa folder</option>
+              {folders.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.path}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
           {job && (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
               <Badge variant={job.status === "failed" ? "destructive" : job.status === "awaiting_review" ? "default" : "secondary"}>
@@ -421,6 +526,7 @@ function ProcessDialog({
   const [rights, setRights] = useState(false);
   const [useAi, setUseAi] = useState(config.ai_configured);
   const [consent, setConsent] = useState(false);
+  const [vision, setVision] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const needsConsent = useAi && config.ai_configured;
@@ -432,7 +538,7 @@ function ProcessDialog({
     try {
       const job = await api(`/imports/documents/${doc.id}/jobs`, jobSchema, {
         method: "POST",
-        body: { rights_confirmed: rights, use_ai: useAi, ai_consent: consent },
+        body: { rights_confirmed: rights, use_ai: useAi, ai_consent: consent, vision: useAi && vision },
       });
       onStarted(job.id);
     } catch (e) {
@@ -476,6 +582,26 @@ function ProcessDialog({
             <p className="text-muted-foreground">
               AI belum aktif, jadi soal dideteksi dari pola teks. Halaman berupa scan akan dilewati.
             </p>
+          )}
+
+          {useAi && config.ai_configured && (
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={vision}
+                onChange={(e) => setVision(e.target.checked)}
+                className="mt-1"
+                data-testid="vision-mode"
+              />
+              <span>
+                Dokumen berisi gambar penting (choukai, ilustrasi, grafik).
+                <span className="text-muted-foreground block">
+                  Setiap halaman dibaca sebagai gambar. AI menandai lokasi gambar soal dan menjelaskan isinya, lalu gambarnya
+                  dipotong dan disimpan ke folder saat soal disimpan. Lebih lambat dan memakai kuota AI lebih banyak (satu
+                  permintaan per halaman).
+                </span>
+              </span>
+            </label>
           )}
 
           <label className="flex items-start gap-2">

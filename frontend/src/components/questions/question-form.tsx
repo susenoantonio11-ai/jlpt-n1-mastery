@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { FolderSelect } from "@/components/media/folder-select";
 import { MediaPicker } from "@/components/media/media-picker";
 import { api, ApiError } from "@/lib/api";
 import { CATEGORY_LABEL } from "@/lib/labels";
@@ -53,6 +54,7 @@ export type FormState = {
   change_note: string;
   audio: { id: string; title: string } | null;
   image: { id: string; title: string } | null;
+  folder_id: string;
   /** Nilai yang diterapkan dari AI Assistant, untuk mencatat asal konten secara jujur saat disimpan. */
   generated: Partial<Record<GeneratedField, { value: string; origin: "ai_generated" | "analyzer" }>>;
 };
@@ -76,6 +78,7 @@ function fromDetail(q?: QuestionDetail): FormState {
     change_note: "",
     audio: q?.audio ? { id: q.audio.id, title: q.audio.title } : null,
     image: q?.image ? { id: q.image.id, title: q.image.title } : null,
+    folder_id: q?.folder?.id ?? "",
     generated: {},
   };
 }
@@ -100,6 +103,7 @@ export function toInput(f: FormState): QuestionInput {
     change_note: n(f.change_note),
     audio_asset_id: f.audio?.id ?? null,
     image_asset_id: f.image?.id ?? null,
+    folder_id: f.folder_id || null,
     // Hanya dianggap AI bila teksnya masih sama persis dengan saran (belum diedit user)
     generated_fields: Object.fromEntries(
       (Object.entries(f.generated) as [GeneratedField, { value: string; origin: "ai_generated" | "analyzer" }][])
@@ -238,6 +242,9 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
                 </NativeSelect>
               </Field>
             </div>
+            <Field label="Folder (opsional, sama dengan folder di Media Library)" htmlFor="folder">
+              <FolderSelect id="folder" value={f.folder_id} onChange={(v) => set({ folder_id: v })} />
+            </Field>
             <Field label="Instruksi soal (opsional)" htmlFor="prompt">
               <Textarea id="prompt" lang="ja" rows={2} value={f.prompt_ja} onChange={(e) => set({ prompt_ja: e.target.value })} placeholder="例：次の文の（　　）に入れるのに最もよいものを選びなさい。" />
             </Field>

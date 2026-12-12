@@ -42,6 +42,11 @@ await page.waitForURL("**/dashboard");
 
 await page.goto(`${B}/import`);
 await page.waitForSelector("text=Riwayat import");
+// Konsep baru: folder dulu, baru upload
+await page.getByRole("button", { name: "Folder baru" }).click();
+await page.fill("[data-testid=new-folder-name]", `Import ${stamp}`);
+await page.getByRole("button", { name: "Buat", exact: true }).click();
+await page.waitForFunction(() => document.querySelector("[data-testid=folder-select]")?.value);
 await page.setInputFiles("input[type=file]", [file]);
 await page.waitForSelector("text=Terupload");
 step("upload txt");
