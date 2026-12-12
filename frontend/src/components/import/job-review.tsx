@@ -31,6 +31,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CollectZone } from "@/components/collect/collect-provider";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import {
@@ -212,7 +213,7 @@ export function JobReview() {
   const allSelected = selectable.length > 0 && selectable.every((c) => selected.has(c.id));
 
   return (
-    <>
+    <CollectZone source={{ module: "import", documentId: job.document_id, label: job.document_filename }}>
       <PageHeader
         title="Review hasil import"
         description={
@@ -402,7 +403,7 @@ export function JobReview() {
           )}
         </>
       )}
-    </>
+    </CollectZone>
   );
 }
 

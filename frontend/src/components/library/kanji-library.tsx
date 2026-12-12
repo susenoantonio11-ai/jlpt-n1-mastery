@@ -11,6 +11,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { kanjiListSchema, type KanjiEntry } from "@/lib/library-schemas";
 import { cn } from "@/lib/utils";
+import { RecentCollected } from "@/components/collect/collection-panel";
+import { NativeSelect } from "@/components/ui/native-select";
+import { COLLECT_SAVED_EVENT, STATUS_LABEL } from "@/lib/collect-schemas";
 
 const PAGE = 240;
 
@@ -23,12 +26,23 @@ export function KanjiLibrary() {
   const [page, setPage] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [attribution, setAttribution] = useState("");
+  const [status, setStatus] = useState("");
+  const [sort, setSort] = useState("frequent");
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    const on = () => setReload((n) => n + 1);
+    window.addEventListener(COLLECT_SAVED_EVENT, on);
+    return () => window.removeEventListener(COLLECT_SAVED_EVENT, on);
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => {
       const p = new URLSearchParams({ limit: String(PAGE), offset: String(page * PAGE) });
       if (q.trim()) p.set("q", q.trim());
       if (onlyInfo) p.set("with_info", "true");
+      if (status) p.set("status", status);
+      if (sort !== "frequent") p.set("sort", sort);
       api(`/library/kanji?${p}`, kanjiListSchema)
         .then((r) => {
           setItems(r.items);
@@ -40,7 +54,7 @@ export function KanjiLibrary() {
         .catch((e) => setError(e instanceof Error ? e.message : "Gagal memuat"));
     }, 250);
     return () => clearTimeout(t);
-  }, [q, onlyInfo, page]);
+  }, [q, onlyInfo, page, status, sort, reload]);
 
   return (
     <>
@@ -55,6 +69,7 @@ export function KanjiLibrary() {
           </Button>
         }
       />
+      <RecentCollected kind="kanji" />
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
@@ -80,6 +95,27 @@ export function KanjiLibrary() {
           />
           Hanya yang sudah ada artinya
         </label>
+        <NativeSelect
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(0);
+          }}
+          className="sm:w-44"
+          aria-label="Status belajar"
+          data-testid="kanji-status-filter"
+        >
+          <option value="">Semua status</option>
+          {Object.entries(STATUS_LABEL).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect value={sort} onChange={(e) => setSort(e.target.value)} className="sm:w-44" aria-label="Urutan">
+          <option value="frequent">Paling sering muncul</option>
+          <option value="recent">Baru dikoleksi</option>
+        </NativeSelect>
       </div>
       <p className="text-muted-foreground mb-3 text-xs">
         {total} kanji, {withInfo} sudah punya arti Indonesia. Bacaan, arti Inggris, goresan, dan radikal tersedia untuk
@@ -121,6 +157,7 @@ export function KanjiLibrary() {
                   </span>
                   <span className="text-muted-foreground text-[10px]">
                     {k.question_count} soal{k.jlpt ? ` · N${k.jlpt}` : ""}
+                    {k.status ? ` · ${STATUS_LABEL[k.status] ?? k.status}` : ""}
                   </span>
                 </Link>
               </li>
