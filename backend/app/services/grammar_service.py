@@ -248,8 +248,9 @@ def list_grammar(db: Session, user: User, *, level: int | None = None, q: str | 
         stmt = stmt.where(or_(st.status.is_(None), st.status == status) if status == CollectionStatus.NEW else st.status == status)
     if favorite:
         stmt = stmt.where(st.favorite.is_(True))
-    if recent:
-        stmt = stmt.where(GrammarPattern.created_at >= datetime.now(UTC) - timedelta(days=RECENT_DAYS))
+    if recent:  # baru ditambahkan user (import/manual), bukan data contoh bawaan
+        stmt = stmt.where(GrammarPattern.created_at >= datetime.now(UTC) - timedelta(days=RECENT_DAYS),
+                          GrammarPattern.owner_id == user.id)
     if source_document_id:
         stmt = stmt.where(GrammarPattern.source_document_id == source_document_id)
     if difficulty:
@@ -271,7 +272,8 @@ def list_grammar(db: Session, user: User, *, level: int | None = None, q: str | 
 def facets(db: Session, user: User) -> GrammarFacets:
     st = GrammarUserState
     rows = db.execute(select(GrammarPattern.jlpt_level, GrammarPattern.created_at, GrammarPattern.level_needs_review,
-                             GrammarPattern.category, GrammarPattern.source_document_id, st.status, st.favorite)
+                             GrammarPattern.category, GrammarPattern.source_document_id, st.status, st.favorite,
+                             GrammarPattern.owner_id)
                       .outerjoin(st, and_(st.grammar_id == GrammarPattern.id, st.user_id == user.id))
                       .where(visible(user))).all()
     cutoff = datetime.now(UTC) - timedelta(days=RECENT_DAYS)
@@ -284,7 +286,7 @@ def facets(db: Session, user: User) -> GrammarFacets:
             level=lv, total=total, mastered=mastered,
             familiar=sum(1 for r in sel if r[5] == CollectionStatus.FAMILIAR),
             learning=sum(1 for r in sel if r[5] == CollectionStatus.LEARNING),
-            recent=sum(1 for r in sel if r[1] >= cutoff), needs_review=sum(1 for r in sel if r[2]),
+            recent=sum(1 for r in sel if r[1] >= cutoff and r[7] is not None), needs_review=sum(1 for r in sel if r[2]),
             favorite=sum(1 for r in sel if r[6]), progress_pct=round(mastered * 100 / total) if total else 0))
     cats = sorted({r[3] for r in rows if r[3]})
     doc_counts: dict[uuid.UUID, int] = {}

@@ -254,7 +254,10 @@ def _excerpt(text: str, pattern: str) -> str:
     core = re.sub(r"[～〜~]", "", pattern)[:12]
     i = text.find(core) if text and core else -1
     if i >= 0:
-        return text[max(0, i - 120): i + len(core) + 280].strip()
+        # Mulai dari awal baris supaya potongan tidak terpotong di tengah kata
+        line_start = text.rfind("\n", 0, i) + 1
+        start = line_start if i - line_start <= 200 else max(0, i - 120)
+        return re.sub(r"\[\[HALAMAN \d+\]\]\n?", "", text[start: i + len(core) + 280]).strip()
     return pattern
 
 

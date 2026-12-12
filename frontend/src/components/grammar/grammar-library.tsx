@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { BookOpenText, Search } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { ArrowLeft, BookOpenText, FileUp, History, LayoutGrid, List, Plus, Search, SlidersHorizontal, Star } from "lucide-react";
+import { z } from "zod";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,173 +13,445 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { grammarDetailSchema, grammarSchema, type Grammar, type GrammarDetail } from "@/lib/ai-schemas";
-import { z } from "zod";
+import {
+  facetsSchema,
+  GRAMMAR_CHANGED_EVENT,
+  grammarDetailSchema,
+  grammarItemSchema,
+  grammarStateSchema,
+  LEVEL_TONE,
+  LEVELS,
+  STATUS_LABEL,
+  type GrammarDetail,
+  type GrammarFacets,
+  type GrammarItem,
+} from "@/lib/grammar-schemas";
+import { cn } from "@/lib/utils";
+import { GrammarDetailPanel } from "./grammar-detail";
+import { GrammarFormDialog } from "./grammar-form";
+import { GrammarImportUploader } from "./grammar-import";
 
-const REL_LABEL: Record<string, string> = { similar: "Mirip", confusable: "Sering tertukar", contrast: "Kebalikan", variant: "Varian" };
+const FILTER_KEYS = ["category", "status", "favorite", "recent", "source_document_id", "difficulty", "needs_review", "owned", "sort"] as const;
+
+function LevelTabs({ facets, level, onPick }: { facets: GrammarFacets | null; level: number; onPick: (n: number) => void }) {
+  const by = new Map((facets?.levels ?? []).map((l) => [l.level, l]));
+  return (
+    <div className="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-6" role="tablist" aria-label="Level JLPT" data-testid="level-tabs">
+      {[0, ...LEVELS].map((n) => {
+        const s = by.get(n);
+        const active = level === n;
+        return (
+          <button
+            key={n}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            data-active={active}
+            data-testid={`level-tab-${n === 0 ? "all" : `n${n}`}`}
+            onClick={() => onPick(n)}
+            className={cn(
+              "bg-card rounded-xl border-2 border-transparent p-3 text-left shadow-xs transition-colors hover:border-muted-foreground/20",
+              n === 0 ? "data-[active=true]:border-primary" : LEVEL_TONE[n].tab,
+            )}
+          >
+            <div className="flex items-center gap-2">
+              {n > 0 && <span className={cn("size-2.5 rounded-full", LEVEL_TONE[n].dot)} />}
+              <span className="font-semibold">{n === 0 ? "All Levels" : `N${n}`}</span>
+              <span className="text-muted-foreground ml-auto text-sm" data-testid="level-total">
+                {s?.total ?? "–"}
+              </span>
+            </div>
+            <div className="bg-muted mt-2 h-1.5 overflow-hidden rounded-full">
+              <div className={cn("h-full", n === 0 ? "bg-primary" : LEVEL_TONE[n].dot)} style={{ width: `${s?.progress_pct ?? 0}%` }} />
+            </div>
+            <p className="text-muted-foreground mt-1 text-[11px]">
+              {s?.mastered ?? 0} dikuasai · {s?.progress_pct ?? 0}%{s?.recent ? ` · +${s.recent} baru` : ""}
+            </p>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function GrammarLibrary() {
-  const [items, setItems] = useState<Grammar[] | null>(null);
-  const [q, setQ] = useState("");
-  const [level, setLevel] = useState("");
-  const [open, setOpen] = useState<GrammarDetail | null>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const level = Number(params.get("level") ?? 0);
+  const selected = params.get("id");
+  const [q, setQ] = useState(params.get("q") ?? "");
+  const [items, setItems] = useState<GrammarItem[] | null>(null);
+  const [facets, setFacets] = useState<GrammarFacets | null>(null);
+  const [detail, setDetail] = useState<GrammarDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showFilter, setShowFilter] = useState(FILTER_KEYS.some((k) => params.get(k)));
+  const [view, setView] = useState<"list" | "cards">("list");
+  const [importOpen, setImportOpen] = useState(false);
+  const [form, setForm] = useState<{ open: boolean; editing: GrammarDetail | null }>({ open: false, editing: null });
+  const [tick, setTick] = useState(0);
 
+  const setParam = useCallback(
+    (patch: Record<string, string | null>) => {
+      const p = new URLSearchParams(params.toString());
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === null || v === "") p.delete(k);
+        else p.set(k, v);
+      }
+      router.replace(`${pathname}?${p}`, { scroll: false });
+    },
+    [params, pathname, router],
+  );
+
+  // Daftar + ringkasan level (debounce untuk pencarian)
+  const filterQs = FILTER_KEYS.map((k) => `${k}=${params.get(k) ?? ""}`).join("&");
   useEffect(() => {
     const t = setTimeout(() => {
       const p = new URLSearchParams();
+      if (level) p.set("level", String(level));
       if (q.trim()) p.set("q", q.trim());
-      if (level) p.set("level", level);
-      api(`/grammar?${p}`, z.array(grammarSchema))
-        .then((r) => {
-          setItems(r);
+      for (const k of FILTER_KEYS) {
+        const v = params.get(k);
+        if (v) p.set(k, v);
+      }
+      Promise.all([api(`/grammar?${p}`, z.array(grammarItemSchema)), api("/grammar/facets", facetsSchema)])
+        .then(([it, f]) => {
+          setItems(it);
+          setFacets(f);
           setError(null);
         })
         .catch((e) => setError(e instanceof Error ? e.message : "Gagal memuat"));
-    }, 300);
+    }, 250);
     return () => clearTimeout(t);
-  }, [q, level]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- filterQs mewakili params filter
+  }, [level, q, filterQs, tick]);
 
-  async function show(id: string) {
+  // Muat ulang otomatis saat ada pola baru/berubah (import, tambah manual, status)
+  useEffect(() => {
+    const on = () => setTick((t) => t + 1);
+    window.addEventListener(GRAMMAR_CHANGED_EVENT, on);
+    return () => window.removeEventListener(GRAMMAR_CHANGED_EVENT, on);
+  }, []);
+
+  const openId = selected ?? (items && items[0]?.id) ?? null;
+  useEffect(() => {
+    if (!openId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- tidak ada pola untuk ditampilkan
+      setDetail(null);
+      return;
+    }
+    if (detail?.id === openId && !tick) return;
+    api(`/grammar/${openId}`, grammarDetailSchema)
+      .then((d) => {
+        setDetail(d);
+        if (selected) void api(`/grammar/${d.id}/state`, grammarStateSchema, { method: "PUT", body: { studied: true } }).catch(() => undefined);
+      })
+      .catch(() => setDetail(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- muat detail saat pilihan berubah
+  }, [openId, tick]);
+
+  async function toggleFav(g: GrammarItem) {
     try {
-      setOpen(await api(`/grammar/${id}`, grammarDetailSchema));
+      const st = await api(`/grammar/${g.id}/state`, grammarStateSchema, { method: "PUT", body: { favorite: !g.state.favorite } });
+      setItems((xs) => (xs ?? []).map((x) => (x.id === g.id ? { ...x, state: st } : x)));
+      if (detail?.id === g.id) setDetail({ ...detail, state: st });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal memuat");
+      toast.error(e instanceof Error ? e.message : "Gagal");
     }
   }
 
-  return (
-    <>
-      <PageHeader title="Grammar Library" description="Pola grammar beserta arti, bentuk sambung, nuansa, contoh, dan soal latihannya." />
-      <div className="mb-4 flex flex-col gap-2 sm:flex-row">
-        <div className="relative flex-1">
-          <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari pola, bacaan, atau arti" className="pl-9" aria-label="Cari grammar" />
+  const levelName = level ? `N${level}` : "Semua Level";
+  const list = (
+    <Card className="gap-0 py-0">
+      <CardContent className="space-y-3 p-3">
+        <div className="flex items-center gap-2">
+          <h2 className="font-semibold">Daftar Grammar {level ? `N${level}` : ""}</h2>
+          <span className="text-muted-foreground text-xs">{items?.length ?? 0} pola</span>
         </div>
-        <NativeSelect value={level} onChange={(e) => setLevel(e.target.value)} className="sm:w-40" aria-label="Level JLPT">
-          <option value="">Semua level</option>
-          {[1, 2, 3, 4, 5].map((n) => (
-            <option key={n} value={n}>
-              N{n}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-      {error && <p className="text-destructive mb-3 text-sm">{error}</p>}
-      {items === null ? (
-        <Skeleton className="h-64 w-full" />
-      ) : items.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <BookOpenText />
-            </EmptyMedia>
-            <EmptyTitle>Tidak ada pola yang cocok</EmptyTitle>
-            <EmptyDescription>Coba kata kunci lain.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {items.map((g) => (
-            <button key={g.id} type="button" onClick={() => void show(g.id)} className="text-left">
-              <Card className="hover:border-primary/50 h-full transition-colors">
-                <CardContent className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg font-medium" lang="ja">
+        <div className="relative">
+          <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+          <Input
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setParam({ q: e.target.value || null });
+            }}
+            placeholder="Cari pola, hiragana, romaji, arti, contoh"
+            className="pl-9"
+            aria-label="Cari grammar"
+            data-testid="grammar-search"
+          />
+        </div>
+        {items === null ? (
+          <Skeleton className="h-64 w-full" />
+        ) : items.length === 0 ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <BookOpenText />
+              </EmptyMedia>
+              <EmptyTitle>Belum ada pola di {levelName}</EmptyTitle>
+              <EmptyDescription>Tambah manual atau import dokumen grammar.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : view === "list" ? (
+          <ul className="max-h-[70vh] space-y-1 overflow-y-auto pr-1" data-testid="grammar-list">
+            {items.map((g) => (
+              <li key={g.id}>
+                <div
+                  className={cn(
+                    "hover:bg-muted/60 flex items-center gap-2 rounded-lg border border-l-4 p-2",
+                    LEVEL_TONE[g.jlpt_level]?.card,
+                    openId === g.id && "bg-muted ring-primary/40 ring-1",
+                  )}
+                >
+                  <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setParam({ id: g.id })} data-testid="grammar-item" data-level={g.jlpt_level}>
+                    <span lang="ja" className="block truncate font-medium">
                       {g.pattern}
                     </span>
-                    <Badge variant="secondary">N{g.jlpt_level}</Badge>
+                    <span className="text-muted-foreground block truncate text-xs">
+                      <span lang="ja">{g.reading}</span> · {g.meaning_id}
+                    </span>
+                  </button>
+                  <div className="flex flex-col items-end gap-1">
+                    <span className={cn("rounded px-1.5 text-[10px] font-bold", LEVEL_TONE[g.jlpt_level]?.badge)}>N{g.jlpt_level}</span>
+                    {g.level_needs_review && <span className="text-[10px] text-amber-700">cek level</span>}
                   </div>
-                  <p className="text-muted-foreground text-xs" lang="ja">
-                    {g.reading}
-                  </p>
-                  <p className="text-sm">{g.meaning_id}</p>
-                  <p className="text-muted-foreground text-xs">{g.question_count} soal latihan</p>
-                </CardContent>
-              </Card>
-            </button>
-          ))}
+                  <Button size="icon" variant="ghost" className="size-7" aria-label="Favorit" onClick={() => void toggleFav(g)}>
+                    <Star className={cn("size-4", g.state.favorite && "fill-amber-400 text-amber-400")} />
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+
+  return (
+    <>
+      <PageHeader
+        title="Grammar Library"
+        description="Pola grammar per level N5 sampai N1. Level adalah perkiraan karena JLPT tidak menerbitkan daftar grammar resmi."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setForm({ open: true, editing: null })} data-testid="add-grammar">
+              <Plus /> Tambah Grammar
+            </Button>
+            <Button size="sm" onClick={() => setImportOpen(true)} data-testid="import-grammar">
+              <FileUp /> Import Dokumen
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/grammar/import">
+                <History /> Riwayat
+              </Link>
+            </Button>
+            <Button size="sm" variant={showFilter ? "secondary" : "outline"} onClick={() => setShowFilter((s) => !s)} data-testid="toggle-filter">
+              <SlidersHorizontal /> Filter
+            </Button>
+          </div>
+        }
+      />
+      <LevelTabs facets={facets} level={level} onPick={(n) => setParam({ level: n ? String(n) : null, id: null })} />
+
+      {showFilter && (
+        <Card className="mb-4 py-3">
+          <CardContent className="grid gap-3 px-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Sel label="Kategori" value={params.get("category") ?? ""} onChange={(v) => setParam({ category: v })} testid="filter-category">
+              <option value="">Semua kategori</option>
+              {facets?.categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Sel>
+            <Sel label="Status belajar" value={params.get("status") ?? ""} onChange={(v) => setParam({ status: v })} testid="filter-status">
+              <option value="">Semua status</option>
+              {Object.entries(STATUS_LABEL).map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </Sel>
+            <Sel label="Dokumen sumber" value={params.get("source_document_id") ?? ""} onChange={(v) => setParam({ source_document_id: v })} testid="filter-document">
+              <option value="">Semua sumber</option>
+              {facets?.documents.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.filename} ({d.count})
+                </option>
+              ))}
+            </Sel>
+            <Sel label="Kesulitan" value={params.get("difficulty") ?? ""} onChange={(v) => setParam({ difficulty: v })}>
+              <option value="">Semua</option>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </Sel>
+            <Sel label="Kepemilikan" value={params.get("owned") ?? ""} onChange={(v) => setParam({ owned: v })}>
+              <option value="">Semua</option>
+              <option value="true">Milikku (import/manual)</option>
+              <option value="false">Contoh aplikasi</option>
+            </Sel>
+            <Sel label="Urutkan" value={params.get("sort") ?? ""} onChange={(v) => setParam({ sort: v })}>
+              <option value="">Level (N5 ke N1)</option>
+              <option value="recent">Baru ditambahkan</option>
+              <option value="studied">Terakhir dipelajari</option>
+              <option value="pattern">Bacaan (あ-ん)</option>
+            </Sel>
+            <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
+              <Toggle on={params.get("favorite") === "true"} onClick={() => setParam({ favorite: params.get("favorite") ? null : "true" })} testid="filter-favorite">
+                ★ Favorit
+              </Toggle>
+              <Toggle on={params.get("recent") === "true"} onClick={() => setParam({ recent: params.get("recent") ? null : "true" })}>
+                Baru 7 hari
+              </Toggle>
+              <Toggle on={params.get("needs_review") === "true"} onClick={() => setParam({ needs_review: params.get("needs_review") ? null : "true" })}>
+                Needs Review
+              </Toggle>
+              <Button size="sm" variant="ghost" onClick={() => setParam(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])))}>
+                Reset
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {error && <p className="text-destructive mb-3 text-sm">{error}</p>}
+
+      <div className="mb-2 flex justify-end gap-1">
+        <Button size="sm" variant={view === "list" ? "secondary" : "ghost"} onClick={() => setView("list")} aria-label="Tampilan daftar">
+          <List />
+        </Button>
+        <Button size="sm" variant={view === "cards" ? "secondary" : "ghost"} onClick={() => setView("cards")} aria-label="Tampilan kartu" data-testid="view-cards">
+          <LayoutGrid />
+        </Button>
+      </div>
+
+      {view === "cards" && items ? (
+        <div className="space-y-6" data-testid="grammar-cards">
+          {LEVELS.filter((n) => !level || n === level).map((n) => {
+            const group = items.filter((g) => g.jlpt_level === n);
+            if (!group.length) return null;
+            return (
+              <section key={n}>
+                <h2 className="mb-2 flex items-center gap-2 font-semibold">
+                  <span className={cn("size-3 rounded-full", LEVEL_TONE[n].dot)} /> N{n} <Badge variant="outline">{group.length}</Badge>
+                </h2>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                  {group.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => {
+                        setView("list");
+                        setParam({ id: g.id });
+                      }}
+                      className={cn("rounded-lg border border-l-4 p-3 text-left transition-shadow hover:shadow-md", LEVEL_TONE[n].card)}
+                    >
+                      <span lang="ja" className="block truncate text-lg font-semibold">
+                        {g.pattern}
+                      </span>
+                      <span className="text-muted-foreground block truncate text-xs">{g.meaning_id}</span>
+                      <span className="mt-1 block text-[10px]">{STATUS_LABEL[g.state.status]}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
+          <div className={cn(selected && "hidden lg:block")}>{list}</div>
+          <div className={cn(!selected && "hidden lg:block")}>
+            {selected && (
+              <Button size="sm" variant="ghost" className="mb-2 lg:hidden" onClick={() => setParam({ id: null })}>
+                <ArrowLeft /> Kembali ke daftar
+              </Button>
+            )}
+            {detail && detail.id === openId ? (
+              <GrammarDetailPanel
+                key={detail.id}
+                g={detail}
+                onChanged={(d) => {
+                  setDetail(d);
+                  setItems((xs) => (xs ?? []).map((x) => (x.id === d.id ? { ...x, state: d.state } : x)));
+                }}
+                onOpen={(id) => setParam({ id })}
+                onEdit={() => setForm({ open: true, editing: detail })}
+                onDeleted={() => setParam({ id: null })}
+              />
+            ) : items?.length ? (
+              <Skeleton className="h-96 w-full" />
+            ) : null}
+          </div>
         </div>
       )}
 
-      <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-          {open && (
-            <>
-              <DialogHeader>
-                <DialogTitle lang="ja" className="text-2xl">
-                  {open.pattern}
-                </DialogTitle>
-                <DialogDescription>
-                  <span lang="ja">{open.reading}</span> · N{open.jlpt_level} · {open.meaning_id}
-                </DialogDescription>
-              </DialogHeader>
-              <div className="space-y-3 text-sm">
-                <Info title="Bentuk sambung (接続)" body={open.formation} ja />
-                <Info title="Cara pakai" body={open.usage_notes} />
-                <Info title="Nuansa" body={open.nuance} />
-                <Info title="Tingkat formalitas" body={open.formality} />
-                <Info title="Kesalahan umum" body={open.common_mistakes} />
-                {open.examples.length > 0 && (
-                  <div>
-                    <h4 className="mb-1 font-medium">Contoh</h4>
-                    <ul className="space-y-2">
-                      {open.examples.map((ex, i) => (
-                        <li key={i} className="rounded-md border p-2">
-                          <p lang="ja">{String(ex.ja ?? "")}</p>
-                          {ex.reading ? (
-                            <p className="text-muted-foreground text-xs" lang="ja">
-                              {String(ex.reading)}
-                            </p>
-                          ) : null}
-                          <p className="text-muted-foreground">{String(ex.id ?? "")}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {open.related.length > 0 && (
-                  <div>
-                    <h4 className="mb-1 font-medium">Pola terkait</h4>
-                    <ul className="space-y-1">
-                      {open.related.map((r) => (
-                        <li key={r.id}>
-                          <Badge variant="outline">{REL_LABEL[r.relation_type] ?? r.relation_type}</Badge>{" "}
-                          <button type="button" className="underline" lang="ja" onClick={() => void show(r.id)}>
-                            {r.pattern}
-                          </button>{" "}
-                          {r.note_id ?? r.meaning_id}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                <p className="text-muted-foreground text-xs">
-                  Status konten: {open.verification_status === "verified" ? "terverifikasi" : "belum diverifikasi ahli"}
-                </p>
-                <Button asChild size="sm" disabled={open.question_count === 0}>
-                  <Link href={`/questions?grammar_id=${open.id}`}>Lihat {open.question_count} soal latihan</Link>
-                </Button>
-              </div>
-            </>
-          )}
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Import Dokumen Grammar</DialogTitle>
+            <DialogDescription>
+              Pola grammar dideteksi dari dokumen, diberi perkiraan level N5 sampai N1, lalu kamu review sebelum masuk library. Kosakata, kanji, dan
+              kalimat contoh tidak dijadikan pola.
+            </DialogDescription>
+          </DialogHeader>
+          <GrammarImportUploader />
         </DialogContent>
       </Dialog>
+
+      {form.open && (
+        <GrammarFormDialog
+          key={form.editing?.id ?? "new"}
+          open={form.open}
+          onOpenChange={(o) => setForm((f) => ({ ...f, open: o }))}
+          editing={form.editing}
+          defaultLevel={level || undefined}
+          onSaved={(g) => {
+            setDetail(g);
+            setParam({ id: g.id, level: level && level !== g.jlpt_level ? String(g.jlpt_level) : level ? String(level) : null });
+          }}
+        />
+      )}
     </>
   );
 }
 
-function Info({ title, body, ja = false }: { title: string; body: string | null; ja?: boolean }) {
-  if (!body) return null;
+function Sel({
+  label,
+  value,
+  onChange,
+  children,
+  testid,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  children: React.ReactNode;
+  testid?: string;
+}) {
   return (
-    <div>
-      <h4 className="font-medium">{title}</h4>
-      <p className="whitespace-pre-wrap" lang={ja ? "ja" : undefined}>
-        {body}
-      </p>
+    <div className="space-y-1">
+      <Label className="text-xs">{label}</Label>
+      <NativeSelect value={value} onChange={(e) => onChange(e.target.value)} data-testid={testid}>
+        {children}
+      </NativeSelect>
     </div>
+  );
+}
+
+function Toggle({ on, onClick, children, testid }: { on: boolean; onClick: () => void; children: React.ReactNode; testid?: string }) {
+  return (
+    <Button size="sm" variant={on ? "default" : "outline"} onClick={onClick} data-testid={testid}>
+      {children}
+    </Button>
   );
 }

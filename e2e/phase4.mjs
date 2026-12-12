@@ -63,11 +63,12 @@ await page.screenshot({ path: `${out}/p4-03-tutor.png`, fullPage: true });
 
 // Grammar Library
 await page.goto(`${B}/grammar`);
-await page.waitForSelector("text=soal latihan");
-const cards = await page.locator("button:has-text('soal latihan')").count();
+await page.getByTestId("grammar-item").first().waitFor();
+const cards = await page.getByTestId("grammar-item").count();
 step(`grammar library: ${cards} pola`);
-await page.locator("button:has-text('soal latihan')").first().click();
-await page.waitForSelector("text=Bentuk sambung");
+await page.getByTestId("grammar-item").first().click();
+await page.getByTestId("grammar-detail").waitFor();
+await page.getByText("2. Pola Bentuk").click();
 await page.screenshot({ path: `${out}/p4-04-grammar.png`, fullPage: true });
 step("detail grammar terbuka");
 
