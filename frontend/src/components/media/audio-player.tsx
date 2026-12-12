@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { mediaUrl } from "@/lib/media-schemas";
@@ -13,12 +13,16 @@ export function AudioPlayer({
   assetId,
   title,
   className,
+  audioRef,
 }: {
   assetId: string;
   title?: string;
   className?: string;
+  /** Ref dari luar, dipakai transkrip live untuk membaca posisi dan melompat ke segmen. */
+  audioRef?: RefObject<HTMLAudioElement | null>;
 }) {
-  const ref = useRef<HTMLAudioElement>(null);
+  const ownRef = useRef<HTMLAudioElement>(null);
+  const ref = audioRef ?? ownRef;
   const [rate, setRate] = useState(1);
   const [failed, setFailed] = useState(false);
 

@@ -87,6 +87,9 @@ def test_document_in_folder_and_questions_follow(client, env):
 
     # pindahkan dokumen beserta soalnya
     fid2 = _folder(client, "Arsip")
+    sub = client.post("/api/v1/media/folders", json={"name": "Mondai 1", "parent_id": fid2}).json()
+    opts = client.get("/api/v1/media/folders").json()
+    assert any(o["id"] == sub["id"] and o["path"] == "Arsip / Mondai 1" for o in opts)
     r = client.patch(f"{API}/documents/{doc['id']}", json={"folder_id": fid2, "move_questions": True})
     assert r.status_code == 200, r.text
     assert client.get(f"/api/v1/questions/{qid}").json()["folder"]["id"] == fid2

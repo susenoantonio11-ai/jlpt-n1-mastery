@@ -14,7 +14,7 @@ from app.core.config import get_settings
 from app.models import Document, MediaAsset, MediaFolder, Question, User
 from app.models.enums import MediaKind
 from app.schemas.media import (
-    AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, FolderCrumb, FolderDocument, FolderIn, FolderOut,
+    AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, FolderCrumb, FolderDocument, FolderIn, FolderOption, FolderOut,
     FolderPatch,
 )
 from app.services.question_service import visible_clause
@@ -111,6 +111,24 @@ def folder_name_map(db: Session, ids) -> dict[uuid.UUID, str]:
     if not ids:
         return {}
     return dict(db.execute(select(MediaFolder.id, MediaFolder.name).where(MediaFolder.id.in_(ids))).all())
+
+
+def all_folders(db: Session, user: User) -> list[FolderOption]:
+    """Semua folder user dalam bentuk datar dengan path lengkap, untuk pilihan folder."""
+    folders = list(db.scalars(select(MediaFolder).where(MediaFolder.owner_id == user.id)))
+    by_id = {f.id: f for f in folders}
+    outs = {o.id: o for o in _folder_out(db, folders)}
+
+    def path(f: MediaFolder) -> str:
+        names, cur, n = [], f, 0
+        while cur is not None and n <= MAX_DEPTH + 1:
+            names.insert(0, cur.name)
+            cur, n = by_id.get(cur.parent_id) if cur.parent_id else None, n + 1
+        return " / ".join(names)
+
+    res = [FolderOption(id=f.id, name=f.name, path=path(f), question_count=outs[f.id].question_count,
+                        document_count=outs[f.id].document_count) for f in folders]
+    return sorted(res, key=lambda o: o.path.lower())
 
 
 def create_folder(db: Session, user: User, body: FolderIn) -> MediaFolder:

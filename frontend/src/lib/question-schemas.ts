@@ -19,6 +19,7 @@ export const grammarBriefSchema = z.object({
 export type GrammarBrief = z.infer<typeof grammarBriefSchema>;
 
 const docBrief = z.object({ id: z.string(), filename: z.string() });
+const folderBrief = z.object({ id: z.string(), name: z.string(), question_count: z.number().default(0) });
 
 export const questionListItemSchema = z.object({
   id: z.string(),
@@ -41,6 +42,7 @@ export const questionListItemSchema = z.object({
   correct: z.number(),
   created_at: z.string(),
   has_audio: z.boolean().optional(),
+  folder: folderBrief.nullable().optional(),
 });
 export type QuestionListItem = z.infer<typeof questionListItemSchema>;
 
@@ -73,6 +75,22 @@ const mediaRef = z.object({
   mime_type: z.string(),
   duration_seconds: z.number().nullable(),
   transcript_ja: z.string().nullable(),
+  transcript_segments: z
+    .array(z.object({ start: z.number(), end: z.number(), speaker: z.string().nullable().optional(), text_ja: z.string() }))
+    .nullable()
+    .optional(),
+  transcript_vocab: z
+    .array(
+      z.object({
+        word: z.string(),
+        reading: z.string().nullable().optional(),
+        meaning_id: z.string().nullable().optional(),
+        note_id: z.string().nullable().optional(),
+      }),
+    )
+    .nullable()
+    .optional(),
+  transcript_origin: z.string().nullable().optional(),
 });
 
 export const questionDetailSchema = questionListItemSchema.extend({
@@ -116,6 +134,7 @@ export const facetsSchema = z.object({
   documents: z.array(docBrief),
   tags: z.array(z.object({ id: z.string(), name: z.string(), question_count: z.number() })),
   grammar: z.array(grammarBriefSchema),
+  folders: z.array(folderBrief).default([]),
 });
 export type Facets = z.infer<typeof facetsSchema>;
 
@@ -139,6 +158,7 @@ export type QuestionInput = {
   generated_fields?: Partial<Record<GeneratedField, "ai_generated" | "analyzer">>;
   audio_asset_id?: string | null;
   image_asset_id?: string | null;
+  folder_id?: string | null;
 };
 
 export const ANSWER_ORIGIN_LABEL: Record<AnswerOrigin, string> = {

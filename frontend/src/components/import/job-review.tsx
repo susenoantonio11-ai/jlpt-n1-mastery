@@ -574,6 +574,7 @@ function CandidateCard({
                 <span className="font-medium">Penjelasan dari dokumen:</span> {d.explanation}
               </p>
             )}
+            <FigurePreview cand={cand} data={d} />
           </div>
         )}
 
@@ -609,6 +610,43 @@ function CandidateCard({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function hasFigure(cand: Candidate): boolean {
+  const box = (cand.raw as Record<string, unknown> | null)?.figure_box;
+  return Array.isArray(box) && box.length === 4;
+}
+
+/** Pratinjau potongan gambar soal (dipotong dari halaman dokumen) dan penjelasan isinya. */
+function FigurePreview({ cand, data }: { cand: Candidate; data: CandidateData }) {
+  const [failed, setFailed] = useState(false);
+  const show = hasFigure(cand);
+  if (!show && !data.figure_description) return null;
+  return (
+    <div className="space-y-2 rounded-md border border-dashed p-3" data-testid="figure-preview">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-medium">Gambar soal</span>
+        <Badge variant="outline" className="border-amber-400 text-amber-700">
+          Lokasi dan penjelasan dari AI, perlu dicek
+        </Badge>
+        {show && data.include_figure === false && <Badge variant="secondary">Tidak disimpan</Badge>}
+      </div>
+      {show &&
+        (failed ? (
+          <p className="text-muted-foreground text-xs">Pratinjau gambar gagal dibuat dari halaman ini.</p>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- PNG dinamis dari API, bukan aset statis
+          <img
+            src={`/api/v1/imports/candidates/${cand.id}/figure`}
+            alt={`Gambar soal no. ${cand.number ?? cand.sequence_no}`}
+            loading="lazy"
+            className="max-h-72 rounded border bg-white object-contain"
+            onError={() => setFailed(true)}
+          />
+        ))}
+      {data.figure_description && <p className="text-sm whitespace-pre-wrap">{data.figure_description}</p>}
+    </div>
   );
 }
 
@@ -769,6 +807,30 @@ function CandidateEditor({
         <Label>Penjelasan (opsional)</Label>
         <Textarea rows={2} value={f.explanation ?? ""} onChange={(e) => set("explanation", e.target.value)} />
       </div>
+      {(hasFigure(cand) || f.figure_description) && (
+        <div className="space-y-2 rounded-md border p-3">
+          {hasFigure(cand) && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={f.include_figure !== false}
+                onChange={(e) => set("include_figure", e.target.checked)}
+              />
+              Simpan potongan gambar soal ke folder dan tempel ke soal
+            </label>
+          )}
+          <Label>Penjelasan gambar</Label>
+          <Textarea
+            rows={3}
+            value={f.figure_description ?? ""}
+            onChange={(e) => set("figure_description", e.target.value)}
+            placeholder="Isi gambar, misalnya: empat pilihan berupa gambar ruang rapat, lobi, kantin, perpustakaan"
+          />
+          <p className="text-muted-foreground text-xs">
+            Dibuat AI dari halaman dokumen. Bila kamu ubah, penjelasan disimpan sebagai tulisan kamu (terverifikasi).
+          </p>
+        </div>
+      )}
       {err && <p className="text-destructive text-sm">{err}</p>}
       <div className="flex gap-2">
         <Button size="sm" onClick={() => void save()} disabled={saving}>

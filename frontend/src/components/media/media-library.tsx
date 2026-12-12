@@ -6,10 +6,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ChevronRight,
+  FileText,
+  FileUp,
   Folder,
   FolderPlus,
   Headphones,
   ImageIcon,
+  Library,
   Loader2,
   Music,
   Pencil,
@@ -53,6 +56,7 @@ import {
   MEDIA_MAX_MB,
 } from "@/lib/upload-types";
 import { AudioPlayer, MediaImage } from "./audio-player";
+import { LiveTranscript } from "./live-transcript";
 import { useUploadMode } from "./media-picker";
 
 type Uploading = { key: string; name: string; pct: number; error?: string };
@@ -74,6 +78,7 @@ export function MediaLibrary() {
   const [dragging, setDragging] = useState(false);
   const upload = useUploadMode();
   const fileRef = useRef<HTMLInputElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -211,7 +216,12 @@ export function MediaLibrary() {
     }
   }
 
-  const empty = data && data.folders.length === 0 && data.assets.length === 0;
+  const empty =
+    data &&
+    data.folders.length === 0 &&
+    data.assets.length === 0 &&
+    data.documents.length === 0 &&
+    data.question_count === 0;
 
   return (
     <div
@@ -228,9 +238,17 @@ export function MediaLibrary() {
     >
       <PageHeader
         title="Media Library"
-        description="Simpan audio choukai (聴解) dan gambar soal dalam folder, putar langsung di aplikasi, lalu tempel ke soal."
+        description="Satu folder untuk semua: audio choukai (聴解), gambar, file soal yang diimport, dan soal hasil import. Buat folder dulu, lalu isi."
         actions={
           <>
+            <Button variant="outline" asChild>
+              <Link
+                href={`/import${folderId ? `?folder=${folderId}` : ""}`}
+                data-testid="import-to-folder"
+              >
+                <FileUp /> Import file soal
+              </Link>
+            </Button>
             <Button variant="outline" asChild>
               <Link
                 href={`/media/chokai${folderId ? `?folder=${folderId}` : ""}`}
@@ -364,8 +382,16 @@ export function MediaLibrary() {
                           {f.name}
                         </span>
                         <span className="text-muted-foreground text-xs">
-                          {f.asset_count} file
-                          {f.folder_count ? `, ${f.folder_count} folder` : ""}
+                          {[
+                            `${f.asset_count} media`,
+                            f.document_count
+                              ? `${f.document_count} dokumen`
+                              : "",
+                            f.question_count ? `${f.question_count} soal` : "",
+                            f.folder_count ? `${f.folder_count} folder` : "",
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
                         </span>
                       </span>
                     </button>
@@ -393,6 +419,59 @@ export function MediaLibrary() {
                     </Button>
                   </div>
                 ))}
+              </div>
+            )}
+            {data.folder && (
+              <div
+                className="flex flex-wrap items-center gap-2 rounded-md border bg-sky-50/50 p-3 text-sm dark:bg-sky-950/20"
+                data-testid="folder-questions"
+              >
+                <Library className="size-4 text-sky-700" />
+                <span className="flex-1">
+                  {data.question_count} soal di Question Bank tersimpan di
+                  folder ini.
+                </span>
+                <Button size="sm" variant="outline" asChild>
+                  <Link href={`/questions?folder_id=${data.folder.id}`}>
+                    Buka soal folder ini
+                  </Link>
+                </Button>
+                <Button size="sm" variant="outline" asChild>
+                  <Link href={`/import?folder=${data.folder.id}`}>
+                    <FileUp /> Import file soal ke sini
+                  </Link>
+                </Button>
+              </div>
+            )}
+            {data.documents.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-sm font-medium">File soal yang diimport</p>
+                <ul
+                  className="divide-y rounded-md border"
+                  data-testid="folder-documents"
+                >
+                  {data.documents.map((d) => (
+                    <li
+                      key={d.id}
+                      className="flex items-center gap-2 p-3 text-sm"
+                    >
+                      <FileText className="size-4 shrink-0 text-violet-600" />
+                      <span className="min-w-0 flex-1 truncate font-medium">
+                        {d.filename}
+                      </span>
+                      <span className="text-muted-foreground hidden text-xs sm:inline">
+                        {d.page_count ? `${d.page_count} hlm · ` : ""}
+                        {d.status}
+                      </span>
+                      <Badge variant="secondary">
+                        {d.question_count} soal
+                      </Badge>
+                      <Button size="sm" variant="ghost" asChild>
+                        <Link href={`/import?doc=${d.id}`}>Proses</Link>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             {data.assets.length > 0 && (
@@ -451,11 +530,29 @@ export function MediaLibrary() {
                     {open === a.id && (
                       <div className="mt-2 space-y-2">
                         {a.kind === "audio" ? (
-                          <AudioPlayer assetId={a.id} />
+                          <>
+                            <AudioPlayer assetId={a.id} audioRef={audioRef} />
+                            <LiveTranscript
+                              asset={a}
+                              audioRef={audioRef}
+                              onUpdated={(n) =>
+                                setData((d) =>
+                                  d
+                                    ? {
+                                        ...d,
+                                        assets: d.assets.map((x) =>
+                                          x.id === n.id ? n : x,
+                                        ),
+                                      }
+                                    : d,
+                                )
+                              }
+                            />
+                          </>
                         ) : (
                           <MediaImage assetId={a.id} alt={a.title} />
                         )}
-                        {a.transcript_ja && (
+                        {a.kind === "image" && a.transcript_ja && (
                           <details>
                             <summary className="cursor-pointer text-sm">
                               Skrip audio

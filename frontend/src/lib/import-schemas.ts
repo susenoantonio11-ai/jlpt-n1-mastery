@@ -69,6 +69,8 @@ export const documentSchema = z.object({
   duplicate: z.boolean(),
   latest_job: jobBriefSchema.nullable(),
   questions_saved: z.number(),
+  folder_id: z.string().nullable().optional(),
+  folder_name: z.string().nullable().optional(),
 });
 export type ImportDocument = z.infer<typeof documentSchema>;
 
@@ -107,6 +109,8 @@ export const candidateDataSchema = z.object({
   answer_confirmed: z.boolean(),
   explanation: z.string().nullable(),
   difficulty: z.number(),
+  figure_description: z.string().nullable().optional(),
+  include_figure: z.boolean().optional(),
 });
 export type CandidateData = z.infer<typeof candidateDataSchema>;
 

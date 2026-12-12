@@ -43,7 +43,7 @@ import { CATEGORIES } from "@/lib/schemas";
 import { AnswerOriginBadge, CategoryBadge, DifficultyDots, VerificationBadge } from "./badges";
 
 const PAGE_SIZE = 20;
-const FILTER_KEYS = ["category", "grammar_id", "difficulty", "source_document_id", "tag", "bookmarked", "verification", "answer_origin", "ownership", "unanswered"] as const;
+const FILTER_KEYS = ["category", "grammar_id", "difficulty", "source_document_id", "folder_id", "tag", "bookmarked", "verification", "answer_origin", "ownership", "unanswered"] as const;
 
 const SORTS: Record<string, string> = {
   newest: "Terbaru",
@@ -317,6 +317,7 @@ function QuestionRow({ q, onBookmark }: { q: QuestionListItem; onBookmark: () =>
                   #{t}
                 </Badge>
               ))}
+              {q.folder && <span className="text-muted-foreground truncate">📁 {q.folder.name}</span>}
               {q.source_document && <span className="text-muted-foreground truncate">📄 {q.source_document.filename}</span>}
               {q.has_note && (
                 <span className="text-muted-foreground inline-flex items-center gap-1">
@@ -366,6 +367,7 @@ function FilterPanel({
       <CardContent className="grid gap-3 px-4 sm:grid-cols-2 lg:grid-cols-4">
         {sel("grammar_id", "Pola grammar", (facets?.grammar ?? []).map((g) => [g.id, `${g.pattern} (N${g.jlpt_level})`]))}
         {sel("difficulty", "Kesulitan", [1, 2, 3, 4, 5].map((d) => [String(d), `${d}. ${DIFFICULTY_LABEL[d]}`]))}
+        {sel("folder_id", "Folder", (facets?.folders ?? []).map((f) => [f.id, `${f.name} (${f.question_count})`]))}
         {sel("source_document_id", "Dokumen sumber", (facets?.documents ?? []).map((d) => [d.id, d.filename]))}
         {sel("tag", "Tag", (facets?.tags ?? []).map((t) => [t.name, `#${t.name} (${t.question_count})`]))}
         {sel("verification", "Status verifikasi", Object.entries(VERIFICATION_LABEL))}
@@ -388,6 +390,8 @@ function filterLabel(key: string, value: string, facets: Facets | null): string 
       return facets?.grammar.find((g) => g.id === value)?.pattern ?? "Grammar";
     case "difficulty":
       return `Kesulitan ${value}`;
+    case "folder_id":
+      return `📁 ${facets?.folders.find((f) => f.id === value)?.name ?? "Folder"}`;
     case "source_document_id":
       return facets?.documents.find((d) => d.id === value)?.filename ?? "Dokumen";
     case "tag":

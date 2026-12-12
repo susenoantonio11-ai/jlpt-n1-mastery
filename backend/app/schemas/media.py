@@ -44,6 +44,14 @@ class FolderOut(BaseModel):
     created_at: datetime
 
 
+class FolderOption(BaseModel):
+    id: uuid.UUID
+    name: str
+    path: str  # "N1 2023 Juli / Mondai 1"
+    question_count: int = 0
+    document_count: int = 0
+
+
 class FolderCrumb(BaseModel):
     id: uuid.UUID
     name: str

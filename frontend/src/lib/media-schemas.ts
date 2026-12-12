@@ -13,9 +13,33 @@ export const folderSchema = z.object({
   description: z.string().nullable(),
   asset_count: z.number(),
   folder_count: z.number(),
+  document_count: z.number().default(0),
+  question_count: z.number().default(0),
   created_at: z.string(),
 });
 export type MediaFolder = z.infer<typeof folderSchema>;
+
+export const segmentSchema = z.object({
+  start: z.number(),
+  end: z.number(),
+  speaker: z.string().nullable().optional(),
+  text_ja: z.string(),
+});
+export type TranscriptSegment = z.infer<typeof segmentSchema>;
+
+export const transcriptVocabSchema = z.object({
+  word: z.string(),
+  reading: z.string().nullable().optional(),
+  meaning_id: z.string().nullable().optional(),
+  note_id: z.string().nullable().optional(),
+});
+export type TranscriptVocab = z.infer<typeof transcriptVocabSchema>;
+
+const transcriptFields = {
+  transcript_segments: z.array(segmentSchema).nullable().optional(),
+  transcript_vocab: z.array(transcriptVocabSchema).nullable().optional(),
+  transcript_origin: z.string().nullable().optional(),
+};
 
 export const assetSchema = z.object({
   id: z.string(),
@@ -27,6 +51,8 @@ export const assetSchema = z.object({
   size_bytes: z.number(),
   duration_seconds: z.number().nullable(),
   transcript_ja: z.string().nullable(),
+  ...transcriptFields,
+  transcript_model: z.string().nullable().optional(),
   note: z.string().nullable(),
   created_at: z.string(),
   question_count: z.number(),
@@ -38,6 +64,20 @@ export const browseSchema = z.object({
   path: z.array(z.object({ id: z.string(), name: z.string() })),
   folders: z.array(folderSchema),
   assets: z.array(assetSchema),
+  documents: z
+    .array(
+      z.object({
+        id: z.string(),
+        filename: z.string(),
+        mime_type: z.string(),
+        status: z.string(),
+        page_count: z.number().nullable(),
+        question_count: z.number(),
+        created_at: z.string(),
+      }),
+    )
+    .default([]),
+  question_count: z.number().default(0),
 });
 export type Browse = z.infer<typeof browseSchema>;
 
@@ -48,6 +88,7 @@ export const mediaRefSchema = z.object({
   mime_type: z.string(),
   duration_seconds: z.number().nullable(),
   transcript_ja: z.string().nullable(),
+  ...transcriptFields,
 });
 export type MediaRef = z.infer<typeof mediaRefSchema>;
 
@@ -154,3 +195,20 @@ export async function uploadMedia(
     );
   return assetSchema.parse(body);
 }
+
+/** Transkripsi audio dengan AI (memakai kuota provider AI). */
+export function transcribeAudio(id: string, overwrite = false) {
+  return api(
+    `/media/assets/${id}/transcribe${overwrite ? "?overwrite=true" : ""}`,
+    assetSchema,
+    { method: "POST" },
+  );
+}
+
+/** Daftar semua folder (untuk pilihan folder di import dan Question Bank). */
+export const folderOptionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  question_count: z.number().default(0),
+});
+export type FolderOption = z.infer<typeof folderOptionSchema>;
