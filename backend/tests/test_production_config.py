@@ -59,3 +59,21 @@ def test_large_body_rejected(client):
 def test_request_id_sanitized(client):
     r = client.get("/api/v1/health", headers={"x-request-id": "abc\r\nFAKE LOG"})
     assert r.headers["x-request-id"] == "abcFAKELOG"
+
+
+def test_client_ip_from_trusted_proxy_header(monkeypatch):
+    from starlette.requests import Request
+
+    from app.core import rate_limit
+    from app.core.config import get_settings
+
+    def req(headers):
+        return Request({"type": "http", "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
+                        "client": ("10.0.0.5", 1234)})
+
+    monkeypatch.setattr(get_settings(), "proxy_shared_secret", None)
+    assert rate_limit.client_ip(req({"x-client-ip": "1.2.3.4"})) == "10.0.0.5"  # tanpa secret tidak dipercaya
+    from pydantic import SecretStr
+    monkeypatch.setattr(get_settings(), "proxy_shared_secret", SecretStr("s" * 40))
+    assert rate_limit.client_ip(req({"x-client-ip": "1.2.3.4"})) == "1.2.3.4"
+    assert rate_limit.client_ip(req({"x-client-ip": "bukan-ip"})) == "10.0.0.5"
