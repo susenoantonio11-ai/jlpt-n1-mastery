@@ -9,7 +9,7 @@ const notoJp = Noto_Sans_JP({ variable: "--font-sans-jp", weight: ["400", "500",
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "JLPT N1 Mastery", template: "%s · JLPT N1 Mastery" },
+  title: { default: "MANABI 学び | Japanese Learning Platform", template: "%s · MANABI 学び" },
   description: "Platform belajar dan persiapan ujian JLPT N1 berbasis AI",
 };
 

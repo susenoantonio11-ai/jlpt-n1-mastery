@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
-import { BrandMark } from "@/components/auth/japan-scene";
+import { ManabiLogo } from "@/components/brand/manabi-logo";
 import { api, ApiError } from "@/lib/api";
 import { loginFormSchema, registerFormSchema, userSchema } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
@@ -24,8 +24,10 @@ function safeNext(raw: string | null): string {
 }
 
 // Input di atas panel kaca: selalu terang, sudut membulat, ikon di kiri
+// Ukuran mengikuti desain MANABI: tinggi 47px, radius 12px, border #E4E4E8. Font 16px di mobile
+// agar iOS tidak auto-zoom saat fokus, 14px mulai sm.
 const fieldInput =
-  "h-12 rounded-xl border-[#25334A]/12 bg-white/90 pl-11 text-[15px] text-[#25334A] shadow-sm placeholder:text-[#25334A]/45 dark:bg-white/90 md:text-[15px] focus-visible:border-[#C62835]/60 focus-visible:ring-[#C62835]/20";
+  "h-[47px] rounded-xl border-[#E4E4E8] bg-white pl-[42px] text-base text-[#25334A] shadow-[0_2px_4px_rgb(0_0_0/0.04)] placeholder:text-[#A3A6AD] dark:bg-white sm:text-sm md:text-sm focus-visible:border-[#C62835] focus-visible:ring-[3px] focus-visible:ring-[#C62835]/8";
 
 export function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
@@ -74,25 +76,25 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   const isLogin = mode === "login";
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col items-center text-center">
-        <BrandMark className="h-16 w-20" />
-        <h1 lang="ja" className="auth-serif mt-3 text-[2rem] font-bold tracking-[0.08em] text-[#25334A]" style={{ lineHeight: 1.25 }}>
+    <div className="flex flex-col">
+      <header className="mb-[26px] flex flex-col items-center text-center">
+        <ManabiLogo className="mb-[13px] h-[60px] w-[68px]" />
+        <h1 lang="ja" className="auth-serif text-[30px] font-bold tracking-[3px] text-[#25334A]" style={{ lineHeight: 1.3 }}>
           {isLogin ? "ログイン" : "新規登録"}
         </h1>
-        <p className="mt-1 text-sm text-[#25334A]/75">
+        <p className="mt-1 text-[13px] text-[#646B78]">
           {isLogin ? "Selamat datang kembali!" : "Buat akun dan mulai persiapan JLPT kamu."}
         </p>
       </header>
 
       {formError && (
-        <Alert variant="destructive" role="alert" className="border-[#C62835]/25 bg-[#C62835]/8">
+        <Alert variant="destructive" role="alert" className="mb-4 border-[#C62835]/25 bg-[#C62835]/8">
           <AlertCircle />
           <AlertDescription>{formError}</AlertDescription>
         </Alert>
       )}
 
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4" aria-busy={pending}>
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-[17px]" aria-busy={pending}>
         {!isLogin && (
           <Field id="display_name" label="Nama" error={fieldErrors.display_name} icon={<UserRound />}>
             <Input
@@ -129,7 +131,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
-              className="grid size-10 place-items-center rounded-lg text-[#25334A]/60 transition-colors hover:bg-[#25334A]/6 hover:text-[#25334A] focus-visible:ring-2 focus-visible:ring-[#C62835]/40 focus-visible:outline-none"
+              className="grid size-10 place-items-center rounded-lg text-[#9299A4] transition-colors hover:bg-[#25334A]/6 hover:text-[#25334A] focus-visible:ring-2 focus-visible:ring-[#C62835]/40 focus-visible:outline-none"
               aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
               aria-pressed={showPassword}
               aria-controls="password"
@@ -151,15 +153,15 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </Field>
 
         {isLogin && (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-3 text-sm">
-              <label htmlFor="remember" className="flex min-h-10 cursor-pointer items-center gap-2 text-[#25334A]/85 select-none">
+          <div className="mt-[5px] mb-2.5 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-3 text-[13px] sm:text-xs">
+              <label htmlFor="remember" className="flex min-h-10 cursor-pointer items-center gap-[7px] text-[#555D6A] select-none">
                 <input
                   id="remember"
                   name="remember"
                   type="checkbox"
                   defaultChecked
-                  className="size-[18px] cursor-pointer rounded accent-[#C62835]"
+                  className="size-4 cursor-pointer rounded accent-[#C62835]"
                 />
                 Ingat saya
               </label>
@@ -168,7 +170,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 onClick={() => setShowResetInfo((v) => !v)}
                 aria-expanded={showResetInfo}
                 aria-controls={resetInfoId}
-                className="min-h-10 rounded font-medium text-[#C62835] underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-[#C62835]/40 focus-visible:outline-none"
+                className="min-h-10 rounded font-semibold text-[#C62835] underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-[#C62835]/40 focus-visible:outline-none"
               >
                 Lupa kata sandi?
               </button>
@@ -190,14 +192,14 @@ export function AuthForm({ mode }: { mode: Mode }) {
         <Button
           type="submit"
           disabled={pending}
-          className="mt-1 h-12 rounded-xl bg-[#C62835] text-base font-semibold text-white shadow-[0_10px_24px_-10px_rgb(198_40_53/0.7)] transition-all hover:-translate-y-px hover:bg-[#b0222e] hover:shadow-[0_14px_28px_-10px_rgb(198_40_53/0.75)] active:translate-y-0 disabled:opacity-70"
+          className="h-[46px] rounded-xl bg-[#C62835] text-sm font-bold text-white shadow-[0_7px_15px_rgb(198_40_53/0.19)] transition-all duration-250 hover:-translate-y-px hover:bg-[#AD202D] active:translate-y-0 disabled:cursor-wait disabled:opacity-65"
         >
           {pending && <Spinner />}
           {pending ? (isLogin ? "Memproses…" : "Membuat akun…") : isLogin ? "Masuk" : "Daftar"}
         </Button>
       </form>
 
-      <p className="text-center text-sm text-[#25334A]/80">
+      <p className="mt-6 text-center text-[13px] text-[#646B78]">
         {isLogin ? "Belum memiliki akun? " : "Sudah memiliki akun? "}
         <Link
           href={isLogin ? "/register" : "/login"}
@@ -206,7 +208,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           {isLogin ? "Daftar" : "Masuk"}
         </Link>
       </p>
-      <p className="-mt-3 text-center text-[11px] text-[#25334A]/55">
+      <p className="mt-[15px] text-center text-[10px] leading-[1.6] text-[#9295A0]">
         Skor latihan di aplikasi ini adalah estimasi, bukan skor resmi JLPT.
       </p>
     </div>
@@ -231,12 +233,12 @@ function Field({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id} className="text-[13px] font-medium text-[#25334A]/85">
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id} className="text-xs font-semibold text-[#414A5A]">
         {label}
       </Label>
       <div className="relative">
-        <span aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[#25334A]/50 [&_svg]:size-[18px]">
+        <span aria-hidden className="pointer-events-none absolute top-1/2 left-[14px] -translate-y-1/2 text-[#9299A4] [&_svg]:size-[17px]">
           {icon}
         </span>
         {children}
@@ -247,7 +249,7 @@ function Field({
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-msg`} className="text-xs text-[#25334A]/60">
+        <p id={`${id}-msg`} className="text-xs text-[#646B78]">
           {hint}
         </p>
       ) : null}
