@@ -1,0 +1,105 @@
+// e2e halaman login bertema Jepang: tampilan desktop/mobile, validasi, error, toggle, login nyata.
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require("playwright");
+const BASE = process.env.BASE ?? "http://localhost:3000";
+const OUT = process.env.OUT ?? "/tmp";
+const results = [];
+const check = (name, ok, extra = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${extra}`); };
+
+const browser = await chromium.launch();
+async function page(ctxOpts) {
+  const ctx = await browser.newContext(ctxOpts);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  p.on("pageerror", (e) => errors.push(String(e)));
+  return { ctx, p, errors };
+}
+
+// Desktop
+{
+  const { ctx, p, errors } = await page({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  await p.goto(`${BASE}/login`);
+  await p.waitForTimeout(1200);
+  check("gambar pemandangan termuat", await p.evaluate(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0)));
+  await p.screenshot({ path: `${OUT}/login-desktop.png` });
+  const noHScroll = await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  const noVScroll = await p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight);
+  check("desktop tanpa scroll horizontal/vertikal", noHScroll && noVScroll);
+  check("heading ログイン", await p.getByRole("heading", { name: "ログイン" }).isVisible());
+  check("peribahasa terlihat", await p.getByText("継続は力なり").first().isVisible());
+  // validasi kosong
+  await p.getByRole("button", { name: "Masuk" }).click();
+  check("validasi email", await p.getByText("Format email tidak valid").isVisible());
+  // toggle password
+  await p.getByLabel("Kata sandi", { exact: true }).fill("rahasia123");
+  await p.getByRole("button", { name: "Tampilkan kata sandi" }).click();
+  check("toggle show password", (await p.getByLabel("Kata sandi", { exact: true }).getAttribute("type")) === "text");
+  await p.getByRole("button", { name: "Sembunyikan kata sandi" }).click();
+  // lupa kata sandi
+  await p.getByRole("button", { name: "Lupa kata sandi?" }).click();
+  check("info reset jujur", await p.getByText("Reset kata sandi lewat email belum tersedia").isVisible());
+  // password salah -> error dari backend
+  await p.getByLabel("Email").fill("demo@example.com");
+  await p.getByLabel("Kata sandi", { exact: true }).fill("salahsekali1");
+  await p.getByRole("button", { name: "Masuk" }).click();
+  await p.getByRole("alert").first().waitFor({ timeout: 8000 });
+  await p.screenshot({ path: `${OUT}/login-desktop-error.png` });
+  check("error kredensial tampil", (await p.getByRole("alert").first().textContent()).length > 3);
+  // login nyata tanpa "Ingat saya"
+  await p.getByLabel("Kata sandi", { exact: true }).fill("DemoPass123!");
+  await p.getByLabel("Ingat saya").uncheck();
+  await p.getByRole("button", { name: "Masuk" }).click();
+  await p.waitForURL(/dashboard/, { timeout: 15000 });
+  check("login demo → dashboard", p.url().includes("/dashboard"));
+  const cookies = await ctx.cookies();
+  const hint = cookies.find((c) => c.name === "jlpt_session");
+  check("Ingat saya off → cookie sesi", hint && hint.expires === -1 && hint.value === "s");
+  // 401 dari percobaan password salah memang disengaja di atas
+  const unexpected = errors.filter((e) => !e.includes("401"));
+  check("desktop tanpa console error (selain 401 yang disengaja)", unexpected.length === 0, unexpected.join(" | "));
+  await ctx.close();
+}
+// Desktop kecil 1280x720 + dark mode sistem
+{
+  const { ctx, p, errors } = await page({ viewport: { width: 1280, height: 720 }, colorScheme: "dark" });
+  await p.goto(`${BASE}/login`);
+  await p.waitForTimeout(1000);
+  await p.screenshot({ path: `${OUT}/login-1280-dark.png` });
+  check("1280 tanpa scroll horizontal", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  check("1280 tanpa console error", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+}
+// Mobile
+{
+  const { ctx, p, errors } = await page({ ...devices["iPhone 13"] });
+  await p.goto(`${BASE}/login`);
+  await p.waitForTimeout(1000);
+  await p.screenshot({ path: `${OUT}/login-mobile.png`, fullPage: true });
+  check("mobile tanpa scroll horizontal", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  check("mobile peribahasa terlihat", await p.getByText("継続は力なり").locator("visible=true").first().isVisible());
+  const h = await p.getByRole("button", { name: "Masuk" }).boundingBox();
+  check("tombol touch-friendly (>=44px)", h && h.height >= 44);
+  await p.goto(`${BASE}/register`);
+  await p.waitForTimeout(800);
+  await p.screenshot({ path: `${OUT}/register-mobile.png`, fullPage: true });
+  check("register heading", await p.getByRole("heading", { name: "新規登録" }).isVisible());
+  check("mobile tanpa console error", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+}
+// Register desktop
+{
+  const { ctx, p, errors } = await page({ viewport: { width: 1440, height: 900 } });
+  await p.goto(`${BASE}/register`);
+  await p.waitForTimeout(800);
+  await p.screenshot({ path: `${OUT}/register-desktop.png` });
+  await p.getByRole("button", { name: "Daftar" }).click();
+  check("register validasi nama", await p.getByText("Nama wajib diisi").isVisible());
+  check("register tanpa console error", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+}
+await browser.close();
+const failed = results.filter((r) => !r.ok).length;
+console.log(`${results.length - failed}/${results.length} passed`);
+process.exit(failed ? 1 : 0);

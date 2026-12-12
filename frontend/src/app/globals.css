@@ -153,3 +153,86 @@
     visibility: hidden;
   }
 }
+
+/* ===== Halaman login / register bertema Jepang =====
+   Token dipaksa terang di dalam .auth-scene, karena panel kaca selalu
+   berada di atas pemandangan pagi yang cerah (tema gelap tidak terbaca). */
+.auth-scene {
+  color-scheme: light;
+  --sakura: #f4b7c5;
+  --jp-red: #c62835;
+  --sky: #a9c9ef;
+  --warm-white: #fff9f5;
+  --navy: #25334a;
+  --lavender: #e9e6f5;
+  --background: var(--warm-white);
+  --foreground: var(--navy);
+  --card: #fff;
+  --card-foreground: var(--navy);
+  --popover: #fff;
+  --popover-foreground: var(--navy);
+  --primary: var(--jp-red);
+  --primary-foreground: #fff;
+  --muted: #f4f1f7;
+  --muted-foreground: #5b6578;
+  --accent: var(--lavender);
+  --accent-foreground: var(--navy);
+  --destructive: #b3261e;
+  --border: rgb(37 51 74 / 0.12);
+  --input: rgb(37 51 74 / 0.16);
+  --ring: var(--jp-red);
+  color: var(--navy);
+}
+.auth-serif {
+  font-family: var(--font-serif-jp), "Hiragino Mincho ProN", "Yu Mincho", serif;
+}
+
+@keyframes auth-petal-fall {
+  0% { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 0; }
+  10% { opacity: 0.95; }
+  50% { transform: translate3d(var(--drift, 40px), 50vh, 0) rotate(200deg); }
+  90% { opacity: 0.85; }
+  100% { transform: translate3d(calc(var(--drift, 40px) * -0.6), 110vh, 0) rotate(400deg); opacity: 0; }
+}
+@keyframes auth-float {
+  0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.25; }
+  50% { transform: translate3d(6px, -18px, 0); opacity: 0.85; }
+}
+@keyframes auth-glow {
+  0%, 100% { opacity: 0.45; transform: scale(1); }
+  50% { opacity: 0.8; transform: scale(1.08); }
+}
+@keyframes auth-card-in {
+  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.auth-petal {
+  position: absolute;
+  top: 0;
+  border-radius: 150% 0 150% 0;
+  background: linear-gradient(135deg, #fde3ea 0%, var(--sakura, #f4b7c5) 55%, #e99aae 100%);
+  box-shadow: 0 1px 2px rgb(198 40 53 / 0.12);
+  will-change: transform, opacity;
+  animation: auth-petal-fall linear infinite;
+}
+.auth-particle {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #fff9e8 0%, rgb(255 236 200 / 0) 70%);
+  animation: auth-float ease-in-out infinite;
+}
+.auth-glow {
+  animation: auth-glow 4.5s ease-in-out infinite;
+}
+.auth-card-in {
+  animation: auth-card-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-petal,
+  .auth-particle,
+  .auth-glow,
+  .auth-card-in {
+    animation: none !important;
+  }
+  .auth-petal { display: none; }
+}

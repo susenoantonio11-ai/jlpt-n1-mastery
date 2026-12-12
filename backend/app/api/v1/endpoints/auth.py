@@ -12,16 +12,18 @@ settings = get_settings()
 SESSION_HINT_COOKIE = "jlpt_session"
 
 
-def _set_auth_cookies(response: Response, access: str, refresh: str) -> None:
+def _set_auth_cookies(response: Response, access: str, refresh: str, persistent: bool = True) -> None:
+    """persistent=False ("Ingat saya" tidak dicentang): refresh & hint jadi cookie sesi tanpa
+    max_age, sehingga hilang saat browser ditutup. Token refresh di DB tetap punya TTL normal."""
     common = {"httponly": True, "secure": settings.cookie_secure, "samesite": "lax", "domain": settings.cookie_domain}
+    long_age = settings.refresh_token_ttl_days * 86400 if persistent else None
     response.set_cookie(ACCESS_COOKIE, access, max_age=settings.access_token_ttl_minutes * 60, path="/", **common)
     # Refresh token hanya dikirim ke endpoint auth
-    response.set_cookie(REFRESH_COOKIE, refresh, max_age=settings.refresh_token_ttl_days * 86400,
-                        path=f"{settings.api_v1_prefix}/auth", **common)
+    response.set_cookie(REFRESH_COOKIE, refresh, max_age=long_age, path=f"{settings.api_v1_prefix}/auth", **common)
     # Penanda sesi tanpa rahasia, agar proxy Next.js bisa melakukan pengecekan optimistis
-    # walau access token sudah kedaluwarsa. Bukan bukti autentikasi.
-    response.set_cookie(SESSION_HINT_COOKIE, "1", max_age=settings.refresh_token_ttl_days * 86400, path="/",
-                        httponly=True, secure=settings.cookie_secure, samesite="lax", domain=settings.cookie_domain)
+    # walau access token sudah kedaluwarsa. Bukan bukti autentikasi. Nilai "s" = sesi tidak diingat,
+    # dibaca saat refresh agar rotasi token mempertahankan pilihan "Ingat saya".
+    response.set_cookie(SESSION_HINT_COOKIE, "1" if persistent else "s", max_age=long_age, path="/", **common)
 
 
 def _clear_auth_cookies(response: Response) -> None:
@@ -58,7 +60,7 @@ def login(request: Request, response: Response, body: LoginRequest, db: DbSessio
     except AuthError as e:
         raise _err(e) from None
     access, refresh = auth_service.issue_tokens(db, user, request.headers.get("user-agent"))
-    _set_auth_cookies(response, access, refresh)
+    _set_auth_cookies(response, access, refresh, persistent=body.remember)
     return user
 
 
@@ -73,7 +75,7 @@ def refresh(request: Request, response: Response, db: DbSession):
     except AuthError as e:
         _clear_auth_cookies(response)
         raise _err(e) from None
-    _set_auth_cookies(response, access, new_refresh)
+    _set_auth_cookies(response, access, new_refresh, persistent=request.cookies.get(SESSION_HINT_COOKIE) != "s")
     return user
 
 
