@@ -319,6 +319,21 @@ export function JobReview() {
 
       {reviewable && (
         <>
+          <Alert className="mb-3" data-testid="save-guide">
+            <AlertTitle>Simpan soal ke Question Bank</AlertTitle>
+            <AlertDescription>
+              <ol className="list-decimal space-y-0.5 pl-4">
+                <li>Periksa tiap soal, perbaiki teks atau kunci lewat tombol Edit bila perlu.</li>
+                <li>Centang soal yang benar (atau &quot;Pilih semua&quot;), lalu klik <b>Simpan ke Question Bank</b>.</li>
+                <li>Soal tersimpan langsung bisa dipakai di Practice Center, Mock Exam, dan pembahasan AI.</li>
+              </ol>
+              {counts.approved > 0 && (
+                <Button asChild size="sm" className="mt-2">
+                  <Link href={`/questions?source_document_id=${job.document_id}`}>Lihat {counts.approved} soal tersimpan di Question Bank</Link>
+                </Button>
+              )}
+            </AlertDescription>
+          </Alert>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {(["pending", "approved", "rejected", "all"] as Filter[]).map((f) => (
               <Button key={f} size="sm" variant={filter === f ? "default" : "outline"} onClick={() => setFilter(f)}>
@@ -346,7 +361,7 @@ export function JobReview() {
                 </div>
                 <div className="flex gap-2">
                   <Button disabled={!selected.size || busy} onClick={() => void approve([...selected])}>
-                    <Check /> Simpan terpilih
+                    <Check /> Simpan ke Question Bank ({selected.size})
                   </Button>
                   <Button variant="outline" disabled={!selected.size || busy} onClick={() => void reject([...selected])}>
                     <X /> Tolak terpilih

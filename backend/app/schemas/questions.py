@@ -52,6 +52,9 @@ class QuestionIn(BaseModel):
     tags: list[str] = Field(default_factory=list, max_length=20)
     verification_status: VerificationStatus | None = None
     change_note: str | None = Field(default=None, max_length=255)
+    # Media dari Media Library (soal 聴解: audio wajib untuk latihan, gambar opsional)
+    audio_asset_id: uuid.UUID | None = None
+    image_asset_id: uuid.UUID | None = None
     # Field teks yang isinya diterapkan dari saran AI Assistant / analisis morfologi tanpa diubah user.
     # Disimpan dengan origin yang jujur (ai_generated/analyzer), bukan "ditulis user".
     generated_fields: dict[Literal["reading", "translation_id", "explanation"], Literal["ai_generated", "analyzer"]] = Field(
@@ -140,6 +143,7 @@ class QuestionListItem(BaseModel):
     attempts: int
     correct: int
     created_at: datetime
+    has_audio: bool = False
 
 
 class QuestionListOut(BaseModel):
@@ -169,7 +173,19 @@ class NoteOut(BaseModel):
     updated_at: datetime
 
 
+class MediaRef(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    kind: str
+    title: str
+    mime_type: str
+    duration_seconds: float | None
+    transcript_ja: str | None
+
+
 class QuestionDetail(QuestionListItem):
+    audio: MediaRef | None = None
+    image: MediaRef | None = None
     prompt_ja: str | None
     passage_ja: str | None
     source_page: int | None

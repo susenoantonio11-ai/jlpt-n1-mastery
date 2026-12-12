@@ -44,6 +44,7 @@ import {
 import { AnswerOriginBadge, CategoryBadge, DifficultyDots, OriginTag, VerificationBadge } from "./badges";
 import { FuriganaText, StemText, tokenArrayFrom, tokensFrom } from "./japanese-text";
 import { EnrichmentPanel } from "./enrichment-panel";
+import { AudioPlayer, MediaImage } from "@/components/media/audio-player";
 
 const dt = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
@@ -215,6 +216,21 @@ export function QuestionDetailView() {
                     {q.prompt_ja}
                   </p>
                 ))}
+              {q.audio && <AudioPlayer assetId={q.audio.id} title={q.audio.title} />}
+              {q.image && <MediaImage assetId={q.image.id} alt={q.image.title} />}
+              {q.category === "listening" && !q.audio && (
+                <p className="text-sm text-amber-700 dark:text-amber-400">
+                  Soal choukai ini belum punya audio, jadi belum bisa dikerjakan di Practice Center. Tempel audio lewat tombol Edit.
+                </p>
+              )}
+              {q.audio?.transcript_ja && (
+                <details className="text-sm">
+                  <summary className="cursor-pointer">Skrip audio</summary>
+                  <p lang="ja" className="mt-1 whitespace-pre-wrap">
+                    {q.audio.transcript_ja}
+                  </p>
+                </details>
+              )}
               {q.passage_ja && (
                 <div lang="ja" className="bg-muted/50 max-h-96 overflow-y-auto rounded-md p-4 text-base leading-loose whitespace-pre-wrap">
                   {passageTokens ? <FuriganaText tokens={passageTokens} inline /> : q.passage_ja}

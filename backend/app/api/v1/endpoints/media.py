@@ -1,0 +1,104 @@
+import uuid
+
+from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import FileResponse
+
+from app.api.deps import CurrentUser, DbSession
+from app.models.enums import MediaKind
+from app.schemas.media import (
+    AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, FolderIn, FolderOut, FolderPatch,
+)
+from app.services import media_service as svc
+from app.services.storage import StorageError, get_storage
+
+router = APIRouter(prefix="/media", tags=["media"])
+
+
+@router.get("/browse", response_model=BrowseOut)
+def browse(user: CurrentUser, db: DbSession, folder_id: uuid.UUID | None = None, kind: MediaKind | None = None):
+    return svc.browse(db, user, folder_id, kind)
+
+
+@router.post("/folders", response_model=FolderOut, status_code=status.HTTP_201_CREATED)
+def create_folder(body: FolderIn, user: CurrentUser, db: DbSession):
+    f = svc.create_folder(db, user, body)
+    db.commit()
+    return svc._folder_out(db, [f])[0]
+
+
+@router.patch("/folders/{folder_id}", response_model=FolderOut)
+def patch_folder(folder_id: uuid.UUID, body: FolderPatch, user: CurrentUser, db: DbSession):
+    f = svc.patch_folder(db, user, folder_id, body)
+    db.commit()
+    return svc._folder_out(db, [f])[0]
+
+
+@router.delete("/folders/{folder_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_folder(folder_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    svc.delete_folder(db, user, folder_id)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/assets", response_model=list[AssetOut])
+def list_assets(user: CurrentUser, db: DbSession, kind: MediaKind | None = None,
+                q: str | None = Query(default=None, max_length=80), limit: int = Query(default=50, ge=1, le=200)):
+    return svc.search_assets(db, user, kind, q, limit)
+
+
+@router.post("/assets/blob", response_model=AssetOut, status_code=status.HTTP_201_CREATED)
+def register_blob(body: AssetBlobIn, user: CurrentUser, db: DbSession):
+    a = svc.register_blob(db, user, body)
+    db.commit()
+    return svc.asset_out(db, a)
+
+
+@router.post("/assets/upload", response_model=AssetOut, status_code=status.HTTP_201_CREATED)
+async def upload(user: CurrentUser, db: DbSession, file: UploadFile = File(...), title: str | None = Form(default=None),
+                 folder_id: uuid.UUID | None = Form(default=None), duration_seconds: float | None = Form(default=None)):
+    """Upload langsung (development/storage lokal). Di Vercel pakai client upload ke Blob."""
+    limit = svc.MEDIA_MAX_MB * 1024 * 1024
+    data = await file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, detail={"code": "file_too_large", "message": f"Ukuran file maksimal {svc.MEDIA_MAX_MB} MB"})
+    a = svc.upload_local(db, user, (file.filename or "media")[:255], data, title, folder_id, duration_seconds)
+    db.commit()
+    return svc.asset_out(db, a)
+
+
+@router.get("/assets/{asset_id}", response_model=AssetOut)
+def get_asset(asset_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    return svc.asset_out(db, svc.own_asset(db, user, asset_id))
+
+
+@router.patch("/assets/{asset_id}", response_model=AssetOut)
+def patch_asset(asset_id: uuid.UUID, body: AssetPatch, user: CurrentUser, db: DbSession):
+    a = svc.patch_asset(db, user, asset_id, body)
+    db.commit()
+    return svc.asset_out(db, a)
+
+
+@router.delete("/assets/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_asset(asset_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    svc.delete_asset(db, user, asset_id)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/assets/{asset_id}/locate", response_model=AssetLocation)
+def locate(asset_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    """Dipakai route Next.js /api/media/{id} untuk membuat URL Blob bertanda tangan berumur pendek."""
+    return svc.locate(db, user, asset_id)
+
+
+@router.get("/assets/{asset_id}/file")
+def file(asset_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    """Stream file dari storage lokal (mendukung Range untuk seek audio)."""
+    loc = svc.locate(db, user, asset_id)
+    if loc.storage_backend != "local":
+        raise HTTPException(400, detail={"code": "use_media_route", "message": "File ini disajikan lewat /api/media"})
+    try:
+        path = get_storage("local").path_of(loc.storage_key)
+    except StorageError as e:
+        raise HTTPException(410, detail={"code": "file_missing", "message": "File tidak ditemukan di storage"}) from e
+    return FileResponse(path, media_type=loc.mime_type, headers={"Cache-Control": "private, max-age=3600"})

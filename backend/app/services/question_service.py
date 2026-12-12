@@ -13,14 +13,14 @@ from sqlalchemy import Select, and_, case, delete, exists, func, insert, or_, se
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
-    Bookmark, Document, GrammarPattern, Question, QuestionExplanation, QuestionOption, QuestionRevision,
+    Bookmark, Document, GrammarPattern, MediaAsset, Question, QuestionExplanation, QuestionOption, QuestionRevision,
     StudyNote, Tag, User, UserAnswer, question_grammar, question_tags,
 )
 from app.models.enums import (
-    AnswerOrigin, Category, ContentOrigin, ExplanationKind, SourceType, VerificationStatus,
+    AnswerOrigin, Category, ContentOrigin, ExplanationKind, MediaKind, SourceType, VerificationStatus,
 )
 from app.schemas.questions import (
-    AttemptOut, FacetsOut, GrammarBrief, NoteIn, NoteOut, QuestionDetail, QuestionHistory, QuestionIn,
+    AttemptOut, FacetsOut, GrammarBrief, MediaRef, NoteIn, NoteOut, QuestionDetail, QuestionHistory, QuestionIn,
     QuestionListItem, QuestionListOut, RevisionOut, SortKey, SourceDocBrief, TagOut, VerificationIn,
 )
 from app.services import audit
@@ -177,7 +177,7 @@ def list_questions(
             source_document=docs.get(q.source_document_id) if q.source_document_id else None,
             is_own=q.owner_id == user.id, is_bookmarked=q.id in bm, has_note=q.id in noted,
             grammar=[GrammarBrief.model_validate(g) for g in q.grammar_patterns], tags=tags.get(q.id, []),
-            attempts=int(attempts), correct=int(correct), created_at=q.created_at,
+            attempts=int(attempts), correct=int(correct), created_at=q.created_at, has_audio=q.audio_asset_id is not None,
         )
         for q, attempts, correct in rows
     ]
@@ -214,8 +214,16 @@ def question_detail(db: Session, user: User, q: Question) -> QuestionDetail:
         tags=_tags_for(db, user, [q.id]).get(q.id, []), attempts=int(attempts), correct=int(correct),
         created_at=q.created_at, updated_at=q.updated_at, prompt_ja=q.prompt_ja, passage_ja=q.passage_ja,
         source_page=q.source_page, options=q.options, explanations=expls,
-        notes=[NoteOut.model_validate(n) for n in notes], **texts,
+        notes=[NoteOut.model_validate(n) for n in notes], has_audio=q.audio_asset_id is not None,
+        audio=_media_ref(db, q.audio_asset_id), image=_media_ref(db, q.image_asset_id), **texts,
     )
+
+
+def _media_ref(db: Session, asset_id: uuid.UUID | None) -> MediaRef | None:
+    if asset_id is None:
+        return None
+    a = db.get(MediaAsset, asset_id)
+    return MediaRef.model_validate(a) if a else None
 
 
 # ---------------------------------------------------------------- tulis
@@ -228,6 +236,8 @@ def snapshot(db: Session, q: Question) -> dict:
         "answer_origin": q.answer_origin.value, "verification_status": q.verification_status.value,
         "options": [{"position": o.position, "text_ja": o.text_ja, "is_correct": o.is_correct} for o in q.options],
         "grammar": [g.pattern for g in q.grammar_patterns],
+        "audio_asset_id": str(q.audio_asset_id) if q.audio_asset_id else None,
+        "image_asset_id": str(q.image_asset_id) if q.image_asset_id else None,
         **_text_explanations(list(expls)),
     }
 
@@ -318,10 +328,21 @@ def _apply(db: Session, user: User, q: Question, data: QuestionIn, *, answer_ori
     if data.correct_position is None:
         q.answer_origin = AnswerOrigin.UNKNOWN
     q.grammar_patterns = _grammar(db, data.grammar_ids)
+    _set_media(db, user, q, data)
     if data.verification_status is not None:
         q.verification_status = data.verification_status
     elif data.correct_position is None:
         q.verification_status = VerificationStatus.NEEDS_REVIEW
+
+
+def _set_media(db: Session, user: User, q: Question, data: QuestionIn) -> None:
+    from app.services.media_service import readable_asset
+    # Media harus milik user, atau sudah dipakai soal lain yang boleh dilihat user (mis. duplikat soal contoh)
+    for asset_id, kind, label in ((data.audio_asset_id, MediaKind.AUDIO, "audio"), (data.image_asset_id, MediaKind.IMAGE, "gambar")):
+        if asset_id is not None and readable_asset(db, user, asset_id).kind != kind:
+            raise HTTPException(422, detail={"code": "media_wrong_kind", "message": f"File yang dipilih bukan {label}"})
+    q.audio_asset_id = data.audio_asset_id
+    q.image_asset_id = data.image_asset_id
 
 
 def create_question(db: Session, user: User, data: QuestionIn, *, source_type: SourceType = SourceType.MANUAL,
@@ -379,7 +400,8 @@ def duplicate_question(db: Session, user: User, qid: uuid.UUID) -> Question:
         target_text=src.target_text, passage_ja=src.passage_ja,
         options=[{"text_ja": o.text_ja} for o in src.options], correct_position=correct,
         difficulty=src.difficulty, grammar_ids=[g.id for g in src.grammar_patterns],
-        tags=_tags_for(db, user, [src.id]).get(src.id, []), change_note=f"Duplikat dari {src.code}", **texts,
+        tags=_tags_for(db, user, [src.id]).get(src.id, []), change_note=f"Duplikat dari {src.code}",
+        audio_asset_id=src.audio_asset_id, image_asset_id=src.image_asset_id, **texts,
     )
     q = create_question(db, user, data, source_type=src.source_type if src.source_type != SourceType.SEED else SourceType.MANUAL,
                         source_document_id=src.source_document_id, source_page=src.source_page,

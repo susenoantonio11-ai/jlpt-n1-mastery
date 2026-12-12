@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
 from app.models.enums import (
-    ChatRole, ExamKind, ExamStatus, LearningItemType, PlanItemKind, PracticeMode, str_enum,
+    ChatRole, ContentOrigin, ExamKind, ExamStatus, LearningItemType, PlanItemKind, PracticeMode, StudyCardKind, str_enum,
 )
 
 
@@ -171,3 +171,26 @@ class AIMessage(Base):
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
 
     __table_args__ = (sa.Index("ix_ai_messages_conv_created", "conversation_id", "created_at"),)
+
+
+class StudyCard(TimestampMixin, Base):
+    """Buku kosakata dan kanji pribadi. Kartu disimpan dari pembahasan soal (AI) atau diketik user.
+    Jadwal review memakai learning_progress dengan item_type vocabulary/kanji dan item_id = id kartu."""
+    __tablename__ = "study_cards"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[StudyCardKind] = mapped_column(str_enum(StudyCardKind, "study_card_kind"), nullable=False)
+    term: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    reading: Mapped[str] = mapped_column(sa.String(128), default="", nullable=False)
+    meaning_id: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    details: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False,
+                                          comment="Kosakata: example_ja, example_id, note_id. Kanji: onyomi, kunyomi, words")
+    note: Mapped[str | None] = mapped_column(sa.Text)
+    source_question_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("questions.id", ondelete="SET NULL"))
+    origin: Mapped[ContentOrigin] = mapped_column(str_enum(ContentOrigin, "content_origin"), nullable=False)
+
+    __table_args__ = (
+        sa.UniqueConstraint("user_id", "kind", "term", "reading", name="uq_study_cards_user_kind_term"),
+        sa.Index("ix_study_cards_user_kind", "user_id", "kind"),
+    )

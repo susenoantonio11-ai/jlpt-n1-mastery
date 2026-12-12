@@ -5,6 +5,7 @@ from app.models.content import (  # noqa: F401
 )
 from app.models.learning import (  # noqa: F401
     AIConversation, AIMessage, Bookmark, ExamSession, ExamSessionQuestion, LearningProgress,
-    QuestionRevision, StudyNote, StudyPlan, StudyPlanItem, UserAnswer,
+    QuestionRevision, StudyCard, StudyNote, StudyPlan, StudyPlanItem, UserAnswer,
 )
+from app.models.media import MediaAsset, MediaFolder  # noqa: F401
 from app.models.user import AuditLog, RefreshToken, User, UserSettings  # noqa: F401

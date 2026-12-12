@@ -108,6 +108,8 @@ class Question(TimestampMixin, Base):
     target_text: Mapped[str | None] = mapped_column(sa.String(64), comment="Bagian bergaris bawah yang diuji")
     passage_ja: Mapped[str | None] = mapped_column(sa.Text)
     audio_storage_key: Mapped[str | None] = mapped_column(sa.String(512))
+    audio_asset_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("media_assets.id", ondelete="SET NULL"))
+    image_asset_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("media_assets.id", ondelete="SET NULL"))
     difficulty: Mapped[int] = mapped_column(sa.SmallInteger, default=3, nullable=False)
     answer_origin: Mapped[AnswerOrigin] = mapped_column(str_enum(AnswerOrigin, "answer_origin"), default=AnswerOrigin.UNKNOWN, nullable=False)
     verification_status: Mapped[VerificationStatus] = mapped_column(

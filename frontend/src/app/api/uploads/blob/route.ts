@@ -1,10 +1,10 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
-import { MAX_UPLOAD_MB, MIME_BY_EXT } from "@/lib/upload-types";
+import { MAX_UPLOAD_MB, MEDIA_MAX_MB, MEDIA_MIME_BY_EXT, MIME_BY_EXT } from "@/lib/upload-types";
 
 // Menerbitkan token upload Vercel Blob untuk browser (client upload), sehingga file besar tidak melewati
 // batas body 4,5 MB Vercel Function. Token hanya boleh menulis ke folder uploads/{userId}/ milik user yang
-// sedang login. Setelah upload selesai, browser mendaftarkan file ke backend (POST /imports/documents/blob)
+// sedang login, atau ke media/{userId}/ untuk audio dan gambar Media Library. Setelah upload selesai, browser mendaftarkan file ke backend (POST /imports/documents/blob)
 // dan backend memeriksa ulang ukuran, tipe (magic bytes), dan pemilik path.
 const API_ORIGIN = (process.env.API_ORIGIN ?? "http://localhost:8000").replace(/\/$/, "");
 
@@ -35,7 +35,16 @@ export async function POST(request: Request): Promise<NextResponse> {
       body,
       request,
       onBeforeGenerateToken: async (pathname) => {
-        if (!pathname.startsWith(`uploads/${userId}/`) || pathname.includes("..")) {
+        if (pathname.includes("..")) throw new Error("Path upload tidak valid");
+        if (pathname.startsWith(`media/${userId}/`)) {
+          return {
+            allowedContentTypes: [...new Set(Object.values(MEDIA_MIME_BY_EXT))],
+            maximumSizeInBytes: MEDIA_MAX_MB * 1024 * 1024,
+            addRandomSuffix: true,
+            validUntil: Date.now() + 30 * 60 * 1000,
+          };
+        }
+        if (!pathname.startsWith(`uploads/${userId}/`)) {
           throw new Error("Path upload tidak valid");
         }
         return {

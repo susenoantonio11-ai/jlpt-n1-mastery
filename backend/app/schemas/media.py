@@ -1,0 +1,107 @@
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.models.enums import MediaKind
+
+
+def _strip(v: str | None) -> str | None:
+    if v is None:
+        return None
+    v = v.strip()
+    return v or None
+
+
+class FolderIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    parent_id: uuid.UUID | None = None
+    description: str | None = Field(default=None, max_length=255)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Nama folder wajib diisi")
+        return v
+
+
+class FolderPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=255)
+
+
+class FolderOut(BaseModel):
+    id: uuid.UUID
+    parent_id: uuid.UUID | None
+    name: str
+    description: str | None
+    asset_count: int
+    folder_count: int
+    created_at: datetime
+
+
+class FolderCrumb(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class AssetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    folder_id: uuid.UUID | None
+    kind: MediaKind
+    title: str
+    filename: str
+    mime_type: str
+    size_bytes: int
+    duration_seconds: float | None
+    transcript_ja: str | None
+    note: str | None
+    created_at: datetime
+    question_count: int = 0
+
+
+class MediaBrief(BaseModel):
+    """Ringkasan media yang ditempel ke soal."""
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    kind: MediaKind
+    title: str
+    mime_type: str
+    duration_seconds: float | None
+    transcript_ja: str | None
+
+
+class BrowseOut(BaseModel):
+    folder: FolderOut | None
+    path: list[FolderCrumb]
+    folders: list[FolderOut]
+    assets: list[AssetOut]
+
+
+class AssetBlobIn(BaseModel):
+    pathname: str = Field(min_length=1, max_length=512)
+    filename: str = Field(min_length=1, max_length=255)
+    title: str | None = Field(default=None, max_length=160)
+    folder_id: uuid.UUID | None = None
+    duration_seconds: float | None = Field(default=None, ge=0, le=6 * 3600)
+
+    _s = field_validator("title")(lambda cls, v: _strip(v))
+
+
+class AssetPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    folder_id: uuid.UUID | None = None
+    move: bool = False  # True: pindahkan ke folder_id (None = root)
+    transcript_ja: str | None = Field(default=None, max_length=20000)
+    note: str | None = Field(default=None, max_length=255)
+    duration_seconds: float | None = Field(default=None, ge=0, le=6 * 3600)
+
+
+class AssetLocation(BaseModel):
+    storage_backend: str
+    storage_key: str
+    mime_type: str
+    filename: str
