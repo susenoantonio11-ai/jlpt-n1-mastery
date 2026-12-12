@@ -150,3 +150,13 @@ class PlanItemKind(StrEnum):
 class ChatRole(StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
+
+
+class MediaKind(StrEnum):
+    AUDIO = "audio"
+    IMAGE = "image"
+
+
+class StudyCardKind(StrEnum):
+    VOCABULARY = "vocabulary"
+    KANJI = "kanji"

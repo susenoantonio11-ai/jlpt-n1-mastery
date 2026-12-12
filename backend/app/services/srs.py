@@ -36,20 +36,25 @@ def sm2(ease: float, interval: int, reps: int, q: int) -> tuple[float, int, int]
     return round(ease, 3), interval, reps
 
 
-def record(db: Session, user_id: uuid.UUID, question_id: uuid.UUID, is_correct: bool, time_spent_ms: int | None,
-           now: datetime | None = None) -> LearningProgress:
+def apply(db: Session, user_id: uuid.UUID, item_type: LearningItemType, item_id: uuid.UUID, q: int,
+          now: datetime | None = None) -> LearningProgress:
+    """Terapkan satu review SM-2 dengan kualitas q (0-5) ke item apa pun (soal, kosakata, kanji)."""
     now = now or datetime.now(UTC)
-    lp = db.get(LearningProgress, (user_id, LearningItemType.QUESTION, question_id))
+    lp = db.get(LearningProgress, (user_id, item_type, item_id))
     if lp is None:
-        lp = LearningProgress(user_id=user_id, item_type=LearningItemType.QUESTION, item_id=question_id,
+        lp = LearningProgress(user_id=user_id, item_type=item_type, item_id=item_id,
                               ease_factor=2.5, interval_days=0, repetitions=0, correct_count=0, incorrect_count=0)
         db.add(lp)
-    lp.ease_factor, lp.interval_days, lp.repetitions = sm2(lp.ease_factor, lp.interval_days, lp.repetitions,
-                                                           quality(is_correct, time_spent_ms))
+    lp.ease_factor, lp.interval_days, lp.repetitions = sm2(lp.ease_factor, lp.interval_days, lp.repetitions, q)
     lp.due_at = now + timedelta(days=lp.interval_days)
     lp.last_reviewed_at = now
-    if is_correct:
+    if q >= 3:
         lp.correct_count += 1
     else:
         lp.incorrect_count += 1
     return lp
+
+
+def record(db: Session, user_id: uuid.UUID, question_id: uuid.UUID, is_correct: bool, time_spent_ms: int | None,
+           now: datetime | None = None) -> LearningProgress:
+    return apply(db, user_id, LearningItemType.QUESTION, question_id, quality(is_correct, time_spent_ms), now)

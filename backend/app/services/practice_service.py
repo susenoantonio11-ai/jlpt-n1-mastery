@@ -11,10 +11,11 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import and_, delete, exists, func, select
+from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
+    MediaAsset,
     Bookmark, ExamSession, ExamSessionQuestion, LearningProgress, Question, QuestionExplanation, QuestionOption, Tag,
     User, UserAnswer,
 )
@@ -57,7 +58,8 @@ def _gradable(user: User, include_unverified: bool):
         origins.append(AnswerOrigin.AI_SUGGESTED)
     return and_(
         visible_clause(user.id),
-        Question.category != Category.LISTENING,  # belum ada audio
+        # Soal 聴解 hanya bisa dikerjakan bila audionya sudah ditempel dari Media Library
+        or_(Question.category != Category.LISTENING, Question.audio_asset_id.is_not(None)),
         Question.verification_status != VerificationStatus.REJECTED,
         Question.answer_origin.in_(origins),
         exists().where(QuestionOption.question_id == Question.id, QuestionOption.is_correct.is_(True)),
@@ -341,6 +343,8 @@ def session_out(db: Session, user: User, s: ExamSession) -> SessionOut:
             furi[e.question_id] = e.content
         elif e.language == "id" and isinstance(e.content.get("text"), str):
             texts[(e.question_id, e.kind)] = e.content["text"]
+    audio_ids = [q.audio_asset_id for q in qs.values() if q.audio_asset_id]
+    transcripts = dict(db.execute(select(MediaAsset.id, MediaAsset.transcript_ja).where(MediaAsset.id.in_(audio_ids))).all()) if audio_ids else {}
     answers = _answers(db, s)
     closed = s.status != ExamStatus.IN_PROGRESS
     out_items = []
@@ -366,6 +370,8 @@ def session_out(db: Session, user: User, s: ExamSession) -> SessionOut:
             answer_origin=q.answer_origin if revealed else None,
             explanation=texts.get((q.id, ExplanationKind.CORRECT_ANSWER)) if revealed else None,
             translation_id=texts.get((q.id, ExplanationKind.TRANSLATION_ID)) if revealed else None,
+            audio_asset_id=q.audio_asset_id, image_asset_id=q.image_asset_id,
+            transcript_ja=transcripts.get(q.audio_asset_id) if revealed and q.audio_asset_id else None,
         ))
     dl = _deadline(s)
     remaining = max(0, int((dl - datetime.now(UTC)).total_seconds())) if dl and not closed else None

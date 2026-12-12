@@ -28,6 +28,11 @@ def user_prefix(user_id: uuid.UUID) -> str:
     return f"uploads/{user_id}/"
 
 
+def media_prefix(user_id: uuid.UUID) -> str:
+    """Folder Blob untuk Media Library (audio dan gambar), terpisah dari dokumen import."""
+    return f"media/{user_id}/"
+
+
 class LocalStorage:
     name = "local"
 
@@ -40,12 +45,18 @@ class LocalStorage:
             raise StorageError("Path tidak valid")
         return p
 
-    def put(self, user_id: uuid.UUID, filename: str, data: bytes) -> str:
-        key = f"{user_prefix(user_id)}{uuid.uuid4().hex[:12]}-{safe_name(filename)}"
+    def put(self, user_id: uuid.UUID, filename: str, data: bytes, prefix: str | None = None) -> str:
+        key = f"{prefix or user_prefix(user_id)}{uuid.uuid4().hex[:12]}-{safe_name(filename)}"
         p = self._path(key)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
         return key
+
+    def path_of(self, key: str) -> Path:
+        p = self._path(key)
+        if not p.is_file():
+            raise StorageError("File tidak ditemukan di storage")
+        return p
 
     def get(self, key: str) -> bytes:
         try:
@@ -63,10 +74,19 @@ class LocalStorage:
 class VercelBlobStorage:
     name = "vercel_blob"
 
-    def put(self, user_id: uuid.UUID, filename: str, data: bytes) -> str:
+    def put(self, user_id: uuid.UUID, filename: str, data: bytes, prefix: str | None = None) -> str:
         from vercel.blob.sync import put_blob
-        res = put_blob(f"{user_prefix(user_id)}{safe_name(filename)}", data, access="private", add_random_suffix=True)
+        res = put_blob(f"{prefix or user_prefix(user_id)}{safe_name(filename)}", data, access="private", add_random_suffix=True)
         return res.pathname
+
+    def head(self, key: str) -> tuple[int, str | None]:
+        """(ukuran byte, content type) tanpa mengunduh isi file."""
+        from vercel.blob.sync import BlobError, head_blob
+        try:
+            r = head_blob(key)
+        except BlobError as e:
+            raise StorageError(f"File tidak ditemukan di Blob: {type(e).__name__}") from e
+        return r.size, r.content_type
 
     def get(self, key: str) -> bytes:
         from vercel.blob.sync import BlobError, get_blob

@@ -111,7 +111,7 @@ def enrich(db: Session, user: User, qid: uuid.UUID) -> dict:
     pos, status = _answer(q)
     opts = [o.text_ja for o in sorted(q.options, key=lambda o: o.position)]
     content = question_block(prompt=q.prompt_ja, passage=q.passage_ja, stem=q.stem_ja, target=q.target_text,
-                             options=opts, answer_position=pos, answer_status=status)
+                             options=opts, answer_position=pos, answer_status=status, category=q.category.value)
     res, usage = _call(db, user, system=ENRICH_SYSTEM, content=content, schema=Enrichment,
                        prompt_version=ENRICH_PROMPT_VERSION, purpose="enrich")
     ai_pos = res.answer_position if res.answer_position and 1 <= res.answer_position <= len(opts) else None
@@ -132,10 +132,15 @@ def enrich(db: Session, user: User, qid: uuid.UUID) -> dict:
     notes = sorted((n for n in res.option_notes if 1 <= n.position <= len(opts)), key=lambda n: n.position)
     _upsert(db, user, q, ExplanationKind.DISTRACTORS,
             {"options": [n.model_dump() for n in notes], "answer_position": ai_pos, "key_status": key_status}, ai, **kw)
-    _upsert(db, user, q, ExplanationKind.SENTENCE_ANALYSIS, {"text": res.sentence_analysis_id}, ai, **kw)
+    _upsert(db, user, q, ExplanationKind.SENTENCE_ANALYSIS,
+            {"text": res.sentence_analysis_id,
+             "pattern": res.sentence_pattern.model_dump() if res.sentence_pattern else None,
+             "reading_guide": res.reading_guide.model_dump() if res.reading_guide else None}, ai, **kw)
     _upsert(db, user, q, ExplanationKind.VOCABULARY, {"items": [v.model_dump() for v in res.vocabulary[:12]]}, ai, **kw)
     _upsert(db, user, q, ExplanationKind.GRAMMAR, {"items": [g.model_dump() for g in res.grammar[:5]]}, ai, **kw)
-    _upsert(db, user, q, ExplanationKind.EXAM_STRATEGY, {"text": res.strategy_id, "confidence": res.confidence}, ai, **kw)
+    _upsert(db, user, q, ExplanationKind.KANJI, {"items": [k.model_dump() for k in res.kanji[:10]]}, ai, **kw)
+    _upsert(db, user, q, ExplanationKind.EXAM_STRATEGY,
+            {"text": res.strategy_id, "confidence": res.confidence, "key_points": res.key_points[:6]}, ai, **kw)
     linked = _link_grammar(db, user, q, [g.pattern for g in res.grammar])
     # Furigana sekalian dibuat (lokal, tanpa AI) bila belum ada
     if not any(e.kind == ExplanationKind.FURIGANA and e.language == "ja" for e in _expls(db, q)):

@@ -15,7 +15,8 @@ def _key(user_content: str) -> int | None:
 
 def mock_for(schema, user_content: str):
     from app.ai.enrichment import (
-        AssistResult, Enrichment, GrammarItem, OptionNote, TutorReply, VocabItem,
+        AssistResult, Enrichment, GrammarItem, KanjiItem, OptionNote, PatternSegment, ReadingGuide, SentencePattern,
+        TutorReply, VocabItem,
     )
     if schema is Enrichment:
         opts = _options(user_content) or ["-", "-"]
@@ -30,6 +31,19 @@ def mock_for(schema, user_content: str):
             grammar=[GrammarItem(pattern="〜ものの", meaning_id="[MOCK] walaupun", explanation_id="[MOCK] konsesi",
                                  example_ja="行ったものの、会えなかった。", example_id="[MOCK] Walaupun pergi, tidak bertemu.")],
             strategy_id="[MOCK] Baca seluruh kalimat dulu.",
+            key_points=["[MOCK] Poin kunci 1.", "[MOCK] Poin kunci 2."],
+            kanji=[KanjiItem(character="納", onyomi=["ノウ", "ナッ"], kunyomi=["おさ.める"], meaning_id="[MOCK] menyimpan",
+                             words=["納得(なっとく)"])],
+            sentence_pattern=SentencePattern(
+                formula="[MOCK] A ものの、B", clue_id="[MOCK] Kata sebelum kurung.",
+                breakdown=[PatternSegment(segment_ja="行った", role_id="[MOCK] klausa A"),
+                           PatternSegment(segment_ja="ものの", role_id="[MOCK] penghubung konsesif")],
+            ) if "<category>grammar" in user_content else None,
+            reading_guide=ReadingGuide(
+                main_idea_id="[MOCK] Gagasan utama.", paragraph_summaries=["[MOCK] Paragraf 1."],
+                question_focus_id="[MOCK] Fokus soal.", evidence_ja="[MOCK]", evidence_id="[MOCK] Bukti.",
+                signal_words=["しかし"],
+            ) if "<category>reading" in user_content else None,
             confidence=0.5,
         )
     if schema is AssistResult:

@@ -85,6 +85,22 @@ def test_enrich_with_mock_keeps_human_content_and_key(client, mock_ai, db):
     assert d["answer_origin"] == "user_verified"
     assert out["linked_grammar"] == ["〜ものの"]
     assert any(g["pattern"] == "〜ものの" for g in d["grammar"])
+    # v2: soal bunpou mendapat pola kalimat dan key point, bukan panduan dokkai
+    sa = _expl(d, "sentence_analysis")["content"]
+    assert sa["pattern"]["formula"] and len(sa["pattern"]["breakdown"]) >= 1
+    assert sa["reading_guide"] is None
+    assert len(_expl(d, "exam_strategy")["content"]["key_points"]) >= 1
+    assert _expl(d, "kanji")["content"]["items"][0]["character"]
+
+
+def test_enrich_reading_gets_reading_guide(client, mock_ai):
+    register(client)
+    q = _q(client, category="reading", passage_ja="日本の働き方は変わりつつある。しかし課題も多い。")
+    d = client.post(f"/api/v1/questions/{q['id']}/enrich").json()["question"]
+    sa = _expl(d, "sentence_analysis")["content"]
+    assert sa["pattern"] is None
+    g = sa["reading_guide"]
+    assert g["main_idea_id"] and g["evidence_ja"]
 
 
 def test_enrich_without_key_is_ai_suggested(client, mock_ai):

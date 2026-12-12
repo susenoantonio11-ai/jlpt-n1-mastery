@@ -63,6 +63,9 @@ class SessionItem(BaseModel):
     answer_origin: AnswerOrigin | None = None
     explanation: str | None = None
     translation_id: str | None = None
+    audio_asset_id: uuid.UUID | None = None
+    image_asset_id: uuid.UUID | None = None
+    transcript_ja: str | None = None  # skrip audio, hanya setelah jawaban dibuka
 
 
 class SessionBrief(BaseModel):
