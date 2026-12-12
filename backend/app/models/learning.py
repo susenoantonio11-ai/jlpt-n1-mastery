@@ -1,0 +1,173 @@
+"""Aktivitas belajar: jawaban, ujian, bookmark, catatan, SRS, planner, AI tutor."""
+import uuid
+from datetime import date, datetime
+
+import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base, TimestampMixin
+from app.models.enums import (
+    ChatRole, ExamKind, ExamStatus, LearningItemType, PlanItemKind, PracticeMode, str_enum,
+)
+
+
+class QuestionRevision(Base):
+    """Riwayat perubahan soal (untuk fitur 'View question history')."""
+    __tablename__ = "question_revisions"
+
+    id: Mapped[int] = mapped_column(sa.BigInteger, sa.Identity(), primary_key=True)
+    question_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("questions.id", ondelete="CASCADE"), nullable=False, index=True)
+    revision_no: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    changed_by: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="SET NULL"))
+    change_note: Mapped[str | None] = mapped_column(sa.String(255))
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
+
+    __table_args__ = (sa.UniqueConstraint("question_id", "revision_no", name="uq_question_revisions_q_rev"),)
+
+
+class ExamSession(TimestampMixin, Base):
+    __tablename__ = "exam_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[ExamKind] = mapped_column(str_enum(ExamKind, "exam_kind"), nullable=False)
+    mode: Mapped[PracticeMode] = mapped_column(str_enum(PracticeMode, "practice_mode"), nullable=False)
+    config: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    status: Mapped[ExamStatus] = mapped_column(str_enum(ExamStatus, "exam_status"), default=ExamStatus.IN_PROGRESS, nullable=False)
+    time_limit_seconds: Mapped[int | None] = mapped_column(sa.Integer)
+    started_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
+    submitted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    total_questions: Mapped[int] = mapped_column(sa.Integer, default=0, nullable=False)
+    correct_count: Mapped[int | None] = mapped_column(sa.Integer)
+    estimated_result: Mapped[dict | None] = mapped_column(
+        JSONB, comment="Estimasi performa latihan. BUKAN skor resmi JLPT."
+    )
+
+    __table_args__ = (sa.Index("ix_exam_sessions_user_started", "user_id", "started_at"),)
+
+
+class ExamSessionQuestion(Base):
+    __tablename__ = "exam_session_questions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    session_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("exam_sessions.id", ondelete="CASCADE"), nullable=False)
+    question_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("questions.id", ondelete="RESTRICT"), nullable=False, index=True)
+    position: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    section: Mapped[str | None] = mapped_column(sa.String(32))
+    marked_for_review: Mapped[bool] = mapped_column(sa.Boolean, default=False, nullable=False)
+
+    __table_args__ = (
+        sa.UniqueConstraint("session_id", "position", name="uq_exam_session_questions_pos"),
+        sa.UniqueConstraint("session_id", "question_id", name="uq_exam_session_questions_q"),
+    )
+
+
+class UserAnswer(Base):
+    __tablename__ = "user_answers"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    question_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("questions.id", ondelete="CASCADE"), nullable=False)
+    exam_session_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("exam_sessions.id", ondelete="SET NULL"), index=True)
+    selected_option_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("question_options.id", ondelete="SET NULL"))
+    is_correct: Mapped[bool] = mapped_column(sa.Boolean, nullable=False)
+    time_spent_ms: Mapped[int | None] = mapped_column(sa.Integer)
+    mode: Mapped[PracticeMode] = mapped_column(str_enum(PracticeMode, "practice_mode"), nullable=False)
+    answered_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
+
+    __table_args__ = (
+        sa.Index("ix_user_answers_user_answered", "user_id", "answered_at"),
+        sa.Index("ix_user_answers_user_question", "user_id", "question_id"),
+        sa.CheckConstraint("time_spent_ms IS NULL OR time_spent_ms >= 0", name="time_nonneg"),
+    )
+
+
+class Bookmark(Base):
+    __tablename__ = "bookmarks"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    question_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
+
+
+class StudyNote(TimestampMixin, Base):
+    __tablename__ = "study_notes"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    question_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("questions.id", ondelete="CASCADE"), index=True)
+    grammar_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("grammar_patterns.id", ondelete="CASCADE"), index=True)
+    body: Mapped[str] = mapped_column(sa.Text, nullable=False)
+
+
+class LearningProgress(Base):
+    """Status SRS (SM-2) per item. Polimorfik (item_type, item_id) tanpa FK fisik: integritas
+    dijaga di service layer. Trade-off ini dipilih agar satu jadwal review mencakup semua jenis item."""
+    __tablename__ = "learning_progress"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    item_type: Mapped[LearningItemType] = mapped_column(str_enum(LearningItemType, "learning_item_type"), primary_key=True)
+    item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    ease_factor: Mapped[float] = mapped_column(sa.Float, default=2.5, nullable=False)
+    interval_days: Mapped[int] = mapped_column(sa.Integer, default=0, nullable=False)
+    repetitions: Mapped[int] = mapped_column(sa.Integer, default=0, nullable=False)
+    due_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    last_reviewed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    correct_count: Mapped[int] = mapped_column(sa.Integer, default=0, nullable=False)
+    incorrect_count: Mapped[int] = mapped_column(sa.Integer, default=0, nullable=False)
+
+    __table_args__ = (sa.Index("ix_learning_progress_user_due", "user_id", "due_at"),)
+
+
+class StudyPlan(TimestampMixin, Base):
+    __tablename__ = "study_plans"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(sa.String(120), nullable=False)
+    starts_on: Mapped[date] = mapped_column(sa.Date, nullable=False)
+    ends_on: Mapped[date | None] = mapped_column(sa.Date)
+    weekly_schedule: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    is_active: Mapped[bool] = mapped_column(sa.Boolean, default=True, nullable=False)
+
+
+class StudyPlanItem(Base):
+    __tablename__ = "study_plan_items"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    plan_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("study_plans.id", ondelete="CASCADE"), nullable=False)
+    scheduled_for: Mapped[date] = mapped_column(sa.Date, nullable=False)
+    kind: Mapped[PlanItemKind] = mapped_column(str_enum(PlanItemKind, "plan_item_kind"), nullable=False)
+    title: Mapped[str] = mapped_column(sa.String(160), nullable=False)
+    target_count: Mapped[int | None] = mapped_column(sa.Integer)
+    grammar_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("grammar_patterns.id", ondelete="SET NULL"))
+    completed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+    __table_args__ = (sa.Index("ix_study_plan_items_plan_date", "plan_id", "scheduled_for"),)
+
+
+class AIConversation(TimestampMixin, Base):
+    __tablename__ = "ai_conversations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    question_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("questions.id", ondelete="SET NULL"))
+    title: Mapped[str | None] = mapped_column(sa.String(160))
+    provider: Mapped[str | None] = mapped_column(sa.String(32))
+    model: Mapped[str | None] = mapped_column(sa.String(64))
+
+
+class AIMessage(Base):
+    __tablename__ = "ai_messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("ai_conversations.id", ondelete="CASCADE"), nullable=False)
+    role: Mapped[ChatRole] = mapped_column(str_enum(ChatRole, "chat_role"), nullable=False)
+    content: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    input_tokens: Mapped[int | None] = mapped_column(sa.Integer)
+    output_tokens: Mapped[int | None] = mapped_column(sa.Integer)
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
+
+    __table_args__ = (sa.Index("ix_ai_messages_conv_created", "conversation_id", "created_at"),)

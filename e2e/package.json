@@ -1,0 +1,7 @@
+{
+  "name": "jlpt-n1-mastery-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": { "smoke": "node smoke.mjs" },
+  "devDependencies": { "playwright-core": "^1" }
+}

@@ -1,0 +1,274 @@
+"""Konten belajar: dokumen, ekstraksi, soal, grammar, kosakata, kanji, tag."""
+import uuid
+from datetime import datetime
+
+import sqlalchemy as sa
+from pgvector.sqlalchemy import Vector
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base, TimestampMixin
+from app.models.enums import (
+    AnswerOrigin, Category, ContentOrigin, DocumentStatus, ExplanationKind, GrammarRelationType,
+    JobStatus, ReviewStatus, SourceType, VerificationStatus, str_enum,
+)
+
+EMBEDDING_DIM = 1024  # disesuaikan dengan model embedding yang dipilih di Phase 4
+
+question_code_seq = sa.Sequence("question_code_seq", start=1)
+grammar_code_seq = sa.Sequence("grammar_code_seq", start=1)
+
+
+class Document(TimestampMixin, Base):
+    __tablename__ = "documents"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    original_filename: Mapped[str] = mapped_column(sa.String(255), nullable=False)
+    mime_type: Mapped[str] = mapped_column(sa.String(127), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(sa.BigInteger, nullable=False)
+    sha256: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    storage_key: Mapped[str] = mapped_column(sa.String(512), nullable=False, unique=True)
+    page_count: Mapped[int | None] = mapped_column(sa.Integer)
+    status: Mapped[DocumentStatus] = mapped_column(str_enum(DocumentStatus, "document_status"), default=DocumentStatus.UPLOADED, nullable=False)
+    rights_confirmed: Mapped[bool] = mapped_column(sa.Boolean, default=False, nullable=False, comment="User menyatakan berhak memakai materi ini")
+    deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+    __table_args__ = (sa.UniqueConstraint("owner_id", "sha256", name="uq_documents_owner_sha256"),)
+
+
+class ExtractionJob(TimestampMixin, Base):
+    __tablename__ = "extraction_jobs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    status: Mapped[JobStatus] = mapped_column(str_enum(JobStatus, "job_status"), default=JobStatus.QUEUED, nullable=False, index=True)
+    progress_pct: Mapped[int] = mapped_column(sa.SmallInteger, default=0, nullable=False)
+    raw_text: Mapped[str | None] = mapped_column(sa.Text, comment="Teks hasil ekstraksi/OCR apa adanya (dipertahankan)")
+    pages: Mapped[list | None] = mapped_column(JSONB, comment="[{page, text, ocr_confidence}]")
+    ocr_engine: Mapped[str | None] = mapped_column(sa.String(64))
+    llm_provider: Mapped[str | None] = mapped_column(sa.String(32))
+    llm_model: Mapped[str | None] = mapped_column(sa.String(64))
+    prompt_version: Mapped[str | None] = mapped_column(sa.String(32))
+    error_message: Mapped[str | None] = mapped_column(sa.Text)
+    started_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+    __table_args__ = (sa.CheckConstraint("progress_pct BETWEEN 0 AND 100", name="progress_range"),)
+
+
+class ExtractedQuestion(TimestampMixin, Base):
+    """Kandidat soal hasil deteksi AI. Belum masuk bank soal sebelum di-approve user."""
+    __tablename__ = "extracted_questions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    job_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("extraction_jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    sequence_no: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    page_number: Mapped[int | None] = mapped_column(sa.Integer)
+    source_excerpt: Mapped[str] = mapped_column(sa.Text, nullable=False, comment="Potongan teks asli dari dokumen")
+    detected: Mapped[dict] = mapped_column(JSONB, nullable=False, comment="Struktur hasil AI (sudah divalidasi skema)")
+    edited: Mapped[dict | None] = mapped_column(JSONB, comment="Versi setelah diedit user")
+    answer_origin: Mapped[AnswerOrigin] = mapped_column(str_enum(AnswerOrigin, "answer_origin"), default=AnswerOrigin.UNKNOWN, nullable=False)
+    confidence: Mapped[float | None] = mapped_column(sa.Float)
+    uncertain_spans: Mapped[list | None] = mapped_column(JSONB, comment="Rentang OCR dengan confidence rendah")
+    review_status: Mapped[ReviewStatus] = mapped_column(str_enum(ReviewStatus, "review_status"), default=ReviewStatus.PENDING, nullable=False)
+    reviewed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    question_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("questions.id", ondelete="SET NULL"))
+
+    __table_args__ = (
+        sa.UniqueConstraint("job_id", "sequence_no", name="uq_extracted_questions_job_seq"),
+        sa.CheckConstraint("confidence IS NULL OR (confidence >= 0 AND confidence <= 1)", name="confidence_range"),
+    )
+
+
+class Question(TimestampMixin, Base):
+    """Konten ASLI soal. Pengayaan (furigana, terjemahan, penjelasan) ada di question_explanations."""
+    __tablename__ = "questions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code: Mapped[str] = mapped_column(
+        sa.String(16), nullable=False, unique=True,
+        server_default=sa.text("'Q-' || lpad(nextval('question_code_seq')::text, 6, '0')"),
+    )
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="CASCADE"), index=True,
+        comment="NULL = soal contoh milik sistem, terlihat oleh semua user",
+    )
+    category: Mapped[Category] = mapped_column(str_enum(Category, "category"), nullable=False)
+    question_type: Mapped[str | None] = mapped_column(sa.String(48), comment="mis. kanji_reading, fill_blank, paraphrase, comprehension")
+    prompt_ja: Mapped[str | None] = mapped_column(sa.Text, comment="Instruksi soal, mis. ＿＿の言葉の読み方として最もよいもの")
+    stem_ja: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    target_text: Mapped[str | None] = mapped_column(sa.String(64), comment="Bagian bergaris bawah yang diuji")
+    passage_ja: Mapped[str | None] = mapped_column(sa.Text)
+    audio_storage_key: Mapped[str | None] = mapped_column(sa.String(512))
+    difficulty: Mapped[int] = mapped_column(sa.SmallInteger, default=3, nullable=False)
+    answer_origin: Mapped[AnswerOrigin] = mapped_column(str_enum(AnswerOrigin, "answer_origin"), default=AnswerOrigin.UNKNOWN, nullable=False)
+    verification_status: Mapped[VerificationStatus] = mapped_column(
+        str_enum(VerificationStatus, "verification_status"), default=VerificationStatus.UNVERIFIED, nullable=False
+    )
+    source_type: Mapped[SourceType] = mapped_column(str_enum(SourceType, "source_type"), nullable=False)
+    source_document_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("documents.id", ondelete="SET NULL"), index=True)
+    source_page: Mapped[int | None] = mapped_column(sa.Integer)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="SET NULL"))
+    deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
+
+    options: Mapped[list["QuestionOption"]] = relationship(
+        back_populates="question", cascade="all, delete-orphan", order_by="QuestionOption.position"
+    )
+    grammar_patterns: Mapped[list["GrammarPattern"]] = relationship(secondary="question_grammar", back_populates="questions")
+
+    __table_args__ = (
+        sa.CheckConstraint("difficulty BETWEEN 1 AND 5", name="difficulty_range"),
+        sa.Index("ix_questions_category_difficulty", "category", "difficulty"),
+        sa.Index("ix_questions_stem_trgm", "stem_ja", postgresql_using="gin", postgresql_ops={"stem_ja": "gin_trgm_ops"}),
+    )
+
+
+class QuestionOption(Base):
+    __tablename__ = "question_options"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    question_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("questions.id", ondelete="CASCADE"), nullable=False)
+    position: Mapped[int] = mapped_column(sa.SmallInteger, nullable=False)
+    text_ja: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    is_correct: Mapped[bool] = mapped_column(sa.Boolean, default=False, nullable=False)
+
+    question: Mapped[Question] = relationship(back_populates="options")
+
+    __table_args__ = (
+        sa.UniqueConstraint("question_id", "position", name="uq_question_options_question_position"),
+        # Maksimal satu jawaban benar per soal
+        sa.Index("uq_question_options_one_correct", "question_id", unique=True, postgresql_where=sa.text("is_correct")),
+    )
+
+
+class QuestionExplanation(TimestampMixin, Base):
+    """Pengayaan per soal. Setiap baris menyimpan asal (origin) dan status verifikasi."""
+    __tablename__ = "question_explanations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    question_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("questions.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[ExplanationKind] = mapped_column(str_enum(ExplanationKind, "explanation_kind"), nullable=False)
+    language: Mapped[str] = mapped_column(sa.String(8), default="id", nullable=False)
+    content: Mapped[dict] = mapped_column(JSONB, nullable=False, comment="Struktur sesuai kind, divalidasi skema Pydantic")
+    origin: Mapped[ContentOrigin] = mapped_column(str_enum(ContentOrigin, "content_origin"), nullable=False)
+    verification_status: Mapped[VerificationStatus] = mapped_column(
+        str_enum(VerificationStatus, "verification_status"), default=VerificationStatus.UNVERIFIED, nullable=False
+    )
+    llm_model: Mapped[str | None] = mapped_column(sa.String(64))
+    prompt_version: Mapped[str | None] = mapped_column(sa.String(32))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="SET NULL"))
+
+    __table_args__ = (sa.UniqueConstraint("question_id", "kind", "language", name="uq_question_explanations_q_kind_lang"),)
+
+
+class GrammarPattern(TimestampMixin, Base):
+    __tablename__ = "grammar_patterns"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code: Mapped[str] = mapped_column(
+        sa.String(16), nullable=False, unique=True,
+        server_default=sa.text("'G-' || lpad(nextval('grammar_code_seq')::text, 4, '0')"),
+    )
+    pattern: Mapped[str] = mapped_column(sa.String(64), nullable=False, unique=True)
+    reading: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    meaning_id: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    meaning_en: Mapped[str | None] = mapped_column(sa.Text)
+    formation: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    usage_notes: Mapped[str | None] = mapped_column(sa.Text)
+    formality: Mapped[str | None] = mapped_column(sa.String(32))
+    nuance: Mapped[str | None] = mapped_column(sa.Text)
+    common_mistakes: Mapped[str | None] = mapped_column(sa.Text)
+    examples: Mapped[list] = mapped_column(JSONB, default=list, nullable=False, comment="[{ja, reading, id}]")
+    jlpt_level: Mapped[int] = mapped_column(sa.SmallInteger, nullable=False)
+    origin: Mapped[ContentOrigin] = mapped_column(str_enum(ContentOrigin, "content_origin"), nullable=False)
+    verification_status: Mapped[VerificationStatus] = mapped_column(
+        str_enum(VerificationStatus, "verification_status"), default=VerificationStatus.UNVERIFIED, nullable=False
+    )
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
+
+    questions: Mapped[list[Question]] = relationship(secondary="question_grammar", back_populates="grammar_patterns")
+
+    __table_args__ = (sa.CheckConstraint("jlpt_level BETWEEN 1 AND 5", name="jlpt_level_range"),)
+
+
+class GrammarRelation(Base):
+    __tablename__ = "grammar_relations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    from_grammar_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("grammar_patterns.id", ondelete="CASCADE"), nullable=False, index=True)
+    to_grammar_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("grammar_patterns.id", ondelete="CASCADE"), nullable=False, index=True)
+    relation_type: Mapped[GrammarRelationType] = mapped_column(str_enum(GrammarRelationType, "grammar_relation_type"), nullable=False)
+    note_id: Mapped[str | None] = mapped_column(sa.Text, comment="Penjelasan perbedaan (Bahasa Indonesia)")
+
+    __table_args__ = (
+        sa.UniqueConstraint("from_grammar_id", "to_grammar_id", "relation_type", name="uq_grammar_relations_pair_type"),
+        sa.CheckConstraint("from_grammar_id <> to_grammar_id", name="no_self_relation"),
+    )
+
+
+question_grammar = sa.Table(
+    "question_grammar", Base.metadata,
+    sa.Column("question_id", sa.ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True),
+    sa.Column("grammar_id", sa.ForeignKey("grammar_patterns.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
+
+class Vocabulary(TimestampMixin, Base):
+    __tablename__ = "vocabulary"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    lemma: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    reading: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    meaning_id: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    part_of_speech: Mapped[str | None] = mapped_column(sa.String(32))
+    jlpt_level: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    example_ja: Mapped[str | None] = mapped_column(sa.Text)
+    example_id: Mapped[str | None] = mapped_column(sa.Text)
+    origin: Mapped[ContentOrigin] = mapped_column(str_enum(ContentOrigin, "content_origin"), nullable=False)
+
+    __table_args__ = (sa.UniqueConstraint("lemma", "reading", name="uq_vocabulary_lemma_reading"),)
+
+
+question_vocabulary = sa.Table(
+    "question_vocabulary", Base.metadata,
+    sa.Column("question_id", sa.ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True),
+    sa.Column("vocabulary_id", sa.ForeignKey("vocabulary.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
+
+class Kanji(Base):
+    __tablename__ = "kanji"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    character: Mapped[str] = mapped_column(sa.String(1), nullable=False, unique=True)
+    onyomi: Mapped[list[str]] = mapped_column(ARRAY(sa.String(16)), default=list, nullable=False)
+    kunyomi: Mapped[list[str]] = mapped_column(ARRAY(sa.String(16)), default=list, nullable=False)
+    meaning_id: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    stroke_count: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    jlpt_level: Mapped[int | None] = mapped_column(sa.SmallInteger)
+
+
+question_kanji = sa.Table(
+    "question_kanji", Base.metadata,
+    sa.Column("question_id", sa.ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True),
+    sa.Column("kanji_id", sa.ForeignKey("kanji.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
+
+class Tag(Base):
+    __tablename__ = "tags"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(sa.String(48), nullable=False)
+
+    __table_args__ = (sa.UniqueConstraint("owner_id", "name", name="uq_tags_owner_name"),)
+
+
+question_tags = sa.Table(
+    "question_tags", Base.metadata,
+    sa.Column("question_id", sa.ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True),
+    sa.Column("tag_id", sa.ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True, index=True),
+)

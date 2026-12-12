@@ -1,0 +1,41 @@
+import {
+  BarChart3,
+  BookOpenText,
+  Bot,
+  CalendarCheck,
+  FileUp,
+  LayoutDashboard,
+  Library,
+  NotebookPen,
+  Settings,
+  Timer,
+  type LucideIcon,
+} from "lucide-react";
+
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  phase: number; // phase roadmap saat modul ini diimplementasikan
+  group: "belajar" | "konten" | "evaluasi" | "akun";
+};
+
+export const NAV_ITEMS: NavItem[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, phase: 1, group: "belajar" },
+  { href: "/practice", label: "Practice Center", icon: NotebookPen, phase: 5, group: "belajar" },
+  { href: "/mock-exam", label: "Mock Examination", icon: Timer, phase: 5, group: "belajar" },
+  { href: "/tutor", label: "AI Tutor", icon: Bot, phase: 4, group: "belajar" },
+  { href: "/questions", label: "Question Bank", icon: Library, phase: 2, group: "konten" },
+  { href: "/import", label: "Document Import", icon: FileUp, phase: 3, group: "konten" },
+  { href: "/grammar", label: "Grammar Library", icon: BookOpenText, phase: 4, group: "konten" },
+  { href: "/analytics", label: "Analytics", icon: BarChart3, phase: 6, group: "evaluasi" },
+  { href: "/planner", label: "Study Planner", icon: CalendarCheck, phase: 6, group: "evaluasi" },
+  { href: "/settings", label: "Settings", icon: Settings, phase: 1, group: "akun" },
+];
+
+export const NAV_GROUP_LABEL: Record<NavItem["group"], string> = {
+  belajar: "Belajar",
+  konten: "Konten",
+  evaluasi: "Evaluasi",
+  akun: "Akun",
+};

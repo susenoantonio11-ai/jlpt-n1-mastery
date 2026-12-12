@@ -1,0 +1,47 @@
+# Development / staging stack. Untuk production: ganti semua secret lewat .env, aktifkan COOKIE_SECURE
+# dan pasang reverse proxy HTTPS di depan service "frontend".
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: jlpt
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jlpt_dev_password}
+      POSTGRES_DB: jlpt_n1
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jlpt -d jlpt_n1"]
+      interval: 5s
+      retries: 10
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  backend:
+    build: ./backend
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://jlpt:${POSTGRES_PASSWORD:-jlpt_dev_password}@db:5432/jlpt_n1
+      CORS_ORIGINS: '["http://localhost:3000"]'
+    volumes:
+      - uploads:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        API_ORIGIN: http://backend:8000
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
+  uploads:
