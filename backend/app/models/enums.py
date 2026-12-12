@@ -182,6 +182,12 @@ class CollectionSource(StrEnum):
     OTHER = "other"
 
 
+class VocabSource(StrEnum):
+    """Sumber kosakata di koleksi user. automatic = diambil dari database JLPT, manual = disimpan/diketik user."""
+    MANUAL = "manual"
+    AUTOMATIC = "automatic"
+
+
 class GrammarLevelSource(StrEnum):
     """Asal level JLPT pola grammar. Tidak ada nilai 'official': JLPT tidak menerbitkan daftar grammar sejak 2010."""
     SEED = "seed"          # data contoh aplikasi (perkiraan penyusun)

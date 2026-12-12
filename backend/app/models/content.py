@@ -336,20 +336,88 @@ question_grammar = sa.Table(
 )
 
 
+class JlptLevel(Base):
+    """Level JLPT N5-N1 (1 = N1). Tabel acuan kecil agar set kosakata punya relasi level yang jelas."""
+    __tablename__ = "jlpt_levels"
+
+    level: Mapped[int] = mapped_column(sa.SmallInteger, primary_key=True, autoincrement=False)
+    code: Mapped[str] = mapped_column(sa.String(4), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(sa.String(80), nullable=False)
+
+    __table_args__ = (sa.CheckConstraint("level BETWEEN 1 AND 5", name="level_range"),)
+
+
+class VocabSet(Base):
+    """Kelompok kosakata per level. owner_id NULL = set database JLPT (sistem, 100 kata per set).
+    owner_id terisi = set pribadi user untuk koleksinya sendiri."""
+    __tablename__ = "vocab_sets"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"))
+    level: Mapped[int] = mapped_column(sa.ForeignKey("jlpt_levels.level"), nullable=False)
+    number: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    title: Mapped[str | None] = mapped_column(sa.String(120))
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
+
+    __table_args__ = (
+        sa.CheckConstraint("number >= 1", name="number_positive"),
+        sa.Index("uq_vocab_sets_system_level_number", "level", "number", unique=True,
+                 postgresql_where=sa.text("owner_id IS NULL")),
+        sa.Index("uq_vocab_sets_owner_level_number", "owner_id", "level", "number", unique=True,
+                 postgresql_where=sa.text("owner_id IS NOT NULL")),
+    )
+
+
 class Vocabulary(TimestampMixin, Base):
+    """Database kosakata JLPT (master, milik sistem). Daftar kata dan level berasal dari daftar terbuka
+    (perkiraan, bukan resmi), arti Inggris dari JMdict. Arti Indonesia hanya diisi AI (berlabel) atau kosong."""
     __tablename__ = "vocabulary"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     lemma: Mapped[str] = mapped_column(sa.String(64), nullable=False)
-    reading: Mapped[str] = mapped_column(sa.String(64), nullable=False)
-    meaning_id: Mapped[str] = mapped_column(sa.Text, nullable=False)
-    part_of_speech: Mapped[str | None] = mapped_column(sa.String(32))
-    jlpt_level: Mapped[int | None] = mapped_column(sa.SmallInteger)
-    example_ja: Mapped[str | None] = mapped_column(sa.Text)
-    example_id: Mapped[str | None] = mapped_column(sa.Text)
+    reading: Mapped[str] = mapped_column(sa.String(128), nullable=False)
+    romaji: Mapped[str | None] = mapped_column(sa.String(160))
+    meaning_id: Mapped[str | None] = mapped_column(sa.Text)
+    meaning_id_origin: Mapped[ContentOrigin | None] = mapped_column(str_enum(ContentOrigin, "meaning_id_origin"))
+    meanings_en: Mapped[list[str]] = mapped_column(ARRAY(sa.Text), default=list, server_default="{}", nullable=False)
+    part_of_speech: Mapped[str | None] = mapped_column(sa.String(32), comment="Kategori utama (kelas kata ringkas)")
+    pos: Mapped[list[str]] = mapped_column(ARRAY(sa.String(20)), default=list, server_default="{}", nullable=False)
+    jlpt_level: Mapped[int | None] = mapped_column(sa.ForeignKey("jlpt_levels.level"))
+    level_source: Mapped[str] = mapped_column(sa.String(32), default="waller_list", server_default="waller_list",
+                                              nullable=False, comment="Asal level. Selalu perkiraan, JLPT tidak merilis daftar resmi")
+    freq_rank: Mapped[int | None] = mapped_column(sa.SmallInteger, comment="Pita frekuensi JMdict (nf01 = paling sering)")
+    jmdict_seq: Mapped[int | None] = mapped_column(sa.Integer)
+    set_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("vocab_sets.id", ondelete="SET NULL"), index=True)
+    position: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    llm_model: Mapped[str | None] = mapped_column(sa.String(64))
     origin: Mapped[ContentOrigin] = mapped_column(str_enum(ContentOrigin, "content_origin"), nullable=False)
 
-    __table_args__ = (sa.UniqueConstraint("lemma", "reading", name="uq_vocabulary_lemma_reading"),)
+    __table_args__ = (
+        sa.UniqueConstraint("lemma", "reading", name="uq_vocabulary_lemma_reading"),
+        sa.Index("ix_vocabulary_level_set_pos", "jlpt_level", "set_id", "position"),
+    )
+
+
+class VocabExample(Base):
+    """Contoh kalimat untuk kosakata master. source=tatoeba: kalimat + terjemahan Inggris dari Tanaka Corpus.
+    Bacaan hiragana dari analisis morfologi (bisa keliru). Terjemahan Indonesia dari AI (berlabel) atau kosong."""
+    __tablename__ = "vocab_examples"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    vocabulary_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("vocabulary.id", ondelete="CASCADE"), nullable=False, index=True)
+    position: Mapped[int] = mapped_column(sa.SmallInteger, default=1, nullable=False)
+    sentence_ja: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    sentence_reading: Mapped[str | None] = mapped_column(sa.Text)
+    translation_en: Mapped[str | None] = mapped_column(sa.Text)
+    translation_id: Mapped[str | None] = mapped_column(sa.Text)
+    translation_id_origin: Mapped[ContentOrigin | None] = mapped_column(str_enum(ContentOrigin, "content_origin"))
+    source: Mapped[str] = mapped_column(sa.String(20), nullable=False)
+    source_ref: Mapped[str | None] = mapped_column(sa.String(64))
+
+    __table_args__ = (
+        sa.CheckConstraint("source IN ('tatoeba', 'ai', 'user')", name="source_kind"),
+        sa.UniqueConstraint("vocabulary_id", "position", name="uq_vocab_examples_vocab_pos"),
+    )
 
 
 question_vocabulary = sa.Table(

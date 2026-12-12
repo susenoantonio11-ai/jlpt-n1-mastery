@@ -84,6 +84,7 @@ def upsert(db: Session, user: User, body: CardIn) -> tuple[StudyCard, bool]:
                          details=body.details, note=body.note, source_question_id=body.source_question_id, origin=origin)
         db.add(card)
         db.flush()
+        _link(db, user, card)
         return card, True
     # Kartu yang sudah diverifikasi user tidak ditimpa isi AI. Catatan pribadi tidak pernah ditimpa.
     if not (body.from_ai and card.origin == ContentOrigin.USER):
@@ -95,7 +96,15 @@ def upsert(db: Session, user: User, body: CardIn) -> tuple[StudyCard, bool]:
     if body.note and not card.note:
         card.note = body.note
     db.flush()
+    _link(db, user, card)
     return card, False
+
+
+def _link(db: Session, user: User, card: StudyCard) -> None:
+    """Kosakata dari kartu hafalan ikut masuk Vocabulary Library (level, set pribadi, tautan database JLPT)."""
+    if card.kind == StudyCardKind.VOCABULARY:
+        from app.services import vocab_service
+        vocab_service.link_card(db, user, card, card.source_question_id)
 
 
 def patch(db: Session, user: User, card_id: uuid.UUID, body: CardPatch) -> StudyCard:

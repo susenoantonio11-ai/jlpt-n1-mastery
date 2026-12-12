@@ -292,7 +292,7 @@ export function CollectDialog({
   const dup = preview?.duplicate ?? null;
   const d = preview?.dictionary;
   const src = SOURCE_LABEL[captured.source.module] ?? captured.source.module;
-  const libUrl = preview ? (preview.kind === "kanji" ? `/library/kanji/${encodeURIComponent(preview.term)}` : `/library/vocabulary?word=${encodeURIComponent(preview.term)}`) : "#";
+  const libUrl = preview ? (preview.kind === "kanji" ? `/library/kanji/${encodeURIComponent(preview.term)}` : `/library/vocabulary?tab=my&q=${encodeURIComponent(preview.term)}`) : "#";
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -518,7 +518,7 @@ export function CollectDialog({
                     </>
                   )}
                   <F label="Level JLPT (perkiraan)" o={origin.jlpt}>
-                    <NativeSelect value={form.jlpt} onChange={(e) => set("jlpt", e.target.value)} className="w-full">
+                    <NativeSelect value={form.jlpt} onChange={(e) => set("jlpt", e.target.value)} className="w-full" data-testid="collect-jlpt">
                       <option value="">Tidak diketahui</option>
                       {[1, 2, 3, 4, 5].map((n) => (
                         <option key={n} value={n}>

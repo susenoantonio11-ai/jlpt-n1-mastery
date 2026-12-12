@@ -23,7 +23,7 @@ import { OriginTag, QuestionLinks } from "./library-bits";
 
 const PAGE = 60;
 
-export function VocabularyLibrary() {
+export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) {
   const [items, setItems] = useState<VocabEntry[] | null>(null);
   const [total, setTotal] = useState(0);
   const [q, setQ] = useState("");
@@ -102,6 +102,7 @@ export function VocabularyLibrary() {
 
   return (
     <>
+      {!embedded && (
       <PageHeader
         title="Kosakata Library"
         description="Semua kosakata yang muncul di pembahasan soal dan transkrip audio kamu, lengkap dengan soal tempat kata itu muncul."
@@ -113,7 +114,8 @@ export function VocabularyLibrary() {
           </Button>
         }
       />
-      <RecentCollected kind="vocabulary" />
+      )}
+      {!embedded && <RecentCollected kind="vocabulary" />}
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
           <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />

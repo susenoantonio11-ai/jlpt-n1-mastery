@@ -155,3 +155,15 @@ def mock_transcript():
                   Segment(start=1.0, end=2.0, speaker="男", text_ja="[MOCK] 三階の奥です。")],
         vocabulary=[TranscriptVocab(word="会議室", reading="かいぎしつ", meaning_id="[MOCK] ruang rapat")],
         summary_id="[MOCK] Seorang perempuan menanyakan letak ruang rapat.")
+
+
+def mock_vocab_translation(user_content: str):
+    """Tiruan terjemahan kosakata: satu item per baris [n] dengan arti Inggris disalin berlabel [MOCK]."""
+    import re
+
+    from app.ai.vocab_translate import TranslatedItem, VocabTranslation
+    items = []
+    for m in re.finditer(r"^\[(\d+)\] (\S+) .*?\| EN: ([^|\n]+)(\| contoh: ([^|\n]+))?", user_content, re.M):
+        items.append(TranslatedItem(index=int(m.group(1)), meaning_id=f"[MOCK] arti {m.group(3).strip()[:60]}",
+                                    example_id="[MOCK] terjemahan contoh" if m.group(5) else ""))
+    return VocabTranslation(items=items)
