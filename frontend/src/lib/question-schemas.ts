@@ -124,6 +124,7 @@ export type QuestionInput = {
   tags: string[];
   verification_status?: Verification | null;
   change_note?: string | null;
+  generated_fields?: Partial<Record<GeneratedField, "ai_generated" | "analyzer">>;
 };
 
 export const ANSWER_ORIGIN_LABEL: Record<AnswerOrigin, string> = {
@@ -165,3 +166,5 @@ export const QUESTION_TYPES: { value: string; label: string; category?: string }
   { value: "listening_summary", label: "Pemahaman garis besar (概要理解)", category: "listening" },
   { value: "quick_response", label: "Respons cepat (即時応答)", category: "listening" },
 ];
+
+export type GeneratedField = "reading" | "translation_id" | "explanation";

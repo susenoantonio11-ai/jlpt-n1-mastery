@@ -19,3 +19,5 @@ pypdf==7.3.1
 python-docx==1.2.0
 python-pptx==1.0.2
 anthropic==2.20.0
+SudachiPy==0.7.0
+SudachiDict-small==20261015

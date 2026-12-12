@@ -20,6 +20,7 @@ import {
   facetsSchema,
   QUESTION_TYPES,
   questionDetailSchema,
+  type GeneratedField,
   type GrammarBrief,
   type QuestionDetail,
   type QuestionInput,
@@ -49,6 +50,8 @@ export type FormState = {
   grammar_ids: string[];
   tags: string[];
   change_note: string;
+  /** Nilai yang diterapkan dari AI Assistant, untuk mencatat asal konten secara jujur saat disimpan. */
+  generated: Partial<Record<GeneratedField, { value: string; origin: "ai_generated" | "analyzer" }>>;
 };
 
 function fromDetail(q?: QuestionDetail): FormState {
@@ -68,6 +71,7 @@ function fromDetail(q?: QuestionDetail): FormState {
     grammar_ids: q?.grammar.map((g) => g.id) ?? [],
     tags: q?.tags ?? [],
     change_note: "",
+    generated: {},
   };
 }
 
@@ -89,6 +93,12 @@ export function toInput(f: FormState): QuestionInput {
     grammar_ids: f.grammar_ids,
     tags: f.tags,
     change_note: n(f.change_note),
+    // Hanya dianggap AI bila teksnya masih sama persis dengan saran (belum diedit user)
+    generated_fields: Object.fromEntries(
+      (Object.entries(f.generated) as [GeneratedField, { value: string; origin: "ai_generated" | "analyzer" }][])
+        .filter(([k, g]) => f[k].trim() && f[k].trim() === g.value.trim())
+        .map(([k, g]) => [k, g.origin]),
+    ),
   };
 }
 

@@ -52,6 +52,10 @@ class QuestionIn(BaseModel):
     tags: list[str] = Field(default_factory=list, max_length=20)
     verification_status: VerificationStatus | None = None
     change_note: str | None = Field(default=None, max_length=255)
+    # Field teks yang isinya diterapkan dari saran AI Assistant / analisis morfologi tanpa diubah user.
+    # Disimpan dengan origin yang jujur (ai_generated/analyzer), bukan "ditulis user".
+    generated_fields: dict[Literal["reading", "translation_id", "explanation"], Literal["ai_generated", "analyzer"]] = Field(
+        default_factory=dict)
 
     @field_validator("question_type", "prompt_ja", "target_text", "passage_ja", "reading", "translation_id",
                      "explanation", "change_note")
