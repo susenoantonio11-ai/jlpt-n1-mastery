@@ -81,7 +81,7 @@
   --series-correct: #4f46c8;
   --series-incorrect: #d98a1f;
   /* Sidebar MANABI: warm white + teks navy */
-  --sidebar: #fff9f5;
+  --sidebar: rgb(255 249 246 / 0.93);
   --sidebar-foreground: #25334a;
   --sidebar-primary: oklch(0.45 0.16 268);
   --sidebar-primary-foreground: oklch(0.985 0 0);
@@ -244,17 +244,17 @@
   --primary: #c62835;
   --primary-foreground: #fff;
   --ring: #c62835;
-  --card: rgb(255 255 255 / 0.82);
+  --card: rgb(255 250 251 / 0.84);
   --muted-foreground: #646b78;
   --foreground: #25334a;
   --card-foreground: #25334a;
   --border: rgb(91 76 94 / 0.13);
-  --muted: #efe7ea;
+  --muted: #f0e5e9;
   --accent: #fbe6eb;
   --accent-foreground: #8f1d27;
   /* Seri chart: biru navy lembut vs sakura tua. Beda terang-gelap jelas, tetap terbaca tanpa warna. */
-  --series-correct: #3e5a8a;
-  --series-incorrect: #e8899e;
+  --series-correct: #34507e;
+  --series-incorrect: #f0a3b5;
   color: var(--foreground);
 }
 .dark .manabi-dash {
@@ -275,10 +275,37 @@
   position: relative;
   overflow: hidden;
   border-radius: 18px;
-  border-color: rgb(255 255 255 / 0.88);
-  box-shadow: 0 12px 34px rgb(73 48 69 / 0.09);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  border-color: rgb(244 183 197 / 0.38);
+  box-shadow: 0 12px 34px rgb(80 49 73 / 0.10), inset 0 1px 0 rgb(255 255 255 / 0.7);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+}
+/* Topbar transparan hanya saat dashboard tampil, agar pemandangan terlihat seperti mockup */
+body:has(.manabi-dash) .manabi-topbar {
+  background: transparent;
+  border-bottom-color: transparent;
+  backdrop-filter: none;
+}
+body:has(.manabi-dash) .manabi-topbar-pill {
+  padding: 2px 6px;
+  background: rgb(255 250 251 / 0.78);
+  border: 1px solid rgb(255 255 255 / 0.85);
+  box-shadow: 0 8px 22px rgb(80 49 73 / 0.10);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.dark body:has(.manabi-dash) .manabi-topbar-pill {
+  background: rgb(30 29 39 / 0.75);
+  border-color: rgb(255 255 255 / 0.08);
+}
+/* Pola ombak seigaiha lembut di bawah sidebar (CSS murni) */
+.manabi-seigaiha {
+  --sg: rgb(198 40 53 / 0.07);
+  background:
+    radial-gradient(circle at 50% 100%, transparent 38%, var(--sg) 39%, var(--sg) 44%, transparent 45%, transparent 56%, var(--sg) 57%, var(--sg) 62%, transparent 63%) 0 0 / 40px 20px,
+    radial-gradient(circle at 50% 100%, transparent 38%, var(--sg) 39%, var(--sg) 44%, transparent 45%, transparent 56%, var(--sg) 57%, var(--sg) 62%, transparent 63%) 20px 10px / 40px 20px;
+  mask-image: linear-gradient(to top, #000 30%, transparent);
+  -webkit-mask-image: linear-gradient(to top, #000 30%, transparent);
 }
 .dark .manabi-dash [data-slot="card"] {
   border-color: rgb(255 255 255 / 0.08);
