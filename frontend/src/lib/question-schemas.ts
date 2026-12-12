@@ -40,6 +40,7 @@ export const questionListItemSchema = z.object({
   attempts: z.number(),
   correct: z.number(),
   created_at: z.string(),
+  has_audio: z.boolean().optional(),
 });
 export type QuestionListItem = z.infer<typeof questionListItemSchema>;
 
@@ -65,7 +66,18 @@ export type Explanation = z.infer<typeof explanationSchema>;
 export const noteSchema = z.object({ id: z.string(), body: z.string(), created_at: z.string(), updated_at: z.string() });
 export type Note = z.infer<typeof noteSchema>;
 
+const mediaRef = z.object({
+  id: z.string(),
+  kind: z.string(),
+  title: z.string(),
+  mime_type: z.string(),
+  duration_seconds: z.number().nullable(),
+  transcript_ja: z.string().nullable(),
+});
+
 export const questionDetailSchema = questionListItemSchema.extend({
+  audio: mediaRef.nullable().optional(),
+  image: mediaRef.nullable().optional(),
   prompt_ja: z.string().nullable(),
   passage_ja: z.string().nullable(),
   source_page: z.number().nullable(),
@@ -125,6 +137,8 @@ export type QuestionInput = {
   verification_status?: Verification | null;
   change_note?: string | null;
   generated_fields?: Partial<Record<GeneratedField, "ai_generated" | "analyzer">>;
+  audio_asset_id?: string | null;
+  image_asset_id?: string | null;
 };
 
 export const ANSWER_ORIGIN_LABEL: Record<AnswerOrigin, string> = {
@@ -165,6 +179,7 @@ export const QUESTION_TYPES: { value: string; label: string; category?: string }
   { value: "listening_point", label: "Pemahaman poin (ポイント理解)", category: "listening" },
   { value: "listening_summary", label: "Pemahaman garis besar (概要理解)", category: "listening" },
   { value: "quick_response", label: "Respons cepat (即時応答)", category: "listening" },
+  { value: "listening_integrated", label: "Pemahaman terpadu (統合理解)", category: "listening" },
 ];
 
 export type GeneratedField = "reading" | "translation_id" | "explanation";

@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { MediaPicker } from "@/components/media/media-picker";
 import { api, ApiError } from "@/lib/api";
 import { CATEGORY_LABEL } from "@/lib/labels";
 import {
@@ -50,6 +51,8 @@ export type FormState = {
   grammar_ids: string[];
   tags: string[];
   change_note: string;
+  audio: { id: string; title: string } | null;
+  image: { id: string; title: string } | null;
   /** Nilai yang diterapkan dari AI Assistant, untuk mencatat asal konten secara jujur saat disimpan. */
   generated: Partial<Record<GeneratedField, { value: string; origin: "ai_generated" | "analyzer" }>>;
 };
@@ -71,6 +74,8 @@ function fromDetail(q?: QuestionDetail): FormState {
     grammar_ids: q?.grammar.map((g) => g.id) ?? [],
     tags: q?.tags ?? [],
     change_note: "",
+    audio: q?.audio ? { id: q.audio.id, title: q.audio.title } : null,
+    image: q?.image ? { id: q.image.id, title: q.image.title } : null,
     generated: {},
   };
 }
@@ -93,6 +98,8 @@ export function toInput(f: FormState): QuestionInput {
     grammar_ids: f.grammar_ids,
     tags: f.tags,
     change_note: n(f.change_note),
+    audio_asset_id: f.audio?.id ?? null,
+    image_asset_id: f.image?.id ?? null,
     // Hanya dianggap AI bila teksnya masih sama persis dengan saran (belum diedit user)
     generated_fields: Object.fromEntries(
       (Object.entries(f.generated) as [GeneratedField, { value: string; origin: "ai_generated" | "analyzer" }][])
@@ -234,6 +241,16 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
             <Field label="Instruksi soal (opsional)" htmlFor="prompt">
               <Textarea id="prompt" lang="ja" rows={2} value={f.prompt_ja} onChange={(e) => set({ prompt_ja: e.target.value })} placeholder="例：次の文の（　　）に入れるのに最もよいものを選びなさい。" />
             </Field>
+            {f.category === "listening" && (
+              <Field label="Audio soal (wajib agar bisa dikerjakan di latihan)" htmlFor="audio">
+                <MediaPicker kind="audio" value={f.audio ? { ...f.audio, kind: "audio" } : null} onChange={(v) => set({ audio: v ? { id: v.id, title: v.title } : null })} />
+              </Field>
+            )}
+            {(f.category === "listening" || f.image) && (
+              <Field label="Gambar soal (opsional)" htmlFor="image">
+                <MediaPicker kind="image" value={f.image ? { ...f.image, kind: "image" } : null} onChange={(v) => set({ image: v ? { id: v.id, title: v.title } : null })} />
+              </Field>
+            )}
             {(f.category === "reading" || f.category === "listening" || f.passage_ja) && (
               <Field label={f.category === "listening" ? "Transkrip audio (opsional)" : "Teks bacaan (opsional)"} htmlFor="passage">
                 <Textarea id="passage" lang="ja" rows={6} value={f.passage_ja} onChange={(e) => set({ passage_ja: e.target.value })} />

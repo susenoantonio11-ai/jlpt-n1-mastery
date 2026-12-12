@@ -27,3 +27,19 @@ export function safeBlobName(name: string): string {
     .slice(-60);
   return `${base || "dokumen"}.${ext}`;
 }
+
+// Media Library (audio dan gambar). Harus sama dengan backend/app/services/media_service.py (MEDIA_TYPES)
+export const MEDIA_MIME_BY_EXT: Record<string, string> = {
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+};
+export const AUDIO_EXTS = ["mp3", "m4a", "wav", "ogg"];
+export const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp"];
+export const MEDIA_MAX_MB = 150;
+export const IMAGE_MAX_MB = 15;

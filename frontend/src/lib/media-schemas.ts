@@ -1,0 +1,156 @@
+import { z } from "zod";
+import { upload as blobUpload } from "@vercel/blob/client";
+import { api, ApiError } from "./api";
+import { extOf, MEDIA_MIME_BY_EXT, safeBlobName } from "./upload-types";
+
+export const mediaKindSchema = z.enum(["audio", "image"]);
+export type MediaKind = z.infer<typeof mediaKindSchema>;
+
+export const folderSchema = z.object({
+  id: z.string(),
+  parent_id: z.string().nullable(),
+  name: z.string(),
+  description: z.string().nullable(),
+  asset_count: z.number(),
+  folder_count: z.number(),
+  created_at: z.string(),
+});
+export type MediaFolder = z.infer<typeof folderSchema>;
+
+export const assetSchema = z.object({
+  id: z.string(),
+  folder_id: z.string().nullable(),
+  kind: mediaKindSchema,
+  title: z.string(),
+  filename: z.string(),
+  mime_type: z.string(),
+  size_bytes: z.number(),
+  duration_seconds: z.number().nullable(),
+  transcript_ja: z.string().nullable(),
+  note: z.string().nullable(),
+  created_at: z.string(),
+  question_count: z.number(),
+});
+export type MediaAsset = z.infer<typeof assetSchema>;
+
+export const browseSchema = z.object({
+  folder: folderSchema.nullable(),
+  path: z.array(z.object({ id: z.string(), name: z.string() })),
+  folders: z.array(folderSchema),
+  assets: z.array(assetSchema),
+});
+export type Browse = z.infer<typeof browseSchema>;
+
+export const mediaRefSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  title: z.string(),
+  mime_type: z.string(),
+  duration_seconds: z.number().nullable(),
+  transcript_ja: z.string().nullable(),
+});
+export type MediaRef = z.infer<typeof mediaRefSchema>;
+
+export const mediaUrl = (id: string) => `/api/media?id=${id}`;
+
+export function fmtDuration(s: number | null | undefined): string {
+  if (s == null) return "";
+  const m = Math.floor(s / 60);
+  return `${m}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+}
+
+export function fmtSize(b: number): string {
+  return b >= 1024 * 1024
+    ? `${(b / 1024 / 1024).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(b / 1024))} KB`;
+}
+
+/** Durasi audio dibaca di browser dari metadata file, agar backend tidak perlu mendekode audio. */
+export function audioDuration(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    if (
+      !file.type.startsWith("audio/") &&
+      !["mp3", "m4a", "wav", "ogg"].includes(extOf(file.name))
+    )
+      return resolve(null);
+    const url = URL.createObjectURL(file);
+    const el = new Audio();
+    const done = (v: number | null) => {
+      URL.revokeObjectURL(url);
+      resolve(v);
+    };
+    el.preload = "metadata";
+    el.onloadedmetadata = () =>
+      done(
+        Number.isFinite(el.duration) ? Math.round(el.duration * 10) / 10 : null,
+      );
+    el.onerror = () => done(null);
+    setTimeout(() => done(null), 5000);
+    el.src = url;
+  });
+}
+
+type UploadOpts = {
+  folderId?: string | null;
+  title?: string;
+  mode: "blob" | "direct";
+  userId?: string;
+  onPct?: (n: number) => void;
+};
+
+export async function uploadMedia(
+  file: File,
+  opts: UploadOpts,
+): Promise<MediaAsset> {
+  const duration = await audioDuration(file);
+  if (opts.mode === "blob") {
+    if (!opts.userId) throw new Error("Sesi tidak valid");
+    const ext = extOf(file.name);
+    const blob = await blobUpload(
+      `media/${opts.userId}/${safeBlobName(file.name)}`,
+      file,
+      {
+        access: "private",
+        handleUploadUrl: "/api/uploads/blob",
+        contentType: MEDIA_MIME_BY_EXT[ext],
+        multipart: file.size > 8 * 1024 * 1024,
+        onUploadProgress: (p) => opts.onPct?.(Math.round(p.percentage)),
+      },
+    );
+    return api("/media/assets/blob", assetSchema, {
+      method: "POST",
+      body: {
+        pathname: blob.pathname,
+        filename: file.name,
+        title: opts.title || null,
+        folder_id: opts.folderId ?? null,
+        duration_seconds: duration,
+      },
+    });
+  }
+  const send = () => {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (opts.title) fd.append("title", opts.title);
+    if (opts.folderId) fd.append("folder_id", opts.folderId);
+    if (duration != null) fd.append("duration_seconds", String(duration));
+    return fetch("/api/v1/media/assets/upload", {
+      method: "POST",
+      body: fd,
+      credentials: "same-origin",
+    });
+  };
+  let res = await send();
+  if (res.status === 401) {
+    await api("/users/me", z.object({ id: z.string() }));
+    res = await send();
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok)
+    throw new ApiError(
+      res.status,
+      body?.error?.code ?? "error",
+      body?.error?.message ?? "Upload gagal",
+    );
+  return assetSchema.parse(body);
+}

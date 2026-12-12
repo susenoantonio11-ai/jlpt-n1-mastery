@@ -85,7 +85,7 @@ await page.waitForSelector("text=Belum direview (2)");
 step("simpan satu soal");
 await page.getByLabel(/Pilih semua/).check();
 await page.fill("#tags", "e2e-import");
-await page.getByRole("button", { name: "Simpan terpilih" }).click();
+await page.getByRole("button", { name: /Simpan ke Question Bank \(/ }).click();
 await page.waitForSelector("text=Semua kandidat sudah direview.");
 await page.waitForSelector("text=Selesai");
 step("bulk simpan, job selesai");

@@ -62,6 +62,9 @@ export const sessionItemSchema = z.object({
   answer_origin: answerOriginSchema.nullable(),
   explanation: z.string().nullable(),
   translation_id: z.string().nullable(),
+  audio_asset_id: z.string().nullable().optional(),
+  image_asset_id: z.string().nullable().optional(),
+  transcript_ja: z.string().nullable().optional(),
 });
 export type SessionItem = z.infer<typeof sessionItemSchema>;
 

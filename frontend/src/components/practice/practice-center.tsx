@@ -25,7 +25,13 @@ import type { Category } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 import { SessionHistory } from "./session-history";
 
-const CATS: Category[] = ["kanji", "vocabulary", "grammar", "reading"];
+const CATS: Category[] = [
+  "kanji",
+  "vocabulary",
+  "grammar",
+  "reading",
+  "listening",
+];
 type Mode = (typeof PRACTICE_MODES)[number]["value"];
 
 export function PracticeCenter() {

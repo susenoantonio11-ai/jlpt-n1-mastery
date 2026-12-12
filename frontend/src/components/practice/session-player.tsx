@@ -51,6 +51,7 @@ import {
   type SessionItem,
 } from "@/lib/practice-schemas";
 import type { Category } from "@/lib/schemas";
+import { AudioPlayer, MediaImage } from "@/components/media/audio-player";
 
 export function SessionPlayer() {
   const { id } = useParams<{ id: string }>();
@@ -339,6 +340,14 @@ export function SessionPlayer() {
                 {item.explanation && (
                   <p className="whitespace-pre-wrap">{item.explanation}</p>
                 )}
+                {item.transcript_ja && (
+                  <details>
+                    <summary className="cursor-pointer">Skrip audio</summary>
+                    <p lang="ja" className="mt-1 whitespace-pre-wrap">
+                      {item.transcript_ja}
+                    </p>
+                  </details>
+                )}
                 <Link
                   className="text-primary text-xs underline"
                   href={`/questions/${item.question_id}`}
@@ -461,8 +470,16 @@ function QuestionBody({ item }: { item: SessionItem }) {
   const stem = tokenArrayFrom(f?.tokens);
   const prompt = tokenArrayFrom(f?.prompt);
   const passage = tokenArrayFrom(f?.passage);
+  // Untuk 聴解, teks di passage_ja biasanya skrip audio: disembunyikan sampai jawaban dibuka
+  const showPassage = item.category !== "listening" || item.revealed;
   return (
     <>
+      {item.audio_asset_id && (
+        <AudioPlayer key={item.audio_asset_id} assetId={item.audio_asset_id} />
+      )}
+      {item.image_asset_id && (
+        <MediaImage assetId={item.image_asset_id} alt="Gambar soal" />
+      )}
       {item.prompt_ja &&
         (prompt ? (
           <FuriganaText
@@ -474,7 +491,7 @@ function QuestionBody({ item }: { item: SessionItem }) {
             {item.prompt_ja}
           </p>
         ))}
-      {item.passage_ja && (
+      {item.passage_ja && showPassage && (
         <div
           lang="ja"
           className="bg-muted/50 max-h-[50vh] overflow-y-auto rounded-md p-4 text-base leading-loose whitespace-pre-wrap"
