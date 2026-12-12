@@ -31,6 +31,13 @@ class MockProvider:
                     # Tiruan perilaku AI: memberi saran jawaban yang WAJIB diverifikasi
                     q.answer.position, q.answer.source = 1, "ai_suggested"
             return res, LLMUsage(len(user_content), 0, self.model)
+        from app.ai.grammar_study import GrammarEnrichment, GrammarExtraction
+        if schema is GrammarExtraction:
+            from app.ai.mock_enrichment import mock_grammar_extraction
+            return mock_grammar_extraction(user_content, bool(attachments)), LLMUsage(len(user_content), 0, self.model)
+        if schema is GrammarEnrichment:
+            from app.ai.mock_enrichment import mock_grammar_enrichment
+            return mock_grammar_enrichment(user_content), LLMUsage(len(user_content), 0, self.model)
         from app.ai.transcription import Transcript
         if schema is Transcript:
             from app.ai.mock_enrichment import mock_transcript

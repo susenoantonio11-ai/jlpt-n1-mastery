@@ -227,7 +227,8 @@ def _link_grammar(db: Session, user: User, q: Question, patterns: list[str]) -> 
         return []
     wanted = {_norm_pattern(p) for p in patterns if p}
     linked = []
-    for g in db.scalars(select(GrammarPattern)):
+    from app.services.grammar_service import visible as grammar_visible
+    for g in db.scalars(select(GrammarPattern).where(grammar_visible(user))):
         if _norm_pattern(g.pattern) in wanted and g not in q.grammar_patterns:
             q.grammar_patterns.append(g)
             linked.append(g.pattern)
@@ -246,7 +247,8 @@ def assist(db: Session, user: User, *, prompt: str | None, passage: str | None, 
                        prompt_version=ASSIST_PROMPT_VERSION, purpose="assist")
     sug = res.suggested_position if res.suggested_position and 1 <= res.suggested_position <= len(options) else None
     toks = furigana.tokens(stem)
-    known = {_norm_pattern(g.pattern): g for g in db.scalars(select(GrammarPattern))}
+    from app.services.grammar_service import visible as grammar_visible
+    known = {_norm_pattern(g.pattern): g for g in db.scalars(select(GrammarPattern).where(grammar_visible(user)))}
     grammar_ids = [str(known[_norm_pattern(p)].id) for p in res.grammar_patterns if _norm_pattern(p) in known]
     return {
         **res.model_dump(), "suggested_position": sug,

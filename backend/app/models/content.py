@@ -9,8 +9,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
 from app.models.enums import (
-    AnswerOrigin, Category, ContentOrigin, DocumentStatus, ExplanationKind, GrammarRelationType,
-    JobStatus, ReviewStatus, SourceType, VerificationStatus, str_enum,
+    AnswerOrigin, Category, CollectionStatus, ContentOrigin, DocumentStatus, ExplanationKind, GrammarLevelSource,
+    GrammarRelationType, ImportTarget, JobStatus, ReviewStatus, SourceType, VerificationStatus, str_enum,
 )
 
 EMBEDDING_DIM = 1024  # disesuaikan dengan model embedding yang dipilih di Phase 4
@@ -55,6 +55,9 @@ class ExtractionJob(TimestampMixin, Base):
     prompt_version: Mapped[str | None] = mapped_column(sa.String(32))
     engine: Mapped[str] = mapped_column(sa.String(16), nullable=False, server_default="ai",
                                         comment="ai (LLM) | rule (deteksi pola tanpa AI)")
+    target: Mapped[ImportTarget] = mapped_column(str_enum(ImportTarget, "import_target"), nullable=False,
+                                                 server_default="questions", default=ImportTarget.QUESTIONS, index=True,
+                                                 comment="questions (bank soal) | grammar (Grammar Library)")
     cursor: Mapped[int] = mapped_column(sa.Integer, nullable=False, server_default="0",
                                         comment="Indeks unit (halaman/potongan) berikutnya yang diproses")
     meta: Mapped[dict | None] = mapped_column(JSONB, comment="Kunci jawaban terdeteksi, peringatan, statistik")
@@ -174,7 +177,24 @@ class QuestionExplanation(TimestampMixin, Base):
     __table_args__ = (sa.UniqueConstraint("question_id", "kind", "language", name="uq_question_explanations_q_kind_lang"),)
 
 
+def _default_normalized(ctx) -> str:
+    from app.services.grammar_norm import normalize
+    return normalize(ctx.get_current_parameters().get("pattern"))
+
+
+def _default_romaji(ctx) -> str | None:
+    from app.services.romaji import to_romaji
+    reading = ctx.get_current_parameters().get("reading")
+    return to_romaji(reading) if reading else None
+
+
 class GrammarPattern(TimestampMixin, Base):
+    """Pola grammar. owner_id NULL = pola contoh sistem (terlihat semua user, tidak bisa diedit user).
+    owner_id terisi = pola milik user (hasil import dokumen atau tambah manual).
+
+    Level JLPT selalu perkiraan (JLPT tidak punya daftar grammar resmi sejak 2010): asalnya disimpan di
+    level_source, keyakinannya di level_confidence, dan level_needs_review menandai yang perlu dicek.
+    field_origin mencatat asal tiap kolom isi (source | ai_generated | user | analyzer)."""
     __tablename__ = "grammar_patterns"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -182,17 +202,40 @@ class GrammarPattern(TimestampMixin, Base):
         sa.String(16), nullable=False, unique=True,
         server_default=sa.text("'G-' || lpad(nextval('grammar_code_seq')::text, 4, '0')"),
     )
-    pattern: Mapped[str] = mapped_column(sa.String(64), nullable=False, unique=True)
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), index=True,
+                                                       comment="NULL = pola contoh milik sistem")
+    pattern: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    normalized: Mapped[str] = mapped_column(sa.String(64), nullable=False, default=_default_normalized,
+                                            comment="Bentuk ternormalisasi untuk deteksi duplikat")
     reading: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    romaji: Mapped[str | None] = mapped_column(sa.String(128), default=_default_romaji)
+    category: Mapped[str | None] = mapped_column(sa.String(48))
     meaning_id: Mapped[str] = mapped_column(sa.Text, nullable=False)
     meaning_en: Mapped[str | None] = mapped_column(sa.Text)
-    formation: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    explanation_id: Mapped[str | None] = mapped_column(sa.Text)
+    explanation_en: Mapped[str | None] = mapped_column(sa.Text)
+    formation: Mapped[str] = mapped_column(sa.Text, nullable=False, server_default="")
+    connections: Mapped[str | None] = mapped_column(sa.Text, comment="Jenis kata yang disambung (N, V-te, i-adj, ...)")
     usage_notes: Mapped[str | None] = mapped_column(sa.Text)
-    formality: Mapped[str | None] = mapped_column(sa.String(32))
+    formality: Mapped[str | None] = mapped_column(sa.String(64))
     nuance: Mapped[str | None] = mapped_column(sa.Text)
     common_mistakes: Mapped[str | None] = mapped_column(sa.Text)
-    examples: Mapped[list] = mapped_column(JSONB, default=list, nullable=False, comment="[{ja, reading, id}]")
+    exam_tips: Mapped[str | None] = mapped_column(sa.Text)
+    similar: Mapped[list] = mapped_column(JSONB, default=list, nullable=False, server_default="[]",
+                                          comment="[{pattern, difference_id}]")
+    examples: Mapped[list] = mapped_column(JSONB, default=list, nullable=False,
+                                           comment="[{ja, reading, id, en, origin, translation_origin}]")
+    sources: Mapped[list] = mapped_column(JSONB, default=list, nullable=False, server_default="[]",
+                                          comment="[{document_id, filename, page, section, excerpt}] hanya dari dokumen nyata")
+    field_origin: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False, server_default="{}")
     jlpt_level: Mapped[int] = mapped_column(sa.SmallInteger, nullable=False)
+    level_source: Mapped[GrammarLevelSource] = mapped_column(
+        str_enum(GrammarLevelSource, "grammar_level_source"), nullable=False, server_default="seed",
+        default=GrammarLevelSource.SEED)
+    level_confidence: Mapped[float | None] = mapped_column(sa.Float)
+    level_needs_review: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, server_default=sa.false(), default=False)
+    difficulty: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    source_document_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("documents.id", ondelete="SET NULL"), index=True)
     origin: Mapped[ContentOrigin] = mapped_column(str_enum(ContentOrigin, "content_origin"), nullable=False)
     verification_status: Mapped[VerificationStatus] = mapped_column(
         str_enum(VerificationStatus, "verification_status"), default=VerificationStatus.UNVERIFIED, nullable=False
@@ -201,7 +244,74 @@ class GrammarPattern(TimestampMixin, Base):
 
     questions: Mapped[list[Question]] = relationship(secondary="question_grammar", back_populates="grammar_patterns")
 
-    __table_args__ = (sa.CheckConstraint("jlpt_level BETWEEN 1 AND 5", name="jlpt_level_range"),)
+    __table_args__ = (
+        sa.CheckConstraint("jlpt_level BETWEEN 1 AND 5", name="jlpt_level_range"),
+        sa.CheckConstraint("difficulty IS NULL OR difficulty BETWEEN 1 AND 5", name="grammar_difficulty_range"),
+        sa.CheckConstraint("level_confidence IS NULL OR (level_confidence >= 0 AND level_confidence <= 1)",
+                           name="grammar_level_confidence_range"),
+        # Satu pola ternormalisasi per pemilik, dan satu per data sistem
+        sa.Index("uq_grammar_patterns_system_norm", "normalized", unique=True, postgresql_where=sa.text("owner_id IS NULL")),
+        sa.Index("uq_grammar_patterns_owner_norm", "owner_id", "normalized", unique=True,
+                 postgresql_where=sa.text("owner_id IS NOT NULL")),
+        sa.Index("ix_grammar_patterns_level", "jlpt_level"),
+    )
+
+
+class GrammarUserState(TimestampMixin, Base):
+    """Status belajar per user untuk satu pola (juga untuk pola sistem yang tidak boleh diedit user):
+    status, favorit, catatan pribadi, contoh dan sumber tambahan, terakhir dipelajari."""
+    __tablename__ = "grammar_user_states"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    grammar_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("grammar_patterns.id", ondelete="CASCADE"), primary_key=True,
+                                                  index=True)
+    status: Mapped[CollectionStatus] = mapped_column(str_enum(CollectionStatus, "collection_status"), nullable=False,
+                                                     default=CollectionStatus.NEW, server_default="new")
+    favorite: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False, server_default=sa.false())
+    note: Mapped[str | None] = mapped_column(sa.Text)
+    extra_examples: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    extra_sources: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    last_studied_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+    __table_args__ = (sa.Index("ix_grammar_user_states_user_status", "user_id", "status"),)
+
+
+class ExtractedGrammar(TimestampMixin, Base):
+    """Kandidat pola grammar hasil import dokumen. Belum masuk library sebelum di-approve user."""
+    __tablename__ = "extracted_grammar"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    job_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("extraction_jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    sequence_no: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    page_number: Mapped[int | None] = mapped_column(sa.Integer)
+    section: Mapped[str | None] = mapped_column(sa.String(200))
+    source_excerpt: Mapped[str] = mapped_column(sa.Text, nullable=False, comment="Potongan teks asli dari dokumen")
+    normalized: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    detected: Mapped[dict] = mapped_column(JSONB, nullable=False, comment="Hasil tahap 1 (isi dari dokumen)")
+    enrichment: Mapped[dict | None] = mapped_column(JSONB, comment="Hasil tahap 2 (pengayaan AI)")
+    enrich_status: Mapped[str] = mapped_column(sa.String(16), nullable=False, server_default="pending",
+                                               comment="pending | done | failed | skipped")
+    edited: Mapped[dict | None] = mapped_column(JSONB, comment="Versi setelah diedit user")
+    confidence: Mapped[float | None] = mapped_column(sa.Float, comment="Keyakinan bahwa ini pola grammar")
+    level: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    level_source: Mapped[GrammarLevelSource | None] = mapped_column(str_enum(GrammarLevelSource, "grammar_level_source"))
+    level_confidence: Mapped[float | None] = mapped_column(sa.Float)
+    level_needs_review: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=True, server_default=sa.true())
+    review_status: Mapped[ReviewStatus] = mapped_column(str_enum(ReviewStatus, "review_status"), default=ReviewStatus.PENDING,
+                                                        nullable=False)
+    action: Mapped[str | None] = mapped_column(sa.String(16), comment="create | update | add_examples | add_source | skip")
+    reviewed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    grammar_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("grammar_patterns.id", ondelete="SET NULL"))
+
+    __table_args__ = (
+        sa.UniqueConstraint("job_id", "sequence_no", name="uq_extracted_grammar_job_seq"),
+        sa.UniqueConstraint("job_id", "normalized", name="uq_extracted_grammar_job_norm"),
+        sa.CheckConstraint("level IS NULL OR level BETWEEN 1 AND 5", name="extracted_grammar_level_range"),
+        sa.CheckConstraint("confidence IS NULL OR (confidence >= 0 AND confidence <= 1)", name="extracted_grammar_conf_range"),
+        sa.CheckConstraint("enrich_status IN ('pending','done','failed','skipped')", name="extracted_grammar_enrich_status"),
+        sa.CheckConstraint("action IS NULL OR action IN ('create','update','add_examples','add_source','skip')",
+                           name="extracted_grammar_action"),
+    )
 
 
 class GrammarRelation(Base):

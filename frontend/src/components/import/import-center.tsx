@@ -308,7 +308,7 @@ export function ImportCenter() {
               {folderId ? "Jatuhkan file di sini atau klik untuk memilih" : "Pilih folder dulu, lalu jatuhkan file di sini"}
             </p>
             <p className="text-muted-foreground text-sm">
-              PDF, DOCX, DOC, PPTX, TXT, JPG, PNG. Maksimal {config?.max_upload_mb ?? 25} MB per file dan {config?.max_pages ?? 60}{" "}
+              PDF, DOCX, DOC, PPTX, XLSX, TXT, JPG, PNG. Maksimal {config?.max_upload_mb ?? 25} MB per file dan {config?.max_pages ?? 60}{" "}
               halaman. Bisa beberapa file sekaligus.
             </p>
             <input

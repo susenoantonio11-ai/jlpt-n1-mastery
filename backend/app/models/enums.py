@@ -180,3 +180,17 @@ class CollectionSource(StrEnum):
     TUTOR = "tutor"
     LIBRARY = "library"
     OTHER = "other"
+
+
+class GrammarLevelSource(StrEnum):
+    """Asal level JLPT pola grammar. Tidak ada nilai 'official': JLPT tidak menerbitkan daftar grammar sejak 2010."""
+    SEED = "seed"          # data contoh aplikasi (perkiraan penyusun)
+    LIBRARY = "library"    # disamakan dengan pola yang sudah ada di library
+    DOCUMENT = "document"  # dokumen sumber menyebut levelnya secara eksplisit
+    AI = "ai"              # perkiraan AI dengan confidence
+    USER = "user"          # ditetapkan/diubah user
+
+
+class ImportTarget(StrEnum):
+    QUESTIONS = "questions"
+    GRAMMAR = "grammar"

@@ -26,7 +26,7 @@ from app.models import (
     Document, ExtractedQuestion, ExtractionJob, MediaFolder, Question, QuestionExplanation, QuestionOption, User,
 )
 from app.models.enums import (
-    AnswerOrigin, ContentOrigin, DocumentStatus, ExplanationKind, JobStatus, ReviewStatus, SourceType,
+    AnswerOrigin, ContentOrigin, DocumentStatus, ExplanationKind, ImportTarget, JobStatus, ReviewStatus, SourceType,
     VerificationStatus,
 )
 from app.schemas.imports import (
@@ -82,7 +82,7 @@ def _register(db: Session, user: User, filename: str, data: bytes, key: str | No
     if len(data) > s.max_upload_mb * 1024 * 1024:
         raise _err(413, "file_too_large", f"Ukuran file maksimal {s.max_upload_mb} MB")
     if ext_of(filename) not in ALLOWED_EXT:
-        raise _err(422, "unsupported_type", "Format tidak didukung. Gunakan PDF, DOCX, DOC, PPTX, TXT, JPG, atau PNG.")
+        raise _err(422, "unsupported_type", "Format tidak didukung. Gunakan PDF, DOCX, DOC, PPTX, XLSX, TXT, JPG, atau PNG.")
     try:
         mime = sniff_mime(data, filename)
     except DocumentReadError as e:
@@ -173,7 +173,8 @@ def document_file(db: Session, user: User, doc_id: uuid.UUID) -> tuple[Document,
 
 def delete_document(db: Session, user: User, doc_id: uuid.UUID) -> None:
     doc = own_document(db, user, doc_id)
-    for job in db.scalars(select(ExtractionJob).where(ExtractionJob.document_id == doc.id, ExtractionJob.status.in_(ACTIVE))):
+    for job in db.scalars(select(ExtractionJob).where(ExtractionJob.document_id == doc.id,
+                                                      ExtractionJob.status.in_(ACTIVE | {JobStatus.ENRICHING}))):
         job.status = JobStatus.CANCELLED
     doc.deleted_at = datetime.now(UTC)
     get_storage(doc.storage_backend).delete(doc.storage_key)
@@ -215,7 +216,8 @@ def list_documents(db: Session, user: User, folder_id: uuid.UUID | None = None) 
     docs = list(db.scalars(stmt.order_by(Document.created_at.desc()).limit(200)))
     if not docs:
         return []
-    jobs = list(db.scalars(select(ExtractionJob).where(ExtractionJob.document_id.in_([d.id for d in docs]))
+    jobs = list(db.scalars(select(ExtractionJob).where(ExtractionJob.document_id.in_([d.id for d in docs]),
+                                                       ExtractionJob.target == ImportTarget.QUESTIONS)
                            .order_by(ExtractionJob.created_at.desc())))
     latest: dict[uuid.UUID, ExtractionJob] = {}
     for j in jobs:
@@ -256,9 +258,11 @@ def document_out(db: Session, user: User, doc: Document, duplicate: bool = False
     raise _err(404, "not_found", "Dokumen tidak ditemukan")
 
 
-def own_job(db: Session, user: User, job_id: uuid.UUID) -> tuple[ExtractionJob, Document]:
+def own_job(db: Session, user: User, job_id: uuid.UUID,
+            target: ImportTarget = ImportTarget.QUESTIONS) -> tuple[ExtractionJob, Document]:
     row = db.execute(select(ExtractionJob, Document).join(Document, Document.id == ExtractionJob.document_id)
-                     .where(ExtractionJob.id == job_id, Document.owner_id == user.id)).first()
+                     .where(ExtractionJob.id == job_id, Document.owner_id == user.id,
+                            ExtractionJob.target == target)).first()
     if row is None:
         raise _err(404, "not_found", "Proses import tidak ditemukan")
     return row[0], row[1]
@@ -279,7 +283,8 @@ def job_out(db: Session, job: ExtractionJob, doc: Document) -> JobOut:
 def start_job(db: Session, user: User, doc_id: uuid.UUID, *, use_ai: bool, ai_consent: bool,
               vision: bool = False) -> ExtractionJob:
     doc = own_document(db, user, doc_id)
-    active = db.scalar(select(ExtractionJob).where(ExtractionJob.document_id == doc.id, ExtractionJob.status.in_(ACTIVE)))
+    active = db.scalar(select(ExtractionJob).where(ExtractionJob.document_id == doc.id, ExtractionJob.status.in_(ACTIVE),
+                                                   ExtractionJob.target == ImportTarget.QUESTIONS))
     if active is not None:
         return active
     s = get_settings()

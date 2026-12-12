@@ -271,10 +271,13 @@ def add_revision(db: Session, user: User, q: Question, note: str | None) -> None
                             change_note=note))
 
 
-def _grammar(db: Session, ids: list[uuid.UUID]) -> list[GrammarPattern]:
+def _grammar(db: Session, ids: list[uuid.UUID], user: User | None = None) -> list[GrammarPattern]:
     if not ids:
         return []
-    found = list(db.scalars(select(GrammarPattern).where(GrammarPattern.id.in_(ids))))
+    stmt = select(GrammarPattern).where(GrammarPattern.id.in_(ids))
+    if user is not None:  # hanya pola sistem atau milik user sendiri
+        stmt = stmt.where(or_(GrammarPattern.owner_id.is_(None), GrammarPattern.owner_id == user.id))
+    found = list(db.scalars(stmt))
     if len(found) != len(set(ids)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail={
             "code": "unknown_grammar", "message": "Pola grammar tidak ditemukan"})
@@ -348,7 +351,7 @@ def _apply(db: Session, user: User, q: Question, data: QuestionIn, *, answer_ori
             q.answer_origin = answer_origin_if_set if data.correct_position else AnswerOrigin.UNKNOWN
     if data.correct_position is None:
         q.answer_origin = AnswerOrigin.UNKNOWN
-    q.grammar_patterns = _grammar(db, data.grammar_ids)
+    q.grammar_patterns = _grammar(db, data.grammar_ids, user)
     _set_media(db, user, q, data)
     if data.verification_status is not None:
         q.verification_status = data.verification_status
@@ -528,7 +531,8 @@ def facets(db: Session, user: User) -> FacetsOut:
         .select_from(Tag).outerjoin(question_tags, question_tags.c.tag_id == Tag.id)
         .outerjoin(Question, and_(Question.id == question_tags.c.question_id, vis))
         .where(Tag.owner_id == user.id).group_by(Tag.id, Tag.name).order_by(Tag.name)).all()
-    grammar = db.scalars(select(GrammarPattern).order_by(GrammarPattern.pattern)).all()
+    grammar = db.scalars(select(GrammarPattern).where(or_(GrammarPattern.owner_id.is_(None), GrammarPattern.owner_id == user.id))
+                         .order_by(GrammarPattern.jlpt_level, GrammarPattern.pattern)).all()
     folder_rows = db.execute(
         select(MediaFolder.id, MediaFolder.name, func.count(Question.id))
         .select_from(MediaFolder).outerjoin(Question, and_(Question.folder_id == MediaFolder.id,

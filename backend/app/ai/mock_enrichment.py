@@ -50,6 +50,54 @@ def mock_collect(user_content: str):
     )
 
 
+def mock_grammar_extraction(user_content: str, scan: bool):
+    """Tiruan tahap 1: teks memakai detektor aturan, scan memberi satu pola tetap.
+    Perkiraan level tiruan: level dokumen bila ada, selain itu N2 dengan confidence rendah (harus direview)."""
+    from app.ai.grammar_study import FoundPattern, GrammarExtraction, IgnoredItem, SourceExample
+    if scan:
+        return GrammarExtraction(
+            transcribed_text="[MOCK] N1 文法\n～ないことには：kalau tidak ... maka tidak\n例：実際に見ないことには、何とも言えない。",
+            patterns=[FoundPattern(
+                pattern="～ないことには", reading="ないことには", meaning_source="kalau tidak ... maka tidak",
+                explanation_source="", formation_source="",
+                examples=[SourceExample(ja="実際に見ないことには、何とも言えない。", translation="")],
+                level_in_document=0, level_evidence="", predicted_level=2, level_confidence=0.55,
+                confidence=0.7, page=0, section="")],
+            ignored=[IgnoredItem(text="[MOCK] judul halaman", kind="heading")])
+    from app.services.grammar_rule_extractor import extract
+    body = user_content.split("<document>", 1)[-1].rsplit("</document>", 1)[0]
+    res = extract(body)
+    for p in res.patterns:
+        if p.level_in_document:
+            p.predicted_level, p.level_confidence = p.level_in_document, 0.9
+        else:
+            p.predicted_level, p.level_confidence = 2, 0.6
+    return res
+
+
+def mock_grammar_enrichment(user_content: str):
+    from app.ai.grammar_study import EnrichedPattern, EnrichExample, GrammarEnrichment, SimilarPattern
+    items = []
+    for key, body in re.findall(r'<pattern key="(.*?)">(.*?)</pattern>', user_content, flags=re.S):
+        src_ex = re.findall(r"^- (.+?)(?: \((.*)\))?$", body.split("examples:", 1)[-1], flags=re.M)
+        examples = [EnrichExample(ja=ja, id=f"[MOCK] Terjemahan contoh {i + 1}.", en=f"[MOCK] Example translation {i + 1}.")
+                    for i, (ja, _) in enumerate(src_ex[:3])]
+        fillers = ["毎日図書館で日本語を勉強する。", "先生に質問してから、宿題を始めた。", "雨が降っても試合は行われる。"]
+        while len(examples) < 3:
+            n = len(examples) + 1
+            examples.append(EnrichExample(ja=fillers[n - 1], id=f"[MOCK] Contoh buatan AI {n}.", en=f"[MOCK] AI example {n}."))
+        core = key.replace("～", "").replace("〜", "")
+        items.append(EnrichedPattern(
+            key=key, reading=core, category="[MOCK] Penekanan", meaning_id=f"[MOCK] arti {core}",
+            meaning_en=f"[MOCK] meaning of {core}", explanation_id=f"[MOCK] Penjelasan pola {key}.",
+            explanation_en=f"[MOCK] Explanation of {key}.", formation=f"V-る / N + {core}", connections="N, V-る",
+            usage_notes="[MOCK] Dipakai dalam tulisan.", nuance="[MOCK] Nuansa tegas.", formality="formal",
+            similar=[SimilarPattern(pattern="～にすぎない", difference_id="[MOCK] Bedanya mengecilkan arti.")],
+            common_mistakes="[MOCK] Tertukar dengan pola mirip.", exam_tips="[MOCK] Perhatikan kata sebelum pola.",
+            examples=examples, predicted_level=2, level_confidence=0.6))
+    return GrammarEnrichment(items=items)
+
+
 def mock_for(schema, user_content: str):
     from app.ai.collect_study import CollectStudy
     from app.ai.kanji_study import KanjiStudy
