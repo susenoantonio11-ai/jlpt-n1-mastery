@@ -212,7 +212,7 @@ export function CollectProvider({ children }: { children: ReactNode }) {
             active={rec === "vocabulary"}
             onClick={() => act("vocabulary", "save")}
             label="Kosakata"
-            title={rec === "vocabulary" ? `Disarankan: ${ident?.reason_id ?? ""}` : "Simpan ke Kosakata Library"}
+            title={rec === "vocabulary" ? `Disarankan: ${ident?.reason_id ?? ""}` : "Simpan ke Master Kotoba"}
           >
             <Languages />
           </ToolbarButton>

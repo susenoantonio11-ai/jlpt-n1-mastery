@@ -275,7 +275,7 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
                 )}
                 {open.note_id && <p className="text-sm">{open.note_id}</p>}
                 {open.collection && (
-                  <CollectZone source={{ module: "library", label: "Kosakata Library" }}>
+                  <CollectZone source={{ module: "library", label: "Master Kotoba" }}>
                     <CollectionPanel key={open.collection.card.id} collection={open.collection} onChange={() => setReload((n) => n + 1)} />
                   </CollectZone>
                 )}

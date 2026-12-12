@@ -97,7 +97,7 @@ await page.waitForSelector("[data-testid=collect-dialog]");
 await page.selectOption("[data-testid=collect-jlpt]", "3");
 await page.screenshot({ path: `${out}/v-03-save-from-question.png`, fullPage: true });
 await page.click("[data-testid=collect-save]");
-await page.waitForSelector("text=周囲 disimpan ke Kosakata Library");
+await page.waitForSelector("text=周囲 disimpan ke Master Kotoba");
 await page.goto(`${B}/library/vocabulary?tab=my&q=${encodeURIComponent("周囲")}`);
 await page.waitForSelector("[data-testid=word-row] >> text=周囲");
 await page.locator("[data-testid=word-row]").first().click();

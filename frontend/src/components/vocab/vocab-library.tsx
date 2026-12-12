@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { BookOpen, Bookmark, CheckCircle2, LayoutGrid, LineChart, Layers, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { LEVELS, overviewSchema, setLabel, setSchema, VOCAB_CHANGED_EVENT, wordListSchema, type VocabDetail, type VocabOverview, type VocabWord } from "@/lib/vocab-schemas";
@@ -135,21 +136,30 @@ export function VocabLibrary() {
     setDetail(w.card_id && (tab === "my" || !w.vocabulary_id) ? { card_id: w.card_id } : { vocabulary_id: w.vocabulary_id });
 
   return (
-    <CollectZone source={{ module: "library", label: "Vocabulary Library" }}>
+    <CollectZone source={{ module: "library", label: "Master Kotoba" }} className="manabi-glass manabi-momiji">
+      {/* Latar musim gugur + daun momiji. Ganti tema cukup ubah prop theme ("sakura" | "momiji"). */}
+      <SceneBackdrop theme="momiji" />
       <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-blue-50 dark:bg-blue-950">
+        <div className="bg-card flex items-center gap-4 rounded-2xl border px-4 py-3 shadow-xs">
+          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/90 shadow-sm dark:bg-white/10">
             <BookOpen className="size-8 text-blue-600" />
           </span>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Vocabulary Library</h1>
-            <p className="text-muted-foreground text-sm">Kumpulan kosakata JLPT N5 – N1 lengkap dengan arti, contoh kalimat, dan latihan.</p>
+          <div className="flex flex-col gap-1 md:flex-row md:items-center md:gap-5">
+            <div>
+              <h1 className="text-2xl leading-tight font-bold tracking-tight sm:text-3xl">Master Kotoba</h1>
+              <p lang="ja" className="font-serif-jp text-lg leading-tight font-bold text-[#C62835] dark:text-[#F08A98]">
+                マスター語彙
+              </p>
+            </div>
+            <p className="text-muted-foreground max-w-md text-sm md:border-l md:border-[#25334A]/30 md:pl-5 dark:md:border-white/20">
+              Kuasai kosakata JLPT N5 – N1 lengkap dengan arti, contoh kalimat, dan latihan.
+            </p>
           </div>
         </div>
         <GlobalSearch onOpen={(w) => setDetail({ vocabulary_id: w.vocabulary_id })} />
       </div>
 
-      <div className="bg-muted/50 mb-5 grid grid-cols-2 gap-1 rounded-2xl p-1 md:grid-cols-4" role="tablist" aria-label="Bagian Vocabulary Library">
+      <div className="bg-card mb-5 grid grid-cols-2 gap-1 rounded-2xl border p-1 shadow-xs md:grid-cols-4" role="tablist" aria-label="Bagian Master Kotoba">
         {TABS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
