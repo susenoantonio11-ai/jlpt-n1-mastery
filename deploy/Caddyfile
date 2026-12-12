@@ -1,0 +1,9 @@
+# HTTPS otomatis (Let's Encrypt) untuk domain di env DOMAIN. Redirect HTTP ke HTTPS juga otomatis.
+# Domain harus sudah mengarah (DNS A record) ke IP server sebelum stack dijalankan.
+{$DOMAIN} {
+	encode zstd gzip
+	# Caddy membuang X-Forwarded-For kiriman klien (tidak tepercaya) lalu mengisi IP asli,
+	# sehingga rate limit di backend memakai IP pengunjung yang benar.
+	reverse_proxy frontend:3000
+	header -Server
+}

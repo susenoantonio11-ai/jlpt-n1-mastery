@@ -1,0 +1,35 @@
+# Backup database production mingguan (dan manual) sebagai artifact GitHub privat, disimpan 14 hari.
+# Aktif hanya bila secret repo PROD_DATABASE_URL sudah diisi (Settings > Secrets and variables > Actions).
+# Pakai role database read-only bila memungkinkan.
+name: DB backup
+on:
+  schedule:
+    - cron: "0 19 * * 0"   # Minggu 19:00 UTC = Senin 02:00 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    container: postgres:16
+    env:
+      PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+    steps:
+      - name: Cek secret
+        id: check
+        run: |
+          if [ -z "$PROD_DATABASE_URL" ]; then echo "PROD_DATABASE_URL belum diisi, backup dilewati"; echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+      - name: pg_dump
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          URL=$(echo "$PROD_DATABASE_URL" | sed 's|^postgresql+psycopg://|postgresql://|')
+          pg_dump --format=custom --no-owner --no-privileges "$URL" -f "jlpt-$(date -u +%Y%m%d-%H%M).dump"
+          ls -lh *.dump
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.skip != 'true'
+        with:
+          name: db-backup
+          path: "*.dump"
+          retention-days: 14

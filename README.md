@@ -10,13 +10,14 @@ Status: **Phase 1 (Foundation) selesai.** Lihat [laporan Phase 1](docs/03-phase-
 | [docs/01-requirements-analysis.md](docs/01-requirements-analysis.md) | Celah kebutuhan, keputusan teknis, asumsi, risiko |
 | [docs/02-architecture.md](docs/02-architecture.md) | Arsitektur, navigasi, ERD, API, pipeline AI, struktur folder, strategi uji |
 | [docs/03-phase-1-report.md](docs/03-phase-1-report.md) | Fitur selesai, hasil uji, keterbatasan, langkah berikutnya |
+| [docs/04-deployment.md](docs/04-deployment.md) | Kesiapan produksi, review keamanan, langkah deploy (Vercel + Render + Neon atau VPS), backup |
 
 ## Teknologi
 
 - Frontend: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn/ui (Radix), Recharts, Zod
 - Backend: Python 3.13, FastAPI, SQLAlchemy 2, Alembic, Pydantic 2, PyJWT, pwdlib (Argon2id), slowapi
 - Database: PostgreSQL 16 + pgvector + pg_trgm
-- Deploy: Docker, Docker Compose
+- Deploy: Docker, Docker Compose. Produksi: Vercel (frontend) + Render (backend) + Neon (PostgreSQL), atau satu VPS dengan `docker-compose.production.yml` + Caddy. Lihat [docs/04-deployment.md](docs/04-deployment.md)
 
 ## Menjalankan dengan Docker (paling mudah)
 

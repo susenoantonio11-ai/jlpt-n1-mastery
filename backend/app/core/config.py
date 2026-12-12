@@ -1,13 +1,14 @@
 """Konfigurasi aplikasi. Semua nilai sensitif dibaca dari environment variable."""
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore",
+                                      env_ignore_empty=True)
 
     app_name: str = "JLPT N1 Mastery API"
     environment: Literal["development", "test", "production"] = "development"
@@ -18,6 +19,9 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://jlpt:jlpt_dev_password@localhost:5432/jlpt_n1",
         description="SQLAlchemy URL. Ganti di production.",
     )
+    db_pool_size: int = 5
+    db_max_overflow: int = 5
+    db_pool_recycle_seconds: int = 300  # Neon/serverless Postgres menutup koneksi idle
 
     # Auth
     jwt_secret_key: SecretStr = Field(default=SecretStr("dev-only-change-me-please-32bytes-min"))
@@ -27,8 +31,19 @@ class Settings(BaseSettings):
     cookie_secure: bool = False  # True di production (HTTPS)
     cookie_domain: str | None = None
 
-    # CORS (hanya diperlukan bila frontend tidak memakai rewrite/proxy Next.js)
-    cors_origins: list[str] = ["http://localhost:3000"]
+    # Origin frontend yang diizinkan (CORS + cek Origin untuk CSRF). Boleh JSON list atau dipisah koma.
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
+
+    # Rahasia bersama antara proxy Next.js dan backend. Bila diisi, semua request /api (kecuali health)
+    # wajib membawa header X-Proxy-Secret yang cocok, sehingga backend tidak bisa diakses langsung
+    # dan header X-Forwarded-For (dipakai rate limit) hanya berasal dari proxy tepercaya.
+    proxy_shared_secret: SecretStr | None = None
+
+    # Swagger UI di /api/docs. Default: aktif kecuali di production.
+    enable_api_docs: bool | None = None
+
+    # Batas ukuran body request JSON (KB). Endpoint upload (Phase 3) memakai max_upload_mb.
+    max_request_kb: int = 512
 
     # Rate limiting
     rate_limit_default: str = "120/minute"
@@ -44,6 +59,32 @@ class Settings(BaseSettings):
     storage_local_dir: str = "./storage"
     max_upload_mb: int = 25
 
+    @field_validator("database_url")
+    @classmethod
+    def _normalize_db_url(cls, v: str) -> str:
+        # Penyedia managed Postgres (Neon, Render, Supabase) memberi URL postgres:// atau postgresql://.
+        # SQLAlchemy butuh nama driver eksplisit agar memakai psycopg 3.
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+psycopg://" + v[len(prefix):]
+        return v
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_origins(cls, v):
+        if isinstance(v, str):
+            v = v.strip()
+            if v.startswith("["):
+                import json
+                v = json.loads(v)
+            else:
+                v = [o for o in (x.strip() for x in v.split(",")) if o]
+        return [o.rstrip("/") for o in v]
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        return self.enable_api_docs if self.enable_api_docs is not None else self.environment != "production"
+
     @field_validator("jwt_secret_key")
     @classmethod
     def _secret_length(cls, v: SecretStr) -> SecretStr:
@@ -57,6 +98,13 @@ class Settings(BaseSettings):
                 raise RuntimeError("JWT_SECRET_KEY default tidak boleh dipakai di production")
             if not self.cookie_secure:
                 raise RuntimeError("COOKIE_SECURE harus true di production")
+            secret = self.proxy_shared_secret.get_secret_value() if self.proxy_shared_secret else ""
+            if len(secret) < 32:
+                raise RuntimeError("PROXY_SHARED_SECRET (minimal 32 karakter) wajib diisi di production")
+            if not self.cors_origins or any(not o.startswith("https://") for o in self.cors_origins):
+                raise RuntimeError("CORS_ORIGINS di production wajib berisi origin https:// frontend")
+            if "jlpt_dev_password" in self.database_url:
+                raise RuntimeError("DATABASE_URL masih memakai password development")
 
 
 @lru_cache
