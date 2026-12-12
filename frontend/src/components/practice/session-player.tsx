@@ -4,15 +4,39 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Clock, Flag, Loader2, Send, XCircle } from "lucide-react";
-import { FuriganaText, StemText, tokenArrayFrom } from "@/components/questions/japanese-text";
-import { AnswerOriginBadge, CategoryBadge } from "@/components/questions/badges";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Flag,
+  Loader2,
+  Send,
+  XCircle,
+} from "lucide-react";
+import {
+  FuriganaText,
+  StemText,
+  tokenArrayFrom,
+} from "@/components/questions/japanese-text";
+import {
+  AnswerOriginBadge,
+  CategoryBadge,
+} from "@/components/questions/badges";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,7 +44,12 @@ import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/components/auth/auth-provider";
 import { api } from "@/lib/api";
 import { CATEGORY_LABEL } from "@/lib/labels";
-import { formatClock, sessionSchema, type PracticeSession, type SessionItem } from "@/lib/practice-schemas";
+import {
+  formatClock,
+  sessionSchema,
+  type PracticeSession,
+  type SessionItem,
+} from "@/lib/practice-schemas";
 import type { Category } from "@/lib/schemas";
 
 export function SessionPlayer() {
@@ -32,7 +61,9 @@ export function SessionPlayer() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const [furigana, setFurigana] = useState(user?.settings?.show_furigana ?? true);
+  const [furigana, setFurigana] = useState(
+    user?.settings?.show_furigana ?? true,
+  );
   const [remaining, setRemaining] = useState<number | null>(null);
   const shownAt = useRef(0);
   const autoSubmitted = useRef(false);
@@ -50,7 +81,9 @@ export function SessionPlayer() {
         const first = r.items.findIndex((x) => !x.answer?.selected_option_id);
         setIdx(first >= 0 && r.status === "in_progress" ? first : 0);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Gagal memuat sesi"));
+      .catch((e) =>
+        setError(e instanceof Error ? e.message : "Gagal memuat sesi"),
+      );
   }, [id, apply]);
 
   useEffect(() => {
@@ -60,7 +93,11 @@ export function SessionPlayer() {
   const submit = useCallback(async () => {
     setBusy(true);
     try {
-      apply(await api(`/practice/sessions/${id}/submit`, sessionSchema, { method: "POST" }));
+      apply(
+        await api(`/practice/sessions/${id}/submit`, sessionSchema, {
+          method: "POST",
+        }),
+      );
       setConfirm(false);
       setIdx(0);
       window.scrollTo({ top: 0 });
@@ -83,7 +120,10 @@ export function SessionPlayer() {
       }
       return;
     }
-    const t = setTimeout(() => setRemaining((r) => (r === null ? r : r - 1)), 1000);
+    const t = setTimeout(
+      () => setRemaining((r) => (r === null ? r : r - 1)),
+      1000,
+    );
     return () => clearTimeout(t);
   }, [remaining, inProgress, submit]);
 
@@ -94,15 +134,25 @@ export function SessionPlayer() {
     if (s.instant_feedback && it.answer?.selected_option_id) return;
     setBusy(true);
     try {
-      const next = await api(`/practice/sessions/${id}/answers`, sessionSchema, {
-        method: "POST",
-        body: { question_id: it.question_id, option_id: optionId, time_spent_ms: nowMs() - shownAt.current },
-      });
+      const next = await api(
+        `/practice/sessions/${id}/answers`,
+        sessionSchema,
+        {
+          method: "POST",
+          body: {
+            question_id: it.question_id,
+            option_id: optionId,
+            time_spent_ms: nowMs() - shownAt.current,
+          },
+        },
+      );
       apply(next);
       shownAt.current = nowMs();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menyimpan jawaban");
-      api(`/practice/sessions/${id}`, sessionSchema).then(apply).catch(() => undefined);
+      api(`/practice/sessions/${id}`, sessionSchema)
+        .then(apply)
+        .catch(() => undefined);
     } finally {
       setBusy(false);
     }
@@ -110,13 +160,21 @@ export function SessionPlayer() {
 
   async function toggleMark(it: SessionItem) {
     try {
-      apply(await api(`/practice/sessions/${id}/mark`, sessionSchema, { method: "POST", body: { question_id: it.question_id, marked: !it.marked } }));
+      apply(
+        await api(`/practice/sessions/${id}/mark`, sessionSchema, {
+          method: "POST",
+          body: { question_id: it.question_id, marked: !it.marked },
+        }),
+      );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal");
     }
   }
 
-  const answered = useMemo(() => s?.items.filter((x) => x.answer?.selected_option_id).length ?? 0, [s]);
+  const answered = useMemo(
+    () => s?.items.filter((x) => x.answer?.selected_option_id).length ?? 0,
+    [s],
+  );
 
   if (error)
     return (
@@ -138,7 +196,11 @@ export function SessionPlayer() {
         actions={
           <div className="flex items-center gap-2">
             {remaining !== null && inProgress && (
-              <Badge variant={remaining < 300 ? "destructive" : "secondary"} className="font-mono text-sm" aria-live="off">
+              <Badge
+                variant={remaining < 300 ? "destructive" : "secondary"}
+                className="font-mono text-sm"
+                aria-live="off"
+              >
                 <Clock /> {formatClock(remaining)}
               </Badge>
             )}
@@ -159,31 +221,48 @@ export function SessionPlayer() {
                 Soal {idx + 1}/{s.items.length}
               </span>
               <CategoryBadge category={item.category} />
-              {item.section && s.mode === "mock" && <Badge variant="outline">{item.section}</Badge>}
+              {item.section && s.mode === "mock" && (
+                <Badge variant="outline">{item.section}</Badge>
+              )}
             </div>
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2">
-                <Switch id="pfuri" checked={furigana} onCheckedChange={setFurigana} />
+                <Switch
+                  id="pfuri"
+                  checked={furigana}
+                  onCheckedChange={setFurigana}
+                />
                 <Label htmlFor="pfuri" className="text-xs">
                   Furigana
                 </Label>
               </div>
               {!s.instant_feedback && inProgress && (
-                <Button size="sm" variant={item.marked ? "default" : "outline"} onClick={() => void toggleMark(item)}>
+                <Button
+                  size="sm"
+                  variant={item.marked ? "default" : "outline"}
+                  onClick={() => void toggleMark(item)}
+                >
                   <Flag /> {item.marked ? "Ditandai" : "Tandai"}
                 </Button>
               )}
             </div>
           </CardHeader>
-          <CardContent className={`space-y-4 ${furigana ? "" : "furigana-hidden"}`}>
+          <CardContent
+            className={`space-y-4 ${furigana ? "" : "furigana-hidden"}`}
+          >
             <QuestionBody item={item} />
             <ol className="space-y-2">
               {item.options.map((o, i) => {
                 const selected = item.answer?.selected_option_id === o.id;
-                const isCorrect = item.revealed && item.answer?.correct_option_id === o.id;
+                const isCorrect =
+                  item.revealed && item.answer?.correct_option_id === o.id;
                 const isWrong = item.revealed && selected && !isCorrect;
-                const locked = closed || (s.instant_feedback && !!item.answer?.selected_option_id);
-                const optTokens = tokenArrayFrom((item.furigana?.options as unknown[] | undefined)?.[i]);
+                const locked =
+                  closed ||
+                  (s.instant_feedback && !!item.answer?.selected_option_id);
+                const optTokens = tokenArrayFrom(
+                  (item.furigana?.options as unknown[] | undefined)?.[i],
+                );
                 return (
                   <li key={o.id}>
                     <button
@@ -201,12 +280,31 @@ export function SessionPlayer() {
                               : "hover:bg-muted"
                       }`}
                     >
-                      <span className="text-muted-foreground w-4 text-sm">{o.position}</span>
-                      <span lang="ja" className="flex-1 text-base leading-loose">
-                        {optTokens ? <FuriganaText tokens={optTokens} inline /> : o.text_ja}
+                      <span className="text-muted-foreground w-4 text-sm">
+                        {o.position}
                       </span>
-                      {isCorrect && <CheckCircle2 className="size-5 text-emerald-600" aria-label="Benar" />}
-                      {isWrong && <XCircle className="size-5 text-red-600" aria-label="Salah" />}
+                      <span
+                        lang="ja"
+                        className="flex-1 text-base leading-loose"
+                      >
+                        {optTokens ? (
+                          <FuriganaText tokens={optTokens} inline />
+                        ) : (
+                          o.text_ja
+                        )}
+                      </span>
+                      {isCorrect && (
+                        <CheckCircle2
+                          className="size-5 text-emerald-600"
+                          aria-label="Benar"
+                        />
+                      )}
+                      {isWrong && (
+                        <XCircle
+                          className="size-5 text-red-600"
+                          aria-label="Salah"
+                        />
+                      )}
                     </button>
                   </li>
                 );
@@ -225,27 +323,47 @@ export function SessionPlayer() {
                   ) : (
                     <Badge variant="secondary">Tidak dijawab</Badge>
                   )}
-                  {item.answer_origin && <AnswerOriginBadge origin={item.answer_origin} />}
+                  {item.answer_origin && (
+                    <AnswerOriginBadge origin={item.answer_origin} />
+                  )}
                 </div>
                 {item.answer_origin === "ai_suggested" && (
                   <p className="text-xs text-violet-700 dark:text-violet-400">
-                    Kunci soal ini masih saran AI dan belum diverifikasi. Hasil benar/salah bisa keliru.
+                    Kunci soal ini masih saran AI dan belum diverifikasi. Hasil
+                    benar/salah bisa keliru.
                   </p>
                 )}
-                {item.translation_id && <p className="text-muted-foreground">{item.translation_id}</p>}
-                {item.explanation && <p className="whitespace-pre-wrap">{item.explanation}</p>}
-                <Link className="text-primary text-xs underline" href={`/questions/${item.question_id}`} target="_blank">
+                {item.translation_id && (
+                  <p className="text-muted-foreground">{item.translation_id}</p>
+                )}
+                {item.explanation && (
+                  <p className="whitespace-pre-wrap">{item.explanation}</p>
+                )}
+                <Link
+                  className="text-primary text-xs underline"
+                  href={`/questions/${item.question_id}`}
+                  target="_blank"
+                >
                   Buka pembahasan lengkap {item.code}
                 </Link>
               </div>
             )}
 
             <div className="flex items-center justify-between gap-2">
-              <Button variant="outline" disabled={idx === 0} onClick={() => setIdx((i) => i - 1)}>
+              <Button
+                variant="outline"
+                disabled={idx === 0}
+                onClick={() => setIdx((i) => i - 1)}
+              >
                 <ChevronLeft /> Sebelumnya
               </Button>
               {idx < s.items.length - 1 ? (
-                <Button variant={item.answer?.selected_option_id ? "default" : "outline"} onClick={() => setIdx((i) => i + 1)}>
+                <Button
+                  variant={
+                    item.answer?.selected_option_id ? "default" : "outline"
+                  }
+                  onClick={() => setIdx((i) => i + 1)}
+                >
                   Berikutnya <ChevronRight />
                 </Button>
               ) : (
@@ -267,7 +385,11 @@ export function SessionPlayer() {
           </CardHeader>
           <CardContent className="space-y-3">
             <Progress value={(answered / s.items.length) * 100} />
-            <div className="grid grid-cols-6 gap-1.5" role="list" aria-label="Navigasi soal">
+            <div
+              className="grid grid-cols-6 gap-1.5"
+              role="list"
+              aria-label="Navigasi soal"
+            >
               {s.items.map((x, i) => {
                 const done = !!x.answer?.selected_option_id;
                 const tone = x.revealed
@@ -287,13 +409,20 @@ export function SessionPlayer() {
                     className={`relative h-8 rounded text-xs font-medium ${tone} ${i === idx ? "ring-ring ring-2 ring-offset-1" : ""}`}
                   >
                     {i + 1}
-                    {x.marked && <span className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-500" />}
+                    {x.marked && (
+                      <span className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-500" />
+                    )}
                   </button>
                 );
               })}
             </div>
             {inProgress && (
-              <Button className="w-full" variant="outline" onClick={() => setConfirm(true)} disabled={busy}>
+              <Button
+                className="w-full"
+                variant="outline"
+                onClick={() => setConfirm(true)}
+                disabled={busy}
+              >
                 <Send /> Kumpulkan
               </Button>
             )}
@@ -309,7 +438,8 @@ export function SessionPlayer() {
               {answered < s.items.length
                 ? `${s.items.length - answered} soal belum dijawab dan akan dihitung salah.`
                 : "Semua soal sudah dijawab."}{" "}
-              {s.items.some((x) => x.marked) && "Masih ada soal yang kamu tandai."}
+              {s.items.some((x) => x.marked) &&
+                "Masih ada soal yang kamu tandai."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -335,35 +465,61 @@ function QuestionBody({ item }: { item: SessionItem }) {
     <>
       {item.prompt_ja &&
         (prompt ? (
-          <FuriganaText tokens={prompt} className="text-muted-foreground text-sm leading-loose" />
+          <FuriganaText
+            tokens={prompt}
+            className="text-muted-foreground text-sm leading-loose"
+          />
         ) : (
           <p lang="ja" className="text-muted-foreground text-sm">
             {item.prompt_ja}
           </p>
         ))}
       {item.passage_ja && (
-        <div lang="ja" className="bg-muted/50 max-h-[50vh] overflow-y-auto rounded-md p-4 text-base leading-loose whitespace-pre-wrap">
+        <div
+          lang="ja"
+          className="bg-muted/50 max-h-[50vh] overflow-y-auto rounded-md p-4 text-base leading-loose whitespace-pre-wrap"
+        >
           {passage ? <FuriganaText tokens={passage} inline /> : item.passage_ja}
         </div>
       )}
       {stem ? (
-        <FuriganaText tokens={stem} target={item.target_text} className="text-xl leading-[2.4]" />
+        <FuriganaText
+          tokens={stem}
+          target={item.target_text}
+          className="text-xl leading-[2.4]"
+        />
       ) : (
-        <StemText text={item.stem_ja} target={item.target_text} className="text-xl" />
+        <StemText
+          text={item.stem_ja}
+          target={item.target_text}
+          className="text-xl"
+        />
       )}
     </>
   );
 }
 
-function ResultSummary({ s, onRetry }: { s: PracticeSession; onRetry: () => void }) {
-  const pct = s.total_questions ? Math.round(((s.correct_count ?? 0) / s.total_questions) * 100) : 0;
+function ResultSummary({
+  s,
+  onRetry,
+}: {
+  s: PracticeSession;
+  onRetry: () => void;
+}) {
+  const pct = s.total_questions
+    ? Math.round(((s.correct_count ?? 0) / s.total_questions) * 100)
+    : 0;
   const est = s.estimated_result;
   const hasUnverified = s.items.some((x) => x.answer_origin === "ai_suggested");
   return (
     <Card className="mb-4">
       <CardHeader>
         <CardTitle>
-          {s.status === "expired" ? "Waktu habis. " : s.status === "abandoned" ? "Sesi dihentikan. " : ""}
+          {s.status === "expired"
+            ? "Waktu habis. "
+            : s.status === "abandoned"
+              ? "Sesi dihentikan. "
+              : ""}
           Skor {s.correct_count ?? 0}/{s.total_questions} ({pct}%)
         </CardTitle>
       </CardHeader>
@@ -372,42 +528,61 @@ function ResultSummary({ s, onRetry }: { s: PracticeSession; onRetry: () => void
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {s.breakdown.map((b) => (
               <div key={b.category} className="rounded-md border p-3">
-                <p className="font-medium">{CATEGORY_LABEL[b.category as Category]?.id ?? b.category}</p>
+                <p className="font-medium">
+                  {CATEGORY_LABEL[b.category as Category]?.id ?? b.category}
+                </p>
                 <p className="text-muted-foreground">
                   {b.correct}/{b.total} benar
                 </p>
-                <Progress value={b.total ? (b.correct / b.total) * 100 : 0} className="mt-1" />
+                <Progress
+                  value={b.total ? (b.correct / b.total) * 100 : 0}
+                  className="mt-1"
+                />
               </div>
             ))}
           </div>
         )}
         {est && (
           <div className="space-y-2 rounded-md border p-3">
-            <p className="font-medium">Estimasi skala JLPT (0 sampai {est.max_per_section} per bagian)</p>
+            <p className="font-medium">
+              Estimasi skala JLPT (0 sampai {est.max_per_section} per bagian)
+            </p>
             <ul className="space-y-1">
               {est.sections.map((x) => (
                 <li key={x.section}>
-                  <span lang="ja">{x.section}</span>: {x.scaled_estimate}/{est.max_per_section}{" "}
+                  <span lang="ja">{x.section}</span>: {x.scaled_estimate}/
+                  {est.max_per_section}{" "}
                   {x.meets_sectional_19 ? (
-                    <Badge variant="secondary">di atas batas bagian {est.official_sectional_min}</Badge>
+                    <Badge variant="secondary">
+                      di atas batas bagian {est.official_sectional_min}
+                    </Badge>
                   ) : (
-                    <Badge variant="destructive">di bawah batas bagian {est.official_sectional_min}</Badge>
+                    <Badge variant="destructive">
+                      di bawah batas bagian {est.official_sectional_min}
+                    </Badge>
                   )}
                 </li>
               ))}
             </ul>
             <p className="text-muted-foreground text-xs">
-              {est.disclaimer} Batas lulus resmi N1: total {est.official_pass_total}/180 dan minimal {est.official_sectional_min} per bagian.
+              {est.disclaimer} Batas lulus resmi N1: total{" "}
+              {est.official_pass_total}/180 dan minimal{" "}
+              {est.official_sectional_min} per bagian.
             </p>
           </div>
         )}
         {hasUnverified && (
           <Alert>
             <AlertTriangle />
-            <AlertDescription>Beberapa soal memakai kunci saran AI yang belum diverifikasi, jadi skor ini bisa meleset.</AlertDescription>
+            <AlertDescription>
+              Beberapa soal memakai kunci saran AI yang belum diverifikasi, jadi
+              skor ini bisa meleset.
+            </AlertDescription>
           </Alert>
         )}
-        <p className="text-muted-foreground">Telusuri tiap soal di bawah untuk melihat kunci dan penjelasan.</p>
+        <p className="text-muted-foreground">
+          Telusuri tiap soal di bawah untuk melihat kunci dan penjelasan.
+        </p>
         <Button variant="outline" onClick={onRetry}>
           Mulai sesi baru
         </Button>

@@ -13,7 +13,15 @@ const STATUS_LABEL: Record<SessionBrief["status"], string> = {
   abandoned: "Ditinggalkan",
 };
 
-export function SessionHistory({ items, title, empty }: { items: SessionBrief[] | null; title: string; empty: string }) {
+export function SessionHistory({
+  items,
+  title,
+  empty,
+}: {
+  items: SessionBrief[] | null;
+  title: string;
+  empty: string;
+}) {
   return (
     <Card>
       <CardHeader>
@@ -27,20 +35,41 @@ export function SessionHistory({ items, title, empty }: { items: SessionBrief[] 
         ) : (
           <ul className="divide-y" data-testid="session-history">
             {items.map((s) => {
-              const pct = s.correct_count !== null && s.total_questions ? Math.round((s.correct_count / s.total_questions) * 100) : null;
+              const pct =
+                s.correct_count !== null && s.total_questions
+                  ? Math.round((s.correct_count / s.total_questions) * 100)
+                  : null;
               return (
-                <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                <li
+                  key={s.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-3"
+                >
                   <div className="min-w-0">
-                    <Link href={`/practice/session/${s.id}`} className="font-medium hover:underline">
+                    <Link
+                      href={`/practice/session/${s.id}`}
+                      className="font-medium hover:underline"
+                    >
                       {s.title}
                     </Link>
                     <p className="text-muted-foreground text-xs">
-                      {MODE_LABEL[s.mode] ?? s.mode} · {new Date(s.started_at).toLocaleString("id-ID")} · {s.answered}/{s.total_questions} dijawab
+                      {MODE_LABEL[s.mode] ?? s.mode} ·{" "}
+                      {new Date(s.started_at).toLocaleString("id-ID")} ·{" "}
+                      {s.answered}/{s.total_questions} dijawab
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    {pct !== null && <span className="text-sm font-semibold tabular-nums">{pct}%</span>}
-                    <Badge variant={s.status === "in_progress" ? "default" : "secondary"}>{STATUS_LABEL[s.status]}</Badge>
+                    {pct !== null && (
+                      <span className="text-sm font-semibold tabular-nums">
+                        {pct}%
+                      </span>
+                    )}
+                    <Badge
+                      variant={
+                        s.status === "in_progress" ? "default" : "secondary"
+                      }
+                    >
+                      {STATUS_LABEL[s.status]}
+                    </Badge>
                   </div>
                 </li>
               );
