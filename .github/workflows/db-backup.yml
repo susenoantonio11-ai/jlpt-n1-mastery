@@ -13,7 +13,7 @@ permissions:
 jobs:
   backup:
     runs-on: ubuntu-latest
-    container: postgres:16
+    container: postgres:18
     env:
       PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
     steps:

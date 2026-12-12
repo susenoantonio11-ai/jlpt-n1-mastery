@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       db:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg18
         env:
           POSTGRES_USER: jlpt
           POSTGRES_PASSWORD: jlpt_dev_password

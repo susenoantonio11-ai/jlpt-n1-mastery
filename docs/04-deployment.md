@@ -66,6 +66,8 @@ Hanya Phase 1 yang sudah dibangun: autentikasi, dashboard, navigasi, pengaturan,
 
 ## 3. Arsitektur yang dipilih
 
+> **Pembaruan 12 Desember 2026:** Render meminta kartu kredit walau untuk paket Free, dan kartu pemilik tidak diterima. Backend karena itu dipindah ke **Vercel** (project kedua, Root Directory `backend`, FastAPI sebagai Vercel Function). Database tetap Neon (ternyata PostgreSQL 18, test backend lulus di versi ini). `render.yaml` tetap disimpan sebagai opsi. Lihat bagian 4A.
+
 ```
 Browser ──HTTPS──> Vercel (Next.js, frontend + proxy /api/*)
                       │  menambah X-Proxy-Secret, menimpa X-Forwarded-For
@@ -90,7 +92,20 @@ Sumber: [Render free tier](https://render.com/docs/free), [Render pricing](https
 
 Alternatif satu server (VPS) tersedia di `docker-compose.production.yml` dengan HTTPS otomatis dari Caddy. Opsi ini lebih cocok mulai Phase 3 karena OCR, worker, dan penyimpanan file butuh disk dan proses yang selalu hidup.
 
-## 4. Langkah deploy (Vercel + Render + Neon)
+## 4A. Langkah deploy yang dipakai (Vercel frontend + Vercel backend + Neon)
+
+| Project Vercel | Root Directory | Environment variable (Production) |
+|---|---|---|
+| backend (FastAPI) | `backend` | `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `DATABASE_URL` (Neon pooled), `JWT_SECRET_KEY`, `PROXY_SHARED_SECRET`, `CORS_ORIGINS`, `AI_PROVIDER=none`, `DB_POOL_SIZE=2`, `DB_MAX_OVERFLOW=3` |
+| frontend (Next.js) | `frontend` | `API_ORIGIN` (URL backend), `PROXY_SHARED_SECRET` (sama dengan backend) |
+
+- `backend/vercel.json` menjalankan `alembic upgrade head` saat build **hanya** untuk deployment production, jadi preview tidak menyentuh database production.
+- `backend/.python-version` memilih Python 3.13. Entrypoint `app/main.py` dideteksi otomatis.
+- IP pengunjung diteruskan proxy Next.js lewat header `X-Client-IP` dan hanya dipercaya bila `X-Proxy-Secret` cocok.
+- Bila URL Neon memakai pooler (`-pooler`), prepared statement psycopg dimatikan otomatis.
+- Keterbatasan tambahan: rate limiter in-memory hanya berlaku per instance function, jadi perlindungan brute force lebih lemah dibanding satu server. Solusi yang disarankan: Redis (misalnya Upstash) untuk storage limiter.
+
+## 4. Langkah deploy alternatif (Vercel + Render + Neon)
 
 Siapkan dua secret acak (simpan di password manager, jangan dikirim lewat chat):
 

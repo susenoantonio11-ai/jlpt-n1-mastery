@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "if [ \"$VERCEL_ENV\" = \"production\" ]; then python -m alembic upgrade head; else echo 'Migrasi hanya dijalankan untuk production'; fi",
+  "functions": {
+    "app/main.py": { "maxDuration": 30 }
+  }
+}

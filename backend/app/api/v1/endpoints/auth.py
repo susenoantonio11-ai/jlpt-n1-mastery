@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from app.api.deps import ACCESS_COOKIE, REFRESH_COOKIE, CurrentUser, DbSession
 from app.core.config import get_settings
-from app.core.rate_limit import limiter
+from app.core.rate_limit import client_ip, limiter
 from app.schemas.auth import LoginRequest, RegisterRequest, UserOut
 from app.services import auth_service
 from app.services.auth_service import AuthError
@@ -35,7 +35,7 @@ def _err(e: AuthError, code: int = status.HTTP_401_UNAUTHORIZED) -> HTTPExceptio
 
 
 def _ip(request: Request) -> str | None:
-    return request.client.host if request.client else None
+    return client_ip(request)
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
