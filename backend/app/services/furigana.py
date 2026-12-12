@@ -75,3 +75,17 @@ def for_question(prompt: str | None, stem: str, passage: str | None, options: li
         "text": reading_text(stem_t),
         "analyzer": "sudachipy/small",
     }
+
+
+def morphemes(text: str) -> list[dict]:
+    """Analisis morfologi untuk identifikasi seleksi teks: bentuk asli, bentuk kamus, bacaan (hiragana), kelas kata."""
+    from sudachipy import SplitMode
+    with _lock:
+        ms = [(m.surface(), m.dictionary_form(), m.reading_form(), m.part_of_speech()[:2])
+              for m in _tokenizer().tokenize(text, SplitMode.C)]
+    return [{"surface": s, "lemma": d, "reading": kata_to_hira(r), "pos": p[0], "pos2": p[1]} for s, d, r, p in ms]
+
+
+def reading_of(text: str) -> str:
+    """Bacaan hiragana seluruh teks dari analisis morfologi (bisa keliru untuk kata dengan banyak bacaan)."""
+    return "".join(m["reading"] if _HAS_KANJI.search(m["surface"]) else m["surface"] for m in morphemes(text))

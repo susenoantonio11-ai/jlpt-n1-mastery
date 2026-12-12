@@ -29,10 +29,34 @@ def mock_kanji(user_content: str):
     )
 
 
+def mock_collect(user_content: str):
+    import re
+
+    from app.ai.collect_study import CollectStudy, Example, WordMeaning
+    m = re.search(r"<term>(.*?)</term>", user_content)
+    term = m.group(1) if m else "語"
+    has_ctx = "<context>" in user_content
+    has_dict = "<dictionary></dictionary>" not in user_content
+    return CollectStudy(
+        meaning_id=f"[MOCK] arti {term}",
+        context_meaning_id=f"[MOCK] Di kalimat ini {term} berarti contoh." if has_ctx else "",
+        sentence_translation_id="[MOCK] Terjemahan kalimat konteks." if has_ctx else "",
+        usage_id="[MOCK] Dipakai dalam bahasa tulisan.",
+        examples=[Example(ja=f"{term}の例文{i}です。", id=f"[MOCK] Contoh {i}.") for i in (1, 2, 3)],
+        collocations=[WordMeaning(word=f"{term}を見る", meaning_id="[MOCK] kolokasi")],
+        synonyms=[], antonyms=[],
+        reading_guess="" if has_dict else "もっく", pos_guess="" if has_dict else "noun",
+        uncertain=[],
+    )
+
+
 def mock_for(schema, user_content: str):
+    from app.ai.collect_study import CollectStudy
     from app.ai.kanji_study import KanjiStudy
     if schema is KanjiStudy:
         return mock_kanji(user_content)
+    if schema is CollectStudy:
+        return mock_collect(user_content)
     from app.ai.enrichment import (
         AssistResult, Enrichment, GrammarItem, KanjiItem, OptionNote, PatternSegment, ReadingGuide, SentencePattern,
         TutorReply, VocabItem,

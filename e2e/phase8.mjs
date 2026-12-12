@@ -138,7 +138,10 @@ await page.screenshot({ path: `${out}/p8-09-kanji-detail.png`, fullPage: true })
 for (const tab of ["Contoh Kalimat", "Sinonim & Antonim", "Related Kanji", "Tips Belajar"]) {
   await page.getByRole("tab", { name: tab }).click();
 }
-await page.getByRole("button", { name: "Simpan ke Bookmark" }).click();
+// demo user bisa sudah menyimpan kanji ini di run sebelumnya
+if (await page.getByRole("button", { name: "Simpan ke Bookmark" }).count()) {
+  await page.getByRole("button", { name: "Simpan ke Bookmark" }).click();
+}
 await page.getByText("Tersimpan di kartu").waitFor();
 step("tab detail kanji dan simpan ke bookmark");
 

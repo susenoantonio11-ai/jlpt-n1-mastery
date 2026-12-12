@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Bot, Loader2, MessageSquarePlus, Send, Trash2 } from "lucide-react";
+import { CollectZone } from "@/components/collect/collect-provider";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -178,13 +179,14 @@ export function TutorChat() {
               )}
               {messages.map((m) => (
                 <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                  <div
+                  <CollectZone
+                    source={{ module: "tutor", label: "AI Tutor" }}
                     className={`max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${
                       m.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"
                     }`}
                   >
                     {m.content}
-                  </div>
+                  </CollectZone>
                 </div>
               ))}
               {sending && (

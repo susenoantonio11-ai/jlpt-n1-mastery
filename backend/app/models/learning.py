@@ -3,12 +3,12 @@ import uuid
 from datetime import date, datetime
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
 from app.models.enums import (
-    ChatRole, ContentOrigin, ExamKind, ExamStatus, LearningItemType, PlanItemKind, PracticeMode, StudyCardKind, str_enum,
+    ChatRole, CollectionSource, CollectionStatus, ContentOrigin, ExamKind, ExamStatus, LearningItemType, PlanItemKind, PracticeMode, StudyCardKind, str_enum,
 )
 
 
@@ -189,8 +189,15 @@ class StudyCard(TimestampMixin, Base):
     note: Mapped[str | None] = mapped_column(sa.Text)
     source_question_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("questions.id", ondelete="SET NULL"))
     origin: Mapped[ContentOrigin] = mapped_column(str_enum(ContentOrigin, "content_origin"), nullable=False)
+    # Status belajar yang diatur user. Ini bukan tanda bahwa isinya sudah benar (itu origin=user).
+    status: Mapped[CollectionStatus] = mapped_column(str_enum(CollectionStatus, "collection_status"),
+                                                     default=CollectionStatus.NEW, server_default="new", nullable=False)
+    bookmarked: Mapped[bool] = mapped_column(sa.Boolean, default=False, server_default=sa.false(), nullable=False)
+    difficulty: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(sa.String(40)), default=list, server_default="{}", nullable=False)
 
     __table_args__ = (
+        sa.CheckConstraint("difficulty IS NULL OR difficulty BETWEEN 1 AND 5", name="difficulty_range"),
         sa.UniqueConstraint("user_id", "kind", "term", "reading", name="uq_study_cards_user_kind_term"),
         sa.Index("ix_study_cards_user_kind", "user_id", "kind"),
     )
@@ -210,3 +217,26 @@ class KanjiNote(TimestampMixin, Base):
     prompt_version: Mapped[str | None] = mapped_column(sa.String(32))
 
     __table_args__ = (sa.UniqueConstraint("user_id", "character", name="uq_kanji_notes_user_char"),)
+
+
+class CollectionContext(Base):
+    """Tempat user menemukan kata/kanji yang dikoleksi: kalimat asli, terjemahan, dan sumbernya.
+    Satu kartu (study_cards) bisa punya banyak konteks. Konteks tidak ikut terhapus saat isi kartu diperbarui."""
+    __tablename__ = "collection_contexts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    card_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("study_cards.id", ondelete="CASCADE"), nullable=False, index=True)
+    selected_text: Mapped[str] = mapped_column(sa.String(64), nullable=False, comment="Teks persis seperti yang diseleksi")
+    sentence: Mapped[str | None] = mapped_column(sa.Text)
+    sentence_reading: Mapped[str | None] = mapped_column(sa.Text, comment="Bacaan hiragana hasil analisis morfologi")
+    translation_id: Mapped[str | None] = mapped_column(sa.Text)
+    translation_origin: Mapped[ContentOrigin | None] = mapped_column(str_enum(ContentOrigin, "content_origin"))
+    source_module: Mapped[CollectionSource] = mapped_column(str_enum(CollectionSource, "collection_source"), nullable=False)
+    source_label: Mapped[str | None] = mapped_column(sa.String(200))
+    question_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("questions.id", ondelete="SET NULL"))
+    document_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("documents.id", ondelete="SET NULL"))
+    note: Mapped[str | None] = mapped_column(sa.Text)
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
+
+    __table_args__ = (sa.Index("ix_collection_contexts_user_created", "user_id", "created_at"),)

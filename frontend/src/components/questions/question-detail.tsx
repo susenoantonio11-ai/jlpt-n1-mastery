@@ -42,6 +42,7 @@ import {
   type QuestionHistory,
 } from "@/lib/question-schemas";
 import { AnswerOriginBadge, CategoryBadge, DifficultyDots, OriginTag, VerificationBadge } from "./badges";
+import { CollectZone } from "@/components/collect/collect-provider";
 import { FuriganaText, StemText, tokenArrayFrom, tokensFrom } from "./japanese-text";
 import { EnrichmentPanel } from "./enrichment-panel";
 import { AudioPlayer, MediaImage } from "@/components/media/audio-player";
@@ -192,7 +193,10 @@ export function QuestionDetailView() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-        <div className="min-w-0 space-y-4">
+        <CollectZone
+          className="min-w-0 space-y-4"
+          source={{ module: q.category === "reading" ? "reading" : "question_bank", questionId: q.id, label: q.code }}
+        >
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -266,7 +270,7 @@ export function QuestionDetailView() {
                 />
               )}
               {q.passage_ja && (
-                <div lang="ja" className="bg-muted/50 max-h-96 overflow-y-auto rounded-md p-4 text-base leading-loose whitespace-pre-wrap">
+                <div lang="ja" data-collect-block className="bg-muted/50 max-h-96 overflow-y-auto rounded-md p-4 text-base leading-loose whitespace-pre-wrap">
                   {passageTokens ? <FuriganaText tokens={passageTokens} inline /> : q.passage_ja}
                 </div>
               )}
@@ -345,7 +349,7 @@ export function QuestionDetailView() {
               <HistoryView id={q.id} />
             </TabsContent>
           </Tabs>
-        </div>
+        </CollectZone>
 
         <div className="space-y-4">
           <Card>

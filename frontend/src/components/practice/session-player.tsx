@@ -15,6 +15,7 @@ import {
   Send,
   XCircle,
 } from "lucide-react";
+import { CollectZone } from "@/components/collect/collect-provider";
 import {
   FuriganaText,
   StemText,
@@ -251,6 +252,10 @@ export function SessionPlayer() {
           <CardContent
             className={`space-y-4 ${furigana ? "" : "furigana-hidden"}`}
           >
+            <CollectZone
+              className="space-y-4"
+              source={{ module: item.category === "reading" ? "reading" : "practice", questionId: item.question_id }}
+            >
             <QuestionBody item={item} />
             <ol className="space-y-2">
               {item.options.map((o, i) => {
@@ -383,6 +388,7 @@ export function SessionPlayer() {
                 )
               )}
             </div>
+            </CollectZone>
           </CardContent>
         </Card>
 

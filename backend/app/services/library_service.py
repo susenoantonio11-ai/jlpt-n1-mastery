@@ -20,7 +20,7 @@ from app.models.enums import ContentOrigin, ExplanationKind, MediaKind, StudyCar
 from app.schemas.library import (
     KanjiDetail, KanjiEntry, KanjiList, KanjiNoteOut, LibAudio, LibQuestion, VocabDetail, VocabEntry, VocabList,
 )
-from app.services import furigana, kanji_ref
+from app.services import collection_service, furigana, kanji_ref, vocab_ref
 from app.services.question_service import visible_clause
 
 KANJI_RE = re.compile(r"[一-鿿㐀-䶿]")
@@ -37,6 +37,9 @@ class _Vocab:
     audios: set = field(default_factory=set)
     card_id: uuid.UUID | None = None
     origin: str = ContentOrigin.AI_GENERATED.value
+    status: str | None = None
+    pos: str | None = None
+    jlpt: int | None = None
 
 
 def _clean(v) -> str:
@@ -80,6 +83,9 @@ def _vocab_map(db: Session, user: User) -> dict[str, _Vocab]:
         if v is None:
             continue
         v.card_id = c.id
+        v.status = c.status.value
+        d = c.details or {}
+        v.pos, v.jlpt = d.get("pos") or None, d.get("jlpt")
         if c.origin == ContentOrigin.USER:  # isi yang sudah dicek user menang
             v.reading, v.meaning_id, v.origin = c.reading or v.reading, c.meaning_id, ContentOrigin.USER.value
         if c.source_question_id:
@@ -87,9 +93,20 @@ def _vocab_map(db: Session, user: User) -> dict[str, _Vocab]:
     return out
 
 
+def _dict_fill(v: _Vocab) -> None:
+    """Kelas kata dan level JLPT dari JMdict bila kartu belum punya. Homograf dicocokkan lewat bacaan."""
+    if v.pos and v.jlpt:
+        return
+    e = vocab_ref.best(v.word, v.reading) if v.reading else vocab_ref.best(v.word)
+    if e:
+        v.pos = v.pos or (e["p"][0] if e["p"] else None)
+        v.jlpt = v.jlpt or e.get("j")
+
+
 def _vocab_entry(v: _Vocab) -> VocabEntry:
     return VocabEntry(word=v.word, reading=v.reading, meaning_id=v.meaning_id, note_id=v.note_id,
-                      question_count=len(v.questions), audio_count=len(v.audios), card_id=v.card_id, origin=v.origin)
+                      question_count=len(v.questions), audio_count=len(v.audios), card_id=v.card_id, origin=v.origin,
+                      status=v.status, pos=v.pos, jlpt=v.jlpt)
 
 
 def _match(q: str | None, *fields: str | None) -> bool:
@@ -99,11 +116,29 @@ def _match(q: str | None, *fields: str | None) -> bool:
     return any(q in (f or "").lower() for f in fields)
 
 
-def list_vocabulary(db: Session, user: User, q: str | None, saved: bool | None, limit: int, offset: int) -> VocabList:
+def list_vocabulary(db: Session, user: User, q: str | None, saved: bool | None, limit: int, offset: int,
+                    status: str | None = None, pos: str | None = None, jlpt: int | None = None,
+                    sort: str = "frequent") -> VocabList:
     vs = [v for v in _vocab_map(db, user).values()
-          if _match(q, v.word, v.reading, v.meaning_id) and (saved is None or (v.card_id is not None) == saved)]
-    vs.sort(key=lambda v: (-(len(v.questions) + len(v.audios)), v.word))
+          if _match(q, v.word, v.reading, v.meaning_id) and (saved is None or (v.card_id is not None) == saved)
+          and (status is None or v.status == status)]
+    for v in vs:
+        _dict_fill(v)
+    if pos:
+        group = {"verb": {"verb", "suru-verb"}, "adjective": {"i-adj", "na-adj", "no-adj"}}.get(pos, {pos})
+        vs = [v for v in vs if v.pos in group]
+    if jlpt:
+        vs = [v for v in vs if v.jlpt == jlpt]
+    if sort == "recent":
+        order = _card_created(db, user)
+        vs.sort(key=lambda v: (order.get(v.card_id, 0) if v.card_id else 0), reverse=True)
+    else:
+        vs.sort(key=lambda v: (-(len(v.questions) + len(v.audios)), v.word))
     return VocabList(items=[_vocab_entry(v) for v in vs[offset:offset + limit]], total=len(vs))
+
+
+def _card_created(db: Session, user: User) -> dict:
+    return {i: t.timestamp() for i, t in db.execute(select(StudyCard.id, StudyCard.created_at).where(StudyCard.user_id == user.id))}
 
 
 def _questions(db: Session, user: User, ids, limit: int = 50) -> list[LibQuestion]:
@@ -124,7 +159,12 @@ def vocabulary_detail(db: Session, user: User, word: str) -> VocabDetail:
     audios = [LibAudio(id=i, title=t) for i, t in db.execute(
         select(MediaAsset.id, MediaAsset.title).where(MediaAsset.id.in_(list(v.audios) or [uuid.uuid4()]),
                                                       MediaAsset.owner_id == user.id))]
-    return VocabDetail(**_vocab_entry(v).model_dump(), questions=_questions(db, user, v.questions), audios=audios)
+    _dict_fill(v)
+    e = vocab_ref.best(v.word, v.reading) if v.reading else vocab_ref.best(v.word)
+    card = db.get(StudyCard, v.card_id) if v.card_id else None
+    return VocabDetail(**_vocab_entry(v).model_dump(), questions=_questions(db, user, v.questions), audios=audios,
+                       meanings_en=(e or {}).get("g", []), pos_label=vocab_ref.POS_LABEL.get(v.pos) if v.pos else None,
+                       collection=collection_service.collection_for(db, user, card))
 
 
 # ------------------------------------------------------------------ kanji
@@ -186,6 +226,7 @@ def _kanji_info(db: Session, user: User) -> dict[str, dict]:
             continue
         cur = info.setdefault(ch, {"onyomi": [], "kunyomi": [], "meaning_id": None, "words": [], "origin": c.origin.value})
         cur["card_id"] = c.id
+        cur["status"] = c.status.value
         d = c.details or {}
         if c.origin == ContentOrigin.USER or not cur["meaning_id"]:
             cur["meaning_id"] = c.meaning_id
@@ -203,10 +244,11 @@ def _kanji_entry(ch: str, qids: set, inf: dict | None) -> KanjiEntry:
     return KanjiEntry(character=ch, onyomi=on, kunyomi=kun, meaning_id=inf.get("meaning_id"),
                       meaning_en=", ".join(ref.get("en", [])[:4]) or None, jlpt=ref.get("j"), strokes=ref.get("s"),
                       frequency=ref.get("f"), question_count=len(qids), card_id=inf.get("card_id"),
-                      origin=inf.get("origin"))
+                      origin=inf.get("origin"), status=inf.get("status"))
 
 
-def list_kanji(db: Session, user: User, q: str | None, with_info: bool, limit: int, offset: int) -> KanjiList:
+def list_kanji(db: Session, user: User, q: str | None, with_info: bool, limit: int, offset: int,
+               status: str | None = None, sort: str = "frequent") -> KanjiList:
     idx, info = _kanji_index(db, user), _kanji_info(db, user)
     # Kanji yang punya kartu tetap tampil walau belum muncul di soal mana pun
     chars = set(idx) | {c for c, i in info.items() if i.get("card_id")}
@@ -222,7 +264,12 @@ def list_kanji(db: Session, user: User, q: str | None, with_info: bool, limit: i
                    or _match(q, e.character, e.meaning_id, e.meaning_en, " ".join(e.onyomi + e.kunyomi))]
     if with_info:
         entries = [e for e in entries if e.meaning_id]
+    if status:
+        entries = [e for e in entries if e.status == status]
     entries.sort(key=lambda e: (-e.question_count, e.frequency or 9999, e.character))
+    if sort == "recent":
+        order = _card_created(db, user)
+        entries.sort(key=lambda e: order.get(e.card_id, 0) if e.card_id else 0, reverse=True)
     return KanjiList(items=entries[offset:offset + limit], total=len(entries), with_info=n_info,
                      attribution=kanji_ref.ATTRIBUTION)
 
@@ -264,7 +311,8 @@ def kanji_detail(db: Session, user: User, ch: str) -> KanjiDetail:
         questions=_questions(db, user, qids), grade=ref.get("g"), radical=rad,
         meanings_en=ref.get("en", []), kunyomi_plain=[kanji_ref.strip_kun(k) for k in ref.get("kun", [])],
         common_words=[{"word": w[0], "reading": w[1], "meaning_en": w[2]} for w in ref.get("w", [])],
-        same_radical=same, note=_note_out(note), attribution=kanji_ref.ATTRIBUTION, has_reference=bool(ref))
+        same_radical=same, note=_note_out(note), attribution=kanji_ref.ATTRIBUTION, has_reference=bool(ref),
+        collection=collection_service.collection_for(db, user, db.get(StudyCard, entry.card_id) if entry.card_id else None))
 
 
 def explain_kanji(db: Session, user: User, ch: str) -> KanjiDetail:

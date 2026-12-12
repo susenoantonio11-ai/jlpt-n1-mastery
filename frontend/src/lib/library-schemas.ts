@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cardCollectionSchema } from "./collect-schemas";
 
 export const libQuestionSchema = z.object({
   id: z.string(),
@@ -17,6 +18,9 @@ export const vocabEntrySchema = z.object({
   audio_count: z.number(),
   card_id: z.string().nullable(),
   origin: z.string(),
+  status: z.string().nullable().optional(),
+  pos: z.string().nullable().optional(),
+  jlpt: z.number().nullable().optional(),
 });
 export type VocabEntry = z.infer<typeof vocabEntrySchema>;
 
@@ -25,6 +29,9 @@ export const vocabListSchema = z.object({ items: z.array(vocabEntrySchema), tota
 export const vocabDetailSchema = vocabEntrySchema.extend({
   questions: z.array(libQuestionSchema),
   audios: z.array(z.object({ id: z.string(), title: z.string() })),
+  meanings_en: z.array(z.string()).default([]),
+  pos_label: z.string().nullable().optional(),
+  collection: cardCollectionSchema.nullable().optional(),
 });
 export type VocabDetail = z.infer<typeof vocabDetailSchema>;
 
@@ -40,6 +47,7 @@ export const kanjiEntrySchema = z.object({
   question_count: z.number(),
   card_id: z.string().nullable(),
   origin: z.string().nullable(),
+  status: z.string().nullable().optional(),
 });
 export type KanjiEntry = z.infer<typeof kanjiEntrySchema>;
 
@@ -80,6 +88,7 @@ export const kanjiDetailSchema = kanjiEntrySchema.extend({
   note: kanjiNoteSchema.nullable().optional(),
   attribution: z.string().default(""),
   has_reference: z.boolean().default(false),
+  collection: cardCollectionSchema.nullable().optional(),
 });
 export type KanjiDetail = z.infer<typeof kanjiDetailSchema>;
 

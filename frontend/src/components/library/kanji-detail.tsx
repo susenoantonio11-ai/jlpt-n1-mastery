@@ -21,6 +21,9 @@ import {
   Zap,
 } from "lucide-react";
 import { FuriganaText } from "@/components/questions/japanese-text";
+import { CollectZone } from "@/components/collect/collect-provider";
+import { CollectionPanel } from "@/components/collect/collection-panel";
+import { COLLECT_SAVED_EVENT } from "@/lib/collect-schemas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -124,6 +127,9 @@ export function KanjiDetailView() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- memuat detail kanji
     void load();
+    const on = () => void load();
+    window.addEventListener(COLLECT_SAVED_EVENT, on);
+    return () => window.removeEventListener(COLLECT_SAVED_EVENT, on);
   }, [load]);
 
   async function explain() {
@@ -330,6 +336,9 @@ export function KanjiDetailView() {
         </CardContent>
       </Card>
 
+      {k.collection && <CollectionPanel key={`${k.collection.card.id}-${k.collection.contexts.length}`} collection={k.collection} />}
+
+      <CollectZone source={{ module: "library", label: `Kanji Library ${k.character}` }}>
       <Tabs defaultValue="detail">
         <TabsList className="h-auto w-full justify-start gap-1 bg-transparent p-0">
           {[
@@ -523,6 +532,7 @@ export function KanjiDetailView() {
           </Section>
         </TabsContent>
       </Tabs>
+      </CollectZone>
 
       {note && (
         <div className="flex flex-wrap items-center gap-2 text-xs">

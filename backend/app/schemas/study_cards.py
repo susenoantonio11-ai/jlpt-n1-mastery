@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.models.enums import ContentOrigin, StudyCardKind
+from app.models.enums import CollectionStatus, ContentOrigin, StudyCardKind
 
 
 class CardIn(BaseModel):
@@ -28,6 +28,10 @@ class CardPatch(BaseModel):
     details: dict | None = None
     note: str | None = Field(default=None, max_length=2000)
     verified: bool | None = None  # True: user sudah mengecek isi kartu, origin jadi user
+    status: CollectionStatus | None = None
+    bookmarked: bool | None = None
+    difficulty: int | None = Field(default=None, ge=0, le=5)  # 0 = hapus tingkat kesulitan
+    tags: list[str] | None = Field(default=None, max_length=20)
 
 
 class CardSrs(BaseModel):
@@ -50,6 +54,11 @@ class CardOut(BaseModel):
     origin: ContentOrigin
     created_at: datetime
     srs: CardSrs | None
+    status: CollectionStatus = CollectionStatus.NEW
+    bookmarked: bool = False
+    difficulty: int | None = None
+    tags: list[str] = Field(default_factory=list)
+    context_count: int = 0
 
 
 class CardList(BaseModel):

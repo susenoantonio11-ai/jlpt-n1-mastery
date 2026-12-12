@@ -23,8 +23,14 @@ export const cardSchema = z.object({
       incorrect_count: z.number(),
     })
     .nullable(),
+  status: z.enum(["new", "learning", "familiar", "mastered"]).default("new"),
+  bookmarked: z.boolean().default(false),
+  difficulty: z.number().nullable().default(null),
+  tags: z.array(z.string()).default([]),
+  context_count: z.number().default(0),
 });
 export type StudyCard = z.infer<typeof cardSchema>;
+export type CollectionStatus = StudyCard["status"];
 
 export const cardListSchema = z.object({
   items: z.array(cardSchema),

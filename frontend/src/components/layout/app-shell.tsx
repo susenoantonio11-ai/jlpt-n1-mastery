@@ -2,6 +2,7 @@
 
 import { Suspense, useState, type ReactNode } from "react";
 import { Menu } from "lucide-react";
+import { CollectProvider } from "@/components/collect/collect-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
 
   return (
+    <CollectProvider>
     <div className="flex min-h-svh">
       <aside className="bg-sidebar border-sidebar-border sticky top-0 hidden h-svh w-64 shrink-0 flex-col gap-6 overflow-y-auto border-r px-3 py-5 lg:flex">
         <Brand />
@@ -67,5 +69,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
     </div>
+    </CollectProvider>
   );
 }
