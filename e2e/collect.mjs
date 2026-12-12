@@ -105,7 +105,7 @@ if (reading !== "しゅうい" || !en.includes("surroundings") || !idm || sent.t
 }
 await page.screenshot({ path: `${out}/c-02-modal-vocab.png`, fullPage: true });
 await page.click("[data-testid=collect-save]");
-await page.waitForSelector("text=周囲 disimpan ke Kosakata Library");
+await page.waitForSelector("text=周囲 disimpan ke Master Kotoba");
 pass(1, `周囲 tersimpan: hiragana ${reading}, arti Indonesia "${idm}", arti Inggris "${en}", kalimat sumber ikut tersimpan`);
 
 // TEST 2: 貫 -> kanji
@@ -153,7 +153,7 @@ await select(page, ZONE, "翻訳");
 await page.click("[data-testid=collect-vocab]");
 await page.waitForSelector("[data-testid=collect-ai-label]");
 await page.click("[data-testid=collect-save]");
-await page.waitForSelector("text=翻訳 disimpan ke Kosakata Library");
+await page.waitForSelector("text=翻訳 disimpan ke Master Kotoba");
 pass(4, "翻訳 tersimpan utuh ke Kosakata Library dan kanji 翻 tersimpan terpisah ke Kanji Library");
 
 // TEST 5 + 6: 周囲 lagi dari bacaan -> duplikat, tambah konteks
@@ -234,7 +234,7 @@ await mp.waitForSelector("[data-testid=collect-ai-label]");
 await mp.locator("[data-testid=collect-save]").scrollIntoViewIfNeeded();
 await mp.screenshot({ path: `${out}/c-08-mobile-modal.png` });
 await mp.tap("[data-testid=collect-save]");
-await mp.waitForSelector("text=信念 disimpan ke Kosakata Library");
+await mp.waitForSelector("text=信念 disimpan ke Master Kotoba");
 pass(7, `di HP (Pixel 7, ${vp.width}px) toolbar muncul di bawah seleksi dalam layar, tombol bisa di-tap, modal bisa disimpan`);
 await m.close();
 await browser.close();

@@ -269,7 +269,7 @@ export function CollectDialog({
     try {
       const out = await api("/collect", saveOutSchema, { method: "POST", body });
       window.dispatchEvent(new CustomEvent(COLLECT_SAVED_EVENT, { detail: out }));
-      const what = preview.kind === "kanji" ? "Kanji Library" : "Kosakata Library";
+      const what = preview.kind === "kanji" ? "Kanji Library" : "Master Kotoba";
       const msg = {
         create: `${out.card.term} disimpan ke ${what}`,
         update: `${out.card.term} diperbarui`,
@@ -300,7 +300,7 @@ export function CollectDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {mode === "explain" ? <Sparkles className="size-4" /> : kind === "kanji" ? <BookOpenText className="size-4" /> : <Languages className="size-4" />}
-            {mode === "explain" ? "Jelaskan dengan AI" : kind === "kanji" ? "Simpan ke Kanji Library" : "Simpan ke Kosakata Library"}
+            {mode === "explain" ? "Jelaskan dengan AI" : kind === "kanji" ? "Simpan ke Kanji Library" : "Simpan ke Master Kotoba"}
           </DialogTitle>
           <DialogDescription>
             Diseleksi dari {src}
@@ -608,7 +608,7 @@ export function CollectDialog({
           </Button>
           {!(dup && dupOpen) && (
             <Button disabled={!preview || saving} onClick={() => void save(dup ? "update" : "create")} data-testid="collect-save">
-              {saving ? "Menyimpan..." : dup ? "Perbarui entri" : preview?.kind === "kanji" ? "Simpan ke Kanji Library" : "Simpan ke Kosakata Library"}
+              {saving ? "Menyimpan..." : dup ? "Perbarui entri" : preview?.kind === "kanji" ? "Simpan ke Kanji Library" : "Simpan ke Master Kotoba"}
             </Button>
           )}
         </DialogFooter>

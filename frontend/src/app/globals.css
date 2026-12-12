@@ -238,6 +238,86 @@
   .auth-petal { display: none; }
 }
 
+/* ===== Halaman berlatar pemandangan (SceneBackdrop) =====
+   .manabi-glass: kartu kaca + topbar transparan. .manabi-momiji: token tema musim gugur. */
+.manabi-glass {
+  --card: rgb(255 250 248 / 0.82);
+}
+.dark .manabi-glass {
+  --card: rgb(30 26 30 / 0.84);
+}
+.manabi-glass .bg-card,
+.manabi-glass [role="tablist"] {
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+}
+.manabi-momiji {
+  --primary: #c62835;
+  --primary-foreground: #fff;
+  --ring: #c62835;
+  --foreground: #25334a;
+  --muted-foreground: #5d6475;
+  --border: rgb(255 255 255 / 0.82);
+  --muted: rgb(255 246 242 / 0.7);
+  /* Aksen biru bawaan halaman kosakata dipetakan ke merah MANABI tanpa mengubah komponen */
+  --color-blue-50: #fbe7e4;
+  --color-blue-100: #f9d6d0;
+  --color-blue-600: #c62835;
+  --color-blue-950: #3a1517;
+  color: var(--foreground);
+}
+.dark .manabi-momiji {
+  --primary: #e0475a;
+  --ring: #e0475a;
+  --foreground: #f4edf2;
+  --muted-foreground: #b1a8ad;
+  --border: rgb(255 255 255 / 0.1);
+  --muted: rgb(255 255 255 / 0.06);
+  --color-blue-600: #e0475a;
+}
+.manabi-momiji .bg-card {
+  border-color: rgb(255 255 255 / 0.82);
+  box-shadow: 0 14px 38px rgb(70 40 35 / 0.12);
+}
+/* Field tetap terbaca di atas pemandangan */
+.manabi-momiji [data-slot="input"],
+.manabi-momiji [data-slot="select-trigger"],
+.manabi-momiji select {
+  background-color: rgb(255 255 255 / 0.88);
+}
+.dark .manabi-momiji [data-slot="input"],
+.dark .manabi-momiji [data-slot="select-trigger"],
+.dark .manabi-momiji select {
+  background-color: rgb(30 26 30 / 0.82);
+}
+.dark .manabi-momiji .bg-card {
+  border-color: rgb(255 255 255 / 0.08);
+}
+.momiji-leaf {
+  position: absolute;
+  top: -48px;
+  opacity: 0;
+  filter: drop-shadow(0 2px 2px rgb(60 30 20 / 0.18));
+  will-change: transform, opacity;
+  animation: momiji-fall linear infinite;
+}
+.momiji-leaf svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@keyframes momiji-fall {
+  0% { transform: translate3d(0, -8vh, 0) rotate(0deg) scale(0.85); opacity: 0; }
+  9% { opacity: var(--leaf-op, 0.7); }
+  30% { transform: translate3d(var(--drift-a, 30px), 28vh, 0) rotate(115deg) scale(1); }
+  62% { transform: translate3d(var(--drift-b, -30px), 65vh, 0) rotate(255deg) scale(0.92); }
+  90% { opacity: var(--leaf-op, 0.7); }
+  100% { transform: translate3d(var(--drift-c, 20px), 112vh, 0) rotate(430deg) scale(0.82); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .momiji-leaf { animation: none !important; display: none; }
+}
+
 /* ===== Dashboard MANABI (sakura) =====
    Hanya berlaku di dalam .manabi-dash, jadi modul lain tidak berubah. */
 .manabi-dash {
@@ -271,7 +351,7 @@
   --series-correct: #9db4e0;
   --series-incorrect: #f4b7c5;
 }
-.manabi-dash [data-slot="card"] {
+.manabi-glass [data-slot="card"] {
   position: relative;
   overflow: hidden;
   border-radius: 18px;
@@ -281,12 +361,12 @@
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
 }
 /* Topbar transparan hanya saat dashboard tampil, agar pemandangan terlihat seperti mockup */
-body:has(.manabi-dash) .manabi-topbar {
+body:has(.manabi-glass) .manabi-topbar {
   background: transparent;
   border-bottom-color: transparent;
   backdrop-filter: none;
 }
-body:has(.manabi-dash) .manabi-topbar-pill {
+body:has(.manabi-glass) .manabi-topbar-pill {
   padding: 2px 6px;
   background: rgb(255 250 251 / 0.78);
   border: 1px solid rgb(255 255 255 / 0.85);
@@ -294,7 +374,7 @@ body:has(.manabi-dash) .manabi-topbar-pill {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
-.dark body:has(.manabi-dash) .manabi-topbar-pill {
+.dark body:has(.manabi-glass) .manabi-topbar-pill {
   background: rgb(30 29 39 / 0.75);
   border-color: rgb(255 255 255 / 0.08);
 }
@@ -307,7 +387,7 @@ body:has(.manabi-dash) .manabi-topbar-pill {
   mask-image: linear-gradient(to top, #000 30%, transparent);
   -webkit-mask-image: linear-gradient(to top, #000 30%, transparent);
 }
-.dark .manabi-dash [data-slot="card"] {
+.dark .manabi-glass [data-slot="card"] {
   border-color: rgb(255 255 255 / 0.08);
   box-shadow: 0 12px 34px rgb(0 0 0 / 0.22);
 }

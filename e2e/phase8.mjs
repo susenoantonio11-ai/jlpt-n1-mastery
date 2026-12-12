@@ -31,7 +31,7 @@ await page.waitForURL("**/dashboard");
 
 // Menu baru di sidebar
 await page.getByRole("link", { name: "Kanji Library" }).first().waitFor();
-await page.getByRole("link", { name: "Kosakata Library" }).first().waitFor();
+await page.getByRole("link", { name: "Master Kotoba" }).first().waitFor();
 step("menu Kanji Library dan Kosakata Library ada di sidebar");
 
 // 1. Folder + audio + transkrip

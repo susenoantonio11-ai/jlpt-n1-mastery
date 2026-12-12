@@ -36,7 +36,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/media", label: "Media Library", icon: FolderOpen, phase: 7, group: "konten", ready: true },
   { href: "/grammar", label: "Grammar Library", icon: BookOpenText, phase: 4, group: "konten", ready: true },
   { href: "/library/kanji", label: "Kanji Library", icon: SquareLibrary, phase: 8, group: "konten", ready: true },
-  { href: "/library/vocabulary", label: "Kosakata Library", icon: BookA, phase: 8, group: "konten", ready: true },
+  { href: "/library/vocabulary", label: "Master Kotoba", icon: BookA, phase: 8, group: "konten", ready: true },
   { href: "/analytics", label: "Analytics", icon: BarChart3, phase: 6, group: "evaluasi", ready: true },
   { href: "/planner", label: "Study Planner", icon: CalendarCheck, phase: 6, group: "evaluasi", ready: true },
   { href: "/settings", label: "Settings", icon: Settings, phase: 1, group: "akun" },

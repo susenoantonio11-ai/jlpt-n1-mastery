@@ -29,7 +29,7 @@ import { api } from "@/lib/api";
 import { CATEGORY_LABEL, MODE_LABEL, PLAN_KIND_LABEL } from "@/lib/labels";
 import { dashboardSchema, type Dashboard } from "@/lib/schemas";
 import { CategoryPerformance } from "./category-performance";
-import { SakuraBackdrop } from "./sakura-backdrop";
+import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { StatCard } from "./stat-card";
 import { WeeklyActivityChart } from "./weekly-activity-chart";
 
@@ -70,7 +70,7 @@ export function DashboardView() {
   if (loading && !data)
     return (
       <>
-        <SakuraBackdrop />
+        <SceneBackdrop theme="sakura" />
         <DashboardSkeleton />
       </>
     );
@@ -93,8 +93,8 @@ export function DashboardView() {
   const isEmpty = totals.total_answers === 0;
 
   return (
-    <div className="manabi-dash flex flex-col gap-6">
-      <SakuraBackdrop />
+    <div className="manabi-dash manabi-glass flex flex-col gap-6">
+      <SceneBackdrop theme="sakura" />
       <PageHeader
         accent
         title={`${greeting(data.timezone)}, ${data.display_name}`}

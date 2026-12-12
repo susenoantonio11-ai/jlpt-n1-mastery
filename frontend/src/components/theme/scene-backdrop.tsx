@@ -1,0 +1,66 @@
+import { SakuraPetals } from "@/components/auth/japan-scene";
+import { cn } from "@/lib/utils";
+import { MomijiLeaves } from "./momiji-leaves";
+
+/**
+ * Latar pemandangan MANABI yang bisa dipakai ulang di halaman mana pun.
+ *
+ * Cara pakai di sebuah halaman:
+ *   <div className="manabi-glass">            // kartu jadi kaca + topbar transparan
+ *     <SceneBackdrop theme="momiji" />        // atau "sakura"
+ *     ...konten...
+ *   </div>
+ *
+ * Menambah tema baru cukup dengan satu entri di THEMES (gambar di public/, posisi, lapisan
+ * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
+ * pointer-events none. Animasi mati saat prefers-reduced-motion.
+ */
+export type SceneTheme = "sakura" | "momiji";
+
+type ThemeConfig = {
+  image: string;
+  /** Kelas posisi/ukuran gambar (Tailwind). */
+  imageClass: string;
+  /** Lapisan pastel di atas gambar agar teks tetap terbaca (terang dan gelap). */
+  overlayClass: string;
+  base: string;
+  particles: "petals" | "leaves";
+  count: number;
+};
+
+const THEMES: Record<SceneTheme, ThemeConfig> = {
+  // Sakura: aset login, dicerminkan supaya Fuji dan pagoda tampil di atas dan area kabut
+  // (bekas kartu login) jatuh di kiri yang paling tertutup lapisan pastel.
+  sakura: {
+    image: "/auth/manabi-japan-background.webp",
+    imageClass: "-scale-x-100 bg-[length:auto_150%] bg-[58%_75%]",
+    overlayClass:
+      "bg-[linear-gradient(90deg,rgb(255_247_250/0.66)_0%,rgb(255_247_250/0.32)_40%,rgb(255_247_250/0.12)_100%),linear-gradient(180deg,rgb(255_247_250/0.06)_0%,rgb(255_247_250/0.18)_35%,rgb(255_247_250/0.5)_100%)] dark:bg-[linear-gradient(90deg,rgb(20_20_31/0.78),rgb(20_20_31/0.62)),linear-gradient(180deg,rgb(20_20_31/0.1),rgb(20_20_31/0.4))]",
+    base: "bg-[#f8edf2] dark:bg-[#17161d]",
+    particles: "petals",
+    count: 18,
+  },
+  // Momiji: ilustrasi musim gugur dari antonio (strip sidebar yang ikut tergambar sudah dipotong).
+  momiji: {
+    image: "/themes/momiji-background.webp",
+    imageClass: "bg-cover bg-[58%_center] md:bg-center",
+    overlayClass:
+      "bg-[linear-gradient(90deg,rgb(255_248_245/0.32),rgb(255_248_245/0.1)_52%,rgb(255_248_245/0.18)),linear-gradient(180deg,rgb(255_247_243/0.1),rgb(255_247_243/0.3))] dark:bg-[linear-gradient(90deg,rgb(22_17_20/0.8),rgb(22_17_20/0.64)),linear-gradient(180deg,rgb(22_17_20/0.1),rgb(22_17_20/0.4))]",
+    base: "bg-[#f6e8e3] dark:bg-[#1a1416]",
+    particles: "leaves",
+    count: 26,
+  },
+};
+
+export function SceneBackdrop({ theme }: { theme: SceneTheme }) {
+  const t = THEMES[theme];
+  return (
+    <div aria-hidden data-scene={theme} className={cn("pointer-events-none fixed inset-0 -z-10 overflow-hidden", t.base)}>
+      <div className={cn("absolute inset-0 bg-no-repeat", t.imageClass)} style={{ backgroundImage: `url(${t.image})` }} />
+      <div className={cn("absolute inset-0", t.overlayClass)} />
+      <div className="absolute inset-0 opacity-85 dark:opacity-35">
+        {t.particles === "petals" ? <SakuraPetals className="z-0" count={t.count} /> : <MomijiLeaves count={t.count} />}
+      </div>
+    </div>
+  );
+}
