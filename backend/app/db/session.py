@@ -5,7 +5,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 
-engine = create_engine(get_settings().database_url, pool_pre_ping=True)
+_s = get_settings()
+engine = create_engine(_s.database_url, pool_pre_ping=True, pool_size=_s.db_pool_size,
+                       max_overflow=_s.db_max_overflow, pool_recycle=_s.db_pool_recycle_seconds,
+                       connect_args={"connect_timeout": 10})
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

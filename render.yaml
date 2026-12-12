@@ -1,0 +1,32 @@
+# Render Blueprint untuk backend FastAPI (frontend di Vercel, database di Neon).
+# Dashboard Render > New > Blueprint > pilih repo ini. Nilai bertanda sync:false diisi manual di dashboard.
+services:
+  - type: web
+    name: jlpt-n1-api
+    runtime: docker
+    plan: free            # ganti ke starter (512 MB, tanpa sleep) bila cold start mengganggu
+    region: singapore     # terdekat ke Indonesia
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      # Aman karena PROXY_SHARED_SECRET wajib: hanya request dari Vercel (yang menimpa X-Forwarded-For) yang diterima
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      - key: WEB_CONCURRENCY
+        value: "1"        # rate limiter in-memory butuh satu proses
+      - key: AI_PROVIDER
+        value: none
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL       # connection string Neon (pooled), contoh postgresql://...neon.tech/neondb?sslmode=require
+        sync: false
+      - key: PROXY_SHARED_SECRET  # sama persis dengan yang diisi di Vercel
+        sync: false
+      - key: CORS_ORIGINS       # URL frontend, contoh https://jlpt-n1-mastery.vercel.app
+        sync: false

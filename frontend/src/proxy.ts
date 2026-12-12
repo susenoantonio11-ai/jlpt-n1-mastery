@@ -4,8 +4,23 @@ import { NextResponse, type NextRequest } from "next/server";
 // dilakukan backend FastAPI di setiap request API.
 const PUBLIC_PATHS = ["/login", "/register"];
 
+// Rahasia bersama dengan backend (server-only, JANGAN diberi prefix NEXT_PUBLIC_). Ditempelkan ke setiap
+// request /api/* yang diteruskan ke FastAPI lewat rewrites di next.config.ts, sehingga backend
+// menolak akses langsung yang tidak melewati frontend.
+const PROXY_SECRET_HEADER = "x-proxy-secret";
+
+function forwardApi(request: NextRequest) {
+  const headers = new Headers(request.headers);
+  headers.delete(PROXY_SECRET_HEADER); // jangan percaya nilai dari browser
+  const secret = process.env.PROXY_SHARED_SECRET;
+  if (secret) headers.set(PROXY_SECRET_HEADER, secret);
+  return NextResponse.next({ request: { headers } });
+}
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  if (pathname === "/api" || pathname.startsWith("/api/")) return forwardApi(request);
+
   const hasSession = request.cookies.has("jlpt_session");
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
@@ -22,6 +37,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/api/:path*",
     {
       source: "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|ico)$).*)",
       // Prefetch tidak di-redirect: halaman app tidak memuat data sensitif di payload RSC

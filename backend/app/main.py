@@ -1,4 +1,6 @@
+import hmac
 import logging
+import re
 import time
 import uuid
 
@@ -19,28 +21,51 @@ settings = get_settings()
 configure_logging(settings.debug)
 log = logging.getLogger("app")
 
+_docs = settings.api_docs_enabled
 app = FastAPI(title=settings.app_name, version=__version__,
-              docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+              docs_url="/api/docs" if _docs else None, redoc_url=None,
+              openapi_url="/api/openapi.json" if _docs else None)
 app.state.limiter = limiter
 app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+PROXY_SECRET_HEADER = "x-proxy-secret"
+# Health check boleh dipanggil langsung oleh platform hosting (Render/Docker) tanpa rahasia proxy
+PROXY_EXEMPT_PATHS = {f"{settings.api_v1_prefix}/health"}
+_proxy_secret = settings.proxy_shared_secret.get_secret_value().encode() if settings.proxy_shared_secret else None
+_RID_RE = re.compile(r"[^A-Za-z0-9_.-]")
+_max_body = settings.max_request_kb * 1024
+
+
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
 
 @app.middleware("http")
 async def request_context(request: Request, call_next):
+    if _proxy_secret is not None and request.url.path not in PROXY_EXEMPT_PATHS:
+        given = request.headers.get(PROXY_SECRET_HEADER, "").encode()
+        if not hmac.compare_digest(given, _proxy_secret):
+            return _error(403, "forbidden", "Akses langsung ke API tidak diizinkan")
     # Proteksi CSRF ringan: request mengubah data dari origin asing ditolak.
     origin = request.headers.get("origin")
     if request.method in UNSAFE_METHODS and origin and origin not in settings.cors_origins:
-        return JSONResponse(status_code=403, content={"error": {"code": "bad_origin", "message": "Origin tidak diizinkan"}})
-    rid = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+        return _error(403, "bad_origin", "Origin tidak diizinkan")
+    # Tolak body berukuran besar sebelum dibaca (endpoint upload Phase 3 akan punya batas sendiri)
+    length = request.headers.get("content-length")
+    if length and length.isdigit() and int(length) > _max_body:
+        return _error(413, "payload_too_large", "Ukuran request terlalu besar")
+    # Request id dari klien disaring agar tidak bisa menyisipkan baris palsu ke log
+    rid = _RID_RE.sub("", request.headers.get("x-request-id", ""))[:64] or uuid.uuid4().hex[:12]
     start = time.perf_counter()
     response = await call_next(request)
     response.headers["x-request-id"] = rid
     response.headers["x-content-type-options"] = "nosniff"
     response.headers["referrer-policy"] = "strict-origin-when-cross-origin"
+    if settings.environment == "production":
+        response.headers["strict-transport-security"] = "max-age=31536000; includeSubDomains"
     log.info("rid=%s %s %s -> %s %.1fms", rid, request.method, request.url.path, response.status_code,
              (time.perf_counter() - start) * 1000)
     return response
