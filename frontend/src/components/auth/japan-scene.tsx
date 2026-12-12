@@ -7,38 +7,43 @@ import { cn } from "@/lib/utils";
  * markup server dan klien identik dan tidak ada hydration mismatch.
  */
 
-const PETALS: { left: number; delay: number; dur: number; size: number; drift: number; mobile?: boolean }[] = [
-  { left: 4, delay: 0, dur: 13, size: 14, drift: 60, mobile: true },
-  { left: 12, delay: 4.5, dur: 16, size: 10, drift: -40 },
-  { left: 21, delay: 2, dur: 14, size: 12, drift: 70, mobile: true },
-  { left: 30, delay: 7, dur: 18, size: 9, drift: 30 },
-  { left: 38, delay: 1, dur: 15, size: 13, drift: -60, mobile: true },
-  { left: 47, delay: 9, dur: 17, size: 11, drift: 50 },
-  { left: 55, delay: 3.5, dur: 14, size: 15, drift: -30, mobile: true },
-  { left: 63, delay: 6, dur: 19, size: 9, drift: 80 },
-  { left: 71, delay: 0.8, dur: 16, size: 12, drift: -50, mobile: true },
-  { left: 79, delay: 8, dur: 15, size: 10, drift: 40 },
-  { left: 87, delay: 5, dur: 17, size: 13, drift: -70, mobile: true },
-  { left: 95, delay: 10.5, dur: 14, size: 9, drift: 30 },
-];
+// Generator acak deterministik (LCG) agar markup server dan klien identik (tanpa hydration mismatch),
+// tapi posisi, ukuran, kecepatan, arah drift, dan opasitas tiap kelopak tetap bervariasi.
+function seeded(seed: number) {
+  let x = seed;
+  return () => {
+    x = (x * 1664525 + 1013904223) % 4294967296;
+    return x / 4294967296;
+  };
+}
+type Petal = { left: number; delay: number; dur: number; size: number; drift: number; opacity: number };
+const PETALS: Petal[] = (() => {
+  const r = seeded(20261212);
+  return Array.from({ length: 22 }, (_, i) => ({
+    // sebar merata per lajur + jitter supaya tidak menumpuk
+    left: Math.round(((i + r()) / 22) * 1000) / 10,
+    delay: Math.round(r() * 260) / 10,
+    dur: 13 + Math.round(r() * 150) / 10,
+    size: 9 + Math.round(r() * 10),
+    drift: Math.round(-65 + r() * 130),
+    opacity: Math.round((0.45 + r() * 0.4) * 100) / 100,
+  }));
+})();
 
-const PARTICLES: { left: number; top: number; size: number; delay: number; dur: number }[] = [
-  { left: 18, top: 30, size: 10, delay: 0, dur: 6 },
-  { left: 33, top: 58, size: 7, delay: 1.5, dur: 7 },
-  { left: 46, top: 22, size: 12, delay: 3, dur: 8 },
-  { left: 58, top: 70, size: 8, delay: 0.7, dur: 6.5 },
-  { left: 8, top: 64, size: 9, delay: 2.2, dur: 7.5 },
-  { left: 52, top: 44, size: 6, delay: 4, dur: 6 },
-];
-
-/** Kelopak sakura yang jatuh. Dekoratif saja: aria-hidden + pointer-events none. */
-export function SakuraPetals({ className }: { className?: string }) {
+/**
+ * Kelopak sakura jatuh. Dekoratif saja: aria-hidden + pointer-events none, mati saat
+ * prefers-reduced-motion. `count` = jumlah di desktop. Di layar < md hanya separuhnya
+ * (mis. 22 -> 11) agar ringan di HP.
+ */
+export function SakuraPetals({ className, count = 22 }: { className?: string; count?: number }) {
+  const list = PETALS.slice(0, Math.min(count, PETALS.length));
   return (
     <div aria-hidden className={cn("pointer-events-none absolute inset-0 z-20 overflow-hidden", className)}>
-      {PETALS.map((p, i) => (
+      {list.map((p, i) => (
         <span
           key={i}
-          className={cn("auth-petal", !p.mobile && "hidden md:block")}
+          // selang-seling: kelopak genap tampil di semua layar, ganjil hanya md ke atas
+          className={cn("auth-petal", i % 2 === 1 && "hidden md:block")}
           style={
             {
               left: `${p.left}%`,
@@ -47,6 +52,7 @@ export function SakuraPetals({ className }: { className?: string }) {
               animationDuration: `${p.dur}s`,
               animationDelay: `-${p.delay}s`,
               "--drift": `${p.drift}px`,
+              "--petal-op": p.opacity,
             } as CSSProperties
           }
         />
@@ -55,58 +61,30 @@ export function SakuraPetals({ className }: { className?: string }) {
   );
 }
 
-/** Partikel cahaya lembut + cahaya lentera yang berdenyut pelan. */
-export function SceneLights({ className }: { className?: string }) {
-  return (
-    <div aria-hidden className={cn("pointer-events-none absolute inset-0", className)}>
-      {/* Cahaya hangat di sekitar lentera kertas pada pemandangan (kiri atas) */}
-      <div
-        className="auth-glow absolute rounded-full"
-        style={{
-          left: "30%",
-          top: "16%",
-          width: "26%",
-          aspectRatio: "1",
-          background: "radial-gradient(circle, rgb(255 214 150 / 0.55) 0%, rgb(255 200 140 / 0) 65%)",
-        }}
-      />
-      {PARTICLES.map((p, i) => (
-        <span
-          key={i}
-          className="auth-particle"
-          style={{
-            left: `${p.left}%`,
-            top: `${p.top}%`,
-            width: p.size,
-            height: p.size,
-            animationDelay: `-${p.delay}s`,
-            animationDuration: `${p.dur}s`,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
-/** Peribahasa 継続は力なり dengan terjemahan Indonesia dan Inggris (gaya slogan MANABI). */
+/** Slogan 継続は力なり dengan terjemahan Indonesia dan Inggris (kiri bawah halaman login). */
 export function Proverb({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
-    <figure className={cn("text-white", className)}>
+    <figure className={cn("text-white [text-shadow:0_2px_9px_rgb(27_24_35/0.55)]", className)}>
       <blockquote>
         <p
           lang="ja"
           className={cn(
-            "auth-serif mb-[7px] font-bold tracking-[2px] drop-shadow-[0_2px_10px_rgb(25_27_39/0.45)]",
-            compact ? "text-[29px]" : "text-[clamp(30px,3.5vw,46px)]",
+            "auth-serif mb-[7px] font-bold tracking-[2px]",
+            compact ? "text-[22px]" : "text-[clamp(30px,3.1vw,48px)]",
           )}
-          style={{ lineHeight: 1.3 }}
+          style={{ lineHeight: 1.2 }}
         >
           継続は力なり
         </p>
       </blockquote>
-      <figcaption className="text-sm leading-[1.7] font-medium">
+      <figcaption
+        className={cn(
+          "border-l-[3px] border-[#C62835] pl-3 leading-normal font-medium",
+          compact ? "text-[11px]" : "text-[15px]",
+        )}
+      >
         <span className="block">Konsistensi adalah Kekuatan.</span>
-        <span className="block opacity-85">Consistency is Power.</span>
+        <span className="block italic">Consistency is Power.</span>
       </figcaption>
     </figure>
   );
