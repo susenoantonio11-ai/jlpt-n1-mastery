@@ -23,8 +23,8 @@ export type NavItem = {
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, phase: 1, group: "belajar" },
-  { href: "/practice", label: "Practice Center", icon: NotebookPen, phase: 5, group: "belajar" },
-  { href: "/mock-exam", label: "Mock Examination", icon: Timer, phase: 5, group: "belajar" },
+  { href: "/practice", label: "Practice Center", icon: NotebookPen, phase: 5, group: "belajar", ready: true },
+  { href: "/mock-exam", label: "Mock Examination", icon: Timer, phase: 5, group: "belajar", ready: true },
   { href: "/tutor", label: "AI Tutor", icon: Bot, phase: 4, group: "belajar", ready: true },
   { href: "/questions", label: "Question Bank", icon: Library, phase: 2, group: "konten", ready: true },
   { href: "/import", label: "Document Import", icon: FileUp, phase: 3, group: "konten", ready: true },
