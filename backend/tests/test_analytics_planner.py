@@ -14,11 +14,12 @@ def _today() -> date:
     return datetime.now(UTC).astimezone(ZoneInfo("Asia/Jakarta")).date()
 
 
-def _answer_session(client, mode="learning", count=10, wrong_first=True):
+def _answer_session(client, wrong_qid=None, mode="learning", count=10):
+    # Urutan soal di sesi acak, jadi soal yang dijawab salah dipilih lewat id agar test deterministik
     s = client.post(f"{P}/sessions", json={"mode": mode, "count": count}).json()
-    for i, it in enumerate(s["items"]):
+    for it in s["items"]:
         s = client.post(f"{P}/sessions/{s['id']}/answers",
-                        json={"question_id": it["question_id"], "option_id": _opt(it, 2 if (wrong_first and i == 0) else 1),
+                        json={"question_id": it["question_id"], "option_id": _opt(it, 2 if it["question_id"] == wrong_qid else 1),
                               "time_spent_ms": 8000}).json()
     return s
 
@@ -38,9 +39,9 @@ def test_analytics_empty(client):
 
 def test_analytics_counts_answers(client):
     register(client)
-    _make(client, 3, category="grammar")
-    _answer_session(client)
-    _answer_session(client)  # soal yang sama dijawab dua kali, soal pertama salah dua kali
+    ids = _make(client, 3, category="grammar")
+    _answer_session(client, ids[0])
+    _answer_session(client, ids[0])  # tiap soal dijawab dua kali, ids[0] salah dua kali
     a = client.get("/api/v1/analytics?range_days=7").json()
     assert a["total_answered"] == 6 and a["total_correct"] == 4
     assert a["daily"][-1]["answered"] == 6 and a["active_days"] == 1
@@ -83,8 +84,8 @@ def test_planner_create_and_progress(client):
     assert me["settings"]["daily_question_target"] == 20
 
     # progres dihitung dari jawaban hari ini
-    _make(client, 3, category="grammar")
-    _answer_session(client)
+    ids = _make(client, 3, category="grammar")
+    _answer_session(client, ids[0])
     todays = [i for i in client.get(f"/api/v1/planner?start={today.isoformat()}&days=1").json()["items"]]
     cat_item = next((i for i in todays if i["kind"] == "grammar"), None)
     if cat_item:
