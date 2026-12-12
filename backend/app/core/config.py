@@ -49,15 +49,21 @@ class Settings(BaseSettings):
     rate_limit_default: str = "120/minute"
     rate_limit_auth: str = "10/minute"
 
-    # AI provider (Phase 3 dan 4). Kosong = provider belum dikonfigurasi.
-    ai_provider: Literal["none", "anthropic", "mock"] = "none"
-    ai_model: str = "claude-opus-5-5"
+    # AI provider (Phase 3 dan 4).
+    # auto = pakai Gemini bila GEMINI_API_KEY ada, lalu Anthropic bila ANTHROPIC_API_KEY ada, selain itu none.
+    # mock = provider tiruan deterministik untuk test dan demo lokal (tidak memanggil jaringan).
+    ai_provider: Literal["auto", "none", "gemini", "anthropic", "mock"] = "auto"
+    ai_model: str | None = None  # kosong = default per provider
+    ai_fallback_model: str | None = None  # dipakai bila model utama kena rate limit (429)
+    ai_timeout_seconds: int = 120
+    gemini_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
 
-    # Storage (Phase 3)
-    storage_backend: Literal["local", "s3"] = "local"
+    # Storage (Phase 3). auto = vercel_blob bila BLOB_STORE_ID/BLOB_READ_WRITE_TOKEN tersedia, selain itu local.
+    storage_backend: Literal["auto", "local", "vercel_blob"] = "auto"
     storage_local_dir: str = "./storage"
     max_upload_mb: int = 25
+    max_pages_per_document: int = 60
 
     @field_validator("database_url")
     @classmethod
@@ -80,6 +86,28 @@ class Settings(BaseSettings):
             else:
                 v = [o for o in (x.strip() for x in v.split(",")) if o]
         return [o.rstrip("/") for o in v]
+
+    @property
+    def resolved_ai_provider(self) -> str:
+        if self.ai_provider != "auto":
+            return self.ai_provider
+        if self.gemini_api_key and self.gemini_api_key.get_secret_value().strip():
+            return "gemini"
+        if self.anthropic_api_key and self.anthropic_api_key.get_secret_value().strip():
+            return "anthropic"
+        return "none"
+
+    @property
+    def resolved_storage_backend(self) -> str:
+        if self.storage_backend != "auto":
+            return self.storage_backend
+        import os
+        if os.environ.get("BLOB_READ_WRITE_TOKEN") or os.environ.get("BLOB_STORE_ID"):
+            return "vercel_blob"
+        # Di Vercel disk function bersifat sementara: tanpa Blob, upload tidak boleh disimpan ke disk lokal
+        if os.environ.get("VERCEL"):
+            return "unavailable"
+        return "local"
 
     @property
     def api_docs_enabled(self) -> bool:

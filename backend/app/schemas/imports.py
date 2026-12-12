@@ -1,0 +1,159 @@
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.models.enums import AnswerOrigin, Category, DocumentStatus, JobStatus, ReviewStatus
+
+
+class ImportConfig(BaseModel):
+    upload_mode: Literal["direct", "blob", "unavailable"]
+    max_upload_mb: int
+    max_pages: int
+    accepted_extensions: list[str]
+    ai_provider: str
+    ai_model: str | None
+    ai_configured: bool
+    ai_data_notice: str | None
+
+
+class BlobRegisterIn(BaseModel):
+    pathname: str = Field(min_length=1, max_length=512)
+    filename: str = Field(min_length=1, max_length=255)
+
+
+class JobBrief(BaseModel):
+    id: uuid.UUID
+    status: JobStatus
+    progress_pct: int
+    engine: str
+    total_units: int
+    done_units: int
+    candidates: int
+    approved: int
+    rejected: int
+    pending: int
+    error_message: str | None
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class DocumentOut(BaseModel):
+    id: uuid.UUID
+    original_filename: str
+    mime_type: str
+    size_bytes: int
+    page_count: int | None
+    status: DocumentStatus
+    created_at: datetime
+    duplicate: bool = False
+    latest_job: JobBrief | None = None
+    questions_saved: int = 0
+
+
+class StartJobIn(BaseModel):
+    rights_confirmed: bool
+    use_ai: bool = True
+    ai_consent: bool = False
+
+    @model_validator(mode="after")
+    def _check(self):
+        if not self.rights_confirmed:
+            raise ValueError("Konfirmasi bahwa kamu berhak memakai materi ini untuk belajar")
+        return self
+
+
+class UnitOut(BaseModel):
+    index: int
+    kind: str
+    pages: list[int]
+    status: str
+    error: str | None
+    questions: int
+    method: str | None
+
+
+class JobOut(JobBrief):
+    document_id: uuid.UUID
+    document_filename: str
+    units: list[UnitOut]
+    warnings: list[str]
+    answer_key_found: int
+    llm_provider: str | None
+    llm_model: str | None
+    retry_after_seconds: int | None = None
+    last_error_code: str | None = None
+
+
+class CandidateData(BaseModel):
+    """Isi kandidat soal yang bisa diedit di layar review."""
+    category: Category
+    question_type: str | None = Field(default=None, max_length=48)
+    prompt_ja: str | None = Field(default=None, max_length=1000)
+    passage_ja: str | None = Field(default=None, max_length=20000)
+    stem_ja: str = Field(min_length=1, max_length=4000)
+    target_text: str | None = Field(default=None, max_length=64)
+    options: list[str] = Field(min_length=2, max_length=6)
+    correct_position: int | None = None
+    answer_confirmed: bool = False
+    explanation: str | None = Field(default=None, max_length=20000)
+    difficulty: int = Field(default=3, ge=1, le=5)
+
+    @field_validator("options")
+    @classmethod
+    def _opts(cls, v: list[str]) -> list[str]:
+        v = [o.strip() for o in v]
+        if any(not o for o in v):
+            raise ValueError("Pilihan jawaban tidak boleh kosong")
+        if len(set(v)) != len(v):
+            raise ValueError("Pilihan jawaban tidak boleh ada yang sama")
+        return v
+
+    @model_validator(mode="after")
+    def _pos(self):
+        if self.correct_position is not None and not 1 <= self.correct_position <= len(self.options):
+            raise ValueError("Posisi jawaban di luar jumlah pilihan")
+        if self.answer_confirmed and self.correct_position is None:
+            raise ValueError("Pilih jawaban dulu sebelum mengonfirmasi")
+        return self
+
+
+class CandidateOut(BaseModel):
+    id: uuid.UUID
+    sequence_no: int
+    number: str | None
+    section: str | None
+    page: int | None
+    source_excerpt: str
+    data: CandidateData | None
+    raw: dict
+    invalid_reason: str | None
+    answer_source: str
+    answer_origin: AnswerOrigin
+    answer_evidence: str | None
+    confidence: float | None
+    uncertain_spans: list[str]
+    review_status: ReviewStatus
+    question_id: uuid.UUID | None
+    edited: bool
+    duplicate_question_id: uuid.UUID | None
+
+
+class CandidateList(BaseModel):
+    items: list[CandidateOut]
+
+
+class ApproveIn(BaseModel):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+    tags: list[str] = Field(default_factory=list, max_length=10)
+
+
+class ApproveOut(BaseModel):
+    approved: int
+    question_ids: list[uuid.UUID]
+    skipped: list[dict]
+
+
+class RejectIn(BaseModel):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=200)

@@ -1,0 +1,610 @@
+"""Pipeline import dokumen: upload -> ekstraksi -> deteksi/strukturisasi AI -> review manusia -> bank soal.
+
+Desain untuk serverless (Vercel Function, tanpa disk permanen dan tanpa worker):
+- Pekerjaan dipecah menjadi unit (halaman/potongan teks). Klien memanggil POST /imports/jobs/{id}/step
+  berulang kali. Setiap panggilan memproses unit sebanyak mungkin dalam anggaran waktu, menyimpan hasil,
+  lalu kembali. Bila tab ditutup, job berhenti dan bisa dilanjutkan kapan saja.
+- Lease sederhana di job.meta mencegah dua panggilan memproses job yang sama bersamaan.
+- Batas pemakaian AI (429) tidak menggagalkan job: unit tetap pending dan klien diminta menunggu.
+"""
+import logging
+import time
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from fastapi import HTTPException
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
+
+from app.ai.extraction import (
+    PROMPT_VERSION, SYSTEM_PROMPT, DetectedQuestion, ExtractionResult, user_prompt_for_scan, user_prompt_for_text,
+)
+from app.ai.providers import Attachment, LLMProviderError, get_provider
+from app.core.config import get_settings
+from app.models import Document, ExtractedQuestion, ExtractionJob, Question, QuestionOption, User
+from app.models.enums import (
+    AnswerOrigin, ContentOrigin, DocumentStatus, ExplanationKind, JobStatus, ReviewStatus, SourceType,
+    VerificationStatus,
+)
+from app.schemas.imports import (
+    ApproveOut, CandidateData, CandidateOut, DocumentOut, ImportConfig, JobBrief, JobOut, UnitOut,
+)
+from app.schemas.questions import QuestionIn
+from app.services import audit, question_service
+from app.services.document_reader import (
+    ALLOWED_EXT, MIME_BY_EXT, DocumentReadError, Unit, ext_of, page_pdf_bytes, read_units, sniff_mime,
+)
+from app.services.rule_extractor import extract as rule_extract
+from app.services.storage import StorageError, get_storage, sha256, tmp_cache_path, user_prefix
+
+log = logging.getLogger("app.imports")
+STEP_TIME_BUDGET_S = 150  # jangan mulai unit baru setelah ini (maxDuration function 300 dtk)
+LEASE_S = 280
+ACTIVE = {JobStatus.QUEUED, JobStatus.EXTRACTING, JobStatus.DETECTING, JobStatus.STRUCTURING}
+AI_NOTICE = {
+    "gemini": ("Teks dan gambar dokumen dikirim ke Google Gemini API untuk diekstrak. Pada free tier, Google "
+               "dapat memakai data ini untuk meningkatkan produknya. Jangan upload dokumen berisi data pribadi."),
+    "anthropic": "Teks dan gambar dokumen dikirim ke Anthropic Claude API untuk diekstrak.",
+    "mock": "Mode uji: AI tiruan, tidak ada data yang dikirim keluar.",
+}
+
+
+def _err(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status, detail={"code": code, "message": message})
+
+
+# ------------------------------------------------------------------ config & upload
+
+def config() -> ImportConfig:
+    s = get_settings()
+    prov = s.resolved_ai_provider
+    model = None if prov == "none" else get_provider().model
+    return ImportConfig(
+        upload_mode={"vercel_blob": "blob", "local": "direct"}.get(s.resolved_storage_backend, "unavailable"),
+        max_upload_mb=s.max_upload_mb, max_pages=s.max_pages_per_document,
+        accepted_extensions=list(ALLOWED_EXT), ai_provider=prov, ai_model=model,
+        ai_configured=prov != "none", ai_data_notice=AI_NOTICE.get(prov),
+    )
+
+
+def _register(db: Session, user: User, filename: str, data: bytes, key: str | None, backend: str) -> tuple[Document, bool]:
+    s = get_settings()
+    if len(data) == 0:
+        raise _err(422, "empty_file", "File kosong")
+    if len(data) > s.max_upload_mb * 1024 * 1024:
+        raise _err(413, "file_too_large", f"Ukuran file maksimal {s.max_upload_mb} MB")
+    if ext_of(filename) not in ALLOWED_EXT:
+        raise _err(422, "unsupported_type", "Format tidak didukung. Gunakan PDF, DOCX, DOC, PPTX, TXT, JPG, atau PNG.")
+    try:
+        mime = sniff_mime(data, filename)
+    except DocumentReadError as e:
+        raise _err(422, "unsupported_type", str(e)) from e
+    digest = sha256(data)
+    storage = get_storage(backend)
+    existing = db.scalar(select(Document).where(Document.owner_id == user.id, Document.sha256 == digest))
+    if existing is not None and existing.deleted_at is None:
+        if key:  # file kembar yang baru diupload ke Blob tidak dipakai
+            storage.delete(key)
+        return existing, True
+    if key is None:
+        key = storage.put(user.id, filename, data)
+    if existing is not None:  # pernah dihapus: hidupkan lagi baris lama (unik per owner+sha256)
+        existing.deleted_at = None
+        existing.storage_key, existing.storage_backend = key, backend
+        existing.original_filename, existing.mime_type, existing.size_bytes = filename[:255], mime, len(data)
+        existing.status = DocumentStatus.UPLOADED
+        existing.created_at = datetime.now(UTC)
+        doc = existing
+    else:
+        doc = Document(owner_id=user.id, original_filename=filename[:255], mime_type=mime, size_bytes=len(data),
+                       sha256=digest, storage_key=key, storage_backend=backend, status=DocumentStatus.UPLOADED)
+        db.add(doc)
+    db.flush()
+    audit.record(db, "document.uploaded", user.id, "document", str(doc.id), meta={"size": len(data), "mime": mime})
+    return doc, False
+
+
+def upload_direct(db: Session, user: User, filename: str, data: bytes) -> tuple[Document, bool]:
+    if get_settings().resolved_storage_backend == "unavailable":
+        raise _err(503, "storage_not_configured", "Penyimpanan file (Vercel Blob) belum terhubung ke server API")
+    if get_settings().resolved_storage_backend != "local":
+        raise _err(400, "use_blob_upload", "Server memakai Vercel Blob. Upload lewat jalur client upload.")
+    return _register(db, user, filename, data, None, "local")
+
+
+def register_blob(db: Session, user: User, pathname: str, filename: str) -> tuple[Document, bool]:
+    if get_settings().resolved_storage_backend != "vercel_blob":
+        raise _err(400, "blob_disabled", "Vercel Blob belum dikonfigurasi di server")
+    # File hanya boleh berasal dari folder milik user ini (token upload dibuat dengan prefix tersebut)
+    if not pathname.startswith(user_prefix(user.id)) or ".." in pathname:
+        raise _err(403, "forbidden", "File bukan milik akun ini")
+    storage = get_storage("vercel_blob")
+    try:
+        data = storage.get(pathname)
+    except StorageError as e:
+        raise _err(404, "blob_not_found", "File upload tidak ditemukan. Ulangi upload.") from e
+    try:
+        return _register(db, user, filename, data, pathname, "vercel_blob")
+    except HTTPException:
+        storage.delete(pathname)
+        raise
+
+
+def _load_bytes(doc: Document) -> bytes:
+    cache = tmp_cache_path(doc.storage_key)
+    if cache.exists():
+        return cache.read_bytes()
+    try:
+        data = get_storage(doc.storage_backend).get(doc.storage_key)
+    except StorageError as e:
+        raise _err(410, "file_missing", "File dokumen tidak ditemukan di storage") from e
+    try:
+        cache.write_bytes(data)
+    except OSError:
+        pass
+    return data
+
+
+def own_document(db: Session, user: User, doc_id: uuid.UUID) -> Document:
+    doc = db.get(Document, doc_id)
+    if doc is None or doc.owner_id != user.id or doc.deleted_at is not None:
+        raise _err(404, "not_found", "Dokumen tidak ditemukan")
+    return doc
+
+
+def document_file(db: Session, user: User, doc_id: uuid.UUID) -> tuple[Document, bytes]:
+    doc = own_document(db, user, doc_id)
+    return doc, _load_bytes(doc)
+
+
+def delete_document(db: Session, user: User, doc_id: uuid.UUID) -> None:
+    doc = own_document(db, user, doc_id)
+    for job in db.scalars(select(ExtractionJob).where(ExtractionJob.document_id == doc.id, ExtractionJob.status.in_(ACTIVE))):
+        job.status = JobStatus.CANCELLED
+    doc.deleted_at = datetime.now(UTC)
+    get_storage(doc.storage_backend).delete(doc.storage_key)
+    audit.record(db, "document.deleted", user.id, "document", str(doc.id))
+
+
+# ------------------------------------------------------------------ ringkasan
+
+def _units(job: ExtractionJob) -> list[dict]:
+    return list(job.pages or [])
+
+
+def _counts(db: Session, job_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, int]]:
+    out: dict[uuid.UUID, dict[str, int]] = {}
+    if not job_ids:
+        return out
+    for jid, st, n in db.execute(select(ExtractedQuestion.job_id, ExtractedQuestion.review_status, func.count())
+                                 .where(ExtractedQuestion.job_id.in_(job_ids))
+                                 .group_by(ExtractedQuestion.job_id, ExtractedQuestion.review_status)):
+        out.setdefault(jid, {})[st.value] = n
+    return out
+
+
+def job_brief(job: ExtractionJob, counts: dict[str, int]) -> JobBrief:
+    units = _units(job)
+    return JobBrief(
+        id=job.id, status=job.status, progress_pct=job.progress_pct, engine=job.engine, total_units=len(units),
+        done_units=sum(1 for u in units if u["status"] in ("done", "failed", "skipped")),
+        candidates=sum(counts.values()), approved=counts.get("approved", 0), rejected=counts.get("rejected", 0),
+        pending=counts.get("pending", 0), error_message=job.error_message, created_at=job.created_at,
+        finished_at=job.finished_at,
+    )
+
+
+def list_documents(db: Session, user: User) -> list[DocumentOut]:
+    docs = list(db.scalars(select(Document).where(Document.owner_id == user.id, Document.deleted_at.is_(None))
+                           .order_by(Document.created_at.desc()).limit(200)))
+    if not docs:
+        return []
+    jobs = list(db.scalars(select(ExtractionJob).where(ExtractionJob.document_id.in_([d.id for d in docs]))
+                           .order_by(ExtractionJob.created_at.desc())))
+    latest: dict[uuid.UUID, ExtractionJob] = {}
+    for j in jobs:
+        latest.setdefault(j.document_id, j)
+    counts = _counts(db, [j.id for j in latest.values()])
+    saved = dict(db.execute(select(Question.source_document_id, func.count()).where(
+        Question.source_document_id.in_([d.id for d in docs]), Question.deleted_at.is_(None),
+        Question.owner_id == user.id).group_by(Question.source_document_id)).all())
+    return [DocumentOut(id=d.id, original_filename=d.original_filename, mime_type=d.mime_type, size_bytes=d.size_bytes,
+                        page_count=d.page_count, status=d.status, created_at=d.created_at,
+                        latest_job=job_brief(latest[d.id], counts.get(latest[d.id].id, {})) if d.id in latest else None,
+                        questions_saved=saved.get(d.id, 0))
+            for d in docs]
+
+
+def document_out(db: Session, user: User, doc: Document, duplicate: bool = False) -> DocumentOut:
+    for d in list_documents(db, user):
+        if d.id == doc.id:
+            d.duplicate = duplicate
+            return d
+    raise _err(404, "not_found", "Dokumen tidak ditemukan")
+
+
+def own_job(db: Session, user: User, job_id: uuid.UUID) -> tuple[ExtractionJob, Document]:
+    row = db.execute(select(ExtractionJob, Document).join(Document, Document.id == ExtractionJob.document_id)
+                     .where(ExtractionJob.id == job_id, Document.owner_id == user.id)).first()
+    if row is None:
+        raise _err(404, "not_found", "Proses import tidak ditemukan")
+    return row[0], row[1]
+
+
+def job_out(db: Session, job: ExtractionJob, doc: Document) -> JobOut:
+    b = job_brief(job, _counts(db, [job.id]).get(job.id, {}))
+    meta = job.meta or {}
+    return JobOut(**b.model_dump(), document_id=doc.id, document_filename=doc.original_filename,
+                  units=[UnitOut(**{k: u.get(k) for k in UnitOut.model_fields}) for u in _units(job)],
+                  warnings=meta.get("warnings", []), answer_key_found=len(meta.get("answer_key", [])),
+                  llm_provider=job.llm_provider, llm_model=job.llm_model,
+                  retry_after_seconds=meta.get("retry_after_seconds"), last_error_code=meta.get("last_error_code"))
+
+
+# ------------------------------------------------------------------ job
+
+def start_job(db: Session, user: User, doc_id: uuid.UUID, *, use_ai: bool, ai_consent: bool) -> ExtractionJob:
+    doc = own_document(db, user, doc_id)
+    active = db.scalar(select(ExtractionJob).where(ExtractionJob.document_id == doc.id, ExtractionJob.status.in_(ACTIVE)))
+    if active is not None:
+        return active
+    s = get_settings()
+    engine = "ai" if use_ai and s.resolved_ai_provider != "none" else "rule"
+    if engine == "ai" and not ai_consent:
+        raise _err(422, "ai_consent_required", "Setujui pengiriman isi dokumen ke layanan AI, atau pilih mode tanpa AI")
+    data = _load_bytes(doc)
+    try:
+        units, page_count, warnings = read_units(data, doc.mime_type, s.max_pages_per_document)
+    except DocumentReadError as e:
+        doc.status = DocumentStatus.FAILED
+        raise _err(422, "unreadable", str(e)) from e
+    if not units:
+        raise _err(422, "empty_document", "Tidak ada teks yang bisa dibaca dari dokumen ini")
+    if engine == "rule":
+        for u in units:
+            if u.kind == "scan":
+                u.status, u.error = "skipped", "Halaman berupa gambar/scan butuh AI (OCR) yang belum aktif"
+        if all(u.status == "skipped" for u in units):
+            raise _err(422, "needs_ai", "Dokumen ini berupa gambar/scan. OCR membutuhkan AI. Aktifkan AI dulu.")
+        warnings.append("Mode tanpa AI: soal dideteksi dari pola teks. Hasil wajib diperiksa.")
+    doc.page_count = page_count
+    doc.rights_confirmed = True
+    doc.status = DocumentStatus.PROCESSING
+    prov = get_provider() if engine == "ai" else None
+    job = ExtractionJob(
+        document_id=doc.id, status=JobStatus.EXTRACTING, engine=engine, cursor=0,
+        pages=[u.to_dict() for u in units], meta={"warnings": warnings, "answer_key": []},
+        raw_text="\n\n".join(u.text for u in units if u.kind == "text")[:500_000],
+        ocr_engine=("llm_vision" if prov else None), llm_provider=prov.name if prov else None,
+        llm_model=prov.model if prov else None, prompt_version=PROMPT_VERSION if prov else "rule-v1",
+        started_at=datetime.now(UTC),
+    )
+    db.add(job)
+    db.flush()
+    audit.record(db, "import.started", user.id, "extraction_job", str(job.id), meta={"engine": engine, "units": len(units)})
+    return job
+
+
+def cancel_job(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
+    job, doc = own_job(db, user, job_id)
+    if job.status in ACTIVE:
+        job.status = JobStatus.CANCELLED
+        job.finished_at = datetime.now(UTC)
+        doc.status = DocumentStatus.UPLOADED
+    return job
+
+
+def _acquire_lease(db: Session, job: ExtractionJob) -> bool:
+    now = datetime.now(UTC)
+    token = uuid.uuid4().hex
+    meta = dict(job.meta or {})
+    lease = meta.get("lease_until")
+    if lease and datetime.fromisoformat(lease) > now:
+        return False
+    meta["lease_until"] = (now + timedelta(seconds=LEASE_S)).isoformat()
+    meta["lease_token"] = token
+    # Update bersyarat: hanya berhasil bila lease belum diambil proses lain sejak dibaca
+    res = db.execute(update(ExtractionJob).where(ExtractionJob.id == job.id, ExtractionJob.updated_at == job.updated_at)
+                     .values(meta=meta, updated_at=func.now()))
+    db.commit()
+    if res.rowcount != 1:
+        return False
+    db.refresh(job)
+    return job.meta.get("lease_token") == token
+
+
+def _release(job: ExtractionJob) -> None:
+    meta = dict(job.meta or {})
+    meta.pop("lease_until", None)
+    meta.pop("lease_token", None)
+    job.meta = meta
+
+
+def step(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
+    job, doc = own_job(db, user, job_id)
+    if job.status not in ACTIVE:
+        return job
+    if not _acquire_lease(db, job):
+        return job  # proses lain sedang berjalan, klien cukup polling
+    started = time.monotonic()
+    units = _units(job)
+    data: bytes | None = None
+    meta = dict(job.meta or {})
+    meta.pop("retry_after_seconds", None)
+    meta.pop("last_error_code", None)
+    seq = (db.scalar(select(func.max(ExtractedQuestion.sequence_no)).where(ExtractedQuestion.job_id == job.id)) or 0)
+    try:
+        for u in units:
+            if u["status"] != "pending":
+                continue
+            if time.monotonic() - started > STEP_TIME_BUDGET_S:
+                break
+            job.status = JobStatus.STRUCTURING if u["kind"] == "text" else JobStatus.EXTRACTING
+            try:
+                if u["kind"] == "scan" and data is None:
+                    data = _load_bytes(doc)
+                result = _process_unit(job, doc, u, data)
+            except LLMProviderError as e:
+                if e.retryable:
+                    meta["retry_after_seconds"] = 30 if e.code == "ai_rate_limited" else 10
+                    meta["last_error_code"] = e.code
+                    job.error_message = e.message
+                    break
+                u["status"], u["error"] = "failed", e.message
+                meta["last_error_code"] = e.code
+                if e.code in ("ai_auth", "ai_model", "ai_not_configured"):
+                    # Kesalahan konfigurasi: hentikan job agar tidak menghabiskan semua unit dengan error yang sama
+                    job.status = JobStatus.FAILED
+                    job.error_message = e.message
+                    break
+                continue
+            except Exception as e:  # noqa: BLE001 - satu unit rusak tidak boleh menggagalkan semua
+                log.exception("unit %s gagal: %s", u["index"], e)
+                u["status"], u["error"] = "failed", "Bagian ini gagal diproses"
+                continue
+            if u["kind"] == "scan" and result.transcribed_text:
+                u["text"] = result.transcribed_text[:20000]
+            meta["answer_key"] = meta.get("answer_key", []) + [k.model_dump() for k in result.answer_key]
+            for q in result.questions:
+                if len(q.options) < 2 or not q.stem_ja.strip():
+                    continue
+                seq += 1
+                if q.page is None and len(u["pages"]) == 1:
+                    q.page = u["pages"][0]
+                db.add(ExtractedQuestion(
+                    job_id=job.id, sequence_no=seq, page_number=q.page, source_excerpt=_excerpt(u.get("text", ""), q),
+                    detected=q.model_dump(mode="json"), answer_origin=_origin(q.answer.source),
+                    confidence=q.confidence, uncertain_spans=q.uncertain_spans or None,
+                ))
+            u["status"], u["questions"], u["error"] = "done", len(result.questions), None
+            job.error_message = None
+            # Simpan kemajuan setiap unit, supaya timeout tidak menghapus hasil unit sebelumnya
+            job.pages = units
+            flag_modified(job, "pages")
+            done = sum(1 for x in units if x["status"] != "pending")
+            job.progress_pct = min(99, int(done * 100 / len(units)))
+            job.meta = {**meta, "lease_until": job.meta.get("lease_until"), "lease_token": job.meta.get("lease_token")}
+            db.commit()
+        job.pages = units
+        flag_modified(job, "pages")
+        job.meta = meta
+        if job.status != JobStatus.FAILED and all(x["status"] != "pending" for x in units):
+            _finalize(db, job, doc)
+        elif job.status == JobStatus.FAILED:
+            job.finished_at = datetime.now(UTC)
+            doc.status = DocumentStatus.FAILED
+    finally:
+        _release(job)
+        flag_modified(job, "meta")
+        db.commit()
+    return job
+
+
+def _process_unit(job: ExtractionJob, doc: Document, u: dict, data: bytes | None) -> ExtractionResult:
+    hint = f"halaman {', '.join(map(str, u['pages']))}" if u["pages"] else "dokumen"
+    if job.engine == "rule":
+        return rule_extract(u["text"], page=u["pages"][0] if len(u["pages"]) == 1 else None)
+    prov = get_provider()
+    if u["kind"] == "text":
+        res, _ = prov.generate_structured(system=SYSTEM_PROMPT, user_content=user_prompt_for_text(u["text"], hint),
+                                          schema=ExtractionResult, prompt_version=PROMPT_VERSION)
+        return res
+    if doc.mime_type == MIME_BY_EXT["pdf"]:
+        att = Attachment("application/pdf", page_pdf_bytes(data, u["pages"][0]))
+    else:
+        att = Attachment(doc.mime_type, data)
+    res, _ = prov.generate_structured(system=SYSTEM_PROMPT, user_content=user_prompt_for_scan(hint),
+                                      schema=ExtractionResult, prompt_version=PROMPT_VERSION, attachments=[att])
+    return res
+
+
+def _origin(source: str) -> AnswerOrigin:
+    return {"document": AnswerOrigin.SOURCE_DOCUMENT, "ai_suggested": AnswerOrigin.AI_SUGGESTED}.get(source, AnswerOrigin.UNKNOWN)
+
+
+def _excerpt(text: str, q: DetectedQuestion) -> str:
+    if text:
+        probe = q.stem_ja[:12]
+        i = text.find(probe) if probe else -1
+        if i >= 0:
+            return text[max(0, i - 150): i + len(q.stem_ja) + 250].strip()
+    return (q.stem_ja + "\n" + "\n".join(f"{i + 1}. {o}" for i, o in enumerate(q.options)))[:1000]
+
+
+def _norm_num(s: str | None) -> str:
+    import unicodedata
+    return "".join(ch for ch in unicodedata.normalize("NFKC", s or "") if ch.isdigit())
+
+
+def _finalize(db: Session, job: ExtractionJob, doc: Document) -> None:
+    """Cocokkan daftar kunci jawaban terpisah (mis. di halaman akhir) dengan soal yang belum punya kunci sumber."""
+    key = (job.meta or {}).get("answer_key", [])
+    if key:
+        cands = list(db.scalars(select(ExtractedQuestion).where(ExtractedQuestion.job_id == job.id)))
+        by_num: dict[str, list[ExtractedQuestion]] = {}
+        for c in cands:
+            by_num.setdefault(_norm_num(c.detected.get("number")), []).append(c)
+        for entry in key:
+            num = _norm_num(entry.get("number"))
+            matches = by_num.get(num, [])
+            if entry.get("section"):
+                sec = [c for c in matches if (c.detected.get("section") or "").replace(" ", "") == entry["section"].replace(" ", "")]
+                matches = sec or matches
+            if len(matches) != 1:
+                continue  # ambigu (nomor sama di beberapa bagian tanpa label): biarkan user memutuskan
+            c = matches[0]
+            if c.detected.get("answer", {}).get("source") == "document":
+                continue
+            pos = entry.get("position")
+            if pos and pos <= len(c.detected.get("options", [])):
+                d = dict(c.detected)
+                d["answer"] = {"position": pos, "source": "document",
+                               "evidence": f"Daftar kunci jawaban: {entry.get('section') or ''} {entry.get('number')}-{pos}".strip()}
+                c.detected = d
+                c.answer_origin = AnswerOrigin.SOURCE_DOCUMENT
+    job.status = JobStatus.AWAITING_REVIEW
+    job.progress_pct = 100
+    job.finished_at = datetime.now(UTC)
+    doc.status = DocumentStatus.PROCESSED
+
+
+# ------------------------------------------------------------------ review
+
+def _candidate_data(c: ExtractedQuestion) -> tuple[CandidateData | None, str | None]:
+    if c.edited:
+        try:
+            return CandidateData.model_validate(c.edited), None
+        except ValueError as e:
+            return None, str(e)[:300]
+    d = c.detected
+    ans = d.get("answer") or {}
+    try:
+        return CandidateData(
+            category=d["category"], question_type=d.get("question_type"), prompt_ja=d.get("prompt_ja"),
+            passage_ja=d.get("passage_ja"), stem_ja=d["stem_ja"], target_text=(d.get("target_text") or None) and d["target_text"][:64],
+            options=d.get("options", []), correct_position=ans.get("position") if ans.get("source") != "none" else None,
+            answer_confirmed=False, explanation=d.get("explanation_from_source"),
+        ), None
+    except (ValueError, KeyError) as e:
+        return None, f"Struktur hasil deteksi tidak lengkap: {str(e)[:200]}"
+
+
+def _duplicate_of(db: Session, user: User, data: CandidateData | None) -> uuid.UUID | None:
+    if data is None:
+        return None
+    rows = db.execute(select(Question.id, QuestionOption.text_ja).join(QuestionOption, QuestionOption.question_id == Question.id)
+                      .where(Question.owner_id == user.id, Question.deleted_at.is_(None), Question.stem_ja == data.stem_ja)
+                      .order_by(Question.id, QuestionOption.position)).all()
+    by_q: dict[uuid.UUID, list[str]] = {}
+    for qid, t in rows:
+        by_q.setdefault(qid, []).append(t)
+    for qid, opts in by_q.items():
+        if opts == data.options:
+            return qid
+    return None
+
+
+def candidate_out(db: Session, user: User, c: ExtractedQuestion) -> CandidateOut:
+    data, invalid = _candidate_data(c)
+    ans = c.detected.get("answer") or {}
+    return CandidateOut(
+        id=c.id, sequence_no=c.sequence_no, number=c.detected.get("number"), section=c.detected.get("section"),
+        page=c.page_number, source_excerpt=c.source_excerpt, data=data, raw=c.detected, invalid_reason=invalid,
+        answer_source=ans.get("source", "none"), answer_origin=c.answer_origin, answer_evidence=ans.get("evidence"),
+        confidence=c.confidence, uncertain_spans=c.uncertain_spans or [], review_status=c.review_status,
+        question_id=c.question_id, edited=c.edited is not None,
+        duplicate_question_id=_duplicate_of(db, user, data) if c.review_status == ReviewStatus.PENDING else None,
+    )
+
+
+def list_candidates(db: Session, user: User, job_id: uuid.UUID) -> list[CandidateOut]:
+    job, _ = own_job(db, user, job_id)
+    cands = db.scalars(select(ExtractedQuestion).where(ExtractedQuestion.job_id == job.id).order_by(ExtractedQuestion.sequence_no))
+    return [candidate_out(db, user, c) for c in cands]
+
+
+def _own_candidate(db: Session, user: User, cid: uuid.UUID) -> tuple[ExtractedQuestion, ExtractionJob, Document]:
+    row = db.execute(select(ExtractedQuestion, ExtractionJob, Document)
+                     .join(ExtractionJob, ExtractionJob.id == ExtractedQuestion.job_id)
+                     .join(Document, Document.id == ExtractionJob.document_id)
+                     .where(ExtractedQuestion.id == cid, Document.owner_id == user.id)).first()
+    if row is None:
+        raise _err(404, "not_found", "Kandidat soal tidak ditemukan")
+    return row[0], row[1], row[2]
+
+
+def edit_candidate(db: Session, user: User, cid: uuid.UUID, data: CandidateData) -> ExtractedQuestion:
+    c, _, _ = _own_candidate(db, user, cid)
+    if c.review_status == ReviewStatus.APPROVED:
+        raise _err(409, "already_approved", "Soal sudah disimpan ke bank soal. Edit dari Question Bank.")
+    c.edited = data.model_dump(mode="json")
+    return c
+
+
+def approve(db: Session, user: User, ids: list[uuid.UUID], tags: list[str]) -> ApproveOut:
+    created: list[uuid.UUID] = []
+    skipped: list[dict] = []
+    for cid in ids:
+        c, job, doc = _own_candidate(db, user, cid)
+        if c.review_status == ReviewStatus.APPROVED:
+            skipped.append({"id": str(cid), "reason": "Sudah disimpan"})
+            continue
+        data, invalid = _candidate_data(c)
+        if data is None:
+            skipped.append({"id": str(cid), "reason": invalid or "Data tidak valid"})
+            continue
+        detected_src = (c.detected.get("answer") or {}).get("source", "none")
+        detected_pos = (c.detected.get("answer") or {}).get("position")
+        if data.correct_position is None:
+            origin = AnswerOrigin.UNKNOWN
+        elif data.answer_confirmed or (c.edited is not None and data.correct_position != detected_pos):
+            origin = AnswerOrigin.USER_VERIFIED  # user memilih/menegaskan jawaban sendiri
+        elif detected_src == "document":
+            origin = AnswerOrigin.SOURCE_DOCUMENT
+        else:
+            origin = AnswerOrigin.AI_SUGGESTED
+        verification = (VerificationStatus.VERIFIED if origin in (AnswerOrigin.USER_VERIFIED, AnswerOrigin.SOURCE_DOCUMENT)
+                        else VerificationStatus.NEEDS_REVIEW)
+        qin = QuestionIn(
+            category=data.category, question_type=data.question_type, prompt_ja=data.prompt_ja, stem_ja=data.stem_ja,
+            target_text=data.target_text, passage_ja=data.passage_ja,
+            options=[{"text_ja": o} for o in data.options], correct_position=data.correct_position,
+            difficulty=data.difficulty, tags=tags, verification_status=verification,
+            change_note=f"Import dari {doc.original_filename}" + (f" hal. {c.page_number}" if c.page_number else ""),
+        )
+        q = question_service.create_question(db, user, qin, source_type=SourceType.DOCUMENT, source_document_id=doc.id,
+                                             source_page=c.page_number, answer_origin=origin)
+        if data.explanation:
+            # Penjelasan dari dokumen sumber (atau hasil edit user) disimpan dengan asal yang jujur
+            src_expl = c.detected.get("explanation_from_source")
+            question_service.set_text_explanation(
+                db, user, q, ExplanationKind.CORRECT_ANSWER, data.explanation,
+                origin=ContentOrigin.SOURCE if data.explanation == src_expl else ContentOrigin.USER)
+        c.review_status, c.reviewed_at, c.question_id = ReviewStatus.APPROVED, datetime.now(UTC), q.id
+        created.append(q.id)
+        _maybe_complete(db, job)
+    if created:
+        audit.record(db, "import.approved", user.id, "extraction_job", None, meta={"count": len(created)})
+    return ApproveOut(approved=len(created), question_ids=created, skipped=skipped)
+
+
+def reject(db: Session, user: User, ids: list[uuid.UUID]) -> int:
+    n = 0
+    for cid in ids:
+        c, job, _ = _own_candidate(db, user, cid)
+        if c.review_status == ReviewStatus.PENDING:
+            c.review_status, c.reviewed_at = ReviewStatus.REJECTED, datetime.now(UTC)
+            n += 1
+            _maybe_complete(db, job)
+    return n
+
+
+def _maybe_complete(db: Session, job: ExtractionJob) -> None:
+    db.flush()
+    if job.status != JobStatus.AWAITING_REVIEW:
+        return
+    pending = db.scalar(select(func.count()).select_from(ExtractedQuestion).where(
+        ExtractedQuestion.job_id == job.id, ExtractedQuestion.review_status == ReviewStatus.PENDING))
+    if pending == 0:
+        job.status = JobStatus.COMPLETED
