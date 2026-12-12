@@ -3,6 +3,7 @@
 Usage:
   python -m scripts.seed            # isi konten contoh + akun demo (idempoten)
   python -m scripts.seed --reset    # hapus akun demo + konten seed lalu isi ulang
+  python -m scripts.seed --content-only   # hanya grammar + soal contoh sistem (aman untuk production)
 
 Akun demo memakai is_demo=True sehingga UI menampilkan label "data sintetis".
 Password demo dibaca dari SEED_DEMO_PASSWORD (default hanya untuk development).
@@ -108,8 +109,17 @@ def seed_demo_user(db, password: str) -> User:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--reset", action="store_true")
+    parser.add_argument("--content-only", action="store_true")
     args = parser.parse_args()
     settings = get_settings()
+    if args.content_only:
+        # Konten contoh sistem (orisinal, status needs_review) tanpa akun demo. Idempoten.
+        with SessionLocal() as db:
+            seed_content(db)
+            db.commit()
+            n = len(db.scalars(select(Question.id).where(Question.source_type == SourceType.SEED)).all())
+        print(f"Konten contoh siap: {n} soal")
+        return 0
     if settings.environment == "production":
         print("Seed demo tidak boleh dijalankan di production.", file=sys.stderr)
         return 1

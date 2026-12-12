@@ -1,0 +1,475 @@
+"""Logika bank soal: CRUD, pencarian, filter, bookmark, catatan, tag, riwayat revisi.
+
+Aturan kepemilikan:
+- Soal sistem (owner_id NULL) bisa dibaca semua user, tapi tidak bisa diubah/dihapus. User bisa
+  menduplikasinya menjadi miliknya sendiri.
+- Soal milik user lain tidak pernah terlihat (404, bukan 403, agar keberadaannya tidak bocor).
+"""
+import uuid
+from datetime import UTC, datetime
+
+from fastapi import HTTPException, status
+from sqlalchemy import Select, and_, case, delete, exists, func, insert, or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.models import (
+    Bookmark, Document, GrammarPattern, Question, QuestionExplanation, QuestionOption, QuestionRevision,
+    StudyNote, Tag, User, UserAnswer, question_grammar, question_tags,
+)
+from app.models.enums import (
+    AnswerOrigin, Category, ContentOrigin, ExplanationKind, SourceType, VerificationStatus,
+)
+from app.schemas.questions import (
+    AttemptOut, FacetsOut, GrammarBrief, NoteIn, NoteOut, QuestionDetail, QuestionHistory, QuestionIn,
+    QuestionListItem, QuestionListOut, RevisionOut, SortKey, SourceDocBrief, TagOut, VerificationIn,
+)
+from app.services import audit
+
+# Pengayaan teks sederhana yang bisa diisi langsung lewat form builder
+TEXT_FIELDS = {
+    "reading": ExplanationKind.FURIGANA,
+    "translation_id": ExplanationKind.TRANSLATION_ID,
+    "explanation": ExplanationKind.CORRECT_ANSWER,
+}
+
+
+def not_found() -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "not_found", "message": "Soal tidak ditemukan"})
+
+
+def forbidden_system() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, detail={
+        "code": "read_only", "message": "Soal contoh sistem tidak bisa diubah. Duplikat dulu untuk menyuntingnya."})
+
+
+def visible_clause(user_id: uuid.UUID):
+    return and_(Question.deleted_at.is_(None), or_(Question.owner_id.is_(None), Question.owner_id == user_id))
+
+
+def _escape_like(s: str) -> str:
+    return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+# ---------------------------------------------------------------- baca
+
+def get_visible(db: Session, user: User, qid: uuid.UUID) -> Question:
+    q = db.scalar(select(Question).where(Question.id == qid, visible_clause(user.id))
+                  .options(selectinload(Question.options), selectinload(Question.grammar_patterns)))
+    if q is None:
+        raise not_found()
+    return q
+
+
+def get_owned(db: Session, user: User, qid: uuid.UUID) -> Question:
+    q = get_visible(db, user, qid)
+    if q.owner_id != user.id:
+        raise forbidden_system()
+    return q
+
+
+def _tags_for(db: Session, user: User, qids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+    if not qids:
+        return {}
+    rows = db.execute(
+        select(question_tags.c.question_id, Tag.name).join(Tag, Tag.id == question_tags.c.tag_id)
+        .where(question_tags.c.question_id.in_(qids), Tag.owner_id == user.id).order_by(Tag.name)
+    ).all()
+    out: dict[uuid.UUID, list[str]] = {}
+    for qid, name in rows:
+        out.setdefault(qid, []).append(name)
+    return out
+
+
+def _docs_for(db: Session, questions: list[Question]) -> dict[uuid.UUID, SourceDocBrief]:
+    ids = {q.source_document_id for q in questions if q.source_document_id}
+    if not ids:
+        return {}
+    return {d.id: SourceDocBrief(id=d.id, filename=d.original_filename)
+            for d in db.scalars(select(Document).where(Document.id.in_(ids)))}
+
+
+def _base_query(user: User) -> Select:
+    return select(Question).where(visible_clause(user.id))
+
+
+def list_questions(
+    db: Session, user: User, *, q: str | None = None, category: Category | None = None,
+    grammar_id: uuid.UUID | None = None, difficulty: list[int] | None = None,
+    source_document_id: uuid.UUID | None = None, tag: str | None = None, bookmarked: bool = False,
+    verification: VerificationStatus | None = None, answer_origin: AnswerOrigin | None = None,
+    ownership: str | None = None, unanswered: bool = False, sort: SortKey = "newest", page: int = 1,
+    page_size: int = 20,
+) -> QuestionListOut:
+    stmt = _base_query(user)
+    if q:
+        pat = f"%{_escape_like(q.strip())}%"
+        stmt = stmt.where(or_(
+            Question.stem_ja.ilike(pat, escape="\\"),
+            Question.code.ilike(pat, escape="\\"),
+            Question.prompt_ja.ilike(pat, escape="\\"),
+            Question.passage_ja.ilike(pat, escape="\\"),
+            Question.target_text.ilike(pat, escape="\\"),
+            exists().where(QuestionOption.question_id == Question.id, QuestionOption.text_ja.ilike(pat, escape="\\")),
+            exists().where(QuestionExplanation.question_id == Question.id,
+                           QuestionExplanation.kind.in_([ExplanationKind.TRANSLATION_ID, ExplanationKind.FURIGANA]),
+                           QuestionExplanation.content["text"].astext.ilike(pat, escape="\\")),
+            exists().where(question_grammar.c.question_id == Question.id,
+                           question_grammar.c.grammar_id == GrammarPattern.id,
+                           or_(GrammarPattern.pattern.ilike(pat, escape="\\"),
+                               GrammarPattern.reading.ilike(pat, escape="\\"))),
+        ))
+    if category:
+        stmt = stmt.where(Question.category == category)
+    if grammar_id:
+        stmt = stmt.where(exists().where(question_grammar.c.question_id == Question.id,
+                                         question_grammar.c.grammar_id == grammar_id))
+    if difficulty:
+        stmt = stmt.where(Question.difficulty.in_(difficulty))
+    if source_document_id:
+        stmt = stmt.where(Question.source_document_id == source_document_id)
+    if tag:
+        stmt = stmt.where(exists().where(question_tags.c.question_id == Question.id, question_tags.c.tag_id == Tag.id,
+                                         Tag.owner_id == user.id, func.lower(Tag.name) == tag.strip().lower()))
+    if bookmarked:
+        stmt = stmt.where(exists().where(Bookmark.question_id == Question.id, Bookmark.user_id == user.id))
+    if verification:
+        stmt = stmt.where(Question.verification_status == verification)
+    if answer_origin:
+        stmt = stmt.where(Question.answer_origin == answer_origin)
+    if ownership == "own":
+        stmt = stmt.where(Question.owner_id == user.id)
+    elif ownership == "system":
+        stmt = stmt.where(Question.owner_id.is_(None))
+
+    stats = (select(UserAnswer.question_id.label("qid"), func.count().label("attempts"),
+                    func.sum(case((UserAnswer.is_correct, 1), else_=0)).label("correct"))
+             .where(UserAnswer.user_id == user.id).group_by(UserAnswer.question_id).subquery())
+    if unanswered:
+        stmt = stmt.where(~exists().where(UserAnswer.question_id == Question.id, UserAnswer.user_id == user.id))
+
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+
+    stmt = stmt.outerjoin(stats, stats.c.qid == Question.id).add_columns(
+        func.coalesce(stats.c.attempts, 0), func.coalesce(stats.c.correct, 0))
+    order = {
+        "newest": [Question.created_at.desc(), Question.code.desc()],
+        "oldest": [Question.created_at.asc(), Question.code.asc()],
+        "difficulty_asc": [Question.difficulty.asc(), Question.code.asc()],
+        "difficulty_desc": [Question.difficulty.desc(), Question.code.asc()],
+        "code": [Question.code.asc()],
+        # Soal yang sudah dicoba dengan akurasi terendah lebih dulu, yang belum dicoba di akhir
+        "weakest": [(func.coalesce(stats.c.correct, 0) * 1.0 / func.nullif(stats.c.attempts, 0)).asc().nulls_last(),
+                    Question.code.asc()],
+    }[sort]
+    rows = db.execute(stmt.order_by(*order).offset((page - 1) * page_size).limit(page_size)
+                      .options(selectinload(Question.grammar_patterns))).all()
+    questions = [r[0] for r in rows]
+    qids = [q.id for q in questions]
+    tags = _tags_for(db, user, qids)
+    docs = _docs_for(db, questions)
+    bm = set(db.scalars(select(Bookmark.question_id).where(Bookmark.user_id == user.id, Bookmark.question_id.in_(qids)))) if qids else set()
+    noted = set(db.scalars(select(StudyNote.question_id).where(StudyNote.user_id == user.id, StudyNote.question_id.in_(qids)))) if qids else set()
+    items = [
+        QuestionListItem(
+            id=q.id, code=q.code, category=q.category, question_type=q.question_type, stem_ja=q.stem_ja,
+            target_text=q.target_text, difficulty=q.difficulty, answer_origin=q.answer_origin,
+            verification_status=q.verification_status, source_type=q.source_type,
+            source_document=docs.get(q.source_document_id) if q.source_document_id else None,
+            is_own=q.owner_id == user.id, is_bookmarked=q.id in bm, has_note=q.id in noted,
+            grammar=[GrammarBrief.model_validate(g) for g in q.grammar_patterns], tags=tags.get(q.id, []),
+            attempts=int(attempts), correct=int(correct), created_at=q.created_at,
+        )
+        for q, attempts, correct in rows
+    ]
+    return QuestionListOut(items=items, total=total, page=page, page_size=page_size)
+
+
+def _text_explanations(expls: list[QuestionExplanation]) -> dict[str, str | None]:
+    by_kind = {e.kind: e for e in expls if e.language == "id"}
+    out: dict[str, str | None] = {}
+    for field, kind in TEXT_FIELDS.items():
+        e = by_kind.get(kind)
+        out[field] = e.content.get("text") if e and isinstance(e.content, dict) else None
+    return out
+
+
+def question_detail(db: Session, user: User, q: Question) -> QuestionDetail:
+    expls = list(db.scalars(select(QuestionExplanation).where(QuestionExplanation.question_id == q.id)
+                            .order_by(QuestionExplanation.kind)))
+    notes = list(db.scalars(select(StudyNote).where(StudyNote.question_id == q.id, StudyNote.user_id == user.id)
+                            .order_by(StudyNote.created_at.desc())))
+    attempts, correct = db.execute(
+        select(func.count(), func.coalesce(func.sum(case((UserAnswer.is_correct, 1), else_=0)), 0))
+        .where(UserAnswer.user_id == user.id, UserAnswer.question_id == q.id)).one()
+    docs = _docs_for(db, [q])
+    texts = _text_explanations(expls)
+    return QuestionDetail(
+        id=q.id, code=q.code, category=q.category, question_type=q.question_type, stem_ja=q.stem_ja,
+        target_text=q.target_text, difficulty=q.difficulty, answer_origin=q.answer_origin,
+        verification_status=q.verification_status, source_type=q.source_type,
+        source_document=docs.get(q.source_document_id) if q.source_document_id else None,
+        is_own=q.owner_id == user.id,
+        is_bookmarked=db.get(Bookmark, (user.id, q.id)) is not None, has_note=bool(notes),
+        grammar=[GrammarBrief.model_validate(g) for g in q.grammar_patterns],
+        tags=_tags_for(db, user, [q.id]).get(q.id, []), attempts=int(attempts), correct=int(correct),
+        created_at=q.created_at, updated_at=q.updated_at, prompt_ja=q.prompt_ja, passage_ja=q.passage_ja,
+        source_page=q.source_page, options=q.options, explanations=expls,
+        notes=[NoteOut.model_validate(n) for n in notes], **texts,
+    )
+
+
+# ---------------------------------------------------------------- tulis
+
+def snapshot(db: Session, q: Question) -> dict:
+    expls = db.scalars(select(QuestionExplanation).where(QuestionExplanation.question_id == q.id)).all()
+    return {
+        "category": q.category.value, "question_type": q.question_type, "prompt_ja": q.prompt_ja,
+        "stem_ja": q.stem_ja, "target_text": q.target_text, "passage_ja": q.passage_ja, "difficulty": q.difficulty,
+        "answer_origin": q.answer_origin.value, "verification_status": q.verification_status.value,
+        "options": [{"position": o.position, "text_ja": o.text_ja, "is_correct": o.is_correct} for o in q.options],
+        "grammar": [g.pattern for g in q.grammar_patterns],
+        **_text_explanations(list(expls)),
+    }
+
+
+def add_revision(db: Session, user: User, q: Question, note: str | None) -> None:
+    db.flush()
+    db.refresh(q, ["options", "grammar_patterns"])
+    last = db.scalar(select(func.max(QuestionRevision.revision_no)).where(QuestionRevision.question_id == q.id)) or 0
+    db.add(QuestionRevision(question_id=q.id, revision_no=last + 1, snapshot=snapshot(db, q), changed_by=user.id,
+                            change_note=note))
+
+
+def _grammar(db: Session, ids: list[uuid.UUID]) -> list[GrammarPattern]:
+    if not ids:
+        return []
+    found = list(db.scalars(select(GrammarPattern).where(GrammarPattern.id.in_(ids))))
+    if len(found) != len(set(ids)):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail={
+            "code": "unknown_grammar", "message": "Pola grammar tidak ditemukan"})
+    return found
+
+
+def set_tags(db: Session, user: User, q: Question, names: list[str]) -> None:
+    db.execute(delete(question_tags).where(
+        question_tags.c.question_id == q.id,
+        question_tags.c.tag_id.in_(select(Tag.id).where(Tag.owner_id == user.id))))
+    if not names:
+        return
+    existing = {t.name.lower(): t for t in db.scalars(select(Tag).where(Tag.owner_id == user.id))}
+    tag_ids = []
+    for n in names:
+        t = existing.get(n.lower())
+        if t is None:
+            t = Tag(owner_id=user.id, name=n)
+            db.add(t)
+            db.flush()
+            existing[n.lower()] = t
+        tag_ids.append(t.id)
+    db.execute(insert(question_tags), [{"question_id": q.id, "tag_id": tid} for tid in tag_ids])
+
+
+def set_text_explanation(db: Session, user: User, q: Question, kind: ExplanationKind, text: str | None,
+                         origin: ContentOrigin = ContentOrigin.USER) -> None:
+    current = db.scalar(select(QuestionExplanation).where(
+        QuestionExplanation.question_id == q.id, QuestionExplanation.kind == kind, QuestionExplanation.language == "id"))
+    if text is None:
+        if current is not None and current.origin == ContentOrigin.USER:
+            db.delete(current)
+        return
+    if current is not None:
+        if current.content.get("text") == text:
+            return
+        # Penyuntingan user atas konten AI mengubah asalnya menjadi user (sudah ditinjau manusia)
+        current.content = {**current.content, "text": text}
+        current.origin = origin
+        current.verification_status = VerificationStatus.VERIFIED if origin == ContentOrigin.USER else current.verification_status
+        current.created_by = user.id
+    else:
+        db.add(QuestionExplanation(question_id=q.id, kind=kind, language="id", content={"text": text}, origin=origin,
+                                   verification_status=VerificationStatus.VERIFIED if origin == ContentOrigin.USER
+                                   else VerificationStatus.UNVERIFIED, created_by=user.id))
+
+
+def _apply(db: Session, user: User, q: Question, data: QuestionIn, *, answer_origin_if_set: AnswerOrigin) -> None:
+    q.category = data.category
+    q.question_type = data.question_type
+    q.prompt_ja = data.prompt_ja
+    q.stem_ja = data.stem_ja
+    q.target_text = data.target_text
+    q.passage_ja = data.passage_ja
+    q.difficulty = data.difficulty
+
+    old = [(o.text_ja, o.is_correct) for o in q.options]
+    new = [(o.text_ja, data.correct_position == i + 1) for i, o in enumerate(data.options)]
+    if old != new:
+        # Hapus dulu agar unique (question_id, position) dan satu-jawaban-benar tidak bentrok saat flush
+        q.options.clear()
+        db.flush()
+        q.options.extend(QuestionOption(position=i + 1, text_ja=t, is_correct=c) for i, (t, c) in enumerate(new))
+        answer_changed = [c for _, c in old] != [c for _, c in new]
+        if answer_changed:
+            q.answer_origin = answer_origin_if_set if data.correct_position else AnswerOrigin.UNKNOWN
+    if data.correct_position is None:
+        q.answer_origin = AnswerOrigin.UNKNOWN
+    q.grammar_patterns = _grammar(db, data.grammar_ids)
+    if data.verification_status is not None:
+        q.verification_status = data.verification_status
+    elif data.correct_position is None:
+        q.verification_status = VerificationStatus.NEEDS_REVIEW
+
+
+def create_question(db: Session, user: User, data: QuestionIn, *, source_type: SourceType = SourceType.MANUAL,
+                    source_document_id: uuid.UUID | None = None, source_page: int | None = None,
+                    answer_origin: AnswerOrigin = AnswerOrigin.USER_VERIFIED,
+                    text_origin: ContentOrigin = ContentOrigin.USER) -> Question:
+    q = Question(owner_id=user.id, created_by=user.id, source_type=source_type, category=data.category,
+                 stem_ja=data.stem_ja, source_document_id=source_document_id, source_page=source_page,
+                 verification_status=data.verification_status or VerificationStatus.UNVERIFIED,
+                 answer_origin=answer_origin if data.correct_position else AnswerOrigin.UNKNOWN)
+    q.options = []
+    db.add(q)
+    db.flush()
+    _apply(db, user, q, data, answer_origin_if_set=answer_origin)
+    db.flush()
+    for field, kind in TEXT_FIELDS.items():
+        set_text_explanation(db, user, q, kind, getattr(data, field), origin=text_origin)
+    set_tags(db, user, q, data.tags)
+    add_revision(db, user, q, data.change_note or "Dibuat")
+    audit.record(db, "question.created", user.id, "question", str(q.id), meta={"source": source_type.value})
+    return q
+
+
+def update_question(db: Session, user: User, qid: uuid.UUID, data: QuestionIn) -> Question:
+    q = get_owned(db, user, qid)
+    _apply(db, user, q, data, answer_origin_if_set=AnswerOrigin.USER_VERIFIED)
+    for field, kind in TEXT_FIELDS.items():
+        set_text_explanation(db, user, q, kind, getattr(data, field))
+    set_tags(db, user, q, data.tags)
+    q.updated_at = datetime.now(UTC)
+    add_revision(db, user, q, data.change_note or "Diubah")
+    audit.record(db, "question.updated", user.id, "question", str(q.id))
+    return q
+
+
+def delete_question(db: Session, user: User, qid: uuid.UUID) -> None:
+    q = get_owned(db, user, qid)
+    q.deleted_at = datetime.now(UTC)
+    audit.record(db, "question.deleted", user.id, "question", str(q.id))
+
+
+def duplicate_question(db: Session, user: User, qid: uuid.UUID) -> Question:
+    src = get_visible(db, user, qid)
+    texts = _text_explanations(list(db.scalars(select(QuestionExplanation).where(QuestionExplanation.question_id == src.id))))
+    correct = next((o.position for o in src.options if o.is_correct), None)
+    data = QuestionIn(
+        category=src.category, question_type=src.question_type, prompt_ja=src.prompt_ja, stem_ja=src.stem_ja,
+        target_text=src.target_text, passage_ja=src.passage_ja,
+        options=[{"text_ja": o.text_ja} for o in src.options], correct_position=correct,
+        difficulty=src.difficulty, grammar_ids=[g.id for g in src.grammar_patterns],
+        tags=_tags_for(db, user, [src.id]).get(src.id, []), change_note=f"Duplikat dari {src.code}", **texts,
+    )
+    q = create_question(db, user, data, source_type=src.source_type if src.source_type != SourceType.SEED else SourceType.MANUAL,
+                        source_document_id=src.source_document_id, source_page=src.source_page,
+                        answer_origin=src.answer_origin)
+    q.verification_status = src.verification_status
+    # Salin pengayaan lain (mis. hasil AI) apa adanya, termasuk asal dan status verifikasinya
+    for e in db.scalars(select(QuestionExplanation).where(QuestionExplanation.question_id == src.id,
+                                                          QuestionExplanation.kind.not_in(list(TEXT_FIELDS.values())))):
+        db.add(QuestionExplanation(question_id=q.id, kind=e.kind, language=e.language, content=e.content, origin=e.origin,
+                                   verification_status=e.verification_status, llm_model=e.llm_model,
+                                   prompt_version=e.prompt_version, created_by=e.created_by))
+    return q
+
+
+def set_verification(db: Session, user: User, qid: uuid.UUID, body: VerificationIn) -> Question:
+    q = get_owned(db, user, qid)
+    if body.correct_position is not None:
+        if not 1 <= body.correct_position <= len(q.options):
+            raise HTTPException(422, detail={"code": "bad_position", "message": "Posisi jawaban tidak valid"})
+        for o in q.options:
+            o.is_correct = False
+        db.flush()
+        for o in q.options:
+            o.is_correct = o.position == body.correct_position
+        q.answer_origin = AnswerOrigin.USER_VERIFIED
+    if body.verification_status == VerificationStatus.VERIFIED and not any(o.is_correct for o in q.options):
+        raise HTTPException(422, detail={"code": "no_answer", "message": "Tentukan kunci jawaban sebelum verifikasi"})
+    if body.verification_status == VerificationStatus.VERIFIED and q.answer_origin == AnswerOrigin.AI_SUGGESTED:
+        # User menyetujui jawaban saran AI secara eksplisit
+        q.answer_origin = AnswerOrigin.USER_VERIFIED
+    q.verification_status = body.verification_status
+    add_revision(db, user, q, f"Status verifikasi: {body.verification_status.value}")
+    return q
+
+
+# ---------------------------------------------------------------- bookmark, catatan, riwayat
+
+def set_bookmark(db: Session, user: User, qid: uuid.UUID, on: bool) -> None:
+    get_visible(db, user, qid)
+    current = db.get(Bookmark, (user.id, qid))
+    if on and current is None:
+        db.add(Bookmark(user_id=user.id, question_id=qid))
+    elif not on and current is not None:
+        db.delete(current)
+
+
+def add_note(db: Session, user: User, qid: uuid.UUID, body: NoteIn) -> StudyNote:
+    get_visible(db, user, qid)
+    n = StudyNote(user_id=user.id, question_id=qid, body=body.body)
+    db.add(n)
+    db.flush()
+    return n
+
+
+def _own_note(db: Session, user: User, note_id: uuid.UUID) -> StudyNote:
+    n = db.get(StudyNote, note_id)
+    if n is None or n.user_id != user.id:
+        raise HTTPException(404, detail={"code": "not_found", "message": "Catatan tidak ditemukan"})
+    return n
+
+
+def update_note(db: Session, user: User, note_id: uuid.UUID, body: NoteIn) -> StudyNote:
+    n = _own_note(db, user, note_id)
+    n.body = body.body
+    return n
+
+
+def delete_note(db: Session, user: User, note_id: uuid.UUID) -> None:
+    db.delete(_own_note(db, user, note_id))
+
+
+def history(db: Session, user: User, qid: uuid.UUID) -> QuestionHistory:
+    q = get_visible(db, user, qid)
+    revs = db.scalars(select(QuestionRevision).where(QuestionRevision.question_id == q.id)
+                      .order_by(QuestionRevision.revision_no.desc())).all()
+    pos = {o.id: o.position for o in q.options}
+    answers = db.scalars(select(UserAnswer).where(UserAnswer.question_id == q.id, UserAnswer.user_id == user.id)
+                         .order_by(UserAnswer.answered_at.desc()).limit(100)).all()
+    return QuestionHistory(
+        revisions=[RevisionOut(revision_no=r.revision_no, change_note=r.change_note, created_at=r.created_at,
+                               snapshot=r.snapshot) for r in revs],
+        attempts=[AttemptOut(answered_at=a.answered_at, is_correct=a.is_correct,
+                             selected_position=pos.get(a.selected_option_id) if a.selected_option_id else None,
+                             time_spent_ms=a.time_spent_ms, mode=a.mode.value) for a in answers],
+    )
+
+
+def facets(db: Session, user: User) -> FacetsOut:
+    vis = visible_clause(user.id)
+    docs = db.execute(
+        select(Document.id, Document.original_filename).where(
+            Document.owner_id == user.id, Document.deleted_at.is_(None),
+            exists().where(Question.source_document_id == Document.id, vis))
+        .order_by(Document.created_at.desc())).all()
+    tag_rows = db.execute(
+        select(Tag.id, Tag.name, func.count(Question.id))
+        .select_from(Tag).outerjoin(question_tags, question_tags.c.tag_id == Tag.id)
+        .outerjoin(Question, and_(Question.id == question_tags.c.question_id, vis))
+        .where(Tag.owner_id == user.id).group_by(Tag.id, Tag.name).order_by(Tag.name)).all()
+    grammar = db.scalars(select(GrammarPattern).order_by(GrammarPattern.pattern)).all()
+    return FacetsOut(
+        documents=[SourceDocBrief(id=i, filename=f) for i, f in docs],
+        tags=[TagOut(id=i, name=n, question_count=c) for i, n, c in tag_rows],
+        grammar=[GrammarBrief.model_validate(g) for g in grammar],
+    )

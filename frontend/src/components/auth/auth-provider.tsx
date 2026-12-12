@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { userSchema, type User } from "@/lib/schemas";
 
@@ -17,7 +17,6 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<AuthState["status"]>("loading");
   const [error, setError] = useState<string | null>(null);
@@ -31,13 +30,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (e instanceof ApiError && e.status === 401) {
         // Sesi tidak valid: bersihkan cookie penanda di server lalu ke halaman login
         await api("/auth/logout", null, { method: "POST" }).catch(() => undefined);
-        router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+        // Dibaca saat runtime (bukan usePathname) agar shell aplikasi tetap bisa di-prerender
+        router.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         return;
       }
       setStatus("error");
       setError(e instanceof Error ? e.message : "Gagal memuat sesi");
     }
-  }, [router, pathname]);
+  }, [router]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sinkronisasi sesi dari server saat mount

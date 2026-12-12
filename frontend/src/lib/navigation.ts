@@ -17,6 +17,7 @@ export type NavItem = {
   label: string;
   icon: LucideIcon;
   phase: number; // phase roadmap saat modul ini diimplementasikan
+  ready?: boolean; // true bila modul sudah berfungsi (label phase disembunyikan)
   group: "belajar" | "konten" | "evaluasi" | "akun";
 };
 
@@ -25,7 +26,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/practice", label: "Practice Center", icon: NotebookPen, phase: 5, group: "belajar" },
   { href: "/mock-exam", label: "Mock Examination", icon: Timer, phase: 5, group: "belajar" },
   { href: "/tutor", label: "AI Tutor", icon: Bot, phase: 4, group: "belajar" },
-  { href: "/questions", label: "Question Bank", icon: Library, phase: 2, group: "konten" },
+  { href: "/questions", label: "Question Bank", icon: Library, phase: 2, group: "konten", ready: true },
   { href: "/import", label: "Document Import", icon: FileUp, phase: 3, group: "konten" },
   { href: "/grammar", label: "Grammar Library", icon: BookOpenText, phase: 4, group: "konten" },
   { href: "/analytics", label: "Analytics", icon: BarChart3, phase: 6, group: "evaluasi" },

@@ -34,7 +34,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
               >
                 <Icon className="size-4 shrink-0" />
                 <span className="flex-1 truncate">{item.label}</span>
-                {item.phase > 1 && (
+                {item.phase > 1 && !item.ready && (
                   <span className="text-muted-foreground text-[10px] tabular-nums" title={`Dijadwalkan di Phase ${item.phase}`}>
                     P{item.phase}
                   </span>
