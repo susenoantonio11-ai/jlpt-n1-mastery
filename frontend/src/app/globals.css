@@ -80,8 +80,9 @@
   /* Seri chart (divalidasi CVD: scripts/validate_palette.js) */
   --series-correct: #4f46c8;
   --series-incorrect: #d98a1f;
-  --sidebar: oklch(0.99 0.002 260);
-  --sidebar-foreground: oklch(0.25 0.02 265);
+  /* Sidebar MANABI: warm white + teks navy */
+  --sidebar: #fff9f5;
+  --sidebar-foreground: #25334a;
   --sidebar-primary: oklch(0.45 0.16 268);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.95 0.015 268);
@@ -235,4 +236,57 @@
     animation: none !important;
   }
   .auth-petal { display: none; }
+}
+
+/* ===== Dashboard MANABI (sakura) =====
+   Hanya berlaku di dalam .manabi-dash, jadi modul lain tidak berubah. */
+.manabi-dash {
+  --primary: #c62835;
+  --primary-foreground: #fff;
+  --ring: #c62835;
+  --card: rgb(255 255 255 / 0.82);
+  --muted-foreground: #646b78;
+  --foreground: #25334a;
+  --card-foreground: #25334a;
+  --border: rgb(91 76 94 / 0.13);
+  --muted: #efe7ea;
+  --accent: #fbe6eb;
+  --accent-foreground: #8f1d27;
+  /* Seri chart: biru navy lembut vs sakura tua. Beda terang-gelap jelas, tetap terbaca tanpa warna. */
+  --series-correct: #3e5a8a;
+  --series-incorrect: #e8899e;
+  color: var(--foreground);
+}
+.dark .manabi-dash {
+  --card: rgb(30 29 39 / 0.86);
+  --foreground: #f4edf2;
+  --card-foreground: #f4edf2;
+  --muted-foreground: #aaa4b0;
+  --border: rgb(255 255 255 / 0.09);
+  --muted: #393743;
+  --accent: rgb(198 40 53 / 0.18);
+  --accent-foreground: #f6c3cc;
+  --primary: #e0475a;
+  --ring: #e0475a;
+  --series-correct: #9db4e0;
+  --series-incorrect: #f4b7c5;
+}
+.manabi-dash [data-slot="card"] {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  border-color: rgb(255 255 255 / 0.88);
+  box-shadow: 0 12px 34px rgb(73 48 69 / 0.09);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.dark .manabi-dash [data-slot="card"] {
+  border-color: rgb(255 255 255 / 0.08);
+  box-shadow: 0 12px 34px rgb(0 0 0 / 0.22);
+}
+.manabi-dash [data-slot="progress"] [data-slot="progress-indicator"] {
+  background: linear-gradient(90deg, var(--primary), #e78c9a);
+}
+.font-serif-jp {
+  font-family: var(--font-serif-jp), "Hiragino Mincho ProN", "Yu Mincho", serif;
 }
