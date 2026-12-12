@@ -30,6 +30,8 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+    # False = cookie sesi (hilang saat browser ditutup). Default True agar klien lama tetap sama perilakunya.
+    remember: bool = True
 
 
 class UserSettingsOut(BaseModel):

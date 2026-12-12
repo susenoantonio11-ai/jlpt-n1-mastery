@@ -94,3 +94,31 @@ def test_update_settings_validation(client):
     assert bad.status_code == 422
     bad2 = client.patch("/api/v1/users/me/settings", json={"daily_question_target": 0})
     assert bad2.status_code == 422
+
+
+def _set_cookie_headers(r) -> dict[str, str]:
+    return {h.split("=", 1)[0]: h for h in r.headers.get_list("set-cookie")}
+
+
+def test_login_remember_false_sets_session_cookies(client):
+    register(client)
+    client.cookies.clear()
+    r = client.post("/api/v1/auth/login", json={"email": "user@example.com", "password": "Password123", "remember": False})
+    assert r.status_code == 200
+    h = _set_cookie_headers(r)
+    # Refresh + hint tanpa Max-Age (cookie sesi), access tetap pendek
+    assert "max-age" not in h["jlpt_refresh"].lower()
+    assert "max-age" not in h["jlpt_session"].lower() and "jlpt_session=s" in h["jlpt_session"]
+    assert "max-age" in h["jlpt_access"].lower()
+    # Rotasi refresh mempertahankan pilihan "tidak diingat"
+    r2 = client.post("/api/v1/auth/refresh")
+    assert r2.status_code == 200
+    assert "max-age" not in _set_cookie_headers(r2)["jlpt_refresh"].lower()
+
+
+def test_login_remember_default_is_persistent(client):
+    register(client)
+    client.cookies.clear()
+    r = client.post("/api/v1/auth/login", json={"email": "user@example.com", "password": "Password123"})
+    h = _set_cookie_headers(r)
+    assert "max-age" in h["jlpt_refresh"].lower() and "jlpt_session=1" in h["jlpt_session"]
