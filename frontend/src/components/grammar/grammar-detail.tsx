@@ -76,7 +76,7 @@ export function LevelInfo({ g }: { g: Pick<GrammarDetail, "level_source" | "leve
 
 function ExampleBox({ ex, n }: { ex: GrammarExample; n: number }) {
   return (
-    <div className="space-y-1 rounded-lg border border-sky-200 bg-sky-50/60 p-3 dark:border-sky-900 dark:bg-sky-950/30" data-testid="grammar-example">
+    <div className="space-y-1 rounded-2xl border border-[#f1d6cb] bg-[#fff7f0]/80 p-3 dark:border-white/10 dark:bg-white/5" data-testid="grammar-example">
       <div className="flex items-start gap-2">
         <span className="text-muted-foreground mt-2 text-xs font-semibold">{n}.</span>
         <div className="min-w-0 flex-1">
@@ -112,7 +112,7 @@ function ExampleBox({ ex, n }: { ex: GrammarExample; n: number }) {
 
 function Acc({ title, children, open = false }: { title: string; children: ReactNode; open?: boolean }) {
   return (
-    <details open={open} className="group rounded-lg border">
+    <details open={open} className="group rounded-2xl border">
       <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 font-semibold">
         {title}
         <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
@@ -244,7 +244,7 @@ export function GrammarDetailPanel({
             </div>
             <LevelInfo g={g} />
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-lg bg-rose-50 p-3 dark:bg-rose-950/30">
+              <div className="rounded-2xl bg-[#fdeceb] p-3 dark:bg-rose-950/30">
                 <div className="flex items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
                   Arti (Indonesia) <OriginBadge origin={fo.meaning_id} />
                 </div>
@@ -252,7 +252,7 @@ export function GrammarDetailPanel({
                   {g.meaning_id || "—"}
                 </p>
               </div>
-              <div className="rounded-lg bg-indigo-50 p-3 dark:bg-indigo-950/30">
+              <div className="rounded-2xl bg-[#fff7f0] p-3 dark:bg-indigo-950/30">
                 <div className="flex items-center gap-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
                   Meaning (English) <OriginBadge origin={fo.meaning_en} />
                 </div>
@@ -314,7 +314,7 @@ export function GrammarDetailPanel({
               <TabsContent value="related" className="space-y-2">
                 {g.related.length ? (
                   g.related.map((r, i) => (
-                    <div key={i} className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+                    <div key={i} className="flex items-start gap-2 rounded-2xl border p-3 text-sm">
                       <Badge variant="outline">{REL_LABEL[r.relation_type] ?? r.relation_type}</Badge>
                       <div className="min-w-0 flex-1">
                         {r.id ? (

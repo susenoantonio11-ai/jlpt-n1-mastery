@@ -374,55 +374,31 @@
   .snowflake { animation: none !important; display: none; }
 }
 
-/* Tema festival kembang api (Grammar Library) */
-.manabi-hanabi {
-  --primary: #c62835;
-  --primary-foreground: #fff;
-  --ring: #c62835;
-  --foreground: #172746;
-  --card-foreground: #172746;
-  --muted-foreground: #5b6882;
-  --border: rgb(222 227 237 / 0.95);
-  --muted: rgb(235 237 245 / 0.92);
-  --card: rgb(255 250 250 / 0.86);
-  --background: rgb(255 252 252 / 0.95);
-  color: var(--foreground);
+/* ===== Grammar Library (hanabi tepi sungai) =====
+   Dipakai bersama .manabi-omatsuri supaya warna, gradasi, dan bentuk sama dengan Kosakata & Kanji.
+   Di sini hanya kelas bantu: kartu rounded-3xl, tombol pill, tab aktif vk-red. */
+.manabi-hanabi [data-slot="card"] {
+  border-radius: 1.5rem;
 }
-.dark .manabi-hanabi {
-  --primary: #e0475a;
-  --ring: #e0475a;
-  --foreground: #eef1f8;
-  --card-foreground: #eef1f8;
-  --muted-foreground: #a9b2c4;
-  --border: rgb(255 255 255 / 0.1);
-  --muted: rgb(255 255 255 / 0.07);
-  --card: rgb(18 24 42 / 0.86);
-  --background: rgb(18 24 42 / 0.95);
-}
-.manabi-hanabi .bg-card {
-  border-color: rgb(255 255 255 / 0.92);
-  box-shadow: 0 12px 34px rgb(15 29 58 / 0.18);
-}
-.dark .manabi-hanabi .bg-card {
-  border-color: rgb(255 255 255 / 0.08);
+.manabi-hanabi [data-slot="button"],
+.manabi-hanabi [data-slot="tabs-list"],
+.manabi-hanabi [data-slot="tabs-trigger"] {
+  border-radius: 9999px;
 }
 .manabi-hanabi [data-slot="input"],
-.manabi-hanabi [data-slot="native-select"] {
+.manabi-hanabi [data-slot="native-select"],
+.manabi-hanabi [data-slot="button"][data-variant="outline"] {
   background-color: rgb(255 255 255 / 0.9);
 }
 .dark .manabi-hanabi [data-slot="input"],
-.dark .manabi-hanabi [data-slot="native-select"] {
-  background-color: rgb(18 24 42 / 0.85);
-}
-/* Tombol outline tetap pekat di atas langit malam (mode gelap) */
+.dark .manabi-hanabi [data-slot="native-select"],
 .dark .manabi-hanabi [data-slot="button"][data-variant="outline"] {
-  background-color: rgb(18 24 42 / 0.88);
+  background-color: rgb(36 24 28 / 0.9);
 }
-/* Tab aktif merah MANABI seperti mockup */
 .manabi-hanabi [data-slot="tabs-trigger"][data-state="active"] {
-  background: #c62835;
+  background: linear-gradient(135deg, #d0313a, #a51c27);
   color: #fff;
-  box-shadow: 0 3px 9px rgb(198 40 53 / 0.22);
+  box-shadow: 0 4px 10px rgb(189 37 45 / 0.2);
 }
 .hanabi-burst {
   position: absolute;

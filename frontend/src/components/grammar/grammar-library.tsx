@@ -4,10 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, BookOpenText, FileUp, History, LayoutGrid, List, Plus, Search, SlidersHorizontal, Star } from "lucide-react";
+import { ArrowLeft, BarChart3, BookOpenText, CheckCircle2, FileUp, History, LayoutGrid, List, Plus, Search, SlidersHorizontal, Star } from "lucide-react";
 import { z } from "zod";
+import { BrushLine, VkOrnaments } from "@/components/cards/vk-dashboard";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
-import { ToriiIcon } from "@/components/theme/torii-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -55,8 +55,8 @@ function LevelTabs({ facets, level, onPick }: { facets: GrammarFacets | null; le
             data-testid={`level-tab-${n === 0 ? "all" : `n${n}`}`}
             onClick={() => onPick(n)}
             className={cn(
-              "bg-card rounded-xl border-2 border-transparent p-3 text-left shadow-xs transition-colors hover:border-muted-foreground/20",
-              n === 0 ? "data-[active=true]:border-primary" : LEVEL_TONE[n].tab,
+              "bg-card rounded-2xl border-2 border-transparent p-3 text-left shadow-xs transition-colors hover:border-[#f1d6cb]",
+              n === 0 ? "data-[active=true]:border-[#bd252d]" : LEVEL_TONE[n].tab,
             )}
           >
             <div className="flex items-center gap-2">
@@ -67,7 +67,7 @@ function LevelTabs({ facets, level, onPick }: { facets: GrammarFacets | null; le
               </span>
             </div>
             <div className="bg-muted mt-2 h-1.5 overflow-hidden rounded-full">
-              <div className={cn("h-full", n === 0 ? "bg-primary" : LEVEL_TONE[n].dot)} style={{ width: `${s?.progress_pct ?? 0}%` }} />
+              <div className={cn("h-full", n === 0 ? "vk-red" : LEVEL_TONE[n].dot)} style={{ width: `${s?.progress_pct ?? 0}%` }} />
             </div>
             <p className="text-muted-foreground mt-1 text-[11px]">
               {s?.mastered ?? 0} dikuasai · {s?.progress_pct ?? 0}%{s?.recent ? ` · +${s.recent} baru` : ""}
@@ -166,11 +166,14 @@ export function GrammarLibrary() {
   }
 
   const levelName = level ? `N${level}` : "Semua Level";
+  const all = facets?.levels.find((l) => l.level === 0) ?? null;
+  const pill =
+    "h-11 border bg-white/90 px-5 font-semibold text-[#a3172a] shadow-sm hover:bg-white dark:bg-white/10 dark:text-[#ffb3b9]";
   const list = (
     <Card className="gap-0 py-0">
       <CardContent className="space-y-3 p-3">
         <div className="flex items-center gap-2">
-          <h2 className="font-semibold">Daftar Grammar {level ? `N${level}` : ""}</h2>
+          <h2 className="font-serif text-lg font-semibold text-[#2a1a22] dark:text-white">Daftar Grammar {level ? `N${level}` : ""}</h2>
           <span className="text-muted-foreground text-xs">{items?.length ?? 0} pola</span>
         </div>
         <div className="relative">
@@ -205,9 +208,9 @@ export function GrammarLibrary() {
               <li key={g.id}>
                 <div
                   className={cn(
-                    "flex items-center gap-2 rounded-xl border border-l-4 bg-white/70 p-2 transition-colors hover:bg-white dark:bg-white/5 dark:hover:bg-white/10",
+                    "flex items-center gap-2 rounded-2xl border border-l-4 bg-white/75 p-2 transition-colors hover:bg-white dark:bg-white/5 dark:hover:bg-white/10",
                     LEVEL_TONE[g.jlpt_level]?.card,
-                    openId === g.id && "border-[#ed9eaf] bg-[#ffe6ec]/90 ring-1 ring-[#e22d4b]/30 dark:bg-[#e0475a]/15",
+                    openId === g.id && "border-[#f1c9c4] bg-[#fdeceb] ring-1 ring-[#bd252d]/25 dark:bg-[#e0505b]/15",
                   )}
                 >
                   <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setParam({ id: g.id })} data-testid="grammar-item" data-level={g.jlpt_level}>
@@ -235,44 +238,62 @@ export function GrammarLibrary() {
   );
 
   return (
-    <div className="manabi-glass manabi-hanabi">
-      <SceneBackdrop theme="hanabi" />
-      <div className="mb-5 flex flex-col gap-4 pt-1 text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.65),0_2px_12px_rgb(4_15_42/0.6)] xl:flex-row xl:items-end xl:justify-between">
+    <div className="manabi-glass manabi-omatsuri manabi-hanabi relative">
+      <SceneBackdrop theme="hanabi-river" />
+      <VkOrnaments />
+      {/* Hero gaya Kosakata & Kanji, di panel kaca supaya terbaca di atas langit malam */}
+      <header className="bg-card mt-2 mb-4 flex flex-col gap-4 rounded-3xl border p-5 sm:p-6 lg:mt-[clamp(0.5rem,3vw,3rem)] lg:max-w-[780px]">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <ToriiIcon className="size-9 shrink-0 text-[#ff4b58] drop-shadow-[0_2px_8px_rgb(0_0_0/0.3)]" />
-            <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">Grammar Library</h1>
-            <span lang="ja" className="font-serif-jp text-lg font-bold text-[#ffdbe5] sm:text-xl">
-              文法ライブラリ
+          <div className="flex items-center gap-4">
+            <span aria-hidden className="vk-red font-serif-jp grid size-16 shrink-0 place-items-center rounded-2xl text-3xl text-white sm:size-[76px] sm:text-4xl">
+              文
             </span>
+            <div className="min-w-0">
+              <h1 className="font-serif text-[26px] leading-tight font-semibold whitespace-nowrap text-[#2a1a22] sm:text-[42px] dark:text-white">Grammar Library</h1>
+              <p lang="ja" data-testid="grammar-title-ja" className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]">
+                <span className="font-serif-jp text-lg tracking-[0.12em] whitespace-nowrap sm:text-xl">文法ライブラリ</span>
+                <BrushLine className="h-3 w-16 shrink-0 sm:w-32" />
+              </p>
+            </div>
           </div>
-          <p className="mt-2 max-w-xl text-sm text-[#f4f6ff]">
+          <p className="mt-3 max-w-2xl text-sm font-medium text-[#3a2a30] dark:text-white/85">
             Pola grammar per level N5 sampai N1. Level adalah perkiraan karena JLPT tidak menerbitkan daftar grammar resmi.
           </p>
         </div>
-        <div className="text-foreground shrink-0 [text-shadow:none]">
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => setForm({ open: true, editing: null })} data-testid="add-grammar">
-              <Plus /> Tambah Grammar
-            </Button>
-            <Button size="sm" onClick={() => setImportOpen(true)} data-testid="import-grammar">
-              <FileUp /> Import Dokumen
-            </Button>
-            <Button size="sm" variant="outline" asChild>
-              <Link href="/grammar/import">
-                <History /> Riwayat
-              </Link>
-            </Button>
-            <Button size="sm" variant={showFilter ? "secondary" : "outline"} onClick={() => setShowFilter((s) => !s)} data-testid="toggle-filter">
-              <SlidersHorizontal /> Filter
-            </Button>
-          </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button className="vk-red h-11 border-transparent px-5 font-semibold" onClick={() => setForm({ open: true, editing: null })} data-testid="add-grammar">
+            <Plus /> Tambah Grammar
+          </Button>
+          <Button variant="outline" className={pill} onClick={() => setImportOpen(true)} data-testid="import-grammar">
+            <FileUp /> Import Dokumen
+          </Button>
+          <Button variant="outline" className={pill} asChild>
+            <Link href="/grammar/import">
+              <History /> Riwayat
+            </Link>
+          </Button>
+          <Button
+            variant="outline"
+            className={cn(pill, showFilter && "border-[#bd252d]/40 bg-[#fdeceb]")}
+            onClick={() => setShowFilter((s) => !s)}
+            data-testid="toggle-filter"
+          >
+            <SlidersHorizontal /> Filter
+          </Button>
         </div>
-      </div>
+      </header>
+
+      <section aria-label="Ringkasan belajar" className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="grammar-stats">
+        <Stat icon={<BookOpenText className="size-6" />} label="Total Grammar" value={all?.total} />
+        <Stat icon={<Star className="size-6" />} label="Favorit Saya" value={all?.favorite} />
+        <Stat icon={<CheckCircle2 className="size-6" />} label="Sudah Dikuasai" value={all?.mastered} />
+        <Stat icon={<BarChart3 className="size-6" />} label="Progress Belajar" value={all ? `${all.progress_pct}%` : undefined} progress={all?.progress_pct} />
+      </section>
+
       <LevelTabs facets={facets} level={level} onPick={(n) => setParam({ level: n ? String(n) : null, id: null })} />
 
       {showFilter && (
-        <Card className="mb-4 py-3">
+        <Card className="mb-4 rounded-3xl py-4">
           <CardContent className="grid gap-3 px-4 sm:grid-cols-2 lg:grid-cols-4">
             <Sel label="Kategori" value={params.get("category") ?? ""} onChange={(v) => setParam({ category: v })} testid="filter-category">
               <option value="">Semua kategori</option>
@@ -338,16 +359,16 @@ export function GrammarLibrary() {
       {error && <p className="bg-card text-destructive mb-3 rounded-lg border px-3 py-2 text-sm">{error}</p>}
 
       <div className="mb-2 flex justify-end gap-1">
-        <Button size="sm" variant={view === "list" ? "default" : "outline"} onClick={() => setView("list")} aria-label="Tampilan daftar">
+        <Button size="sm" variant={view === "list" ? "default" : "outline"} className={cn(view === "list" && "vk-red border-transparent")} onClick={() => setView("list")} aria-label="Tampilan daftar">
           <List />
         </Button>
-        <Button size="sm" variant={view === "cards" ? "default" : "outline"} onClick={() => setView("cards")} aria-label="Tampilan kartu" data-testid="view-cards">
+        <Button size="sm" variant={view === "cards" ? "default" : "outline"} className={cn(view === "cards" && "vk-red border-transparent")} onClick={() => setView("cards")} aria-label="Tampilan kartu" data-testid="view-cards">
           <LayoutGrid />
         </Button>
       </div>
 
       {view === "cards" && items ? (
-        <div className="bg-card space-y-6 rounded-2xl border p-4" data-testid="grammar-cards">
+        <div className="bg-card space-y-6 rounded-3xl border p-4 sm:p-6" data-testid="grammar-cards">
           {LEVELS.filter((n) => !level || n === level).map((n) => {
             const group = items.filter((g) => g.jlpt_level === n);
             if (!group.length) return null;
@@ -365,7 +386,7 @@ export function GrammarLibrary() {
                         setView("list");
                         setParam({ id: g.id });
                       }}
-                      className={cn("rounded-lg border border-l-4 p-3 text-left transition-shadow hover:shadow-md", LEVEL_TONE[n].card)}
+                      className={cn("rounded-2xl border border-l-4 bg-white/75 p-3 text-left transition-shadow hover:shadow-md dark:bg-white/5", LEVEL_TONE[n].card)}
                     >
                       <span lang="ja" className="block truncate text-lg font-semibold">
                         {g.pattern}
@@ -465,5 +486,28 @@ function Toggle({ on, onClick, children, testid }: { on: boolean; onClick: () =>
     <Button size="sm" variant={on ? "default" : "outline"} onClick={onClick} data-testid={testid}>
       {children}
     </Button>
+  );
+}
+
+function Stat({ icon, label, value, progress }: { icon: React.ReactNode; label: string; value: number | string | undefined; progress?: number }) {
+  return (
+    <article className="bg-card flex items-center gap-3 rounded-3xl border p-3 sm:gap-4 sm:p-4">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/85 text-[#bd252d] shadow-sm sm:size-14 dark:bg-white/10 dark:text-[#ffb3b9]">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <p className="text-muted-foreground text-xs sm:text-sm">{label}</p>
+        {value === undefined ? (
+          <Skeleton className="mt-1 h-7 w-14" />
+        ) : (
+          <p className="text-2xl leading-tight font-bold sm:text-[28px]" data-testid="grammar-stat-value">
+            {value}
+          </p>
+        )}
+        {progress !== undefined && (
+          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#f1d6cb]/70 dark:bg-white/10">
+            <div className="vk-red h-full rounded-full" style={{ width: `${progress}%` }} />
+          </div>
+        )}
+      </div>
+    </article>
   );
 }

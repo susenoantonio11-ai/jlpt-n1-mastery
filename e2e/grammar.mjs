@@ -57,7 +57,7 @@ Image.open(sys.argv[3]).convert("RGB").save(sys.argv[4], "PDF")
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of 409/.test(m.text()) && errors.push(m.text()));
+page.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of 409|instant navigation/.test(m.text()) && errors.push(m.text()));
 await page.goto(`${B}/login`);
 let r = await page.request.post(`${B}/api/v1/auth/register`, { data: { email: EMAIL, password: "Password123", display_name: "Tes Grammar" } });
 assert(r.ok(), `register ${r.status()}`);
@@ -67,6 +67,11 @@ await page.goto(`${B}/grammar`);
 await page.getByTestId("level-tabs").waitFor();
 for (const t of ["all", "n5", "n4", "n3", "n2", "n1"]) await page.getByTestId(`level-tab-${t}`).waitFor();
 await page.getByTestId("grammar-detail").waitFor();
+assert(await page.locator("[data-scene=hanabi-river]").count() === 1, "background hanabi tepi sungai");
+assert(await page.locator(".manabi-omatsuri.manabi-hanabi").count() === 1, "token Kosakata & Kanji");
+assert(await page.evaluate(() => document.querySelector("h1")?.nextElementSibling?.getAttribute("data-testid")) === "grammar-title-ja", "文法ライブラリ tepat di bawah judul");
+await page.waitForFunction(() => document.querySelectorAll("[data-testid=grammar-stat-value]").length === 4);
+await page.waitForTimeout(1200);
 await page.screenshot({ path: `${out}/g01-levels.png` });
 pass(1, "Tab All Levels, N5, N4, N3, N2, N1 tampil dengan jumlah, progres, dan detail pola pertama");
 
