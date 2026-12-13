@@ -192,7 +192,7 @@ export function KanjiDetailView() {
       <BackLink />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Kanji Library</h1>
+          <h1 lang="ja" className="text-2xl font-bold tracking-tight text-[#C62835] dark:text-[#F08A98]">漢字ライブラリ</h1>
           <p className="text-muted-foreground text-sm">Pelajari kanji dengan lengkap: cara baca, arti, dan penggunaannya</p>
         </div>
         {k.card_id ? (

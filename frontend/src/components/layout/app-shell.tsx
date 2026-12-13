@@ -37,7 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="manabi-topbar bg-background/55 sticky top-0 z-30 flex h-14 items-center gap-2 border-b px-4 backdrop-blur sm:px-6">
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Buka navigasi">
+              <Button variant="ghost" size="icon" className="manabi-topbar-menu lg:hidden" aria-label="Buka navigasi">
                 <Menu className="size-5" />
               </Button>
             </SheetTrigger>
