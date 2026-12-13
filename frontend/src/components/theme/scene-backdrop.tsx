@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring";
 
 type ThemeConfig = {
   image: string;
@@ -223,6 +223,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     particles: "hanabi",
     count: 6,
     petals: 10,
+  },
+  // Taman Nara musim semi (Master Kotoba): rusa, pagoda lima tingkat, kuil, sakura dan momiji.
+  // FALLBACK: disusun dari mockup antonio (sidebar dipotong, kotak UI ditambal), ganti jika ada gambar bersih.
+  // Aturan antonio: 40% atas pemandangan tajam tanpa panel, 60% bawah blur bertahap sebagai dasar konten.
+  "nara-spring": {
+    image: "/themes/nara-spring-background.webp",
+    imageClass: "bg-cover bg-[64%_top] lg:bg-[center_top]",
+    overlayClass:
+      "bg-[linear-gradient(180deg,rgb(255_247_240/0)_0%,rgb(255_247_240/0.02)_34%,rgb(255_247_240/0.38)_48%,rgb(255_247_240/0.62)_100%)] dark:bg-[linear-gradient(180deg,rgb(24_15_18/0.3),rgb(24_15_18/0.62)_40%,rgb(24_15_18/0.84)_100%)]",
+    base: "bg-[#fff7f0] dark:bg-[#181012]",
+    particles: "petals",
+    count: 18,
   },
 };
 

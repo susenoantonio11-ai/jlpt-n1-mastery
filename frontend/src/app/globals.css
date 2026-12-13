@@ -251,47 +251,41 @@
   backdrop-filter: blur(14px) saturate(1.15);
   -webkit-backdrop-filter: blur(14px) saturate(1.15);
 }
-.manabi-momiji {
-  --primary: #c62835;
-  --primary-foreground: #fff;
-  --ring: #c62835;
-  --foreground: #25334a;
-  --muted-foreground: #5d6475;
-  --border: rgb(255 255 255 / 0.82);
-  --muted: rgb(255 246 242 / 0.7);
-  /* Aksen biru bawaan halaman kosakata dipetakan ke merah MANABI tanpa mengubah komponen */
-  --color-blue-50: #fbe7e4;
-  --color-blue-100: #f9d6d0;
-  --color-blue-600: #c62835;
+/* Master Kotoba (tema Nara): warna, bentuk dan tipografi ikut Kosakata & Kanji lewat .manabi-omatsuri.
+   Aksen biru bawaan komponen kosakata dipetakan ke merah MANABI tanpa mengubah komponennya. */
+.manabi-kotoba {
+  --color-blue-50: #fdeceb;
+  --color-blue-100: #f9d9d6;
+  --color-blue-200: #f1c9c4;
+  --color-blue-600: #bd252d;
+  --color-blue-700: #a3172a;
+  --color-blue-900: #5a1a20;
   --color-blue-950: #3a1517;
-  color: var(--foreground);
 }
-.dark .manabi-momiji {
-  --primary: #e0475a;
-  --ring: #e0475a;
-  --foreground: #f4edf2;
-  --muted-foreground: #b1a8ad;
-  --border: rgb(255 255 255 / 0.1);
-  --muted: rgb(255 255 255 / 0.06);
-  --color-blue-600: #e0475a;
+.dark .manabi-kotoba {
+  --color-blue-600: #e0505b;
+  --color-blue-700: #c93b47;
 }
-.manabi-momiji .bg-card {
-  border-color: rgb(255 255 255 / 0.82);
-  box-shadow: 0 14px 38px rgb(70 40 35 / 0.12);
+.manabi-kotoba .bg-card {
+  border-color: rgb(241 214 203 / 0.9);
 }
-/* Field tetap terbaca di atas pemandangan */
-.manabi-momiji [data-slot="input"],
-.manabi-momiji [data-slot="select-trigger"],
-.manabi-momiji select {
-  background-color: rgb(255 255 255 / 0.88);
-}
-.dark .manabi-momiji [data-slot="input"],
-.dark .manabi-momiji [data-slot="select-trigger"],
-.dark .manabi-momiji select {
-  background-color: rgb(30 26 30 / 0.82);
-}
-.dark .manabi-momiji .bg-card {
+.dark .manabi-kotoba .bg-card {
   border-color: rgb(255 255 255 / 0.08);
+}
+.manabi-kotoba [data-slot="button"] {
+  border-radius: 9999px;
+}
+.manabi-kotoba [data-slot="input"],
+.manabi-kotoba [data-slot="native-select"],
+.manabi-kotoba select,
+.manabi-kotoba [data-slot="button"][data-variant="outline"] {
+  background-color: rgb(255 255 255 / 0.9);
+}
+.dark .manabi-kotoba [data-slot="input"],
+.dark .manabi-kotoba [data-slot="native-select"],
+.dark .manabi-kotoba select,
+.dark .manabi-kotoba [data-slot="button"][data-variant="outline"] {
+  background-color: rgb(36 24 28 / 0.9);
 }
 .momiji-leaf {
   position: absolute;

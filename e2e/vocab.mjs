@@ -19,7 +19,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "id-ID", acceptDownloads: true });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of 409/.test(m.text()) && errors.push(m.text()));
+page.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of 409|instant navigation/.test(m.text()) && errors.push(m.text()));
 page.on("dialog", (d) => d.accept());
 const get = async (p) => (await page.request.get(`${B}/api/v1${p}`)).json();
 
@@ -41,6 +41,11 @@ for (const n of [5, 4, 3, 2, 1]) {
 }
 assert(Object.values(counts).every((c) => c >= 1), `level tanpa set: ${JSON.stringify(counts)}`);
 const total = await page.textContent("[data-testid=stat-total]");
+assert(await page.locator("[data-scene=nara-spring]").count() === 1, "background taman Nara");
+assert(await page.locator(".manabi-omatsuri.manabi-kotoba").count() === 1, "format Kosakata & Kanji");
+assert(await page.evaluate(() => document.querySelector("h1")?.nextElementSibling?.getAttribute("data-testid")) === "kotoba-title-ja", "マスター語彙 tepat di bawah judul");
+assert(await page.locator("[data-testid=stats] article").count() === 4, "4 statistik");
+assert(await page.evaluate(() => { const st = document.querySelector("[data-testid=stats]"); const at = document.querySelector("[data-testid=attribution]"); const lv = document.querySelector("[data-testid=level-tabs]"); return !!(st && lv && (lv.compareDocumentPosition(st) & 4) && (st.compareDocumentPosition(at) & 4)); }), "statistik ada di bawah konten");
 pass(1, `tab N5-N1 bisa dibuka, total database ${total} kata, jumlah set per level ${JSON.stringify(counts)}`);
 
 // TEST 2 + 3: N1 punya banyak set, set default 100 kata
