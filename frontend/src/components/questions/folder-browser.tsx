@@ -36,7 +36,14 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,14 +51,29 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { BrushLine } from "@/components/cards/vk-dashboard";
 import { api } from "@/lib/api";
-import { bankSummarySchema, SECTION_INFO, SECTIONS, type BankFolder, type BankSummary, type Section } from "@/lib/question-schemas";
+import {
+  bankSummarySchema,
+  SECTION_INFO,
+  SECTIONS,
+  type BankFolder,
+  type BankSummary,
+  type Section,
+} from "@/lib/question-schemas";
 import { cn } from "@/lib/utils";
 
 /** Nilai `folder` di URL untuk soal tanpa folder. */
@@ -65,23 +87,47 @@ const SORTS = {
 } as const;
 type SortKey = keyof typeof SORTS;
 
-const SECTION_STYLE: Record<Section, { icon: typeof Languages; chip: string; bar: string }> = {
-  mojigoi: { icon: Languages, chip: "bg-[#fde3e6] text-[#c62835] dark:bg-[#c62835]/20 dark:text-[#ff8c95]", bar: "bg-[#3b6fe0]" },
-  bunpou: { icon: PenLine, chip: "bg-[#e1ecfd] text-[#2f62c9] dark:bg-[#2f62c9]/25 dark:text-[#9dbcff]", bar: "bg-[#f08a1c]" },
-  dokkai: { icon: BookOpenText, chip: "bg-[#dff3e6] text-[#1f8a4c] dark:bg-[#1f8a4c]/25 dark:text-[#86dba8]", bar: "bg-[#22a35a]" },
-  choukai: { icon: Headphones, chip: "bg-[#ece4fb] text-[#6b45c6] dark:bg-[#6b45c6]/25 dark:text-[#c3aaff]", bar: "bg-[#3b6fe0]" },
+const SECTION_STYLE: Record<
+  Section,
+  { icon: typeof Languages; chip: string; bar: string }
+> = {
+  mojigoi: {
+    icon: Languages,
+    chip: "bg-[#fde3e6] text-[#c62835] dark:bg-[#c62835]/20 dark:text-[#ff8c95]",
+    bar: "bg-[#3b6fe0]",
+  },
+  bunpou: {
+    icon: PenLine,
+    chip: "bg-[#e1ecfd] text-[#2f62c9] dark:bg-[#2f62c9]/25 dark:text-[#9dbcff]",
+    bar: "bg-[#f08a1c]",
+  },
+  dokkai: {
+    icon: BookOpenText,
+    chip: "bg-[#dff3e6] text-[#1f8a4c] dark:bg-[#1f8a4c]/25 dark:text-[#86dba8]",
+    bar: "bg-[#22a35a]",
+  },
+  choukai: {
+    icon: Headphones,
+    chip: "bg-[#ece4fb] text-[#6b45c6] dark:bg-[#6b45c6]/25 dark:text-[#c3aaff]",
+    bar: "bg-[#3b6fe0]",
+  },
 };
 
 const fmt = (n: number) => n.toLocaleString("id-ID");
-const pct = (done: number, total: number) => (total ? Math.round((done * 100) / total) : 0);
+const pct = (done: number, total: number) =>
+  total ? Math.round((done * 100) / total) : 0;
 const levelLabel = (l: number | null) => (l ? `N${l}` : null);
 const folderKey = (f: BankFolder) => f.id ?? UNFILED;
 
 function formatDate(iso: string | null) {
   if (!iso) return "belum ada aktivitas";
-  return new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(
-    new Date(iso),
-  );
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(iso));
 }
 
 export function FolderBrowser() {
@@ -126,9 +172,17 @@ export function FolderBrowser() {
       const next = new URLSearchParams(params.toString());
       if (key) next.set("folder", key);
       else next.delete("folder");
-      router.replace(`${pathname}${next.size ? `?${next}` : ""}`, { scroll: false });
+      router.replace(`${pathname}${next.size ? `?${next}` : ""}`, {
+        scroll: false,
+      });
       setCollapsed(false);
-      if (key) requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+      if (key)
+        requestAnimationFrame(() =>
+          detailRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "nearest",
+          }),
+        );
     },
     [params, pathname, router],
   );
@@ -136,23 +190,36 @@ export function FolderBrowser() {
   const all = useMemo(() => {
     if (!data) return [];
     // "Belum dikelompokkan" hanya muncul kalau memang ada soal tanpa folder
-    return data.unfiled.question_count > 0 ? [...data.folders, data.unfiled] : data.folders;
+    return data.unfiled.question_count > 0
+      ? [...data.folders, data.unfiled]
+      : data.folders;
   }, [data]);
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = all.filter(
       (f) =>
-        (!q || `${f.path} ${levelLabel(f.jlpt_level) ?? ""}`.toLowerCase().includes(q)) &&
-        (!level || (level === "mixed" ? f.jlpt_level === null : String(f.jlpt_level) === level)) &&
+        (!q ||
+          `${f.path} ${levelLabel(f.jlpt_level) ?? ""}`
+            .toLowerCase()
+            .includes(q)) &&
+        (!level ||
+          (level === "mixed"
+            ? f.jlpt_level === null
+            : String(f.jlpt_level) === level)) &&
         (!hideEmpty || f.question_count > 0),
     );
     const prog = (f: BankFolder) => pct(f.answered_count, f.question_count);
     const sorted = [...list];
-    if (sort === "name") sorted.sort((a, b) => a.path.localeCompare(b.path, "id"));
-    if (sort === "count") sorted.sort((a, b) => b.question_count - a.question_count);
+    if (sort === "name")
+      sorted.sort((a, b) => a.path.localeCompare(b.path, "id"));
+    if (sort === "count")
+      sorted.sort((a, b) => b.question_count - a.question_count);
     if (sort === "progress") sorted.sort((a, b) => prog(b) - prog(a));
-    if (sort === "recent") sorted.sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""));
+    if (sort === "recent")
+      sorted.sort((a, b) =>
+        (b.updated_at ?? "").localeCompare(a.updated_at ?? ""),
+      );
     return sorted;
   }, [all, search, level, hideEmpty, sort]);
 
@@ -161,53 +228,105 @@ export function FolderBrowser() {
 
   return (
     <>
-      <header className="mb-4 flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-        <div className="rounded-2xl bg-[rgb(48_26_26/0.42)] px-4 py-3 text-white shadow-[0_10px_30px_rgb(40_16_16/0.18)] backdrop-blur-md sm:px-5 dark:bg-[rgb(18_12_14/0.6)]">
-          <div className="flex items-center gap-3">
-            <FolderOpen className="size-7 shrink-0 sm:size-8" aria-hidden />
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Question Bank</h1>
+      {/* Hero gaya Kosakata & Kanji */}
+      <header className="flex flex-col gap-4 pt-16 pb-6 sm:pt-20 lg:flex-row lg:items-end lg:justify-between lg:pt-[clamp(4rem,7vw,6.5rem)]">
+        <div>
+          <div className="flex items-center gap-4">
+            <span
+              aria-hidden
+              className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[76px]"
+            >
+              <FolderOpen className="size-8 sm:size-9" />
+            </span>
+            <div className="vk-hero-shadow min-w-0">
+              <h1 className="font-serif text-3xl leading-tight font-semibold text-[#2a1a22] sm:text-[42px] dark:text-white">
+                Question Bank
+              </h1>
+              <p
+                lang="ja"
+                data-testid="qb-title-ja"
+                className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]"
+              >
+                <span className="font-serif-jp text-lg tracking-[0.12em] sm:text-xl">
+                  問題バンク
+                </span>
+                <BrushLine className="h-3 w-24 sm:w-32" />
+              </p>
+            </div>
           </div>
-          <p className="mt-1 text-sm text-white/90">Kelola kumpulan soal berdasarkan folder, tipe soal, dan level JLPT.</p>
+          <p className="vk-hero-shadow mt-3 max-w-2xl text-sm font-medium text-[#3a2a30] dark:text-white/85">
+            Kelola kumpulan soal berdasarkan folder, tipe soal, dan level JLPT.
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2 text-foreground xl:pt-6">
-          <Button variant="outline" asChild>
-            <Link href={current?.id ? `/import?folder=${current.id}` : "/import"}>
+        <div className="text-foreground flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            asChild
+            className="h-11 rounded-full border bg-white/90 px-5 font-semibold text-[#a3172a] shadow-sm hover:bg-white dark:bg-white/10 dark:text-[#ffb3b9]"
+          >
+            <Link
+              href={current?.id ? `/import?folder=${current.id}` : "/import"}
+            >
               <FileUp /> Import dokumen
             </Link>
           </Button>
-          <Button onClick={() => setEditing("new")}>
+          <Button
+            onClick={() => setEditing("new")}
+            className="vk-red h-11 rounded-full border-transparent px-5 font-semibold"
+          >
             <Plus /> Folder baru
           </Button>
         </div>
       </header>
 
-      <section aria-label="Ringkasan" className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat icon={<Folder className="size-6" />} tone="bg-[#fff1cf] text-[#e0a106]" label="Total Folder" value={data ? fmt(data.total_folders) : null} />
-        <Stat icon={<Layers className="size-6" />} tone="bg-[#ece4fb] text-[#6b45c6]" label="Total Soal" value={data ? fmt(data.total_questions) : null} />
+      <section
+        aria-label="Ringkasan"
+        className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
+      >
         <Stat
-          icon={<CircleCheck className="size-6" />}
-          tone="bg-[#dff3e6] text-[#1f8a4c]"
+          icon={<Folder className="size-6" strokeWidth={1.8} />}
+          label="Total Folder"
+          value={data ? fmt(data.total_folders) : null}
+        />
+        <Stat
+          icon={<Layers className="size-6" strokeWidth={1.8} />}
+          label="Total Soal"
+          value={data ? fmt(data.total_questions) : null}
+        />
+        <Stat
+          icon={<CircleCheck className="size-6" strokeWidth={1.8} />}
           label="Selesai Dikerjakan"
           value={data ? fmt(data.answered_questions) : null}
-          extra={data ? pct(data.answered_questions, data.total_questions) : null}
+          extra={
+            data ? pct(data.answered_questions, data.total_questions) : null
+          }
         />
-        <Stat icon={<Bookmark className="size-6" />} tone="bg-[#fde3e6] text-[#c62835]" label="Bookmark" value={data ? fmt(data.bookmarked_questions) : null} />
+        <Stat
+          icon={<Bookmark className="size-6" strokeWidth={1.8} />}
+          label="Bookmark"
+          value={data ? fmt(data.bookmarked_questions) : null}
+        />
       </section>
 
       <div className="mb-3 flex flex-col gap-2 md:flex-row">
         <div className="relative flex-1">
-          <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+          <Search className="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari folder, tipe soal, atau kata kunci..."
-            className="h-10 rounded-xl pl-9"
+            className="bg-card h-11 rounded-full pl-10"
             aria-label="Cari folder"
             maxLength={100}
           />
         </div>
         <div className="flex flex-wrap gap-2">
-          <NativeSelect value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Urutkan folder" className="h-10 w-40 rounded-xl">
+          <NativeSelect
+            value={sort}
+            onChange={(e) => setSort(e.target.value as SortKey)}
+            aria-label="Urutkan folder"
+            className="h-11 w-40 rounded-full"
+          >
             {Object.entries(SORTS).map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
@@ -216,17 +335,35 @@ export function FolderBrowser() {
           </NativeSelect>
           <Button
             variant={showFilter || filterCount ? "secondary" : "outline"}
-            className="h-10 rounded-xl"
+            className="h-11 rounded-full px-5"
             onClick={() => setShowFilter((s) => !s)}
             aria-expanded={showFilter}
           >
             <Filter /> Filter{filterCount ? ` (${filterCount})` : ""}
           </Button>
-          <div className="bg-card flex h-10 items-center rounded-xl border p-1" role="group" aria-label="Tampilan">
-            <Button size="icon-sm" variant={view === "grid" ? "default" : "ghost"} aria-label="Tampilan grid" aria-pressed={view === "grid"} onClick={() => setView("grid")}>
+          <div
+            className="bg-card flex h-11 items-center gap-0.5 rounded-full border p-1"
+            role="group"
+            aria-label="Tampilan"
+          >
+            <Button
+              size="icon-sm"
+              variant={view === "grid" ? "default" : "ghost"}
+              className={cn("rounded-full", view === "grid" && "vk-red")}
+              aria-label="Tampilan grid"
+              aria-pressed={view === "grid"}
+              onClick={() => setView("grid")}
+            >
               <LayoutGrid />
             </Button>
-            <Button size="icon-sm" variant={view === "list" ? "default" : "ghost"} aria-label="Tampilan daftar" aria-pressed={view === "list"} onClick={() => setView("list")}>
+            <Button
+              size="icon-sm"
+              variant={view === "list" ? "default" : "ghost"}
+              className={cn("rounded-full", view === "list" && "vk-red")}
+              aria-label="Tampilan daftar"
+              aria-pressed={view === "list"}
+              onClick={() => setView("list")}
+            >
               <List />
             </Button>
           </div>
@@ -234,12 +371,17 @@ export function FolderBrowser() {
       </div>
 
       {showFilter && (
-        <div className="bg-card mb-3 flex flex-wrap items-end gap-4 rounded-xl border p-3">
+        <div className="bg-card mb-3 flex flex-wrap items-end gap-4 rounded-2xl border p-4">
           <div className="space-y-1">
             <Label htmlFor="qb-level" className="text-xs">
               Level JLPT folder
             </Label>
-            <NativeSelect id="qb-level" value={level} onChange={(e) => setLevel(e.target.value)} className="w-44">
+            <NativeSelect
+              id="qb-level"
+              value={level}
+              onChange={(e) => setLevel(e.target.value)}
+              className="w-44"
+            >
               <option value="">Semua level</option>
               {[1, 2, 3, 4, 5].map((l) => (
                 <option key={l} value={String(l)}>
@@ -250,11 +392,17 @@ export function FolderBrowser() {
             </NativeSelect>
           </div>
           <label className="flex h-9 items-center gap-2 text-sm">
-            <Switch checked={hideEmpty} onCheckedChange={setHideEmpty} aria-label="Sembunyikan folder kosong" />
+            <Switch
+              checked={hideEmpty}
+              onCheckedChange={setHideEmpty}
+              aria-label="Sembunyikan folder kosong"
+            />
             Sembunyikan folder kosong
           </label>
           <Button variant="link" size="sm" asChild className="ml-auto">
-            <Link href="/questions?view=all">Filter lanjutan di semua soal (status review, kunci jawaban, tag…)</Link>
+            <Link href="/questions?view=all">
+              Filter lanjutan di semua soal (status review, kunci jawaban, tag…)
+            </Link>
           </Button>
         </div>
       )}
@@ -262,7 +410,10 @@ export function FolderBrowser() {
       {search.trim() && (
         <p className="text-muted-foreground mb-2 text-sm">
           Mencari isi soal?{" "}
-          <Link className="text-primary font-medium underline-offset-2 hover:underline" href={`/questions?view=all&q=${encodeURIComponent(search.trim())}`}>
+          <Link
+            className="text-primary font-medium underline-offset-2 hover:underline"
+            href={`/questions?view=all&q=${encodeURIComponent(search.trim())}`}
+          >
             Cari “{search.trim()}” di semua soal
           </Link>
         </p>
@@ -274,78 +425,120 @@ export function FolderBrowser() {
           <AlertTitle>Gagal memuat Question Bank</AlertTitle>
           <AlertDescription>
             {error}
-            <Button size="sm" variant="outline" className="mt-2" onClick={() => void load()}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-2"
+              onClick={() => void load()}
+            >
               Coba lagi
             </Button>
           </AlertDescription>
         </Alert>
       )}
 
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-lg font-bold drop-shadow-[0_1px_2px_rgb(255_255_255/0.7)] dark:drop-shadow-none">Daftar Folder</h2>
-        <Link href="/questions?view=all" className="bg-card text-primary rounded-full border px-3 py-1 text-sm font-medium hover:underline">
-          Lihat semua soal
-        </Link>
-      </div>
-
-      {loading && !data ? (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 rounded-2xl" />
-          ))}
+      <section
+        aria-labelledby="qb-folders-title"
+        className="bg-card rounded-3xl border p-4 sm:p-6"
+      >
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <h2
+            id="qb-folders-title"
+            className="flex items-center gap-2 text-lg font-bold text-[#a3172a] sm:text-xl dark:text-[#ffb3b9]"
+          >
+            <List className="size-5" aria-hidden /> Daftar Folder
+            <span
+              lang="ja"
+              className="text-muted-foreground text-xs font-medium sm:text-sm"
+            >
+              (フォルダ一覧)
+            </span>
+          </h2>
+          <Link
+            href="/questions?view=all"
+            className="flex shrink-0 items-center gap-1.5 rounded-full border bg-white/90 px-3.5 py-2 text-xs font-semibold text-[#a3172a] shadow-sm hover:bg-white sm:text-sm dark:bg-white/10 dark:text-[#ffb3b9]"
+          >
+            Lihat semua soal <ChevronRight className="size-4" aria-hidden />
+          </Link>
         </div>
-      ) : data && all.length === 0 ? (
-        <Empty className="bg-card rounded-2xl border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <FolderPlus />
-            </EmptyMedia>
-            <EmptyTitle>Belum ada folder soal</EmptyTitle>
-            <EmptyDescription>Buat folder, lalu import dokumen soal ke dalamnya. Folder yang sama juga dipakai di Document Import dan Media Library.</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent className="flex-row justify-center">
-            <Button onClick={() => setEditing("new")}>
-              <Plus /> Folder baru
-            </Button>
-            <Button variant="outline" asChild>
-              <Link href="/import">
-                <FileUp /> Import dokumen
-              </Link>
-            </Button>
-          </EmptyContent>
-        </Empty>
-      ) : data && shown.length === 0 ? (
-        <div className="bg-card text-muted-foreground rounded-2xl border p-6 text-center text-sm">Tidak ada folder yang cocok dengan pencarian atau filter.</div>
-      ) : (
-        <ul className={cn("grid gap-3", view === "grid" ? "md:grid-cols-2 xl:grid-cols-3" : "grid-cols-1")} aria-live="polite">
-          {shown.map((f) => (
-            <FolderCard
-              key={folderKey(f)}
-              f={f}
-              view={view}
-              active={folderKey(f) === selected}
-              onOpen={() => select(folderKey(f) === selected ? null : folderKey(f))}
-              onEdit={() => setEditing(f)}
-              onDelete={() => setDeleting(f)}
-            />
-          ))}
-        </ul>
-      )}
+
+        {loading && !data ? (
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <Skeleton key={i} className="h-24 rounded-2xl" />
+            ))}
+          </div>
+        ) : data && all.length === 0 ? (
+          <Empty className="rounded-2xl border border-dashed bg-white/50 dark:bg-white/5">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <FolderPlus />
+              </EmptyMedia>
+              <EmptyTitle>Belum ada folder soal</EmptyTitle>
+              <EmptyDescription>
+                Buat folder, lalu import dokumen soal ke dalamnya. Folder yang
+                sama juga dipakai di Document Import dan Media Library.
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent className="flex-row justify-center">
+              <Button onClick={() => setEditing("new")}>
+                <Plus /> Folder baru
+              </Button>
+              <Button variant="outline" asChild>
+                <Link href="/import">
+                  <FileUp /> Import dokumen
+                </Link>
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : data && shown.length === 0 ? (
+          <div className="text-muted-foreground rounded-2xl border border-dashed bg-white/50 p-6 text-center text-sm dark:bg-white/5">
+            Tidak ada folder yang cocok dengan pencarian atau filter.
+          </div>
+        ) : (
+          <ul
+            className={cn(
+              "grid gap-3",
+              view === "grid" ? "md:grid-cols-2 xl:grid-cols-3" : "grid-cols-1",
+            )}
+            aria-live="polite"
+          >
+            {shown.map((f) => (
+              <FolderCard
+                key={folderKey(f)}
+                f={f}
+                view={view}
+                active={folderKey(f) === selected}
+                onOpen={() =>
+                  select(folderKey(f) === selected ? null : folderKey(f))
+                }
+                onEdit={() => setEditing(f)}
+                onDelete={() => setDeleting(f)}
+              />
+            ))}
+          </ul>
+        )}
+      </section>
 
       {current && (
         <section
           ref={detailRef}
           aria-label={`Detail folder ${current.name}`}
-          className="bg-card mt-4 scroll-mt-20 rounded-2xl border p-3 sm:p-5"
+          className="bg-card mt-4 scroll-mt-20 rounded-3xl border p-3 sm:p-5"
         >
-          <FolderDetail f={current} collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
+          <FolderDetail
+            f={current}
+            collapsed={collapsed}
+            onToggle={() => setCollapsed((c) => !c)}
+          />
         </section>
       )}
 
       {data && data.needs_classification > 0 && !current && (
         <p className="bg-card mt-4 flex items-center gap-2 rounded-xl border px-3 py-2 text-sm">
           <ShieldQuestion className="size-4 shrink-0 text-[#b7791f]" />
-          {fmt(data.needs_classification)} soal hasil import masih perlu diklasifikasikan. Buka foldernya untuk memeriksa.
+          {fmt(data.needs_classification)} soal hasil import masih perlu
+          diklasifikasikan. Buka foldernya untuk memeriksa.
         </p>
       )}
 
@@ -371,29 +564,52 @@ export function FolderBrowser() {
   );
 }
 
-function Stat({ icon, tone, label, value, extra }: { icon: React.ReactNode; tone: string; label: string; value: string | null; extra?: number | null }) {
+function Stat({
+  icon,
+  label,
+  value,
+  extra,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string | null;
+  extra?: number | null;
+}) {
   return (
-    <div className="bg-card flex items-center gap-3 rounded-2xl border p-3 sm:p-4">
-      <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl sm:size-12", tone)} aria-hidden>
+    <article className="bg-card flex items-center gap-3 rounded-2xl border p-3.5 sm:gap-4 sm:p-5">
+      <span
+        className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/85 text-[#bd252d] shadow-sm sm:size-12 dark:bg-white/10 dark:text-[#ff8f99]"
+        aria-hidden
+      >
         {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-muted-foreground truncate text-xs sm:text-sm">{label}</p>
+        <p className="text-muted-foreground truncate text-xs leading-tight sm:text-sm">
+          {label}
+        </p>
         {value === null ? (
           <Skeleton className="mt-1 h-7 w-16" />
         ) : (
-          <p className="flex items-baseline justify-between gap-2 text-xl font-bold tabular-nums sm:text-2xl">
+          <p className="flex items-baseline justify-between gap-2 text-2xl font-semibold tabular-nums sm:text-[28px]">
             {value}
-            {extra !== undefined && extra !== null && <span className="text-sm font-semibold">{extra}%</span>}
+            {extra !== undefined && extra !== null && (
+              <span className="text-sm font-semibold">{extra}%</span>
+            )}
           </p>
         )}
         {extra !== undefined && extra !== null && (
-          <div className="mt-1 h-1.5 rounded-full bg-black/10 dark:bg-white/15" aria-hidden>
-            <div className="h-full rounded-full bg-[#22a35a]" style={{ width: `${extra}%` }} />
+          <div
+            className="mt-1 h-1.5 rounded-full bg-[#f1e2dc] dark:bg-white/15"
+            aria-hidden
+          >
+            <div
+              className="h-full rounded-full bg-emerald-600/80"
+              style={{ width: `${extra}%` }}
+            />
           </div>
         )}
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -401,10 +617,29 @@ function Ring({ value }: { value: number }) {
   const r = 11;
   const c = 2 * Math.PI * r;
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums" aria-label={`Progress ${value}%`}>
+    <span
+      className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums"
+      aria-label={`Progress ${value}%`}
+    >
       <svg viewBox="0 0 28 28" className="size-7 -rotate-90" aria-hidden>
-        <circle cx="14" cy="14" r={r} fill="none" strokeWidth="3.5" className="stroke-black/10 dark:stroke-white/15" />
-        <circle cx="14" cy="14" r={r} fill="none" strokeWidth="3.5" strokeLinecap="round" className="stroke-[#2f62c9]" strokeDasharray={`${(value / 100) * c} ${c}`} />
+        <circle
+          cx="14"
+          cy="14"
+          r={r}
+          fill="none"
+          strokeWidth="3.5"
+          className="stroke-black/10 dark:stroke-white/15"
+        />
+        <circle
+          cx="14"
+          cy="14"
+          r={r}
+          fill="none"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          className="stroke-[#bd252d]"
+          strokeDasharray={`${(value / 100) * c} ${c}`}
+        />
       </svg>
       {value}%
     </span>
@@ -431,7 +666,7 @@ function FolderCard({
   return (
     <li
       className={cn(
-        "bg-card relative rounded-2xl border transition-shadow hover:shadow-lg",
+        "relative rounded-2xl border border-[#f1d6cb] bg-white/75 transition-shadow hover:shadow-md dark:border-white/10 dark:bg-white/5",
         active && "border-primary ring-primary/30 ring-2",
       )}
     >
@@ -443,13 +678,23 @@ function FolderCard({
       >
         <span className="flex min-w-0 items-center gap-3">
           {f.id ? (
-            <Folder className="size-8 shrink-0 fill-[#ffc83d] text-[#e9a800]" aria-hidden />
+            <Folder
+              className="size-8 shrink-0 fill-[#ffc83d] text-[#e9a800]"
+              aria-hidden
+            />
           ) : (
-            <Folder className="size-8 shrink-0 fill-[#d9dde5] text-[#9aa3b2]" aria-hidden />
+            <Folder
+              className="size-8 shrink-0 fill-[#d9dde5] text-[#9aa3b2]"
+              aria-hidden
+            />
           )}
           <span className="min-w-0">
             <span className="block truncate text-base font-bold">{f.name}</span>
-            {f.path !== f.name && <span className="text-muted-foreground block truncate text-xs">{f.path}</span>}
+            {f.path !== f.name && (
+              <span className="text-muted-foreground block truncate text-xs">
+                {f.path}
+              </span>
+            )}
           </span>
         </span>
         <span className="flex items-center justify-between gap-2">
@@ -471,14 +716,21 @@ function FolderCard({
                 <span lang="ja">{SECTION_INFO[s.key].ja}</span> {fmt(s.total)}
               </span>
             ))}
-            {f.unclassified_count > 0 && <span>Perlu diklasifikasikan {fmt(f.unclassified_count)}</span>}
+            {f.unclassified_count > 0 && (
+              <span>Perlu diklasifikasikan {fmt(f.unclassified_count)}</span>
+            )}
           </span>
         )}
       </button>
       {f.id && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" aria-label={`Menu folder ${f.name}`}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="absolute top-3 right-3"
+              aria-label={`Menu folder ${f.name}`}
+            >
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
@@ -505,31 +757,52 @@ function FolderCard({
   );
 }
 
-function FolderDetail({ f, collapsed, onToggle }: { f: BankFolder; collapsed: boolean; onToggle: () => void }) {
+function FolderDetail({
+  f,
+  collapsed,
+  onToggle,
+}: {
+  f: BankFolder;
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
   const key = folderKey(f);
   const types = f.sections.filter((s) => s.total > 0).length;
   return (
     <>
       <div className="flex items-start gap-3">
-        <Folder className="mt-0.5 size-10 shrink-0 fill-[#ffc83d] text-[#e9a800]" aria-hidden />
+        <Folder
+          className="mt-0.5 size-10 shrink-0 fill-[#ffc83d] text-[#e9a800]"
+          aria-hidden
+        />
         <div className="min-w-0 flex-1">
           <h2 className="flex flex-wrap items-center gap-2 text-xl font-bold">
             {f.name}
-            {levelLabel(f.jlpt_level) && <Badge variant="outline">{levelLabel(f.jlpt_level)}</Badge>}
+            {levelLabel(f.jlpt_level) && (
+              <Badge variant="outline">{levelLabel(f.jlpt_level)}</Badge>
+            )}
           </h2>
           <p className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <span className="inline-flex items-center gap-1">
-              <FileText className="size-4" aria-hidden /> {fmt(f.question_count)} soal
+              <FileText className="size-4" aria-hidden />{" "}
+              {fmt(f.question_count)} soal
             </span>
             <span className="inline-flex items-center gap-1">
               <Layers className="size-4" aria-hidden /> {types} tipe soal
             </span>
             <span className="inline-flex items-center gap-1">
-              <Clock className="size-4" aria-hidden /> Terakhir diperbarui: {formatDate(f.updated_at)}
+              <Clock className="size-4" aria-hidden /> Terakhir diperbarui:{" "}
+              {formatDate(f.updated_at)}
             </span>
           </p>
         </div>
-        <Button variant="outline" size="icon" onClick={onToggle} aria-label={collapsed ? "Tampilkan kategori" : "Sembunyikan kategori"} aria-expanded={!collapsed}>
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={onToggle}
+          aria-label={collapsed ? "Tampilkan kategori" : "Sembunyikan kategori"}
+          aria-expanded={!collapsed}
+        >
           {collapsed ? <ChevronDown /> : <ChevronUp />}
         </Button>
       </div>
@@ -539,7 +812,10 @@ function FolderDetail({ f, collapsed, onToggle }: { f: BankFolder; collapsed: bo
           <Empty className="mt-4 rounded-xl border border-dashed bg-white/40 dark:bg-white/5">
             <EmptyHeader>
               <EmptyTitle>Folder ini belum berisi soal</EmptyTitle>
-              <EmptyDescription>Import dokumen soal ke folder ini atau tambahkan soal manual lalu pilih folder ini.</EmptyDescription>
+              <EmptyDescription>
+                Import dokumen soal ke folder ini atau tambahkan soal manual
+                lalu pilih folder ini.
+              </EmptyDescription>
             </EmptyHeader>
             <EmptyContent className="flex-row justify-center">
               {f.id && (
@@ -559,7 +835,11 @@ function FolderDetail({ f, collapsed, onToggle }: { f: BankFolder; collapsed: bo
         ) : (
           <ul className="mt-4 space-y-2">
             {SECTIONS.map((sec) => {
-              const s = f.sections.find((x) => x.key === sec) ?? { key: sec, total: 0, answered: 0 };
+              const s = f.sections.find((x) => x.key === sec) ?? {
+                key: sec,
+                total: 0,
+                answered: 0,
+              };
               const st = SECTION_STYLE[sec];
               const Icon = st.icon;
               const p = pct(s.answered, s.total);
@@ -570,24 +850,47 @@ function FolderDetail({ f, collapsed, onToggle }: { f: BankFolder; collapsed: bo
                     href={`/questions?folder=${key}&section=${sec}`}
                     className="focus-visible:ring-ring grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl border bg-white/75 px-3 py-2.5 transition-colors hover:bg-white focus-visible:ring-2 focus-visible:outline-none sm:grid-cols-[auto_minmax(0,1fr)_6rem_minmax(8rem,12rem)_3rem_auto] dark:bg-white/5 dark:hover:bg-white/10"
                   >
-                    <span className={cn("grid size-11 place-items-center rounded-xl", st.chip)} aria-hidden>
+                    <span
+                      className={cn(
+                        "grid size-11 place-items-center rounded-xl",
+                        st.chip,
+                      )}
+                      aria-hidden
+                    >
                       <Icon className="size-5" />
                     </span>
                     <span className="min-w-0">
                       <span className="block truncate font-bold">
                         <span lang="ja">{info.ja}</span> ({info.name})
                       </span>
-                      <span className="text-muted-foreground block truncate text-sm">{info.sub}</span>
-                    </span>
-                    <span className="text-right text-sm font-medium tabular-nums sm:text-left">{fmt(s.total)} soal</span>
-                    <span className="col-span-2 col-start-2 flex items-center gap-2 sm:col-span-1 sm:col-start-auto" aria-label={`Progress ${p}%`}>
-                      <span className="h-2 flex-1 rounded-full bg-black/10 dark:bg-white/15">
-                        <span className={cn("block h-full rounded-full", st.bar)} style={{ width: `${p}%` }} />
+                      <span className="text-muted-foreground block truncate text-sm">
+                        {info.sub}
                       </span>
-                      <span className="w-10 text-right text-sm tabular-nums sm:hidden">{p}%</span>
                     </span>
-                    <span className="hidden text-right text-sm tabular-nums sm:block">{p}%</span>
-                    <ChevronRight className="text-muted-foreground row-start-1 hidden size-5 sm:col-start-6 sm:block" aria-hidden />
+                    <span className="text-right text-sm font-medium tabular-nums sm:text-left">
+                      {fmt(s.total)} soal
+                    </span>
+                    <span
+                      className="col-span-2 col-start-2 flex items-center gap-2 sm:col-span-1 sm:col-start-auto"
+                      aria-label={`Progress ${p}%`}
+                    >
+                      <span className="h-2 flex-1 rounded-full bg-black/10 dark:bg-white/15">
+                        <span
+                          className={cn("block h-full rounded-full", st.bar)}
+                          style={{ width: `${p}%` }}
+                        />
+                      </span>
+                      <span className="w-10 text-right text-sm tabular-nums sm:hidden">
+                        {p}%
+                      </span>
+                    </span>
+                    <span className="hidden text-right text-sm tabular-nums sm:block">
+                      {p}%
+                    </span>
+                    <ChevronRight
+                      className="text-muted-foreground row-start-1 hidden size-5 sm:col-start-6 sm:block"
+                      aria-hidden
+                    />
                   </Link>
                 </li>
               );
@@ -598,15 +901,28 @@ function FolderDetail({ f, collapsed, onToggle }: { f: BankFolder; collapsed: bo
                   href={`/questions?folder=${key}&nc=1`}
                   className="focus-visible:ring-ring flex items-center gap-3 rounded-xl border border-dashed border-[#d69e2e]/60 bg-[#fff8e6]/85 px-3 py-2.5 hover:bg-[#fff8e6] focus-visible:ring-2 focus-visible:outline-none dark:bg-[#d69e2e]/10"
                 >
-                  <span className="grid size-11 place-items-center rounded-xl bg-[#fdecc8] text-[#b7791f]" aria-hidden>
+                  <span
+                    className="grid size-11 place-items-center rounded-xl bg-[#fdecc8] text-[#b7791f]"
+                    aria-hidden
+                  >
                     <ShieldQuestion className="size-5" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-bold">Perlu diklasifikasikan</span>
-                    <span className="text-muted-foreground block text-sm">Kategori dari AI belum yakin. Periksa dan simpan ulang soalnya.</span>
+                    <span className="block font-bold">
+                      Perlu diklasifikasikan
+                    </span>
+                    <span className="text-muted-foreground block text-sm">
+                      Kategori dari AI belum yakin. Periksa dan simpan ulang
+                      soalnya.
+                    </span>
                   </span>
-                  <span className="text-sm font-medium tabular-nums">{fmt(f.unclassified_count)} soal</span>
-                  <ChevronRight className="text-muted-foreground size-5" aria-hidden />
+                  <span className="text-sm font-medium tabular-nums">
+                    {fmt(f.unclassified_count)} soal
+                  </span>
+                  <ChevronRight
+                    className="text-muted-foreground size-5"
+                    aria-hidden
+                  />
                 </Link>
               </li>
             )}
@@ -618,7 +934,15 @@ function FolderDetail({ f, collapsed, onToggle }: { f: BankFolder; collapsed: bo
 
 const folderOut = z.object({ id: z.string() });
 
-function FolderDialog({ target, onClose, onSaved }: { target: BankFolder | "new" | null; onClose: () => void; onSaved: (id: string | null) => void }) {
+function FolderDialog({
+  target,
+  onClose,
+  onSaved,
+}: {
+  target: BankFolder | "new" | null;
+  onClose: () => void;
+  onSaved: (id: string | null) => void;
+}) {
   const isNew = target === "new";
   const [name, setName] = useState("");
   const [level, setLevel] = useState("");
@@ -640,16 +964,24 @@ function FolderDialog({ target, onClose, onSaved }: { target: BankFolder | "new"
     try {
       const jlpt_level = level ? Number(level) : null;
       if (isNew) {
-        const f = await api("/media/folders", folderOut, { method: "POST", body: { name: n, jlpt_level } });
+        const f = await api("/media/folders", folderOut, {
+          method: "POST",
+          body: { name: n, jlpt_level },
+        });
         toast.success(`Folder “${n}” dibuat`);
         onSaved(f.id);
       } else if (target && typeof target === "object" && target.id) {
-        await api(`/media/folders/${target.id}`, folderOut, { method: "PATCH", body: { name: n, jlpt_level } });
+        await api(`/media/folders/${target.id}`, folderOut, {
+          method: "PATCH",
+          body: { name: n, jlpt_level },
+        });
         toast.success("Folder diperbarui");
         onSaved(null);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal menyimpan folder");
+      toast.error(
+        err instanceof Error ? err.message : "Gagal menyimpan folder",
+      );
     } finally {
       setSaving(false);
     }
@@ -660,16 +992,32 @@ function FolderDialog({ target, onClose, onSaved }: { target: BankFolder | "new"
       <DialogContent>
         <form onSubmit={save} className="grid gap-4">
           <DialogHeader>
-            <DialogTitle>{isNew ? "Buat folder baru" : "Ubah folder"}</DialogTitle>
-            <DialogDescription>Folder ini juga muncul di Document Import dan Media Library.</DialogDescription>
+            <DialogTitle>
+              {isNew ? "Buat folder baru" : "Ubah folder"}
+            </DialogTitle>
+            <DialogDescription>
+              Folder ini juga muncul di Document Import dan Media Library.
+            </DialogDescription>
           </DialogHeader>
           <div className="grid gap-1.5">
             <Label htmlFor="qb-folder-name">Nama folder</Label>
-            <Input id="qb-folder-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder="Contoh: N1 2015 Desember" autoFocus />
+            <Input
+              id="qb-folder-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={80}
+              required
+              placeholder="Contoh: N1 2015 Desember"
+              autoFocus
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="qb-folder-level">Level JLPT</Label>
-            <NativeSelect id="qb-folder-level" value={level} onChange={(e) => setLevel(e.target.value)}>
+            <NativeSelect
+              id="qb-folder-level"
+              value={level}
+              onChange={(e) => setLevel(e.target.value)}
+            >
               <option value="">Campuran / belum diisi</option>
               {[1, 2, 3, 4, 5].map((l) => (
                 <option key={l} value={String(l)}>
@@ -692,7 +1040,15 @@ function FolderDialog({ target, onClose, onSaved }: { target: BankFolder | "new"
   );
 }
 
-function DeleteDialog({ target, onClose, onDeleted }: { target: BankFolder | null; onClose: () => void; onDeleted: () => void }) {
+function DeleteDialog({
+  target,
+  onClose,
+  onDeleted,
+}: {
+  target: BankFolder | null;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   async function remove() {
     if (!target?.id) return;
@@ -703,7 +1059,9 @@ function DeleteDialog({ target, onClose, onDeleted }: { target: BankFolder | nul
       onDeleted();
     } catch (err) {
       // Server menolak folder yang masih berisi soal, dokumen, file, atau subfolder (409)
-      toast.error(err instanceof Error ? err.message : "Gagal menghapus folder");
+      toast.error(
+        err instanceof Error ? err.message : "Gagal menghapus folder",
+      );
     } finally {
       setBusy(false);
     }
@@ -723,7 +1081,11 @@ function DeleteDialog({ target, onClose, onDeleted }: { target: BankFolder | nul
           <Button variant="outline" onClick={onClose}>
             Batal
           </Button>
-          <Button variant="destructive" onClick={() => void remove()} disabled={busy || (target?.question_count ?? 0) > 0}>
+          <Button
+            variant="destructive"
+            onClick={() => void remove()}
+            disabled={busy || (target?.question_count ?? 0) > 0}
+          >
             <Trash2 /> Hapus folder
           </Button>
         </DialogFooter>
