@@ -78,6 +78,11 @@ export function SessionPlayer() {
   useEffect(() => {
     api(`/practice/sessions/${id}`, sessionSchema)
       .then((r) => {
+        // Mock per level (timer per bagian) punya halaman ujian sendiri
+        if (r.timer) {
+          router.replace(`/mock-exam/session/${r.id}`);
+          return;
+        }
         apply(r);
         // Lanjutkan dari soal pertama yang belum dijawab
         const first = r.items.findIndex((x) => !x.answer?.selected_option_id);
@@ -86,7 +91,7 @@ export function SessionPlayer() {
       .catch((e) =>
         setError(e instanceof Error ? e.message : "Gagal memuat sesi"),
       );
-  }, [id, apply]);
+  }, [id, apply, router]);
 
   useEffect(() => {
     shownAt.current = nowMs();
@@ -471,7 +476,7 @@ export function SessionPlayer() {
   );
 }
 
-function QuestionBody({ item }: { item: SessionItem }) {
+export function QuestionBody({ item }: { item: SessionItem }) {
   const f = item.furigana;
   const stem = tokenArrayFrom(f?.tokens);
   const prompt = tokenArrayFrom(f?.prompt);

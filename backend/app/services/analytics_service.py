@@ -128,7 +128,7 @@ def build_analytics(db: Session, user: User, range_days: int) -> AnalyticsOut:
     ).scalars().all()
     mocks = [MockPoint(session_id=str(m.id), submitted_at=m.submitted_at or m.started_at,
                        title=(m.config or {}).get("title", "Mock"), total=m.total_questions, correct=m.correct_count or 0,
-                       sections=(m.estimated_result or {}).get("sections", [])) for m in m_rows]
+                       sections=[x for x in (m.estimated_result or {}).get("sections", []) if x.get("tested", True)]) for m in m_rows]
 
     insights = _insights(total_a, categories, grammar, daily, srs)
     return AnalyticsOut(

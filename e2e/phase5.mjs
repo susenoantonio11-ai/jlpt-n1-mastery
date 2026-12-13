@@ -63,24 +63,11 @@ await page.getByRole("listitem", { name: "Soal 2" }).click();
 await page.waitForSelector("text=Tidak dijawab");
 step("mode ujian: hasil dan soal tidak dijawab tampil setelah dikumpulkan");
 
-// Mock exam mini
+// Mock exam (alur lengkap diuji di e2e/mock-exam.mjs)
 await page.goto(`${B}/mock-exam`);
-await page.waitForSelector("text=Batasan simulasi");
+await page.waitForSelector("[data-testid=format-panel] table");
 await page.screenshot({ path: `${out}/p5-04-mock-setup.png`, fullPage: true });
-const startMock = page.getByRole("button", { name: /Mulai mock exam/ });
-if (await startMock.isDisabled()) {
-  step("mock exam: tombol nonaktif karena soal berkunci kurang dari 10 (sesuai aturan)");
-} else {
-  await startMock.click();
-  await page.waitForURL(/\/practice\/session\//);
-  await page.waitForSelector("ol li button");
-  await optionButtons().first().click();
-  await page.getByRole("button", { name: /Kumpulkan/ }).last().click();
-  await page.getByRole("dialog").getByRole("button", { name: /Kumpulkan/ }).click();
-  await page.waitForSelector("text=/Estimasi skala JLPT/");
-  step("mock exam: estimasi skor per bagian dengan disclaimer");
-  await page.screenshot({ path: `${out}/p5-05-mock-result.png`, fullPage: true });
-}
+step("mock exam: halaman konfigurasi per level tampil");
 
 await page.goto(`${B}/practice`);
 await page.waitForSelector("[data-testid=session-history] li");

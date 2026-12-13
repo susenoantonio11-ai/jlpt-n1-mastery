@@ -46,7 +46,7 @@ export function SessionHistory({
                 >
                   <div className="min-w-0">
                     <Link
-                      href={`/practice/session/${s.id}`}
+                      href={s.mode === "mock" ? `/mock-exam/session/${s.id}` : `/practice/session/${s.id}`}
                       className="font-medium hover:underline"
                     >
                       {s.title}

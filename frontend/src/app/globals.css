@@ -633,6 +633,71 @@
   background-color: rgb(28 22 24 / 0.88);
 }
 
+/* ===== Mock Examination (samurai) =====
+   Hanya di dalam .manabi-samurai. Nilai kaca dari CSS antonio (samurai-glass-panel). */
+.manabi-samurai {
+  --primary: #c52238;
+  --primary-foreground: #ffffff;
+  --ring: #c52238;
+  --card: rgb(255 250 247 / 0.82);
+  --foreground: #202638;
+  --card-foreground: #202638;
+  --muted-foreground: #5c6170;
+  --border: rgb(255 255 255 / 0.75);
+  --muted: rgb(245 236 232 / 0.9);
+  --accent: #fbe4e6;
+  --accent-foreground: #8f1726;
+  color: var(--foreground);
+}
+.dark .manabi-samurai {
+  --primary: #e0505b;
+  --ring: #e0505b;
+  --card: rgb(30 22 24 / 0.82);
+  --foreground: #f3ece8;
+  --card-foreground: #f3ece8;
+  --muted-foreground: #b9aea9;
+  --border: rgb(255 255 255 / 0.1);
+  --muted: rgb(255 255 255 / 0.06);
+  --accent: rgb(224 80 91 / 0.16);
+  --accent-foreground: #ffb3b9;
+}
+.manabi-samurai .bg-card {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgb(255 255 255 / 0.75);
+  box-shadow: 0 8px 30px rgb(50 20 20 / 0.12);
+}
+.dark .manabi-samurai .bg-card {
+  border-color: rgb(255 255 255 / 0.1);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.3);
+}
+.manabi-samurai [data-slot="native-select"],
+.manabi-samurai select,
+.manabi-samurai [data-slot="input"],
+.manabi-samurai [data-slot="button"][data-variant="outline"] {
+  background-color: rgb(255 255 255 / 0.9);
+}
+.dark .manabi-samurai [data-slot="native-select"],
+.dark .manabi-samurai select,
+.dark .manabi-samurai [data-slot="input"],
+.dark .manabi-samurai [data-slot="button"][data-variant="outline"] {
+  background-color: rgb(30 22 24 / 0.88);
+}
+.manabi-samurai .samurai-primary {
+  background: linear-gradient(135deg, #c91f35, #a91428);
+  box-shadow: 0 5px 14px rgb(190 25 45 / 0.25);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.manabi-samurai .samurai-primary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgb(190 25 45 / 0.32);
+}
+@media (prefers-reduced-motion: reduce) {
+  .manabi-samurai .samurai-primary:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
 /* ===== Dashboard MANABI (sakura) =====
    Hanya berlaku di dalam .manabi-dash, jadi modul lain tidak berubah. */
 .manabi-dash {
