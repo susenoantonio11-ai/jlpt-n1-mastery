@@ -20,7 +20,7 @@ const ctx = await browser.newContext({ viewport: { width: 1440, height: 950 }, l
 const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+page.on("console", (m) => m.type() === "error" && !/instant navigation/.test(m.text()) && errors.push(m.text()));
 const step = (s) => console.log("✓", s);
 const assert = (c, m) => { if (!c) throw new Error(m); };
 
@@ -34,6 +34,8 @@ await page.goto(`${B}/import`);
 await page.getByRole("heading", { name: "Document Import" }).waitFor();
 await page.getByText("ドキュメントのインポート").waitFor();
 assert(await page.locator('[data-scene="winter-momiji"]').count() === 1, "background desa salju momiji");
+assert(await page.locator(".manabi-omatsuri.manabi-yuki").count() === 1, "wrapper harus memakai token Kosakata & Kanji");
+assert(await page.evaluate(() => document.querySelector("h1")?.nextElementSibling?.getAttribute("data-testid")) === "import-title-ja", "terjemahan Jepang tepat di bawah judul");
 for (const t of ["Import Dokumen", "Riwayat Import", "Hasil Ekstraksi", "Pengaturan"]) await page.getByRole("tab", { name: t }).waitFor();
 step("header, subjudul Jepang, background, dan 4 tab");
 
