@@ -174,3 +174,21 @@ def mock_vocab_translation(user_content: str):
         items.append(TranslatedItem(index=int(m.group(1)), meaning_id=f"[MOCK] arti {m.group(3).strip()[:60]}",
                                     example_id="[MOCK] terjemahan contoh" if m.group(5) else ""))
     return VocabTranslation(items=items)
+
+
+def mock_kanji_translation(user_content: str):
+    """Tiruan terjemahan kanji: arti Inggris disalin berlabel [MOCK], jumlah kata/kalimat sesuai input."""
+    import re
+
+    from app.ai.kanji_translate import KanjiTranslatedItem, KanjiTranslation
+    items = []
+    for block in re.split(r"(?m)^(?=\[\d+\] )", user_content.split("<kanji>", 1)[-1]):
+        m = re.match(r"\[(\d+)\] (\S) \| EN: ([^\n]+)", block)
+        if not m:
+            continue
+        nw = len(re.findall(r"(?m)^  kata: ", block))
+        ns = len(re.findall(r"(?m)^  kalimat: ", block))
+        items.append(KanjiTranslatedItem(index=int(m.group(1)), meaning_id=f"[MOCK] {m.group(3).strip()[:40]}",
+                                         words_id=[f"[MOCK] arti kata {i + 1}" for i in range(nw)],
+                                         sentences_id=[f"[MOCK] terjemahan kalimat {i + 1}" for i in range(ns)]))
+    return KanjiTranslation(items=items)

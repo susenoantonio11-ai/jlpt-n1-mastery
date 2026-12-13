@@ -93,3 +93,16 @@ def test_exports_present():
     for f in ("kanji_library.json", "kanji_library.csv", "kanji_examples.csv", "level_comparison.csv", "validation_report.md"):
         assert (d / f).exists(), f
     assert json.loads((d / "kanji_library.json").read_text(encoding="utf-8"))["meta"]["counts"]["total"] == 2387
+
+
+def test_seed_clears_empty_legacy_meaning(db):
+    """Baris kanji lama menyimpan arti '' yang oleh migrasi ditandai 'user'. Seed harus mengosongkannya (NULL) meski
+    dataset tidak berubah, supaya terjemahan AI bisa mengisinya."""
+    kanji_seed.seed_kanji(db)
+    db.execute(update(Kanji).where(Kanji.character == "日").values(meaning_id="", meaning_id_origin=ContentOrigin.USER))
+    db.commit()
+    assert kanji_seed.seed_kanji(db)["skipped"]
+    db.commit()
+    db.expire_all()
+    k = db.scalar(select(Kanji).where(Kanji.character == "日"))
+    assert k.meaning_id is None and k.meaning_id_origin is None
