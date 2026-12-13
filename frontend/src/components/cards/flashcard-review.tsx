@@ -144,7 +144,11 @@ export function FlashcardReview({
                       {card.reading}
                     </p>
                   )}
-                  <p className="text-lg">{card.meaning_id}</p>
+                  <p className="text-lg">
+                    {card.meaning_id ||
+                      (typeof card.details.meaning_en === "string" && card.details.meaning_en) ||
+                      "Arti belum diisi"}
+                  </p>
                   <CardDetails card={card} />
                   {card.note && (
                     <p className="text-xs italic">Catatan: {card.note}</p>

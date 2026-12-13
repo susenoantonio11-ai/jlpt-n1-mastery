@@ -149,3 +149,11 @@ export type CollectSource = {
 
 /** Event global supaya Kanji/Kosakata Library memuat ulang tanpa refresh halaman. */
 export const COLLECT_SAVED_EVENT = "collect:saved";
+
+/** Simpan cepat ke Favorit: notice 保存済み (baru) atau 言葉あり (sudah ada). */
+export const quickSaveOutSchema = z.object({
+  status: z.enum(["saved", "exists"]),
+  notice: z.string(),
+  card: cardSchema,
+  library_url: z.string(),
+});

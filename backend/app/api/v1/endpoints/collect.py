@@ -6,7 +6,8 @@ from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.collection import (
-    EnrichIn, EnrichOut, IdentifyIn, IdentifyOut, PreviewIn, PreviewOut, RecentList, SaveIn, SaveOut,
+    EnrichIn, EnrichOut, IdentifyIn, IdentifyOut, PreviewIn, PreviewOut, QuickSaveIn, QuickSaveOut, RecentList, SaveIn,
+    SaveOut,
 )
 from app.services import collection_service as svc
 
@@ -37,6 +38,14 @@ def enrich(body: EnrichIn, user: CurrentUser, db: DbSession):
 def save(body: SaveIn, user: CurrentUser, db: DbSession):
     """Simpan ke Kosakata/Kanji Library. action=create menolak duplikat (409) supaya user memilih tindakan."""
     out = svc.save(db, user, body)
+    db.commit()
+    return out
+
+
+@router.post("/quick", response_model=QuickSaveOut)
+def quick_save(body: QuickSaveIn, user: CurrentUser, db: DbSession):
+    """Simpan cepat ke Favorit (tanpa AI). status=exists + 言葉あり bila sudah ada, saved + 保存済み bila baru."""
+    out = svc.quick_save(db, user, body)
     db.commit()
     return out
 

@@ -51,6 +51,7 @@ import {
   type StudyCard,
 } from "@/lib/card-schemas";
 import { FlashcardReview } from "./flashcard-review";
+import { VkGroups } from "./vk-groups";
 import { FeaturedKanji, FeaturedVocab, LevelPills, VkHero, VkOrnaments, VkShortcuts, VkStats } from "./vk-dashboard";
 
 const PAGE = 50;
@@ -121,6 +122,7 @@ export function StudyCards() {
   const params = useSearchParams();
   const [kind, setKind] = useState<"" | CardKind>("");
   const [level, setLevel] = useState<number | null>(null);
+  const [favorite, setFavorite] = useState(false);
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const [version, setVersion] = useState(0);
@@ -145,6 +147,7 @@ export function StudyCards() {
       });
       if (kind) sp.set("kind", kind);
       if (level) sp.set("level", String(level));
+      if (favorite) sp.set("favorite", "true");
       if (query) sp.set("q", query);
       try {
         const [list, st] = await Promise.all([
@@ -162,7 +165,7 @@ export function StudyCards() {
         setItems((prev) => prev ?? []);
       }
     },
-    [kind, level, query],
+    [kind, level, favorite, query],
   );
 
   useEffect(() => {
@@ -256,8 +259,9 @@ export function StudyCards() {
   }
 
   const toReview = (stats?.due_now ?? 0) + (stats?.new ?? 0);
-  const showAll = (k: "" | CardKind) => {
+  const showAll = (k: "" | CardKind, fav = false) => {
     setKind(k);
+    setFavorite(fav);
     document.getElementById("koleksi")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -320,17 +324,35 @@ export function StudyCards() {
           onCollection={() => showAll("")}
         />
 
+        <VkGroups
+          level={level}
+          favoriteCount={stats?.favorite ?? 0}
+          version={version}
+          onChanged={() => void load()}
+          onShowFavorites={() => showAll("", true)}
+        />
+
         <section id="koleksi" className="bg-card scroll-mt-20 rounded-3xl border p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <div className="min-w-0 flex-1">
               <h2 className="text-lg font-bold text-[#a3172a] dark:text-[#ffb3b9]">Koleksi Saya</h2>
               <p className="text-muted-foreground text-xs sm:text-sm">
                 {items === null ? "Memuat..." : `${total} kartu`}
+                {favorite ? " · Favorit" : ""}
                 {kind ? ` · ${CARD_KIND_LABEL[kind]}` : ""}
                 {level ? ` · N${level}` : ""}
                 {query ? ` · "${query}"` : ""}
               </p>
             </div>
+            <NativeSelect
+              value={favorite ? "favorite" : "all"}
+              onChange={(e) => setFavorite(e.target.value === "favorite")}
+              aria-label="Sumber kartu"
+              className="bg-card w-40"
+            >
+              <option value="all">Semua sumber</option>
+              <option value="favorite">Favorit (dari soal)</option>
+            </NativeSelect>
             <NativeSelect
               value={kind}
               onChange={(e) => setKind(e.target.value as "" | CardKind)}
@@ -357,7 +379,7 @@ export function StudyCards() {
             </div>
           ) : items.length === 0 ? (
             <p className="text-muted-foreground py-8 text-center text-sm">
-              {query || kind || level ? (
+              {query || kind || level || favorite ? (
                 "Tidak ada kartu yang cocok."
               ) : (
                 <>
@@ -400,7 +422,14 @@ export function StudyCards() {
                         )}
                         <OriginBadge origin={c.origin} />
                       </div>
-                      <p className="break-words">{c.meaning_id}</p>
+                      <p className="break-words">
+                        {c.meaning_id ||
+                          (typeof c.details.meaning_en === "string" && c.details.meaning_en ? (
+                            <span title="Arti Inggris dari kamus. Arti Indonesia belum diisi.">{c.details.meaning_en}</span>
+                          ) : (
+                            <span className="text-muted-foreground">Arti belum diisi</span>
+                          ))}
+                      </p>
                       <CardDetails card={c} />
                       {c.note && <p className="text-xs italic">Catatan: {c.note}</p>}
                       <div className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">

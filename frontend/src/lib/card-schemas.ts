@@ -52,6 +52,7 @@ export const cardStatsSchema = z.object({
   vocabulary_week: z.number().default(0),
   kanji_week: z.number().default(0),
   due_next_24h: z.number().default(0),
+  favorite: z.number().default(0),
 });
 export type CardStats = z.infer<typeof cardStatsSchema>;
 

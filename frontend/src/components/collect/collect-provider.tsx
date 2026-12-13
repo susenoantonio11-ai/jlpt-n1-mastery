@@ -1,9 +1,17 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpenText, Languages, Sparkles } from "lucide-react";
+import { BookOpenText, Languages, Sparkles, Star } from "lucide-react";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { identifySchema, type CollectKind, type CollectSource, type Identify } from "@/lib/collect-schemas";
+import {
+  COLLECT_SAVED_EVENT,
+  identifySchema,
+  quickSaveOutSchema,
+  type CollectKind,
+  type CollectSource,
+  type Identify,
+} from "@/lib/collect-schemas";
 import { cn } from "@/lib/utils";
 import { CollectDialog } from "./collect-dialog";
 
@@ -176,12 +184,51 @@ export function CollectProvider({ children }: { children: ReactNode }) {
     window.getSelection()?.removeAllRanges();
   }
 
+  /** Simpan cepat ke Favorit tanpa membuka dialog: 保存済み bila baru, 言葉あり bila sudah ada. */
+  async function quickSave() {
+    if (!cap) return;
+    const c = cap;
+    const kind = ident?.recommended === "kanji" ? "kanji" : ident?.recommended === "vocabulary" ? "vocabulary" : undefined;
+    setCap(null);
+    window.getSelection()?.removeAllRanges();
+    try {
+      const out = await api("/collect/quick", quickSaveOutSchema, {
+        method: "POST",
+        body: {
+          text: (ident?.text || c.text).slice(0, 64),
+          kind,
+          context: {
+            selected_text: c.text.slice(0, 64),
+            sentence: c.sentence,
+            source_module: c.source.module,
+            source_label: c.source.label ?? null,
+            question_id: c.source.questionId ?? null,
+            document_id: c.source.documentId ?? null,
+          },
+        },
+      });
+      const open = { label: "Buka", onClick: () => (window.location.href = out.library_url) };
+      if (out.status === "saved") {
+        window.dispatchEvent(
+          new CustomEvent(COLLECT_SAVED_EVENT, {
+            detail: { card: out.card, created: true, action: "create", context_added: true, library_url: out.library_url },
+          }),
+        );
+        toast.success(out.notice, { description: `${out.card.term} tersimpan di Favorit.`, action: open });
+      } else {
+        toast.info(out.notice, { description: `${out.card.term} sudah ada di koleksimu, tidak disimpan dua kali.`, action: open });
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+    }
+  }
+
   const hasKanji = ident ? ident.kanji.length > 0 : cap ? /[㐀-鿿豈-﫿]/.test(cap.text) : false;
   const rec = ident?.recommended ?? null;
 
   let style: React.CSSProperties | undefined;
   if (cap && typeof window !== "undefined") {
-    const width = 300;
+    const width = 380;
     const left = Math.min(Math.max(8, (cap.rect.left + cap.rect.right) / 2 - width / 2), window.innerWidth - width - 8);
     // HP: di bawah seleksi supaya tidak bertabrakan dengan menu salin bawaan. Desktop: di atas bila muat.
     const below = coarse || cap.rect.top < 64;
@@ -225,6 +272,14 @@ export function CollectProvider({ children }: { children: ReactNode }) {
             title={hasKanji ? "Simpan ke Kanji Library" : "Seleksi tidak berisi kanji"}
           >
             <BookOpenText />
+          </ToolbarButton>
+          <ToolbarButton
+            testid="collect-favorite"
+            onClick={() => void quickSave()}
+            label="Favorit"
+            title="Simpan cepat ke Favorit (tanpa AI). 保存済み bila baru, 言葉あり bila sudah ada."
+          >
+            <Star />
           </ToolbarButton>
           <ToolbarButton testid="collect-explain" onClick={() => act(rec ?? "vocabulary", "explain")} label="Jelaskan" title="Jelaskan dengan AI">
             <Sparkles />

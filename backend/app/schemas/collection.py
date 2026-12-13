@@ -204,3 +204,17 @@ class CardCollection(BaseModel):
 
 
 __all__ = ["StudyCardKind"]
+
+
+class QuickSaveIn(BaseModel):
+    """Simpan cepat dari seleksi teks (tanpa AI). Duplikat tidak diubah."""
+    text: str = Field(min_length=1, max_length=64)
+    kind: Kind | None = None  # None = otomatis (satu kanji -> kanji, selain itu kosakata)
+    context: ContextIn | None = None
+
+
+class QuickSaveOut(BaseModel):
+    status: Literal["saved", "exists"]
+    notice: str  # 保存済み atau 言葉あり
+    card: CardOut
+    library_url: str
