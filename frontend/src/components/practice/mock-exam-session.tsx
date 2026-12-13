@@ -22,7 +22,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { CollectZone } from "@/components/collect/collect-provider";
-import { FuriganaText, tokenArrayFrom } from "@/components/questions/japanese-text";
+import {
+  FuriganaText,
+  tokenArrayFrom,
+} from "@/components/questions/japanese-text";
 import { CategoryBadge } from "@/components/questions/badges";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -93,17 +96,29 @@ export function MockExamSession() {
           return;
         }
         if (r.status === "in_progress") {
-          await api(`/practice/sessions/${id}/tick`, timerSchema, { method: "POST", body: { resume: true } });
+          await api(`/practice/sessions/${id}/tick`, timerSchema, {
+            method: "POST",
+            body: { resume: true },
+          });
         }
         const fresh = await api(`/practice/sessions/${id}`, sessionSchema);
         if (!alive) return;
         apply(fresh);
         const cur = fresh.timer?.sections[fresh.timer.current]?.key;
-        const first = fresh.items.findIndex((x) => x.section === cur && !x.answer?.selected_option_id);
+        const first = fresh.items.findIndex(
+          (x) => x.section === cur && !x.answer?.selected_option_id,
+        );
         const firstOfSection = fresh.items.findIndex((x) => x.section === cur);
-        setIdx(fresh.status === "in_progress" ? (first >= 0 ? first : Math.max(0, firstOfSection)) : 0);
+        setIdx(
+          fresh.status === "in_progress"
+            ? first >= 0
+              ? first
+              : Math.max(0, firstOfSection)
+            : 0,
+        );
       } catch (e) {
-        if (alive) setError(e instanceof Error ? e.message : "Gagal memuat ujian");
+        if (alive)
+          setError(e instanceof Error ? e.message : "Gagal memuat ujian");
       }
     })();
     return () => {
@@ -119,15 +134,26 @@ export function MockExamSession() {
       if (ticking.current) return;
       ticking.current = true;
       try {
-        const t: MockTimer = await api(`/practice/sessions/${id}/tick`, timerSchema, { method: "POST", body: {}, keepalive });
+        const t: MockTimer = await api(
+          `/practice/sessions/${id}/tick`,
+          timerSchema,
+          { method: "POST", body: {}, keepalive },
+        );
         setRemaining(t.remaining_seconds);
         // Bagian berganti atau ujian selesai karena waktu habis: muat ulang semua
         if (t.status !== "in_progress" || t.current !== sectionIdx) {
-          if (t.status !== "in_progress") toast.warning("Waktu habis. Ujian dikumpulkan otomatis.");
-          else toast.info("Waktu bagian ini habis. Lanjut ke bagian berikutnya.");
+          if (t.status !== "in_progress")
+            toast.warning("Waktu habis. Ujian dikumpulkan otomatis.");
+          else
+            toast.info("Waktu bagian ini habis. Lanjut ke bagian berikutnya.");
           const r = await reload();
           const cur = r.timer?.sections[r.timer.current]?.key;
-          setIdx(Math.max(0, r.items.findIndex((x) => x.section === cur)));
+          setIdx(
+            Math.max(
+              0,
+              r.items.findIndex((x) => x.section === cur),
+            ),
+          );
         }
       } catch {
         /* jaringan putus: timer server berhenti sendiri setelah 30 detik */
@@ -164,7 +190,10 @@ export function MockExamSession() {
         clearTimeout(first);
       };
     }
-    const t = setTimeout(() => setRemaining((r) => (r === null ? r : r - 1)), 1000);
+    const t = setTimeout(
+      () => setRemaining((r) => (r === null ? r : r - 1)),
+      1000,
+    );
     return () => clearTimeout(t);
   }, [remaining, inProgress, tick]);
 
@@ -174,7 +203,12 @@ export function MockExamSession() {
 
   const sectionKey = s?.timer?.sections[sectionIdx]?.key;
   const sectionItems = useMemo(
-    () => (s ? s.items.map((it, i) => ({ it, i })).filter(({ it }) => !inProgress || it.section === sectionKey) : []),
+    () =>
+      s
+        ? s.items
+            .map((it, i) => ({ it, i }))
+            .filter(({ it }) => !inProgress || it.section === sectionKey)
+        : [],
     [s, inProgress, sectionKey],
   );
 
@@ -182,21 +216,37 @@ export function MockExamSession() {
     if (!inProgress) return;
     setSave("saving");
     // Tampilan langsung berubah, server menyimpan setiap perubahan
-    setS((cur) =>
-      cur && {
-        ...cur,
-        items: cur.items.map((x) =>
-          x.question_id === it.question_id
-            ? { ...x, answer: { selected_option_id: optionId, is_correct: null, correct_option_id: null } }
-            : x,
-        ),
-      },
+    setS(
+      (cur) =>
+        cur && {
+          ...cur,
+          items: cur.items.map((x) =>
+            x.question_id === it.question_id
+              ? {
+                  ...x,
+                  answer: {
+                    selected_option_id: optionId,
+                    is_correct: null,
+                    correct_option_id: null,
+                  },
+                }
+              : x,
+          ),
+        },
     );
     try {
-      const next = await api(`/practice/sessions/${id}/answers`, sessionSchema, {
-        method: "POST",
-        body: { question_id: it.question_id, option_id: optionId, time_spent_ms: Math.round(performance.now() - shownAt.current) },
-      });
+      const next = await api(
+        `/practice/sessions/${id}/answers`,
+        sessionSchema,
+        {
+          method: "POST",
+          body: {
+            question_id: it.question_id,
+            option_id: optionId,
+            time_spent_ms: Math.round(performance.now() - shownAt.current),
+          },
+        },
+      );
       apply(next);
       setSave("saved");
       shownAt.current = performance.now();
@@ -223,11 +273,22 @@ export function MockExamSession() {
   async function nextSection() {
     setBusy(true);
     try {
-      const r = await api(`/practice/sessions/${id}/next-section`, sessionSchema, { method: "POST" });
+      const r = await api(
+        `/practice/sessions/${id}/next-section`,
+        sessionSchema,
+        { method: "POST" },
+      );
       apply(r);
       setConfirm(null);
       const cur = r.timer?.sections[r.timer.current]?.key;
-      setIdx(r.status === "in_progress" ? Math.max(0, r.items.findIndex((x) => x.section === cur)) : 0);
+      setIdx(
+        r.status === "in_progress"
+          ? Math.max(
+              0,
+              r.items.findIndex((x) => x.section === cur),
+            )
+          : 0,
+      );
       window.scrollTo({ top: 0 });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal pindah bagian");
@@ -239,7 +300,11 @@ export function MockExamSession() {
   async function finish() {
     setBusy(true);
     try {
-      apply(await api(`/practice/sessions/${id}/submit`, sessionSchema, { method: "POST" }));
+      apply(
+        await api(`/practice/sessions/${id}/submit`, sessionSchema, {
+          method: "POST",
+        }),
+      );
       setConfirm(null);
       setIdx(0);
       window.scrollTo({ top: 0 });
@@ -252,7 +317,7 @@ export function MockExamSession() {
 
   if (error)
     return (
-      <div className="manabi-glass manabi-samurai">
+      <div className="manabi-glass manabi-omatsuri manabi-samurai relative">
         <SceneBackdrop theme="samurai" />
         <Alert variant="destructive" className="bg-card max-w-xl">
           <AlertTitle>Ujian tidak bisa dibuka</AlertTitle>
@@ -267,7 +332,7 @@ export function MockExamSession() {
     );
   if (!s || !s.timer)
     return (
-      <div className="manabi-glass manabi-samurai">
+      <div className="manabi-glass manabi-omatsuri manabi-samurai relative">
         <SceneBackdrop theme="samurai" />
         <Skeleton className="h-96 w-full max-w-5xl" />
       </div>
@@ -278,19 +343,28 @@ export function MockExamSession() {
   const timer = s.timer;
   const sec = timer.sections[sectionIdx];
   const isLastSection = sectionIdx >= timer.sections.length - 1;
-  const answeredInSection = sectionItems.filter(({ it }) => it.answer?.selected_option_id).length;
-  const unansweredTotal = s.items.filter((x) => !x.answer?.selected_option_id).length;
+  const answeredInSection = sectionItems.filter(
+    ({ it }) => it.answer?.selected_option_id,
+  ).length;
+  const unansweredTotal = s.items.filter(
+    (x) => !x.answer?.selected_option_id,
+  ).length;
   const posInList = sectionItems.findIndex(({ i }) => i === idx);
 
   return (
-    <div className="manabi-glass manabi-samurai">
+    <div className="manabi-glass manabi-omatsuri manabi-samurai relative">
       <SceneBackdrop theme="samurai" />
       <div className="w-full max-w-[1100px]">
         {/* Header: level, bagian, timer */}
-        <header className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[rgb(55_25_25/0.62)] px-4 py-3 text-white shadow-[0_10px_30px_rgb(40_16_16/0.2)] backdrop-blur-md sm:px-5 dark:bg-[rgb(18_12_14/0.66)]">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3 bg-card rounded-3xl border px-4 py-3 sm:px-5">
           <div className="min-w-0">
-            <p className="text-xs text-white/80">Mock Examination · JLPT N{level}</p>
-            <h1 className="truncate text-lg font-bold sm:text-2xl" lang="ja">
+            <p className="text-muted-foreground text-xs">
+              Mock Examination <span lang="ja">模擬試験</span> · JLPT N{level}
+            </p>
+            <h1
+              className="truncate text-lg font-bold text-[#a3172a] sm:text-2xl dark:text-[#ffb3b9]"
+              lang="ja"
+            >
               {inProgress ? sec.title : "Hasil Ujian"}
             </h1>
           </div>
@@ -300,17 +374,25 @@ export function MockExamSession() {
                 <SaveBadge state={save} />
                 <span
                   className={cn(
-                    "flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-lg font-bold tabular-nums",
-                    remaining !== null && remaining < 300 ? "bg-[#a64b42] text-white" : "bg-white/90 text-[#34302d]",
+                    "flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-lg font-bold tabular-nums",
+                    remaining !== null && remaining < 300
+                      ? "vk-red text-white"
+                      : "border bg-white/90 text-[#30202a] dark:bg-white/10 dark:text-white",
                   )}
                   aria-label="Sisa waktu bagian ini"
                   data-testid="section-timer"
                 >
-                  <Clock className="size-4" aria-hidden /> {formatClock(Math.max(0, remaining ?? 0))}
+                  <Clock className="size-4" aria-hidden />{" "}
+                  {formatClock(Math.max(0, remaining ?? 0))}
                 </span>
               </>
             )}
-            <Button variant="outline" size="sm" asChild className="bg-white/90 text-[#34302d]">
+            <Button
+              variant="outline"
+              size="sm"
+              asChild
+              className="rounded-full"
+            >
               <Link href="/mock-exam">
                 <LogOut /> {inProgress ? "Keluar (tersimpan)" : "Kembali"}
               </Link>
@@ -325,16 +407,22 @@ export function MockExamSession() {
               key={x.key}
               className={cn(
                 "bg-card flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs",
-                inProgress && i === sectionIdx && "border-primary ring-primary ring-1",
+                inProgress &&
+                  i === sectionIdx &&
+                  "border-primary ring-primary ring-1",
                 x.status === "done" && "opacity-75",
               )}
             >
-              <span className="bg-accent text-accent-foreground grid size-5 place-items-center rounded-full text-[10px] font-bold">{i + 1}</span>
+              <span className="bg-accent text-accent-foreground grid size-5 place-items-center rounded-full text-[10px] font-bold">
+                {i + 1}
+              </span>
               <span lang="ja" className="font-medium">
                 {x.title}
               </span>
               <span className="text-muted-foreground tabular-nums">
-                {x.status === "done" ? `selesai · ${Math.round(x.used_s / 60)}/${Math.round(x.limit_s / 60)} mnt` : `${Math.round(x.limit_s / 60)} mnt`}
+                {x.status === "done"
+                  ? `selesai · ${Math.round(x.used_s / 60)}/${Math.round(x.limit_s / 60)} mnt`
+                  : `${Math.round(x.limit_s / 60)} mnt`}
               </span>
             </li>
           ))}
@@ -358,12 +446,25 @@ export function MockExamSession() {
               hasNext={posInList < sectionItems.length - 1}
             />
 
-            <aside className="bg-card h-fit space-y-3 rounded-2xl border p-4 lg:sticky lg:top-20" aria-label="Navigasi soal">
+            <aside
+              className="bg-card h-fit space-y-3 rounded-2xl border p-4 lg:sticky lg:top-20"
+              aria-label="Navigasi soal"
+            >
               <p className="text-sm font-semibold">
-                {inProgress ? `${answeredInSection}/${sectionItems.length} dijawab di bagian ini` : `${s.answered}/${s.total_questions} dijawab`}
+                {inProgress
+                  ? `${answeredInSection}/${sectionItems.length} dijawab di bagian ini`
+                  : `${s.answered}/${s.total_questions} dijawab`}
               </p>
-              <Progress value={(answeredInSection / Math.max(1, sectionItems.length)) * 100} />
-              <div className="grid grid-cols-6 gap-1.5" role="list" data-testid="question-nav">
+              <Progress
+                value={
+                  (answeredInSection / Math.max(1, sectionItems.length)) * 100
+                }
+              />
+              <div
+                className="grid grid-cols-6 gap-1.5"
+                role="list"
+                data-testid="question-nav"
+              >
                 {sectionItems.map(({ it, i }, n) => {
                   const done = !!it.answer?.selected_option_id;
                   const tone = it.revealed
@@ -384,11 +485,17 @@ export function MockExamSession() {
                       className={cn(
                         "relative aspect-square rounded-md text-xs font-semibold tabular-nums",
                         tone,
-                        i === idx && "ring-2 ring-[#34302d] ring-offset-1 dark:ring-white",
+                        i === idx &&
+                          "ring-2 ring-[#30202a] ring-offset-1 dark:ring-white",
                       )}
                     >
                       {inProgress ? n + 1 : it.position}
-                      {it.marked && <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-amber-500" aria-hidden />}
+                      {it.marked && (
+                        <span
+                          className="absolute -top-1 -right-1 size-2.5 rounded-full bg-amber-500"
+                          aria-hidden
+                        />
+                      )}
                     </button>
                   );
                 })}
@@ -401,21 +508,32 @@ export function MockExamSession() {
                   <span className="size-2.5 rounded-sm border" /> Belum
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="size-2.5 rounded-full bg-amber-500" /> Ditandai
+                  <span className="size-2.5 rounded-full bg-amber-500" />{" "}
+                  Ditandai
                 </span>
               </div>
               {inProgress && (
                 <div className="space-y-2 pt-1">
                   {!isLastSection && (
-                    <Button variant="outline" className="w-full" onClick={() => setConfirm("section")} disabled={busy}>
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => setConfirm("section")}
+                      disabled={busy}
+                    >
                       <SkipForward /> Selesai bagian ini
                     </Button>
                   )}
-                  <Button className="samurai-primary w-full" onClick={() => setConfirm("finish")} disabled={busy}>
+                  <Button
+                    className="samurai-primary w-full"
+                    onClick={() => setConfirm("finish")}
+                    disabled={busy}
+                  >
                     <Send /> Selesaikan ujian
                   </Button>
                   <p className="text-muted-foreground text-[11px]">
-                    Jawaban tersimpan setiap kali dipilih. Bila keluar, timer berhenti dan ujian bisa dilanjutkan.
+                    Jawaban tersimpan setiap kali dipilih. Bila keluar, timer
+                    berhenti dan ujian bisa dilanjutkan.
                   </p>
                 </div>
               )}
@@ -424,10 +542,17 @@ export function MockExamSession() {
         )}
       </div>
 
-      <Dialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
+      <Dialog
+        open={confirm !== null}
+        onOpenChange={(o) => !o && setConfirm(null)}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{confirm === "section" ? "Selesaikan bagian ini?" : "Selesaikan ujian sekarang?"}</DialogTitle>
+            <DialogTitle>
+              {confirm === "section"
+                ? "Selesaikan bagian ini?"
+                : "Selesaikan ujian sekarang?"}
+            </DialogTitle>
             <DialogDescription>
               {confirm === "section"
                 ? `${sectionItems.length - answeredInSection} soal di bagian ini belum dijawab. Setelah pindah, bagian ini tidak bisa dibuka lagi (seperti ujian asli).`
@@ -438,8 +563,16 @@ export function MockExamSession() {
             <Button variant="outline" onClick={() => setConfirm(null)}>
               Batal
             </Button>
-            <Button onClick={() => void (confirm === "section" ? nextSection() : finish())} disabled={busy}>
-              {busy && <Loader2 className="animate-spin" />} {confirm === "section" ? "Lanjut ke bagian berikutnya" : "Selesaikan ujian"}
+            <Button
+              onClick={() =>
+                void (confirm === "section" ? nextSection() : finish())
+              }
+              disabled={busy}
+            >
+              {busy && <Loader2 className="animate-spin" />}{" "}
+              {confirm === "section"
+                ? "Lanjut ke bagian berikutnya"
+                : "Selesaikan ujian"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -451,7 +584,10 @@ export function MockExamSession() {
 function SaveBadge({ state }: { state: Save }) {
   if (state === "idle") return null;
   return (
-    <span className="hidden items-center gap-1 text-xs text-white/90 sm:flex" aria-live="polite">
+    <span
+      className="text-muted-foreground hidden items-center gap-1 text-xs sm:flex"
+      aria-live="polite"
+    >
       {state === "saving" ? (
         <>
           <Loader2 className="size-3.5 animate-spin" /> Menyimpan
@@ -495,9 +631,14 @@ function QuestionCard({
   hasNext: boolean;
 }) {
   const { user } = useAuth();
-  const [furigana, setFurigana] = useState(user?.settings?.show_furigana ?? true);
+  const [furigana, setFurigana] = useState(
+    user?.settings?.show_furigana ?? true,
+  );
   return (
-    <section className="bg-card rounded-2xl border p-4 sm:p-6" aria-label={`Soal ${number}`}>
+    <section
+      className="bg-card rounded-2xl border p-4 sm:p-6"
+      aria-label={`Soal ${number}`}
+    >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="samurai-primary rounded-lg px-2.5 py-1 text-sm font-bold text-white tabular-nums">
@@ -507,30 +648,50 @@ function QuestionCard({
         </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
-            <Switch id="mfuri" checked={furigana} onCheckedChange={setFurigana} />
+            <Switch
+              id="mfuri"
+              checked={furigana}
+              onCheckedChange={setFurigana}
+            />
             <Label htmlFor="mfuri" className="text-xs">
               Furigana
             </Label>
           </div>
           {inProgress && (
-            <Button size="sm" variant={item.marked ? "default" : "outline"} onClick={onMark} aria-pressed={item.marked}>
+            <Button
+              size="sm"
+              variant={item.marked ? "default" : "outline"}
+              onClick={onMark}
+              aria-pressed={item.marked}
+            >
               <Flag /> {item.marked ? "Ditandai" : "Tandai"}
             </Button>
           )}
         </div>
       </div>
       <div className={cn("space-y-4", !furigana && "furigana-hidden")}>
-        <CollectZone className="space-y-4" source={{ module: item.category === "reading" ? "reading" : "practice", questionId: item.question_id }}>
+        <CollectZone
+          className="space-y-4"
+          source={{
+            module: item.category === "reading" ? "reading" : "practice",
+            questionId: item.question_id,
+          }}
+        >
           {item.category === "listening" && !item.audio_asset_id && (
-            <p className="text-sm text-amber-700">Audio soal ini tidak tersedia.</p>
+            <p className="text-sm text-amber-700">
+              Audio soal ini tidak tersedia.
+            </p>
           )}
           <QuestionBody item={item} />
           <ol className="space-y-2" aria-label="Pilihan jawaban">
             {item.options.map((o, i) => {
               const selected = item.answer?.selected_option_id === o.id;
-              const isCorrect = item.revealed && item.answer?.correct_option_id === o.id;
+              const isCorrect =
+                item.revealed && item.answer?.correct_option_id === o.id;
               const isWrong = item.revealed && selected && !isCorrect;
-              const tokens = tokenArrayFrom((item.furigana?.options as unknown[] | undefined)?.[i]);
+              const tokens = tokenArrayFrom(
+                (item.furigana?.options as unknown[] | undefined)?.[i],
+              );
               return (
                 <li key={o.id}>
                   <button
@@ -552,16 +713,31 @@ function QuestionCard({
                     <span
                       className={cn(
                         "grid size-6 shrink-0 place-items-center rounded-full border text-xs font-bold",
-                        selected && "border-primary bg-primary text-primary-foreground",
+                        selected &&
+                          "border-primary bg-primary text-primary-foreground",
                       )}
                     >
                       {o.position}
                     </span>
                     <span lang="ja" className="flex-1 text-base leading-loose">
-                      {tokens ? <FuriganaText tokens={tokens} inline /> : o.text_ja}
+                      {tokens ? (
+                        <FuriganaText tokens={tokens} inline />
+                      ) : (
+                        o.text_ja
+                      )}
                     </span>
-                    {isCorrect && <CheckCircle2 className="size-5 text-emerald-600" aria-label="Kunci" />}
-                    {isWrong && <XCircle className="size-5 text-red-600" aria-label="Salah" />}
+                    {isCorrect && (
+                      <CheckCircle2
+                        className="size-5 text-emerald-600"
+                        aria-label="Kunci"
+                      />
+                    )}
+                    {isWrong && (
+                      <XCircle
+                        className="size-5 text-red-600"
+                        aria-label="Salah"
+                      />
+                    )}
                   </button>
                 </li>
               );
@@ -570,13 +746,23 @@ function QuestionCard({
           {item.revealed && (
             <div className="bg-background/60 space-y-2 rounded-xl border p-3 text-sm">
               <p className="font-semibold">
-                {!item.answer?.selected_option_id ? "Tidak dijawab" : item.answer.is_correct ? "Benar" : "Salah"}
+                {!item.answer?.selected_option_id
+                  ? "Tidak dijawab"
+                  : item.answer.is_correct
+                    ? "Benar"
+                    : "Salah"}
                 {item.answer_origin === "ai_suggested" && (
-                  <span className="ml-2 text-xs font-normal text-violet-700">Kunci masih saran AI (belum diverifikasi)</span>
+                  <span className="ml-2 text-xs font-normal text-violet-700">
+                    Kunci masih saran AI (belum diverifikasi)
+                  </span>
                 )}
               </p>
-              {item.translation_id && <p className="text-muted-foreground">{item.translation_id}</p>}
-              {item.explanation && <p className="whitespace-pre-wrap">{item.explanation}</p>}
+              {item.translation_id && (
+                <p className="text-muted-foreground">{item.translation_id}</p>
+              )}
+              {item.explanation && (
+                <p className="whitespace-pre-wrap">{item.explanation}</p>
+              )}
               {item.transcript_ja && (
                 <details>
                   <summary className="cursor-pointer">Skrip audio</summary>
@@ -585,7 +771,11 @@ function QuestionCard({
                   </p>
                 </details>
               )}
-              <Link className="text-primary text-xs underline" href={`/questions/${item.question_id}`} target="_blank">
+              <Link
+                className="text-primary text-xs underline"
+                href={`/questions/${item.question_id}`}
+                target="_blank"
+              >
                 Buka pembahasan lengkap {item.code}
               </Link>
             </div>
@@ -595,25 +785,49 @@ function QuestionCard({
           <Button variant="outline" disabled={!hasPrev} onClick={onPrev}>
             <ChevronLeft /> Sebelumnya
           </Button>
-          <Button variant={item.answer?.selected_option_id ? "default" : "outline"} disabled={!hasNext} onClick={onNext}>
+          <Button
+            variant={item.answer?.selected_option_id ? "default" : "outline"}
+            disabled={!hasNext}
+            onClick={onNext}
+          >
             Selanjutnya <ChevronRight />
           </Button>
         </div>
       </div>
       {s.status === "in_progress" && item.category === "listening" && (
-        <p className="text-muted-foreground mt-3 text-xs">Skrip audio baru terlihat setelah ujian selesai.</p>
+        <p className="text-muted-foreground mt-3 text-xs">
+          Skrip audio baru terlihat setelah ujian selesai.
+        </p>
       )}
     </section>
   );
 }
 
 const VERDICT = {
-  pass: { ja: "合格", id: "Lulus (estimasi)", c: "from-[#5f8a63] to-[#4a7350]" },
-  fail: { ja: "不合格", id: "Tidak lulus (estimasi)", c: "from-[#a64b42] to-[#873b36]" },
-  undetermined: { ja: "判定不可", id: "Belum bisa ditentukan", c: "from-[#82766e] to-[#665b55]" },
+  pass: {
+    ja: "合格",
+    id: "Lulus (estimasi)",
+    c: "from-[#5f8a63] to-[#4a7350]",
+  },
+  fail: {
+    ja: "不合格",
+    id: "Tidak lulus (estimasi)",
+    c: "from-[#bd252d] to-[#a3172a]",
+  },
+  undetermined: {
+    ja: "判定不可",
+    id: "Belum bisa ditentukan",
+    c: "from-[#78676a] to-[#665b55]",
+  },
 } as const;
 
-function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: PracticeSession) => void }) {
+function MockResult({
+  s,
+  onUpdate,
+}: {
+  s: PracticeSession;
+  onUpdate: (s: PracticeSession) => void;
+}) {
   const est = s.estimated_result as Estimate | null;
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -624,7 +838,11 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
     setAiBusy(true);
     setAiError(null);
     try {
-      onUpdate(await api(`/practice/sessions/${s.id}/analysis`, sessionSchema, { method: "POST" }));
+      onUpdate(
+        await api(`/practice/sessions/${s.id}/analysis`, sessionSchema, {
+          method: "POST",
+        }),
+      );
     } catch (e) {
       setAiError(e instanceof Error ? e.message : "Analisis AI gagal");
     } finally {
@@ -633,7 +851,14 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
   }, [s.id, onUpdate]);
 
   useEffect(() => {
-    if (!est || est.ai || !wantAi || autoAsked.current || s.status === "abandoned") return;
+    if (
+      !est ||
+      est.ai ||
+      !wantAi ||
+      autoAsked.current ||
+      s.status === "abandoned"
+    )
+      return;
     autoAsked.current = true;
     void runAi();
   }, [est, wantAi, runAi, s.status]);
@@ -642,7 +867,9 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
     return (
       <Alert className="bg-card mb-4">
         <AlertTitle>Ujian ditinggalkan</AlertTitle>
-        <AlertDescription>Tidak ada hasil penilaian untuk ujian ini.</AlertDescription>
+        <AlertDescription>
+          Tidak ada hasil penilaian untuk ujian ini.
+        </AlertDescription>
       </Alert>
     );
   if (!est || est.version !== 2) return null;
@@ -650,23 +877,44 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
   const cats = (s.breakdown ?? []).filter((b) => b.total > 0);
 
   return (
-    <div id="analisis" className="mb-4 scroll-mt-20 space-y-4" data-testid="mock-result">
+    <div
+      id="analisis"
+      className="mb-4 scroll-mt-20 space-y-4"
+      data-testid="mock-result"
+    >
       <section className="bg-card grid gap-4 rounded-2xl border p-4 sm:p-6 md:grid-cols-[220px_minmax(0,1fr)]">
-        <div className={cn("flex flex-col items-center justify-center rounded-2xl bg-gradient-to-br p-5 text-white", v.c)}>
-          <p lang="ja" className="font-serif-jp text-5xl font-bold" data-testid="verdict">
+        <div
+          className={cn(
+            "flex flex-col items-center justify-center rounded-2xl bg-gradient-to-br p-5 text-white",
+            v.c,
+          )}
+        >
+          <p
+            lang="ja"
+            className="font-serif-jp text-5xl font-bold"
+            data-testid="verdict"
+          >
             {v.ja}
           </p>
           <p className="mt-1 text-sm text-white/90">{v.id}</p>
           <p className="mt-3 text-3xl font-bold tabular-nums">
             {est.total_estimate}
-            <span className="text-base font-medium text-white/80"> / {est.total_max}</span>
+            <span className="text-base font-medium text-white/80">
+              {" "}
+              / {est.total_max}
+            </span>
           </p>
-          <p className="text-xs text-white/85">Minimal lulus {est.pass_total}/180</p>
+          <p className="text-xs text-white/85">
+            Minimal lulus {est.pass_total}/180
+          </p>
         </div>
         <div className="min-w-0 space-y-3">
           <h2 className="font-bold">Skor per bagian (estimasi)</h2>
           {est.sections.map((x) => {
-            const pct = x.max && x.scaled_estimate !== null ? (x.scaled_estimate / x.max) * 100 : 0;
+            const pct =
+              x.max && x.scaled_estimate !== null
+                ? (x.scaled_estimate / x.max) * 100
+                : 0;
             const minPct = x.max ? ((x.min ?? 0) / x.max) * 100 : 0;
             return (
               <div key={x.key ?? x.section}>
@@ -677,7 +925,11 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
                   {x.tested ? (
                     <span className="tabular-nums">
                       <b>{x.scaled_estimate}</b>/{x.max} · min {x.min} ·{" "}
-                      <span className={x.meets_min ? "text-emerald-700" : "text-[#a64b42]"}>
+                      <span
+                        className={
+                          x.meets_min ? "text-emerald-700" : "text-[#bd252d]"
+                        }
+                      >
                         {x.meets_min ? "memenuhi" : "di bawah minimal"}
                       </span>{" "}
                       <span className="text-muted-foreground">
@@ -685,12 +937,28 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
                       </span>
                     </span>
                   ) : (
-                    <span className="text-muted-foreground text-xs">tidak diujikan</span>
+                    <span className="text-muted-foreground text-xs">
+                      tidak diujikan
+                    </span>
                   )}
                 </div>
-                <div className="bg-muted relative mt-1 h-2.5 overflow-hidden rounded-full" aria-hidden>
-                  <div className={cn("h-full rounded-full", x.meets_min ? "bg-emerald-500" : "bg-[#a64b42]")} style={{ width: `${pct}%` }} />
-                  {x.tested && <div className="absolute top-0 h-full w-0.5 bg-[#34302d]/60" style={{ left: `${minPct}%` }} />}
+                <div
+                  className="bg-muted relative mt-1 h-2.5 overflow-hidden rounded-full"
+                  aria-hidden
+                >
+                  <div
+                    className={cn(
+                      "h-full rounded-full",
+                      x.meets_min ? "bg-emerald-500" : "bg-[#bd252d]",
+                    )}
+                    style={{ width: `${pct}%` }}
+                  />
+                  {x.tested && (
+                    <div
+                      className="absolute top-0 h-full w-0.5 bg-[#30202a]/60"
+                      style={{ left: `${minPct}%` }}
+                    />
+                  )}
                 </div>
               </div>
             );
@@ -698,7 +966,8 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
           {!est.all_sections_tested && (
             <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-              Tidak semua bagian skor diujikan, jadi status lulus total tidak bisa ditentukan (kecuali ada bagian di bawah minimal).
+              Tidak semua bagian skor diujikan, jadi status lulus total tidak
+              bisa ditentukan (kecuali ada bagian di bawah minimal).
             </p>
           )}
           <p className="text-muted-foreground text-xs">{est.disclaimer}</p>
@@ -715,7 +984,11 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
                 <li key={b.category} className="flex items-center gap-2">
                   <span className="w-24 shrink-0">
                     {CATEGORY_LABEL[b.category as Category]?.ja ?? b.category}{" "}
-                    {b.category === est.weakest_category && <span className="text-[10px] font-bold text-[#a64b42]">terlemah</span>}
+                    {b.category === est.weakest_category && (
+                      <span className="text-[10px] font-bold text-[#bd252d]">
+                        terlemah
+                      </span>
+                    )}
                   </span>
                   <Progress value={pct} className="flex-1" />
                   <span className="w-20 text-right tabular-nums">
@@ -727,11 +1000,19 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
           </ul>
           {!!est.recommendations?.length && (
             <>
-              <h3 className="mt-4 mb-2 text-sm font-bold">Rekomendasi latihan</h3>
+              <h3 className="mt-4 mb-2 text-sm font-bold">
+                Rekomendasi latihan
+              </h3>
               <ul className="space-y-2 text-sm">
                 {est.recommendations.map((r) => (
-                  <li key={r.category} className="bg-background/60 rounded-xl border p-2.5">
-                    <Link href={r.href} className="text-primary font-semibold hover:underline">
+                  <li
+                    key={r.category}
+                    className="bg-background/60 rounded-xl border p-2.5"
+                  >
+                    <Link
+                      href={r.href}
+                      className="text-primary font-semibold hover:underline"
+                    >
                       {r.title}
                     </Link>
                     <p className="text-muted-foreground text-xs">
@@ -744,7 +1025,11 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
           )}
         </section>
 
-        <section className="bg-card rounded-2xl border p-4" aria-live="polite" data-testid="ai-analysis">
+        <section
+          className="bg-card rounded-2xl border p-4"
+          aria-live="polite"
+          data-testid="ai-analysis"
+        >
           <h2 className="mb-2 flex items-center gap-2 font-bold">
             <Bot className="size-5" /> Analisis AI Agent
           </h2>
@@ -753,7 +1038,9 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
               <p>{est.ai.summary}</p>
               {!!est.ai.strengths.length && (
                 <div>
-                  <p className="text-xs font-semibold text-emerald-700">Kekuatan</p>
+                  <p className="text-xs font-semibold text-emerald-700">
+                    Kekuatan
+                  </p>
                   <ul className="list-disc pl-5">
                     {est.ai.strengths.map((x) => (
                       <li key={x}>{x}</li>
@@ -763,7 +1050,9 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
               )}
               {!!est.ai.weaknesses.length && (
                 <div>
-                  <p className="text-xs font-semibold text-[#a64b42]">Kelemahan</p>
+                  <p className="text-xs font-semibold text-[#bd252d]">
+                    Kelemahan
+                  </p>
                   <ul className="list-disc pl-5">
                     {est.ai.weaknesses.map((x) => (
                       <li key={x}>{x}</li>
@@ -784,18 +1073,22 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
                 </div>
               )}
               <p className="text-muted-foreground text-[11px]">
-                Ditulis AI ({est.ai.model}) dari hasil koreksi kunci tersimpan. AI tidak mengubah skor maupun kunci.
+                Ditulis AI ({est.ai.model}) dari hasil koreksi kunci tersimpan.
+                AI tidak mengubah skor maupun kunci.
               </p>
             </div>
           ) : aiBusy ? (
             <div className="text-muted-foreground flex items-center gap-2 text-sm">
-              <Loader2 className="size-4 animate-spin" /> AI sedang menganalisis hasil...
+              <Loader2 className="size-4 animate-spin" /> AI sedang menganalisis
+              hasil...
             </div>
           ) : (
             <div className="space-y-2 text-sm">
               {aiError && <p className="text-destructive">{aiError}</p>}
               <p className="text-muted-foreground">
-                {wantAi ? "Analisis belum tersedia." : "Analisis AI dimatikan saat ujian dibuat."}
+                {wantAi
+                  ? "Analisis belum tersedia."
+                  : "Analisis AI dimatikan saat ujian dibuat."}
               </p>
               <Button size="sm" variant="outline" onClick={() => void runAi()}>
                 <RefreshCw /> {aiError ? "Coba lagi" : "Buat analisis AI"}
@@ -804,7 +1097,9 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
           )}
         </section>
       </div>
-      <p className="text-muted-foreground text-xs">Pembahasan per soal ada di bawah. Pilih nomor soal di panel kanan.</p>
+      <p className="text-muted-foreground text-xs">
+        Pembahasan per soal ada di bawah. Pilih nomor soal di panel kanan.
+      </p>
     </div>
   );
 }

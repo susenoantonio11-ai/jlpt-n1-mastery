@@ -135,18 +135,19 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
   },
   // Samurai di danau torii musim gugur (Mock Examination): "Samurai at the Autumn Torii Lake" dari
   // antonio, gambar bersih. Sesuai mockup, pemandangan hanya di sekitar 30% atas (pagoda, Fuji, torii,
-  // samurai), lalu memudar ke cream #F8EEE5 supaya panel ujian di bawahnya tenang dan tidak kontras.
+  // samurai), lalu memudar ke ivory #FFF7F0 seperti Kosakata & Kanji agar panel ujian tenang.
   samurai: {
     image: "/themes/samurai-background.webp",
     imageClass:
-      "bg-[length:auto_420px] bg-[72%_top] sm:bg-[length:auto_560px] lg:bg-[length:100%_auto] lg:bg-[center_-150px]",
+      "bg-[length:auto_440px] bg-[72%_top] sm:bg-[length:auto_560px] lg:bg-[length:100%_auto] lg:bg-[center_-150px]",
+    // Gradasi dan warna dasar sama dengan tema omatsuri (Kosakata & Kanji): memudar ke ivory #FFF7F0.
     overlayClass:
-      "bg-[linear-gradient(180deg,rgb(248_238_229/0)_0px,rgb(248_238_229/0.08)_190px,rgb(248_238_229/0.7)_330px,#f8eee5_420px)] sm:bg-[linear-gradient(180deg,rgb(248_238_229/0)_0px,rgb(248_238_229/0.08)_260px,rgb(248_238_229/0.7)_440px,#f8eee5_560px)] lg:bg-[linear-gradient(180deg,rgb(248_238_229/0)_0%,rgb(248_238_229/0.06)_30%,rgb(248_238_229/0.55)_52%,rgb(248_238_229/0.92)_66%,#f8eee5_78%)] dark:bg-[linear-gradient(180deg,rgb(24_15_14/0.5),rgb(24_15_14/0.82)_40%,#18100e_62%)]",
-    base: "bg-[#f8eee5] dark:bg-[#18100e]",
+      "bg-[linear-gradient(180deg,rgb(255_247_240/0)_0px,rgb(255_247_240/0.06)_170px,rgb(255_247_240/0.62)_320px,rgb(255_247_240/0.95)_410px,#fff7f0_440px)] sm:bg-[linear-gradient(180deg,rgb(255_247_240/0)_0px,rgb(255_247_240/0.06)_230px,rgb(255_247_240/0.62)_410px,rgb(255_247_240/0.95)_520px,#fff7f0_560px)] lg:bg-[linear-gradient(180deg,rgb(255_247_240/0)_0%,rgb(255_247_240/0.04)_24%,rgb(255_247_240/0.55)_42%,rgb(255_247_240/0.9)_54%,#fff7f0_64%)] dark:bg-[linear-gradient(180deg,rgb(24_15_18/0.55),rgb(24_15_18/0.8)_40%,#181012_62%)]",
+    base: "bg-[#fff7f0] dark:bg-[#181012]",
     particles: "leaves",
-    count: 18,
-    scrollAway: true,
+    count: 14,
   },
+
   // Momiji danau (AI Tutor): lanskap musim gugur dari antonio (Fuji, kastel, pagoda, torii, danau,
   // jembatan merah). Kiri sudah berkabut, kanan tajam. Kabut ivory tipis di kiri saja agar teks terbaca.
   "tutor-momiji": {
