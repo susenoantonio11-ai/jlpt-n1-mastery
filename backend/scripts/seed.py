@@ -28,6 +28,7 @@ from app.models.enums import (
     AnswerOrigin, Category, ContentOrigin, GrammarRelationType, PlanItemKind, PracticeMode, SourceType,
     VerificationStatus,
 )
+from app.seed.kanji_seed import seed_kanji
 from app.seed.vocab_seed import seed_vocab
 from app.seed.sample_content import CATEGORIES, GRAMMAR, QUESTIONS, RELATIONS, STUDY_ITEMS
 
@@ -133,8 +134,10 @@ def main() -> int:
             db.commit()
             v = seed_vocab(db)
             db.commit()
+            k = seed_kanji(db)
+            db.commit()
             n = len(db.scalars(select(Question.id).where(Question.source_type == SourceType.SEED)).all())
-        print(f"Konten contoh siap: {n} soal, kosakata JLPT {v}")
+        print(f"Konten contoh siap: {n} soal, kosakata JLPT {v}, kanji {k}")
         return 0
     if settings.environment == "production":
         print("Seed demo tidak boleh dijalankan di production.", file=sys.stderr)
@@ -148,6 +151,7 @@ def main() -> int:
             db.commit()
         seed_content(db)
         seed_vocab(db)
+        seed_kanji(db)
         if db.scalar(select(User).where(User.email == DEMO_EMAIL)) is None:
             seed_demo_user(db, password)
             print(f"Akun demo dibuat: {DEMO_EMAIL}")
