@@ -1,4 +1,4 @@
-# JLPT N1 Mastery
+# MANABI
 
 Platform belajar dan persiapan ujian JLPT N1 berbasis AI. Alur utama yang dituju:
 **UPLOAD → EXTRACT → ORGANIZE → UNDERSTAND → PRACTICE → EVALUATE → IMPROVE**.
