@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
-import { ManabiLogo } from "@/components/brand/manabi-logo";
 import { api, ApiError } from "@/lib/api";
 import { loginFormSchema, registerFormSchema, userSchema } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
@@ -77,13 +76,21 @@ export function AuthForm({ mode }: { mode: Mode }) {
   return (
     <div className="flex flex-col">
       <header className="mb-4 flex flex-col items-center text-center md:mb-5">
-        <ManabiLogo className="mb-0.5 h-[54px] w-[60px] md:h-[68px] md:w-[76px]" />
-        <p className="text-[29px] leading-[1.12] font-extrabold tracking-[1px] text-[#25334A] md:text-[35px]">MANABI</p>
+        {/* Lambang baru MANABI (学び + buku), ukuran setara logo lama */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/manabi-mark.png"
+          alt="Lambang MANABI 学び"
+          data-testid="auth-emblem"
+          className="mb-1 size-[60px] object-contain drop-shadow-[0_4px_10px_rgb(150_40_40/0.18)] md:size-[76px]"
+        />
+        <p className="font-serif text-[29px] leading-[1.12] font-bold tracking-[2px] text-[#BD252D] md:text-[35px]">MANABI</p>
         <p
           lang="ja"
-          className="auth-serif mt-[3px] mb-[5px] flex items-center justify-center gap-3 text-xl leading-tight font-bold text-[#C62835] before:h-0.5 before:w-10 before:bg-[#C62835]/85 after:h-0.5 after:w-10 after:bg-[#C62835]/85 md:text-2xl"
+          data-testid="auth-tagline"
+          className="auth-serif mt-[3px] mb-[5px] flex items-center justify-center gap-2.5 text-[13px] leading-tight font-bold tracking-[1px] text-[#A8322B] before:h-px before:w-7 before:bg-[#BD252D]/70 after:h-px after:w-7 after:bg-[#BD252D]/70 md:text-[15px]"
         >
-          学び
+          学び続ける、成長する
         </p>
         <h1 lang="ja" className="auth-serif mt-1 text-[28px] font-bold text-[#25334A] md:text-[34px]" style={{ lineHeight: 1.2 }}>
           {isLogin ? "ログイン" : "新規登録"}
