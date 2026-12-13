@@ -618,36 +618,9 @@
   background-color: rgb(30 23 26 / 0.85);
 }
 
-/* ===== Question Bank: festival Kyoto =====
-   Hanya di dalam .manabi-kyoto. Primary jadi merah MANABI sesuai mockup. */
-.manabi-kyoto {
-  --primary: #c62835;
-  --primary-foreground: #ffffff;
-  --ring: #c62835;
-  --card: rgb(255 255 255 / 0.7);
-  --foreground: #25334a;
-  --card-foreground: #25334a;
-  --muted-foreground: #586274;
-  --border: rgb(255 255 255 / 0.8);
-  color: var(--foreground);
-}
-.dark .manabi-kyoto {
-  --primary: #e0505b;
-  --ring: #e0505b;
-  --card: rgb(28 22 24 / 0.8);
-  --foreground: #f3ece8;
-  --card-foreground: #f3ece8;
-  --muted-foreground: #b9aea9;
-  --border: rgb(255 255 255 / 0.1);
-}
-.manabi-kyoto .bg-card {
-  backdrop-filter: blur(10px) saturate(1.1);
-  -webkit-backdrop-filter: blur(10px) saturate(1.1);
-  box-shadow: 0 10px 28px rgb(64 30 30 / 0.12), inset 0 1px rgb(255 255 255 / 0.5);
-}
-.dark .manabi-kyoto .bg-card {
-  box-shadow: 0 10px 26px rgb(0 0 0 / 0.3);
-}
+/* ===== Question Bank (fuji-koi) =====
+   Dipakai bersama .manabi-omatsuri supaya warna, gradasi, dan bentuk sama dengan Kosakata & Kanji.
+   Di sini hanya kelas bantu khusus Question Bank. */
 .manabi-kyoto [data-slot="native-select"],
 .manabi-kyoto select,
 .manabi-kyoto [data-slot="input"],
@@ -658,7 +631,7 @@
 .dark .manabi-kyoto select,
 .dark .manabi-kyoto [data-slot="input"],
 .dark .manabi-kyoto [data-slot="button"][data-variant="outline"] {
-  background-color: rgb(28 22 24 / 0.88);
+  background-color: rgb(36 24 28 / 0.9);
 }
 
 /* ===== Practice Center (gion) =====

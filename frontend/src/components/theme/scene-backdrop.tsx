@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji";
 
 type ThemeConfig = {
   image: string;
@@ -118,6 +118,19 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#f5e3dc] dark:bg-[#1a1315]",
     particles: "leaves",
     count: 22,
+  },
+  // Fuji & kolam koi musim gugur (Question Bank): sementara dibuat dari mockup antonio (area kartu judul,
+  // tombol, dan profil yang ikut tergambar diubah jadi kabut ivory). Ganti file ini saat versi bersih tersedia.
+  // Gradasi sama dengan omatsuri (Kosakata & Kanji): gambar di atas lalu memudar ke ivory #FFF7F0.
+  // Animasi hanya daun momiji (sesuai permintaan antonio, tanpa ikan atau riak air).
+  "fuji-koi": {
+    image: "/themes/fuji-koi-background.webp",
+    imageClass: "bg-[length:auto_320px] bg-[60%_top] sm:bg-[length:auto_380px] lg:bg-[length:100%_auto] lg:bg-[center_top]",
+    overlayClass:
+      "bg-[linear-gradient(180deg,rgb(255_247_240/0)_0px,rgb(255_247_240/0.06)_150px,rgb(255_247_240/0.62)_250px,rgb(255_247_240/0.95)_300px,#fff7f0_320px)] sm:bg-[linear-gradient(180deg,rgb(255_247_240/0)_0px,rgb(255_247_240/0.06)_180px,rgb(255_247_240/0.62)_300px,rgb(255_247_240/0.95)_360px,#fff7f0_380px)] lg:bg-[linear-gradient(180deg,rgb(255_247_240/0)_0vw,rgb(255_247_240/0.04)_12vw,rgb(255_247_240/0.55)_16vw,rgb(255_247_240/0.9)_19vw,#fff7f0_21vw)] dark:bg-[linear-gradient(180deg,rgb(24_15_18/0.55),rgb(24_15_18/0.8)_40%,#181012_62%)]",
+    base: "bg-[#fff7f0] dark:bg-[#181012]",
+    particles: "leaves",
+    count: 18,
   },
   // Gion Matsuri (Practice Center): "practice-center-gion-background" dari antonio, gambar bersih
   // (momiji, furin, pagoda, hoko float, pengunjung ber-kimono). Gradasi dan warna dasar disamakan dengan

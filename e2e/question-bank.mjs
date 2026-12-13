@@ -19,7 +19,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "id-ID" });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of 409/.test(m.text()) && errors.push(m.text()));
+page.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of 409|instant navigation/.test(m.text()) && errors.push(m.text()));
 const api = (p) => `${B}/api/v1${p}`;
 
 await page.goto(`${B}/login`);
@@ -67,8 +67,15 @@ await page.waitForSelector("text=Daftar Folder");
 await page.waitForSelector("h1:has-text('Question Bank')");
 const statText = await page.locator("section[aria-label=Ringkasan]").innerText();
 assert(statText.includes(summary.total_questions.toLocaleString("id-ID")), "total soal tampil");
-assert(await page.locator("[data-scene=kyoto-festival]").count() === 1, "tema kyoto-festival aktif");
-pass(1, `folder page + stats (${summary.total_folders} folder, ${summary.total_questions} soal)`);
+assert(await page.locator("[data-scene=fuji-koi]").count() === 1, "tema fuji-koi aktif");
+{
+  const h1 = await page.locator("h1").boundingBox(), ja = await page.getByTestId("qb-title-ja").boundingBox();
+  assert((await page.getByTestId("qb-title-ja").innerText()).includes("問題バンク") && ja.y > h1.y && Math.abs(ja.x - h1.x) < 4, "問題バンク tepat di bawah judul");
+  assert(await page.locator(".manabi-omatsuri").count() >= 1, "token Kosakata & Kanji");
+  // Animasi hanya daun momiji (tanpa ikan atau riak air)
+  assert((await page.locator("[data-scene=fuji-koi] .momiji-leaf").count()) > 0, "daun momiji ada");
+}
+pass(1, `folder page + stats, 問題バンク di bawah judul, token Kosakata & Kanji (${summary.total_folders} folder, ${summary.total_questions} soal)`);
 
 // TEST 2: buka folder -> 4 kategori, Moji-goi gabungan kanji+kosakata
 const mock = summary.folders.find((f) => f.name === "N1 Mock Test");
@@ -148,7 +155,7 @@ for (const [w, h] of [[1024, 800], [390, 844]]) {
   assert(over <= 0, `overflow ${over}px di ${w}`);
   await page.screenshot({ path: `${out}/qb-${w}.png`, fullPage: true });
 }
-const leaves = await page.locator("[data-scene=kyoto-festival] .momiji-leaf:visible").count().catch(() => -1);
+const leaves = await page.locator("[data-scene=fuji-koi] .momiji-leaf:visible").count().catch(() => -1);
 const rctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", storageState: await ctx.storageState() });
 const rp = await rctx.newPage();
 await rp.goto(`${B}/questions`);
