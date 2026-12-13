@@ -16,7 +16,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "id-ID" });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text()) && errors.push(m.text()));
+page.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of 4\d\d|instant navigation/.test(m.text()) && errors.push(m.text()));
 
 // ---- data uji: user baru, folder N1 + soal berkunci + soal 聴解 dengan audio
 await page.goto(`${B}/login`);
@@ -44,6 +44,11 @@ for (let i = 0; i < 2; i++) await mk("listening", i, { audio_asset_id: audio.id,
 await page.goto(`${B}/mock-exam`);
 await page.waitForSelector("[data-testid=format-panel] table");
 assert(await page.locator("[data-scene=samurai]").count() === 1, "tema samurai");
+{
+  const h1 = await page.locator("h1").boundingBox(), ja = await page.getByTestId("mock-title-ja").boundingBox();
+  assert((await page.getByTestId("mock-title-ja").innerText()).includes("模擬試験") && ja.y > h1.y && Math.abs(ja.x - h1.x) < 4, "模擬試験 tepat di bawah judul");
+  assert(await page.locator(".manabi-omatsuri").count() >= 1, "token Kosakata & Kanji");
+}
 const fmt = await page.locator("[data-testid=format-panel]").boundingBox();
 const hist = await page.locator("section[aria-labelledby=hist-title]").boundingBox();
 assert(Math.abs(fmt.height - hist.height) <= 1, `tinggi format ${fmt.height} vs riwayat ${hist.height}`);

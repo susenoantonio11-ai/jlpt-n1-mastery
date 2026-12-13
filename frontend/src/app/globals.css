@@ -803,49 +803,11 @@
 }
 
 /* ===== Mock Examination (samurai) =====
-   Hanya di dalam .manabi-samurai. Nilai kaca dari CSS antonio (samurai-glass-panel). */
-.manabi-samurai {
-  /* Palet soft dari antonio: warna natural, kontras tidak berlebihan */
-  --primary: #a64b42;
-  --primary-foreground: #ffffff;
-  --ring: #a64b42;
-  --card: rgb(255 248 240 / 0.86);
-  --foreground: #34302d;
-  --card-foreground: #34302d;
-  --muted-foreground: #82766e;
-  --border: rgb(145 105 85 / 0.16);
-  --muted: rgb(244 232 222 / 0.9);
-  --accent: #f4e2d9;
-  --accent-foreground: #873b36;
-  color: var(--foreground);
-}
-.dark .manabi-samurai {
-  --primary: #c9786d;
-  --ring: #c9786d;
-  --card: rgb(32 24 22 / 0.86);
-  --foreground: #f1e8e2;
-  --card-foreground: #f1e8e2;
-  --muted-foreground: #b6a9a0;
-  --border: rgb(255 255 255 / 0.1);
-  --muted: rgb(255 255 255 / 0.06);
-  --accent: rgb(201 120 109 / 0.16);
-  --accent-foreground: #f0c2ba;
-}
-.manabi-samurai .bg-card {
-  background-color: rgb(255 248 240 / 0.86);
-  border-color: rgb(255 255 255 / 0.72);
-  box-shadow: 0 7px 20px rgb(91 62 48 / 0.09);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-.dark .manabi-samurai .bg-card {
-  background-color: rgb(32 24 22 / 0.86);
-  border-color: rgb(255 255 255 / 0.1);
-  box-shadow: 0 10px 26px rgb(0 0 0 / 0.3);
-}
+   Dipakai bersama .manabi-omatsuri supaya warna, gradasi, kaca, dan bentuk sama dengan Kosakata & Kanji.
+   Di sini hanya kelas bantu khusus Mock Examination (nama lama dipertahankan). */
 .manabi-samurai .samurai-soft {
-  background-color: rgb(255 255 255 / 0.55);
-  border: 1px solid rgb(145 105 85 / 0.14);
+  background-color: rgb(255 255 255 / 0.7);
+  border: 1px solid rgb(241 214 203 / 0.9);
 }
 .dark .manabi-samurai .samurai-soft {
   background-color: rgb(255 255 255 / 0.04);
@@ -861,28 +823,22 @@
 .dark .manabi-samurai select,
 .dark .manabi-samurai [data-slot="input"],
 .dark .manabi-samurai [data-slot="button"][data-variant="outline"] {
-  background-color: rgb(32 24 22 / 0.88);
+  background-color: rgb(36 24 28 / 0.9);
 }
 .manabi-samurai .samurai-primary {
-  background: linear-gradient(90deg, #a64b42, #873b36);
-  box-shadow: 0 5px 12px rgb(135 59 54 / 0.16);
+  background: linear-gradient(135deg, #d0313a, #a51c27);
+  box-shadow: 0 6px 16px rgb(189 37 45 / 0.24);
   transition: transform 0.2s, box-shadow 0.2s;
 }
 .manabi-samurai .samurai-primary:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 7px 16px rgb(135 59 54 / 0.22);
-}
-.manabi-samurai .samurai-hero {
-  background: linear-gradient(100deg, rgb(76 46 42 / 0.83), rgb(105 68 58 / 0.68));
-  box-shadow: 0 10px 26px rgb(60 34 28 / 0.18);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 8px 18px rgb(189 37 45 / 0.3);
 }
 /* Tombol mulai: ornamen seigaiha tipis di kedua ujung */
 .manabi-samurai .samurai-wave {
   background-image:
     radial-gradient(circle at 0 100%, transparent 9px, rgb(255 255 255 / 0.14) 10px, transparent 11px, transparent 15px, rgb(255 255 255 / 0.12) 16px, transparent 17px),
-    linear-gradient(90deg, #a64b42, #873b36);
+    linear-gradient(135deg, #d0313a, #a51c27);
   background-size: 34px 17px, 100% 100%;
 }
 @media (prefers-reduced-motion: reduce) {
