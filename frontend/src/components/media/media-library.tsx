@@ -20,6 +20,7 @@ import {
   Upload,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -225,6 +226,7 @@ export function MediaLibrary() {
 
   return (
     <div
+      className="manabi-glass manabi-shinkansen"
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -236,11 +238,12 @@ export function MediaLibrary() {
         void handleFiles(Array.from(e.dataTransfer.files));
       }}
     >
+      <SceneBackdrop theme="shinkansen" />
       <PageHeader
         title="Media Library"
         description="Satu folder untuk semua: audio choukai (聴解), gambar, file soal yang diimport, dan soal hasil import. Buat folder dulu, lalu isi."
         actions={
-          <>
+          <div className="flex flex-wrap gap-2 sm:justify-end xl:flex-nowrap">
             <Button variant="outline" asChild>
               <Link
                 href={`/import${folderId ? `?folder=${folderId}` : ""}`}
@@ -268,7 +271,7 @@ export function MediaLibrary() {
             >
               <Upload /> Upload
             </Button>
-          </>
+          </div>
         }
       />
       <input
@@ -328,7 +331,7 @@ export function MediaLibrary() {
             {queue.map((u) => (
               <li
                 key={u.key}
-                className="flex items-center gap-2 rounded-md border p-2 text-sm"
+                className="bg-card flex items-center gap-2 rounded-md border p-2 text-sm"
               >
                 {u.error ? null : <Loader2 className="size-4 animate-spin" />}
                 <span className="flex-1 truncate">{u.name}</span>
@@ -369,7 +372,7 @@ export function MediaLibrary() {
                 {data.folders.map((f) => (
                   <div
                     key={f.id}
-                    className="hover:bg-muted/50 flex items-center gap-2 rounded-md border p-3"
+                    className="bg-card hover:bg-card/95 flex items-center gap-2 rounded-md border p-3 shadow-sm"
                   >
                     <button
                       type="button"
@@ -423,7 +426,7 @@ export function MediaLibrary() {
             )}
             {data.folder && (
               <div
-                className="flex flex-wrap items-center gap-2 rounded-md border bg-sky-50/50 p-3 text-sm dark:bg-sky-950/20"
+                className="bg-card flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm"
                 data-testid="folder-questions"
               >
                 <Library className="size-4 text-sky-700" />
@@ -447,7 +450,7 @@ export function MediaLibrary() {
               <div className="space-y-1">
                 <p className="text-sm font-medium">File soal yang diimport</p>
                 <ul
-                  className="divide-y rounded-md border"
+                  className="bg-card divide-y rounded-md border"
                   data-testid="folder-documents"
                 >
                   {data.documents.map((d) => (
@@ -476,7 +479,7 @@ export function MediaLibrary() {
             )}
             {data.assets.length > 0 && (
               <ul
-                className="divide-y rounded-md border"
+                className="bg-card divide-y rounded-md border"
                 data-testid="asset-list"
               >
                 {data.assets.map((a) => (
