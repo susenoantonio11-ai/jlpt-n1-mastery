@@ -467,7 +467,7 @@ export function VkShortcuts({
         <Repeat className={icon} strokeWidth={1.7} />
         {body("Spaced Repetition", dueNow ? `${dueNow} jatuh tempo` : "Ulangi sesuai jadwal")}
       </button>
-      <Link href="/analytics" className={tile}>
+      <Link href="/cards/study" className={tile} data-testid="vk-study-link">
         <BarChart3 className={icon} strokeWidth={1.7} />
         {body("Statistik Hafalan", "Pantau progres")}
       </Link>

@@ -211,6 +211,28 @@ class StudyCard(TimestampMixin, Base):
     )
 
 
+class CardReview(Base):
+    """Log setiap review flashcard (SM-2). Sumber riwayat belajar per hari, terpisah untuk kosakata dan kanji."""
+    __tablename__ = "card_reviews"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    card_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("study_cards.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind: Mapped[StudyCardKind] = mapped_column(str_enum(StudyCardKind, "study_card_kind"), nullable=False)
+    grade: Mapped[str] = mapped_column(sa.String(8), nullable=False, comment="again | hard | good | easy")
+    quality: Mapped[int] = mapped_column(sa.SmallInteger, nullable=False, comment="Kualitas SM-2 0-5")
+    interval_before: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    interval_after: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    ease_after: Mapped[float] = mapped_column(sa.Float, nullable=False)
+    reviewed_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        sa.CheckConstraint("grade IN ('again','hard','good','easy')", name="grade_valid"),
+        sa.CheckConstraint("quality BETWEEN 0 AND 5", name="quality_range"),
+        sa.Index("ix_card_reviews_user_time", "user_id", "reviewed_at"),
+    )
+
+
 class KanjiNote(TimestampMixin, Base):
     """Penjelasan lengkap satu kanji per user (dibuat AI, berlabel perlu dicek). Data referensi (goresan, radikal,
     frekuensi) tidak disimpan di sini karena dibaca dari app/data/kanji_ref.json."""

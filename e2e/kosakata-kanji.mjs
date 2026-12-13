@@ -220,12 +220,47 @@ assert(wj.bookmarked === true && wj.status === "mastered", "bookmark/status kata
 await page.screenshot({ path: `${out}/vk-word-detail-1440.png`, fullPage: true });
 pass(10, "detail kosakata dari panel: romaji, arti EN, kategori, bookmark + status tersimpan");
 
+// Hafalan: jadwal SM-2 terpisah kosakata/kanji, statistik, riwayat
+const vBefore = await (await page.request.get(api("/cards/srs-stats?kind=vocabulary"))).json();
+await page.goto(`${B}/cards`);
+await page.getByTestId("vk-study-link").click();
+await page.waitForSelector("[data-testid=vk-study-stats]");
+await page.getByTestId("vk-study-tab-kanji").click();
+await page.waitForURL(/kind=kanji/);
+await page.waitForFunction(() => document.querySelector("[data-testid=vk-study-tab-kanji]")?.getAttribute("aria-selected") === "true");
+await page.waitForSelector("[data-testid=vk-study-weak] a");
+const kBefore = await (await page.request.get(api("/cards/srs-stats?kind=kanji"))).json();
+await page.getByTestId("vk-study-all").click();
+await page.waitForSelector("[data-testid=flashcard]");
+for (let i = 0; i < 2; i++) {
+  assert((await page.getByTestId("flashcard").innerText()).includes("Kanji"), "flashcard kanji saja");
+  await page.getByTestId("flip").click();
+  await page.waitForSelector("[data-testid=flashcard-detail]");
+  await page.keyboard.press("3");
+  await page.waitForFunction((n) => document.body.innerText.includes(`${n} dari`), i + 1);
+}
+await page.getByRole("button", { name: "Kembali ke daftar" }).click();
+await page.waitForSelector("[data-testid=vk-study-recent]");
+const kAfter = await (await page.request.get(api("/cards/srs-stats?kind=kanji"))).json();
+const vAfter = await (await page.request.get(api("/cards/srs-stats?kind=vocabulary"))).json();
+assert(kAfter.reviewed_today === kBefore.reviewed_today + 2 && kAfter.new === kBefore.new - 2, `kanji direview ${JSON.stringify([kBefore.reviewed_today, kAfter.reviewed_today])}`);
+assert(vAfter.reviewed_today === vBefore.reviewed_today && vAfter.new === vBefore.new, "jadwal kosakata tidak ikut berubah");
+const hist = await (await page.request.get(api("/cards/history?days=30"))).json();
+assert(hist.total >= 2 && hist.days.at(-1).kanji >= 2, `riwayat ${JSON.stringify(hist.days.at(-1))}`);
+assert((await page.getByTestId("vk-study-forecast").innerText()).includes("Hari ini"), "perkiraan 7 hari");
+await page.screenshot({ path: `${out}/vk-study-1440.png`, fullPage: true });
+pass(12, "hafalan: tab kanji, flashcard kanji saja, 2 review tercatat di riwayat, jadwal kosakata tidak berubah");
+
 const m = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "id-ID", storageState: await ctx.storageState() });
 const mp = await m.newPage();
 await mp.goto(`${B}/cards/kanji/${encodeURIComponent("祭")}`);
 await mp.waitForSelector("[data-testid=vk-kanji-detail]");
 assert(await mp.evaluate(() => document.documentElement.scrollWidth) <= 390, "detail kanji mobile tanpa overflow");
 await mp.screenshot({ path: `${out}/vk-kanji-detail-390.png`, fullPage: true });
+await mp.goto(`${B}/cards/study?kind=kanji`);
+await mp.waitForSelector("[data-testid=vk-study-history]");
+assert(await mp.evaluate(() => document.documentElement.scrollWidth) <= 390, "hafalan mobile tanpa overflow");
+await mp.screenshot({ path: `${out}/vk-study-390.png`, fullPage: true });
 await mp.goto(`${B}/cards`);
 await mp.waitForSelector("[data-testid=vk-kanji-char]");
 const sw = await mp.evaluate(() => document.documentElement.scrollWidth);
