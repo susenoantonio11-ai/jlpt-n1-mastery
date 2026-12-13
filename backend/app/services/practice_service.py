@@ -11,11 +11,11 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import and_, delete, exists, func, or_, select
+from sqlalchemy import and_, case, delete, exists, func, literal, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
-    MediaAsset,
+    MediaAsset, MediaFolder,
     Bookmark, ExamSession, ExamSessionQuestion, LearningProgress, Question, QuestionExplanation, QuestionOption, Tag,
     User, UserAnswer,
 )
@@ -24,7 +24,7 @@ from app.models.enums import (
     AnswerOrigin, Category, ExamKind, ExamStatus, ExplanationKind, LearningItemType, PracticeMode, VerificationStatus,
 )
 from app.schemas.practice import (
-    AvailabilityOut, ItemAnswer, OptionPublic, PracticeCreate, SessionBrief, SessionFilters, SessionItem,
+    AvailabilityOut, ItemAnswer, PracticeCountOut, OptionPublic, PracticeCreate, SessionBrief, SessionFilters, SessionItem,
     SessionOut,
 )
 from app.services import audit, srs
@@ -80,6 +80,8 @@ def _filtered(user: User, f: SessionFilters):
                                          question_grammar.c.grammar_id == f.grammar_id))
     if f.difficulty:
         stmt = stmt.where(Question.difficulty.in_(f.difficulty))
+    if f.level:
+        stmt = stmt.where(exists().where(MediaFolder.id == Question.folder_id, MediaFolder.jlpt_level == f.level))
     if f.source_document_id:
         stmt = stmt.where(Question.source_document_id == f.source_document_id)
     if f.tag:
@@ -93,6 +95,9 @@ def availability(db: Session, user: User, include_unverified: bool) -> Availabil
     base = _gradable(user, include_unverified)
     by_cat = dict(db.execute(select(Question.category, func.count()).where(base).group_by(Question.category)).all())
     count = lambda *w: db.scalar(select(func.count()).select_from(Question).where(base, *w)) or 0  # noqa: E731
+    by_level = dict(db.execute(select(MediaFolder.jlpt_level, func.count()).select_from(Question)
+                               .join(MediaFolder, MediaFolder.id == Question.folder_id)
+                               .where(base, MediaFolder.jlpt_level.is_not(None)).group_by(MediaFolder.jlpt_level)).all())
     unverified = db.scalar(select(func.count()).select_from(Question).where(
         _gradable(user, True), Question.answer_origin == AnswerOrigin.AI_SUGGESTED)) or 0
     return AvailabilityOut(
@@ -100,17 +105,44 @@ def availability(db: Session, user: User, include_unverified: bool) -> Availabil
         due=count(_due(user, now)), wrong=count(_last_wrong(user)),
         bookmarked=count(exists().where(Bookmark.question_id == Question.id, Bookmark.user_id == user.id)),
         unverified_keys=unverified,
+        by_level={str(k): v for k, v in by_level.items()},
+        unleveled=sum(by_cat.values()) - sum(by_level.values()),
     )
 
 
+def _mode_scope(stmt, user: User, mode: str, now: datetime):
+    if mode == "review":
+        return stmt.where(_due(user, now) | _last_wrong(user))
+    if mode == "bookmark":
+        return stmt.where(exists().where(Bookmark.question_id == Question.id, Bookmark.user_id == user.id))
+    return stmt
+
+
+def count_matching(db: Session, user: User, data: PracticeCreate) -> PracticeCountOut:
+    """Jumlah soal yang benar-benar cocok dengan mode + semua filter (kategori, kesulitan, level, kunci AI)."""
+    stmt = _mode_scope(_filtered(user, data.filters), user, data.mode, datetime.now(UTC))
+    return PracticeCountOut(matching=db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+
+
+def _recommend_order(db: Session, user: User, now: datetime):
+    """Urutan prioritas rekomendasi: terakhir salah > jatuh tempo SRS > belum pernah dikerjakan, ditambah bobot
+    kategori dengan akurasi terendah dan sedikit acak supaya sesi berikutnya tidak identik."""
+    acc = db.execute(select(Question.category, func.avg(case((UserAnswer.is_correct.is_(True), 1.0), else_=0.0)))
+                     .join(Question, Question.id == UserAnswer.question_id)
+                     .where(UserAnswer.user_id == user.id, UserAnswer.is_correct.is_not(None))
+                     .group_by(Question.category)).all()
+    weak = case(*[(Question.category == c, (1 - float(a)) * 2) for c, a in acc], else_=1.0) if acc else literal(1.0)
+    never = ~exists().where(UserAnswer.user_id == user.id, UserAnswer.question_id == Question.id)
+    score = (case((_last_wrong(user), 3.0), else_=0.0) + case((_due(user, now), 2.0), else_=0.0)
+             + case((never, 1.5), else_=0.0) + weak + func.random() * 0.5)
+    return score.desc()
+
+
 def create_practice(db: Session, user: User, data: PracticeCreate) -> ExamSession:
-    stmt = _filtered(user, data.filters)
     now = datetime.now(UTC)
-    if data.mode == "review":
-        stmt = stmt.where(_due(user, now) | _last_wrong(user))
-    elif data.mode == "bookmark":
-        stmt = stmt.where(exists().where(Bookmark.question_id == Question.id, Bookmark.user_id == user.id))
-    ids = list(db.scalars(stmt.order_by(func.random()).limit(data.count)))
+    stmt = _mode_scope(_filtered(user, data.filters), user, data.mode, now)
+    order = _recommend_order(db, user, now) if data.recommend else func.random()
+    ids = list(db.scalars(stmt.order_by(order).limit(data.count)))
     if not ids:
         msg = {"review": "Belum ada soal yang perlu direview. Kerjakan latihan dulu.",
                "bookmark": "Belum ada soal bookmark dengan kunci jawaban."}.get(
@@ -119,7 +151,8 @@ def create_practice(db: Session, user: User, data: PracticeCreate) -> ExamSessio
     mode = PracticeMode(data.mode)
     s = ExamSession(user_id=user.id, kind=ExamKind.PRACTICE, mode=mode, status=ExamStatus.IN_PROGRESS,
                     config={"filters": data.filters.model_dump(mode="json"), "requested": data.count,
-                            "title": MODE_TITLE[data.mode]},
+                            "recommend": data.recommend,
+                            "title": MODE_TITLE[data.mode] + (" (rekomendasi)" if data.recommend else "")},
                     time_limit_seconds=data.time_limit_minutes * 60 if data.time_limit_minutes else None,
                     total_questions=len(ids))
     return _store(db, user, s, ids)

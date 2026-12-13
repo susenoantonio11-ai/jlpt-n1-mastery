@@ -9,8 +9,12 @@ export const availabilitySchema = z.object({
   wrong: z.number(),
   bookmarked: z.number(),
   unverified_keys: z.number(),
+  by_level: z.record(z.string(), z.number()).default({}),
+  unleveled: z.number().default(0),
 });
 export type Availability = z.infer<typeof availabilitySchema>;
+
+export const practiceCountSchema = z.object({ matching: z.number() });
 
 const estimateSectionSchema = z.object({
   section: z.string(),

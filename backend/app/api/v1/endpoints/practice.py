@@ -4,7 +4,7 @@ from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.practice import (
-    AnswerIn, AvailabilityOut, MarkIn, MockAvailabilityOut, MockCreate, MockScope, PracticeCreate, SessionBrief,
+    AnswerIn, AvailabilityOut, MarkIn, PracticeCountOut, MockAvailabilityOut, MockCreate, MockScope, PracticeCreate, SessionBrief,
     SessionOut, TickIn, TimerOut,
 )
 from app.services import mock_exam_service as mock
@@ -16,6 +16,12 @@ router = APIRouter(prefix="/practice", tags=["practice"])
 @router.get("/availability", response_model=AvailabilityOut)
 def availability(user: CurrentUser, db: DbSession, include_unverified_keys: bool = False):
     return svc.availability(db, user, include_unverified_keys)
+
+
+@router.post("/count", response_model=PracticeCountOut)
+def count(body: PracticeCreate, user: CurrentUser, db: DbSession):
+    """Pratinjau jumlah soal yang cocok sebelum sesi dibuat (mode + semua filter)."""
+    return svc.count_matching(db, user, body)
 
 
 @router.get("/sessions", response_model=list[SessionBrief])

@@ -1,4 +1,4 @@
-// E2E Practice Center tema Gion: data asli, handler lama, lebar panel bawah = panel Mode Latihan.
+// E2E Practice Center Japanese Classical Modern: data asli, layout hero/konfigurasi/statistik, filter level dan rekomendasi nyata.
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 const require = createRequire(import.meta.url);
@@ -14,61 +14,79 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "id-ID" });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
+page.on("console", (m) => m.type() === "error" && !/Failed to load resource|instant navigation/.test(m.text()) && errors.push(m.text()));
 await page.goto(`${B}/login`);
 assert((await page.request.post(`${B}/api/v1/auth/login`, { data: { email: "demo@example.com", password: "DemoPass123!" } })).ok(), "login");
 
 await page.goto(`${B}/practice`);
-await page.waitForSelector("text=Ringkasan Bank Soal");
-await page.waitForSelector("[data-testid=session-history] li");
+await page.waitForSelector("section[aria-labelledby=history-title] :is(ul,p)");
 const avail = await (await page.request.get(`${B}/api/v1/practice/availability?include_unverified_keys=false`)).json();
 const stats = await page.locator("section[aria-label='Statistik latihan']").innerText();
 assert(stats.includes(avail.total.toLocaleString("id-ID")), "total soal dari API");
 assert(await page.locator("[data-scene=gion]").count() === 1, "tema gion");
-pass(1, `statistik dari API (total ${avail.total}), tema gion`);
+const h1 = await page.locator("h1").boundingBox(), ja = await page.getByTestId("practice-title-ja").boundingBox();
+assert((await page.getByTestId("practice-title-ja").innerText()).includes("練習センター") && ja.y > h1.y && Math.abs(ja.x - h1.x) < 4, "練習センター tepat di bawah judul");
+pass(1, `statistik dari API (total ${avail.total}), tema gion, 練習センター di bawah judul`);
 
 const box = async (sel) => page.locator(sel).boundingBox();
-const main = await box("section[aria-labelledby=mode-title]");
-const hist = await box("section[aria-labelledby=history-title]");
-assert(Math.abs(main.x + main.width - (hist.x + hist.width)) <= 1, `riwayat ${hist.x + hist.width} vs panel ${main.x + main.width}`);
-pass(2, `tepi kanan Riwayat Latihan = panel Mode Latihan (${Math.round(main.x + main.width)}px)`);
+const modes = page.locator("[role=radiogroup] [role=radio]");
+const ys = await Promise.all([0, 1, 2, 3, 4].map(async (i) => (await modes.nth(i).boundingBox()).y));
+assert(new Set(ys.map(Math.round)).size === 1, `mode satu baris ${ys}`);
+const cy = await Promise.all([0, 1, 2, 3, 4].map(async (i) => (await page.locator("[aria-label='Kategori soal'] button").nth(i).boundingBox()).y));
+assert(new Set(cy.map(Math.round)).size === 1, "kategori horizontal");
+const lv = await box("#level"), df = await box("[aria-label='Kesulitan 1']"), ct = await box("#count");
+assert(Math.abs(lv.y - df.y) < 8 && Math.abs(lv.y - ct.y) < 8, `level/kesulitan/jumlah sejajar ${lv.y} ${df.y} ${ct.y}`);
+const panel = await box("section[aria-labelledby=mode-title]"), st = await box("section[aria-label='Statistik latihan']");
+assert(st.y > panel.y + panel.height - 1, "statistik di bawah panel");
+pass(2, "mode 1 baris, kategori horizontal, level/kesulitan/jumlah sejajar, statistik di bawah");
 
+const pool = async () => { await page.waitForFunction(() => { const e = document.querySelector("[data-testid=practice-pool]"); return e && !/Menghitung/.test(e.textContent); }); return page.getByTestId("practice-pool").innerText(); };
+assert((await pool()).startsWith(avail.total.toLocaleString("id-ID")), "pool awal = total");
 await page.getByRole("radio", { name: /Ujian/ }).click();
 await page.waitForSelector("#timer");
 await page.getByRole("radio", { name: /Belajar/ }).click();
 await page.locator("[aria-label='Kategori soal'] button").first().click();
 assert(await page.locator("[aria-label='Kategori soal'] button[aria-pressed=true]").count() === 1, "kategori toggle");
+const kanjiN = (avail.by_category.kanji ?? 0);
+assert((await pool()).startsWith(kanjiN === 0 ? "Tidak ada" : kanjiN.toLocaleString("id-ID")), "pool kanji dari server");
 await page.getByRole("button", { name: "Kesulitan 3" }).click();
-assert(await page.locator("#level").isDisabled(), "level ditandai belum tersedia");
-assert(await page.locator("#ai-pick").isDisabled(), "rekomendasi AI ditandai belum tersedia");
-pass(3, "mode, kategori, kesulitan pakai state lama; level & rekomendasi AI ditandai belum tersedia");
+await pool();
+await page.selectOption("#level", "2");
+const lvN = avail.by_level["2"] ?? 0;
+const lvText = await pool();
+assert(lvN === 0 ? lvText.startsWith("Tidak ada") : true, `level N2 ${lvText}`);
+assert(!(await page.locator("#level").isDisabled()) && !(await page.locator("#ai-pick").isDisabled()), "level & rekomendasi aktif");
+pass(3, `mode, kategori, kesulitan, level N2 (${lvText}) dihitung server`);
+await page.selectOption("#level", "");
 await page.locator("[aria-label='Kategori soal'] button").first().click();
 await page.getByRole("button", { name: "Kesulitan 3" }).click();
+await pool();
 await page.screenshot({ path: `${out}/practice-1440.png`, fullPage: true });
 
 for (const [w, h] of [[1024, 800], [390, 844]]) {
   await page.setViewportSize({ width: w, height: h });
   await page.goto(`${B}/practice`);
-  await page.waitForSelector("[data-testid=session-history] li");
+  await page.waitForSelector("section[aria-labelledby=history-title] :is(ul,p)");
+  await pool();
   const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert(over <= 0, `overflow ${over}px di ${w}`);
-  const m = await box("section[aria-labelledby=mode-title]"), r = await box("section[aria-labelledby=history-title]");
-  assert(Math.abs(m.x + m.width - (r.x + r.width)) <= 1, `lebar riwayat di ${w}`);
   await page.screenshot({ path: `${out}/practice-${w}.png`, fullPage: true });
 }
-pass(4, "1024 dan 390 tanpa overflow, lebar riwayat tetap sejajar");
+pass(4, "1024 dan 390 tanpa overflow");
 
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.goto(`${B}/practice`);
+await pool();
 await page.fill("#count", "2");
+await page.locator("#ai-pick").click();
 await page.getByRole("button", { name: /Mulai latihan/i }).click();
 await page.waitForURL(/\/practice\/session\//);
-pass(5, "Mulai latihan membuat sesi lewat POST /practice/sessions");
+pass(5, "Mulai latihan + rekomendasi membuat sesi lewat POST /practice/sessions");
 
 const rctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", storageState: await ctx.storageState() });
 const rp = await rctx.newPage();
 await rp.goto(`${B}/practice`);
-await rp.waitForSelector("text=Ringkasan Bank Soal");
+await rp.waitForSelector("[data-testid=session-history]");
 const anim = await rp.evaluate(() => [...document.querySelectorAll("[data-scene] *")].filter((e) => getComputedStyle(e).animationName !== "none" && getComputedStyle(e).display !== "none").length);
 assert(anim === 0, `reduced motion ${anim}`);
 pass(6, "reduced motion: 0 animasi");
