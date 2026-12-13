@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons";
 
 type ThemeConfig = {
   image: string;
@@ -268,6 +268,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#fff7f0] dark:bg-[#181012]",
     particles: "leaves",
     count: 18,
+  },
+  // Empat musim Jepang (Dashboard): panorama bersih dari antonio (sakura, hydrangea, Fuji, jembatan merah,
+  // momiji, pagoda bersalju). Hanya lapisan latar: ~35% atas panorama, ~65% bawah ivory.
+  // Ukuran, posisi dan fade diatur lewat token --scene-* di .manabi-four-seasons-scene (globals.css).
+  "four-seasons": {
+    image: "/themes/four-seasons-background.webp",
+    imageClass: "manabi-four-seasons-scene",
+    overlayClass: "manabi-four-seasons-fade",
+    base: "bg-[#fff8f1] dark:bg-[#181012]",
+    particles: "petals",
+    count: 0,
+    scrollAway: true,
   },
 };
 

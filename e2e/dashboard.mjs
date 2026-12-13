@@ -1,4 +1,4 @@
-// e2e dashboard MANABI (sakura): data tetap, navigasi, chart, dark mode, responsif, tanpa console error.
+// e2e dashboard MANABI (four seasons): data tetap, navigasi, chart, dark mode, responsif, tanpa console error.
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require("playwright");
@@ -30,6 +30,9 @@ async function login(ctxOpts) {
   const api = await p.evaluate(async () => (await fetch("/api/v1/dashboard/summary")).json());
   check("progres bank soal = data API", await p.getByText(`${api.totals.progress_pct.toFixed(0)}%`).first().isVisible());
   check("target harian = data API", await p.getByText(`${api.daily_target.answered_today}/${api.daily_target.target}`).first().isVisible());
+  check("sapaan Jepang", ["おはようございます", "こんにちは", "こんばんは"].includes((await p.locator("[data-testid=greeting-ja]").innerText()).trim()));
+  check("kotak akun demo dihapus", (await p.getByText("Akun demo", { exact: true }).count()) === 0);
+  check("latar Four Seasons hanya di dashboard", (await p.locator("[data-scene=four-seasons]").count()) === 1);
   check("branding MANABI di sidebar", await p.locator("aside").getByRole("img", { name: /MANABI/ }).isVisible());
   check("tidak ada teks JLPT N1 Mastery", (await p.locator("body").innerText()).includes("JLPT N1 Mastery") === false);
   check("teks Phase usang hilang", !/tersedia di Phase/.test(await p.locator("body").innerText()));
@@ -37,9 +40,9 @@ async function login(ctxOpts) {
   check("14 menu sidebar tetap", navCount === 14, String(navCount));
   check("menu aktif Dashboard", (await p.locator('aside nav a[aria-current="page"]').innerText()).includes("Dashboard"));
   check("chart mingguan dirender", (await p.locator(".recharts-bar-rectangle, .recharts-rectangle").count()) > 0);
-  // Kelopak tidak menghalangi klik
-  const pe = await p.evaluate(() => getComputedStyle(document.querySelector(".auth-petal").parentElement.parentElement.parentElement).pointerEvents);
-  check("kelopak pointer-events none", pe === "none", pe);
+  // Lapisan latar tidak menghalangi klik
+  const pe = await p.evaluate(() => getComputedStyle(document.querySelector("[data-scene=four-seasons]")).pointerEvents);
+  check("latar pointer-events none", pe === "none", pe);
   await p.screenshot({ path: `${OUT}/dashboard-desktop.png` });
   await p.screenshot({ path: `${OUT}/dashboard-desktop-full.png`, fullPage: true });
   // Semua link sidebar bisa dibuka

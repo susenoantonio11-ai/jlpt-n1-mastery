@@ -11,7 +11,6 @@ import {
   Clock3,
   Flame,
   GraduationCap,
-  Info,
   Library,
   RefreshCw,
   Sparkles,
@@ -39,10 +38,10 @@ const dateFmt = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeri
 
 function greeting(tz: string) {
   const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: tz }).format(new Date()));
-  if (h < 11) return "Selamat pagi";
-  if (h < 15) return "Selamat siang";
-  if (h < 19) return "Selamat sore";
-  return "Selamat malam";
+  // Sapaan Jepang sesuai jam di zona waktu user: pagi, siang/sore, malam.
+  if (h >= 4 && h < 11) return "おはようございます";
+  if (h >= 11 && h < 18) return "こんにちは";
+  return "こんばんは";
 }
 
 export function DashboardView() {
@@ -70,7 +69,7 @@ export function DashboardView() {
   if (loading && !data)
     return (
       <>
-        <SceneBackdrop theme="sakura" />
+        <SceneBackdrop theme="four-seasons" />
         <DashboardSkeleton />
       </>
     );
@@ -94,10 +93,17 @@ export function DashboardView() {
 
   return (
     <div className="manabi-dash manabi-glass flex flex-col gap-6">
-      <SceneBackdrop theme="sakura" />
+      <SceneBackdrop theme="four-seasons" />
       <PageHeader
         accent
-        title={`${greeting(data.timezone)}, ${data.display_name}`}
+        title={
+          <>
+            <span lang="ja" className="font-serif-jp" data-testid="greeting-ja">
+              {greeting(data.timezone)}
+            </span>
+            、{data.display_name}
+          </>
+        }
         description={
           isEmpty
             ? "Belum ada aktivitas belajar. Statistik akan muncul setelah kamu mulai menjawab soal."
@@ -117,16 +123,6 @@ export function DashboardView() {
         }
       />
 
-      {data.is_demo && (
-        <Alert>
-          <Info />
-          <AlertTitle>Akun demo</AlertTitle>
-          <AlertDescription>
-            Riwayat jawaban di akun ini adalah data sintetis untuk pengembangan, bukan hasil belajar nyata. Soal contoh
-            ditulis untuk proyek ini dan masih berstatus perlu ditinjau.
-          </AlertDescription>
-        </Alert>
-      )}
 
       <section aria-label="Ringkasan" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
