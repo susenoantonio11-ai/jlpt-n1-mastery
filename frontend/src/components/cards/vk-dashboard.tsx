@@ -59,7 +59,7 @@ export function VkHero() {
   );
 }
 
-function BrushLine({ className }: { className?: string }) {
+export function BrushLine({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 160 14" className={className} aria-hidden preserveAspectRatio="none">
       <path

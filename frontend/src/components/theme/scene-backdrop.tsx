@@ -120,19 +120,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     count: 22,
   },
   // Gion Matsuri (Practice Center): "practice-center-gion-background" dari antonio, gambar bersih
-  // (momiji, furin, pagoda, hoko float, pengunjung ber-kimono). Sesuai konsep Japanese Classical Modern,
-  // pemandangan hanya mengisi sekitar 30% atas lalu memudar ke ivory #FAF0E6 agar panel konfigurasi tenang.
-  // Desktop: lebar penuh, digeser naik 7.6vw supaya pagoda dan float masuk area hero.
+  // (momiji, furin, pagoda, hoko float, pengunjung ber-kimono). Gradasi dan warna dasar disamakan dengan
+  // tema omatsuri (Kosakata & Kanji): gambar di bagian atas lalu memudar ke ivory #FFF7F0.
+  // Desktop digeser naik 9vw supaya float dan pagoda tampil utuh di atas panel, tidak tertutup.
   gion: {
     image: "/themes/practice-center-gion-background.webp",
     imageClass:
-      "bg-[length:auto_380px] bg-[72%_top] sm:bg-[length:auto_500px] sm:bg-[70%_top] lg:bg-[length:100%_auto] lg:bg-[center_-7.6vw]",
+      "bg-[length:auto_440px] bg-[74%_top] sm:bg-[length:auto_560px] sm:bg-[72%_top] lg:bg-[length:100%_auto] lg:bg-[center_-9vw]",
     overlayClass:
-      "bg-[linear-gradient(180deg,rgb(250_240_230/0.04)_0px,rgb(250_240_230/0.1)_170px,rgb(250_240_230/0.72)_300px,#faf0e6_380px)] sm:bg-[linear-gradient(180deg,rgb(250_240_230/0.04)_0px,rgb(250_240_230/0.1)_240px,rgb(250_240_230/0.72)_400px,#faf0e6_500px)] lg:bg-[linear-gradient(180deg,rgb(250_240_230/0.02)_0vw,rgb(250_240_230/0.08)_17vw,rgb(250_240_230/0.6)_25vw,rgb(250_240_230/0.93)_31vw,#faf0e6_37vw)] dark:bg-[linear-gradient(180deg,rgb(26_18_15/0.5),rgb(26_18_15/0.82)_40%,#1a120f_62%)]",
-    base: "bg-[#faf0e6] dark:bg-[#1a120f]",
+      "bg-[linear-gradient(180deg,rgb(255_247_240/0)_0px,rgb(255_247_240/0.06)_170px,rgb(255_247_240/0.62)_320px,rgb(255_247_240/0.95)_410px,#fff7f0_440px)] sm:bg-[linear-gradient(180deg,rgb(255_247_240/0)_0px,rgb(255_247_240/0.06)_230px,rgb(255_247_240/0.62)_410px,rgb(255_247_240/0.95)_520px,#fff7f0_560px)] lg:bg-[linear-gradient(180deg,rgb(255_247_240/0)_0vw,rgb(255_247_240/0.04)_24vw,rgb(255_247_240/0.55)_31vw,rgb(255_247_240/0.9)_38vw,#fff7f0_44vw)] dark:bg-[linear-gradient(180deg,rgb(24_15_18/0.55),rgb(24_15_18/0.8)_40%,#181012_62%)]",
+    base: "bg-[#fff7f0] dark:bg-[#181012]",
     particles: "leaves",
     count: 14,
-    scrollAway: true,
   },
   // Samurai di danau torii musim gugur (Mock Examination): "Samurai at the Autumn Torii Lake" dari
   // antonio, gambar bersih. Sesuai mockup, pemandangan hanya di sekitar 30% atas (pagoda, Fuji, torii,
