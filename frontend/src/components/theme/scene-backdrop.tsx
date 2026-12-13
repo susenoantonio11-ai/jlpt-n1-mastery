@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river";
 
 type ThemeConfig = {
   image: string;
@@ -209,6 +209,20 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#fff7f0] dark:bg-[#181012]",
     particles: "leaves",
     count: 16,
+  },
+  // Hanabi tepi sungai (Grammar Library): "omatsuri-hanabi-background" dari antonio, gambar bersih.
+  // Permintaan antonio: background penuh dan diam, 40% atas pemandangan festival tajam (kembang api,
+  // lentera, jembatan, pengunjung ber-yukata, pagoda), 60% bawah bagian blur alami untuk konten.
+  // Warna lain mengikuti Kosakata & Kanji. Bagian blur dilembutkan tipis ke ivory supaya nyaman dibaca.
+  "hanabi-river": {
+    image: "/themes/grammar-hanabi-river-background.webp",
+    imageClass: "bg-cover bg-[30%_top] lg:bg-[center_top]",
+    overlayClass:
+      "bg-[linear-gradient(180deg,rgb(255_247_240/0)_0%,rgb(255_247_240/0.02)_36%,rgb(255_247_240/0.32)_50%,rgb(255_247_240/0.5)_100%)] dark:bg-[linear-gradient(180deg,rgb(24_15_18/0.3),rgb(24_15_18/0.62)_40%,rgb(24_15_18/0.84)_100%)]",
+    base: "bg-[#2a2440] dark:bg-[#181012]",
+    particles: "hanabi",
+    count: 6,
+    petals: 10,
   },
 };
 
