@@ -251,9 +251,11 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     particles: "leaves",
     count: 14,
   },
-  // Oshogatsu (Study Planner): "oshogatsu-study-planner-background" dari antonio, gambar bersih (ema 謹賀新年,
+  // Oshogatsu (Study Planner): "oshogatsu-study-planner-background" dari antonio (ema 謹賀新年,
   // jam tengah malam, Fuji, torii, pagoda, kembang api). Aturan antonio: 40% atas pemandangan tajam tanpa panel,
   // 60% bawah bagian blur bawaan gambar sebagai dasar konten. Warna lain ikut Kosakata & Kanji.
+  // Versi sementara: langit digelapkan jadi malam, kontras dan saturasi diturunkan (lentera tetap hangat),
+  // partikel diganti daun momiji. Pohon di gambar masih bunga, ganti file ini saat gambar momiji baru tersedia.
   // Seperti kanji-shrine, di desktop gambar mulai setelah sidebar (left-64) dengan lebar penuh supaya ema dan
   // kaligrafinya tidak tertutup sidebar. Bagian tajam gambar (55% tinggi gambar) jatuh di sekitar 40% layar.
   // Judul halaman diletakkan tepat di bawahnya, di area blur.
@@ -264,8 +266,8 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     overlayClass:
       "bg-[linear-gradient(180deg,rgb(255_247_240/0)_0%,rgb(255_247_240/0)_32%,rgb(255_247_240/0.3)_48%,rgb(255_247_240/0.55)_100%)] dark:bg-[linear-gradient(180deg,rgb(24_15_18/0.3),rgb(24_15_18/0.62)_40%,rgb(24_15_18/0.84)_100%)]",
     base: "bg-[#fff7f0] dark:bg-[#181012]",
-    particles: "snow",
-    count: 34,
+    particles: "leaves",
+    count: 18,
   },
 };
 
