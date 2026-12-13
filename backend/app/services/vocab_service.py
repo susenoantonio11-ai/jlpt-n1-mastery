@@ -29,7 +29,7 @@ from app.schemas.vocab import (
     ExampleIn, GradeOut, ImportOut, LevelStat, MyWordIn, MyWordPatch, Overview, QuestionRef, SetList, SetOut, SrsOut,
     StateIn, TranslateOut, VocabExampleOut, VocabWord, WordDetail, WordList,
 )
-from app.services import ai_service, furigana, srs
+from app.services import ai_service, card_review_log, furigana, srs
 from app.services.question_service import visible_clause
 from app.services.romaji import to_romaji
 from app.services.vocab_ref import POS_LABEL
@@ -755,14 +755,7 @@ def grade(db: Session, user: User, vid: uuid.UUID | None, card_id: uuid.UUID | N
         card, _ = collect(db, user, vid)
     else:
         raise _err(422, "word_required", "Kirim vocabulary_id atau card_id.")
-    lp = srs.apply(db, user.id, LearningItemType.VOCABULARY, card.id, GRADE_Q[g], now)
-    auto = False
-    if card.status == CollectionStatus.NEW:
-        card.status = CollectionStatus.LEARNING
-    if g == "again" and card.status == CollectionStatus.MASTERED:
-        card.status = CollectionStatus.LEARNING
-    elif lp.interval_days >= MASTERED_INTERVAL and card.status != CollectionStatus.MASTERED:
-        card.status, auto = CollectionStatus.MASTERED, True
+    lp, auto = card_review_log.review_card(db, user.id, card, g, now)
     db.flush()
     return GradeOut(word=_words_for_cards(db, user, [card])[0], auto_mastered=auto)
 

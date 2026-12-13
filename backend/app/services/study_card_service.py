@@ -11,10 +11,10 @@ from fastapi import HTTPException
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import CollectionContext, LearningProgress, StudyCard, User, Vocabulary
-from app.models.enums import CollectionSource, ContentOrigin, LearningItemType, StudyCardKind
+from app.models import CardReview, CollectionContext, LearningProgress, StudyCard, User, Vocabulary
+from app.models.enums import CollectionSource, CollectionStatus, ContentOrigin, LearningItemType, StudyCardKind
 from app.schemas.study_cards import CardIn, CardOut, CardPatch, CardSrs
-from app.services import kanji_ref, question_service, srs
+from app.services import card_review_log, kanji_ref, question_service, srs
 
 GRADE_Q = {"again": 1, "hard": 3, "good": 4, "easy": 5}
 ITEM_TYPE = {StudyCardKind.VOCABULARY: LearningItemType.VOCABULARY, StudyCardKind.KANJI: LearningItemType.KANJI}
@@ -80,10 +80,12 @@ def get_owned(db: Session, user: User, card_id: uuid.UUID) -> StudyCard:
 
 def list_cards(db: Session, user: User, kind: StudyCardKind | None, q: str | None, limit: int, offset: int,
                source_question_id: uuid.UUID | None = None, level: int | None = None,
-               favorite: bool | None = None) -> tuple[list[CardOut], int]:
+               favorite: bool | None = None, not_mastered: bool | None = None) -> tuple[list[CardOut], int]:
     stmt = select(StudyCard).where(StudyCard.user_id == user.id)
     if favorite:
         stmt = stmt.where(favorite_clause())
+    if not_mastered:
+        stmt = stmt.where(StudyCard.status != CollectionStatus.MASTERED)
     if level:
         # Kosakata: level kartu atau level dataset Master Kotoba. Kanji tanpa level: perkiraan referensi KANJIDIC.
         stmt = stmt.outerjoin(Vocabulary, Vocabulary.id == StudyCard.vocabulary_id).where(or_(
@@ -209,9 +211,46 @@ def review_queue(db: Session, user: User, kind: StudyCardKind | None, limit: int
 
 def review(db: Session, user: User, card_id: uuid.UUID, grade: str, now: datetime | None = None) -> CardOut:
     card = get_owned(db, user, card_id)
-    lp = srs.apply(db, user.id, ITEM_TYPE[card.kind], card.id, GRADE_Q[grade], now)
+    lp, _ = card_review_log.review_card(db, user.id, card, grade, now)
     db.flush()
     return to_out(card, lp)
+
+
+MATURE_DAYS = card_review_log.MASTERED_INTERVAL  # interval >= 21 hari = "matang"
+
+
+def srs_stats(db: Session, user: User, kind: StudyCardKind, now: datetime | None = None, days: int = 7) -> dict:
+    """Statistik hafalan untuk satu jenis kartu. Jadwal kosakata dan kanji terpisah (item_type berbeda)."""
+    now = now or datetime.now(UTC)
+    tz = ZoneInfo(user.settings.timezone if user.settings else "Asia/Jakarta")
+    cards = list(db.scalars(select(StudyCard).where(StudyCard.user_id == user.id, StudyCard.kind == kind)))
+    prog = _progress(db, user.id, cards)
+    lps = [prog[c.id] for c in cards if c.id in prog]
+    today = now.astimezone(tz).date()
+    start = datetime.combine(today, time.min, tz)
+    forecast = []
+    for i in range(days):
+        a, b = start + timedelta(days=i), start + timedelta(days=i + 1)
+        n = sum(1 for lp in lps if lp.due_at is not None and (lp.due_at < b if i == 0 else a <= lp.due_at < b))
+        forecast.append({"date": (today + timedelta(days=i)).isoformat(), "count": n})
+    correct = sum(lp.correct_count for lp in lps)
+    wrong = sum(lp.incorrect_count for lp in lps)
+    by_status = {s.value: 0 for s in CollectionStatus}
+    for c in cards:
+        by_status[c.status.value if hasattr(c.status, "value") else c.status] += 1
+    return {
+        "kind": kind, "total": len(cards), "new": len(cards) - len(lps),
+        "due_now": sum(1 for lp in lps if lp.due_at is not None and lp.due_at <= now),
+        "learning": sum(1 for lp in lps if lp.interval_days < MATURE_DAYS),
+        "mature": sum(1 for lp in lps if lp.interval_days >= MATURE_DAYS),
+        "reviewed_today": sum(1 for lp in lps if lp.last_reviewed_at is not None and lp.last_reviewed_at >= start),
+        "not_mastered": len(cards) - by_status[CollectionStatus.MASTERED.value],
+        "by_status": by_status,
+        "accuracy": round(correct / (correct + wrong), 3) if correct + wrong else None,
+        "reviews_total": correct + wrong,
+        "avg_ease": round(sum(lp.ease_factor for lp in lps) / len(lps), 2) if lps else None,
+        "forecast": forecast,
+    }
 
 
 def stats(db: Session, user: User, now: datetime | None = None) -> dict:
@@ -239,3 +278,39 @@ def stats(db: Session, user: User, now: datetime | None = None) -> dict:
             "due_next_24h": due_24h,
             "favorite": db.scalar(select(func.count()).select_from(StudyCard).where(
                 StudyCard.user_id == user.id, favorite_clause())) or 0}
+
+
+def history(db: Session, user: User, days: int = 30, now: datetime | None = None, recent: int = 30) -> dict:
+    """Riwayat belajar dari log card_reviews: jumlah review per hari per jenis, akurasi, dan review terakhir."""
+    now = now or datetime.now(UTC)
+    tz = ZoneInfo(user.settings.timezone if user.settings else "Asia/Jakarta")
+    today = now.astimezone(tz).date()
+    start = datetime.combine(today - timedelta(days=days - 1), time.min, tz)
+    rows = list(db.execute(select(CardReview.kind, CardReview.quality, CardReview.reviewed_at).where(
+        CardReview.user_id == user.id, CardReview.reviewed_at >= start)))
+    daily = {(today - timedelta(days=days - 1 - i)).isoformat(): {"vocabulary": 0, "kanji": 0, "correct": 0, "total": 0}
+             for i in range(days)}
+    for kind, q, at in rows:
+        d = daily.get(at.astimezone(tz).date().isoformat())
+        if d is None:
+            continue
+        d[kind.value if hasattr(kind, "value") else kind] += 1
+        d["total"] += 1
+        d["correct"] += 1 if q >= 3 else 0
+    active = [k for k, v in daily.items() if v["total"]]
+    streak = 0
+    for i in range(days):
+        key = (today - timedelta(days=i)).isoformat()
+        if daily[key]["total"]:
+            streak += 1
+        elif i > 0:
+            break
+    last = db.execute(select(CardReview, StudyCard.term, StudyCard.reading).join(StudyCard, StudyCard.id == CardReview.card_id)
+                      .where(CardReview.user_id == user.id).order_by(CardReview.reviewed_at.desc()).limit(recent)).all()
+    return {
+        "days": [{"date": k, **v} for k, v in daily.items()],
+        "active_days": len(active), "streak": streak,
+        "total": sum(v["total"] for v in daily.values()),
+        "recent": [{"card_id": r.card_id, "kind": r.kind, "term": term, "reading": reading, "grade": r.grade,
+                    "interval_after": r.interval_after, "reviewed_at": r.reviewed_at} for r, term, reading in last],
+    }

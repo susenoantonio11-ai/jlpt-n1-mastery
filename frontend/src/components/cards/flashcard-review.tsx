@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2 } from "lucide-react";
@@ -153,6 +154,14 @@ export function FlashcardReview({
                   {card.note && (
                     <p className="text-xs italic">Catatan: {card.note}</p>
                   )}
+                  <Link
+                    href={card.kind === "kanji" ? `/cards/kanji/${encodeURIComponent(card.term)}` : `/cards/word/${card.id}`}
+                    className="inline-block text-xs font-medium text-[#a3172a] underline-offset-2 hover:underline dark:text-[#ffb3b9]"
+                    target="_blank"
+                    data-testid="flashcard-detail"
+                  >
+                    {card.kind === "kanji" ? "Lihat detail & urutan coretan" : "Lihat detail kata"}
+                  </Link>
                 </div>
               ) : (
                 <Button

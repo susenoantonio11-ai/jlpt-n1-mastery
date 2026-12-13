@@ -115,3 +115,51 @@ class GroupImportIn(BaseModel):
 class GroupImportOut(BaseModel):
     created: int  # baru tersimpan (保存済み)
     existing: int  # sudah ada di koleksi (言葉あり)
+
+
+class ForecastDay(BaseModel):
+    date: str
+    count: int
+
+
+class SrsKindStats(BaseModel):
+    """Statistik hafalan satu jenis kartu. Kosakata dan kanji punya jadwal SM-2 masing-masing."""
+    kind: StudyCardKind
+    total: int
+    new: int
+    due_now: int
+    learning: int
+    mature: int
+    reviewed_today: int
+    not_mastered: int
+    by_status: dict[str, int]
+    accuracy: float | None
+    reviews_total: int
+    avg_ease: float | None
+    forecast: list[ForecastDay]
+
+
+class HistoryDay(BaseModel):
+    date: str
+    vocabulary: int
+    kanji: int
+    correct: int
+    total: int
+
+
+class HistoryItem(BaseModel):
+    card_id: uuid.UUID
+    kind: StudyCardKind
+    term: str
+    reading: str
+    grade: str
+    interval_after: int
+    reviewed_at: datetime
+
+
+class StudyHistory(BaseModel):
+    days: list[HistoryDay]
+    active_days: int
+    streak: int
+    total: int
+    recent: list[HistoryItem]

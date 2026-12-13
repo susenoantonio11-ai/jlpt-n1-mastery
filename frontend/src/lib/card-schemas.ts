@@ -71,3 +71,41 @@ export const CARD_KIND_LABEL: Record<CardKind, string> = {
   vocabulary: "Kosakata",
   kanji: "Kanji",
 };
+
+export const srsKindStatsSchema = z.object({
+  kind: cardKindSchema,
+  total: z.number(),
+  new: z.number(),
+  due_now: z.number(),
+  learning: z.number(),
+  mature: z.number(),
+  reviewed_today: z.number(),
+  not_mastered: z.number(),
+  by_status: z.record(z.string(), z.number()),
+  accuracy: z.number().nullable(),
+  reviews_total: z.number(),
+  avg_ease: z.number().nullable(),
+  forecast: z.array(z.object({ date: z.string(), count: z.number() })),
+});
+export type SrsKindStats = z.infer<typeof srsKindStatsSchema>;
+
+export const studyHistorySchema = z.object({
+  days: z.array(
+    z.object({ date: z.string(), vocabulary: z.number(), kanji: z.number(), correct: z.number(), total: z.number() }),
+  ),
+  active_days: z.number(),
+  streak: z.number(),
+  total: z.number(),
+  recent: z.array(
+    z.object({
+      card_id: z.string(),
+      kind: cardKindSchema,
+      term: z.string(),
+      reading: z.string(),
+      grade: z.string(),
+      interval_after: z.number(),
+      reviewed_at: z.string(),
+    }),
+  ),
+});
+export type StudyHistory = z.infer<typeof studyHistorySchema>;

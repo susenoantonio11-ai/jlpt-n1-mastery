@@ -4,7 +4,7 @@ from fastapi import APIRouter, Query, Response, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.models.enums import StudyCardKind
-from app.schemas.study_cards import CardGroupList, GroupImportIn, GroupImportOut, CardBulkIn, CardBulkOut, CardIn, CardList, CardOut, CardPatch, CardStats, ReviewIn
+from app.schemas.study_cards import CardGroupList, GroupImportIn, GroupImportOut, CardBulkIn, CardBulkOut, CardIn, CardList, CardOut, CardPatch, CardStats, ReviewIn, SrsKindStats, StudyHistory
 from app.services import card_groups_service as groups
 from app.services import study_card_service as svc
 
@@ -14,15 +14,27 @@ router = APIRouter(prefix="/cards", tags=["study-cards"])
 @router.get("", response_model=CardList)
 def list_cards(user: CurrentUser, db: DbSession, kind: StudyCardKind | None = None, q: str | None = Query(default=None, max_length=64),
                source_question_id: uuid.UUID | None = None, level: int | None = Query(default=None, ge=1, le=5),
-               favorite: bool | None = None,
+               favorite: bool | None = None, not_mastered: bool | None = None,
                limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0)):
-    items, total = svc.list_cards(db, user, kind, q, limit, offset, source_question_id, level, favorite)
+    items, total = svc.list_cards(db, user, kind, q, limit, offset, source_question_id, level, favorite, not_mastered)
     return CardList(items=items, total=total)
 
 
 @router.get("/stats", response_model=CardStats)
 def card_stats(user: CurrentUser, db: DbSession):
     return svc.stats(db, user)
+
+
+@router.get("/srs-stats", response_model=SrsKindStats)
+def srs_stats(user: CurrentUser, db: DbSession, kind: StudyCardKind):
+    """Statistik hafalan per jenis (jadwal kosakata dan kanji terpisah) plus perkiraan review 7 hari."""
+    return svc.srs_stats(db, user, kind)
+
+
+@router.get("/history", response_model=StudyHistory)
+def study_history(user: CurrentUser, db: DbSession, days: int = Query(default=30, ge=7, le=90)):
+    """Riwayat belajar dari log review flashcard."""
+    return svc.history(db, user, days)
 
 
 @router.get("/groups", response_model=CardGroupList)
