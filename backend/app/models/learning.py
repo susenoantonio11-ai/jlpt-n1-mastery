@@ -201,10 +201,14 @@ class StudyCard(TimestampMixin, Base):
     set_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("vocab_sets.id", ondelete="SET NULL"), index=True)
     vocab_source: Mapped[VocabSource] = mapped_column(str_enum(VocabSource, "vocab_source"), default=VocabSource.MANUAL,
                                                       server_default="manual", nullable=False)
+    # Kanji Library: kaitan ke master kanji (progress per level N5-N1 dihitung lewat kanji.jlpt_level).
+    kanji_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("kanji.id", ondelete="SET NULL"))
 
     __table_args__ = (
         sa.Index("uq_study_cards_user_vocabulary", "user_id", "vocabulary_id", unique=True,
                  postgresql_where=sa.text("vocabulary_id IS NOT NULL")),
+        sa.Index("uq_study_cards_user_kanji", "user_id", "kanji_id", unique=True,
+                 postgresql_where=sa.text("kanji_id IS NOT NULL")),
         sa.CheckConstraint("difficulty IS NULL OR difficulty BETWEEN 1 AND 5", name="difficulty_range"),
         sa.UniqueConstraint("user_id", "kind", "term", "reading", name="uq_study_cards_user_kind_term"),
         sa.Index("ix_study_cards_user_kind", "user_id", "kind"),

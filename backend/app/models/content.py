@@ -431,15 +431,49 @@ question_vocabulary = sa.Table(
 
 
 class Kanji(Base):
+    """Master kanji (milik sistem) untuk Kanji Library per level JLPT. Data faktual dari KANJIDIC2, level dari daftar
+    Jonathan Waller (perkiraan komunitas, bukan resmi). jlpt_level NULL = di luar daftar Waller (tidak dikarang).
+    Arti Indonesia tidak ada di sumber terbuka: diisi AI (meaning_id_origin=ai_generated, perlu dicek) atau user.
+    Bacaan, arti, contoh, dan level per sumber ada di tabel kanji_* (app/models/kanji_library.py)."""
     __tablename__ = "kanji"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     character: Mapped[str] = mapped_column(sa.String(1), nullable=False, unique=True)
     onyomi: Mapped[list[str]] = mapped_column(ARRAY(sa.String(16)), default=list, nullable=False)
     kunyomi: Mapped[list[str]] = mapped_column(ARRAY(sa.String(16)), default=list, nullable=False)
-    meaning_id: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    meaning_id: Mapped[str | None] = mapped_column(sa.Text)
+    meaning_id_origin: Mapped[ContentOrigin | None] = mapped_column(str_enum(ContentOrigin, "meaning_id_origin"))
+    meanings_en: Mapped[list[str]] = mapped_column(ARRAY(sa.Text), default=list, server_default="{}", nullable=False)
     stroke_count: Mapped[int | None] = mapped_column(sa.SmallInteger)
-    jlpt_level: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    jlpt_level: Mapped[int | None] = mapped_column(sa.ForeignKey("jlpt_levels.level"))
+    level_source: Mapped[str | None] = mapped_column(sa.String(32), comment="waller = daftar J. Waller (perkiraan). NULL bila tanpa level")
+    old_jlpt_level: Mapped[int | None] = mapped_column(sa.SmallInteger, comment="Level tes lama 1-4 (KANJIDIC2), pembanding saja")
+    position: Mapped[int | None] = mapped_column(sa.SmallInteger, comment="Urutan dalam level (frekuensi, lalu goresan)")
+    category: Mapped[str | None] = mapped_column(sa.String(12), comment="jouyou | jinmeiyou | other")
+    grade: Mapped[int | None] = mapped_column(sa.SmallInteger, comment="Kelas KANJIDIC2: 1-6 SD, 8 jouyou SMP, 9-10 jinmeiyou")
+    frequency: Mapped[int | None] = mapped_column(sa.SmallInteger, comment="Peringkat frekuensi koran KANJIDIC2 (1-2500)")
+    radical_number: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    radical: Mapped[str | None] = mapped_column(sa.String(4))
+    radical_name: Mapped[str | None] = mapped_column(sa.String(48))
+    validation_status: Mapped[str] = mapped_column(sa.String(16), default="verified", server_default="verified", nullable=False)
+    issues: Mapped[list[str]] = mapped_column(ARRAY(sa.String(40)), default=list, server_default="{}", nullable=False)
+    notes: Mapped[list[str]] = mapped_column(ARRAY(sa.Text), default=list, server_default="{}", nullable=False)
+    origin: Mapped[ContentOrigin] = mapped_column(str_enum(ContentOrigin, "content_origin"), default=ContentOrigin.SOURCE,
+                                                  server_default="source", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now(),
+                                                 onupdate=sa.func.now(), nullable=False)
+
+    __table_args__ = (
+        sa.CheckConstraint("stroke_count IS NULL OR stroke_count BETWEEN 1 AND 64", name="stroke_count_range"),
+        sa.CheckConstraint("category IS NULL OR category IN ('jouyou', 'jinmeiyou', 'other')", name="category_valid"),
+        sa.CheckConstraint("validation_status IN ('verified', 'needs_review', 'incomplete')", name="validation_status_valid"),
+        sa.CheckConstraint("(jlpt_level IS NULL) = (level_source IS NULL)", name="level_has_source"),
+        sa.CheckConstraint("old_jlpt_level IS NULL OR old_jlpt_level BETWEEN 1 AND 4", name="old_level_range"),
+        sa.CheckConstraint("char_length(character) = 1", name="single_character"),
+        sa.Index("ix_kanji_level_position", "jlpt_level", "position"),
+        sa.Index("ix_kanji_stroke_count", "stroke_count"),
+        sa.Index("ix_kanji_frequency", "frequency"),
+    )
 
 
 question_kanji = sa.Table(

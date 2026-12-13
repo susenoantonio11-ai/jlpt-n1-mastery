@@ -70,7 +70,7 @@ Temuan: N5 Waller adalah himpunan bagian dari Level 4 lama (79 dari 103), dan si
 ### 4.3 Celah dan anomali yang harus dicatat
 
 1. **19 kanji ada di daftar JLPT lama tetapi tidak ada di daftar Waller**: 分 (lama Level 4), 里, 身, 的, 無, 可, 坊, 寿, 孝, 畑, 吾, 粧, 丈, 唐, 矩, 慌, 璽, 醇, 汀. Jisho juga tidak memberi level untuk 分, 的, 無, 身. Jadi celah ini ada di daftar Waller itu sendiri, bukan salah konversi.
-2. **156 kanji jouyou tambahan revisi 2010** (misalnya 誰, 俺, 頃, 岡, 阪, 韓) tidak masuk daftar mana pun karena daftar Waller disusun dari daftar lama.
+2. **156 kanji jouyou tambahan revisi 2010** (157 bila 剥 dihitung, misalnya 誰, 俺, 頃, 岡, 阪, 韓) tidak masuk daftar mana pun karena daftar Waller disusun dari daftar lama.
 3. **247 kanji jinmeiyou** (bukan jouyou, umumnya kanji nama seperti 翔, 蓮, 丑, 匁) ada di N1. Jisho juga menandainya N1. Semuanya sudah berada di Level 1 tes lama, jadi Waller mewarisinya dari daftar lama.
 4. Data pelengkap untuk N1 lebih tipis: 105 dari 1.232 kanji N1 tidak punya peringkat frekuensi koran di KANJIDIC2, dan 264 belum punya contoh kata umum di data aplikasi sekarang.
 5. Jumlah goresan Kanji alive berbeda dari KANJIDIC2 untuk 2 kanji (離: 18 vs 19, 極: 13 vs 12). Nilai resmi jouyou adalah 離 = 19 dan 極 = 12, jadi KANJIDIC2 yang dipakai dan selisihnya dicatat.
@@ -90,7 +90,7 @@ Temuan: N5 Waller adalah himpunan bagian dari Level 4 lama (79 dari 103), dan si
 1. **Level utama** = level Waller, diambil dari `kanji-data` dan dikunci dengan cek silang ke Jisho (sudah lolos untuk 2.211 kanji). Disimpan dengan `level_source = 'waller'` dan label tampilan "Perkiraan komunitas (J. Waller), bukan daftar resmi JLPT".
 2. **Satu kanji satu level**. Unique constraint di database mencegah duplikat.
 3. **Bukti tambahan disimpan, bukan dipakai untuk mengubah level**: level JLPT lama dari KANJIDIC2, status jouyou/jinmeiyou, kelas sekolah, frekuensi. Bila ada pola yang janggal (misalnya level lama 4 tetapi Waller N3), entri diberi catatan perbedaan di tabel klasifikasi per sumber.
-4. **Kanji di luar daftar Waller tidak diberi level** (tidak dikarang). Ini termasuk 19 kanji pada 4.3 butir 1 dan 156 jouyou 2010. Pilihan penanganannya perlu keputusan antonio (lihat bagian 9).
+4. **Kanji di luar daftar Waller tidak diberi level** (tidak dikarang). Ini termasuk 19 kanji pada 4.3 butir 1 dan 157 jouyou 2010 (156 ditambah 剥, bentuk alternatif 剝), jadi total 176. Pilihan penanganannya perlu keputusan antonio (lihat bagian 9).
 5. **Kanji jinmeiyou di N1 tetap N1** sesuai sumber, tetapi diberi kategori "jinmeiyou (kanji nama)" agar bisa disaring.
 6. Setiap entri punya `validation_status`: `verified` (semua field faktual dari sumber berlisensi dan lolos cek), `needs_review` (ada selisih antar sumber atau field dari AI), `incomplete` (field wajib kosong karena memang tidak ada di sumber).
 
@@ -145,7 +145,7 @@ Aplikasi sudah punya beberapa bagian yang bisa dipakai ulang, jadi saya usulkan 
 ## 9. Keputusan yang dibutuhkan dari antonio
 
 1. **Setujui metodologi bagian 5** (Waller sebagai baseline, kanji di luar daftar tidak diberi level).
-2. **Kanji di luar daftar Waller** (19 + 156): (a) tidak ditampilkan di tab N5 sampai N1, tetapi muncul di bagian terpisah "Di luar daftar JLPT" tanpa level, atau (b) tidak dimasukkan sama sekali. Rekomendasi saya (a), karena 分, 的, 無 adalah kanji dasar yang tetap perlu dipelajari.
+2. **Kanji di luar daftar Waller** (19 + 157 = 176): (a) tidak ditampilkan di tab N5 sampai N1, tetapi muncul di bagian terpisah "Di luar daftar JLPT" tanpa level, atau (b) tidak dimasukkan sama sekali. Rekomendasi saya (a), karena 分, 的, 無 adalah kanji dasar yang tetap perlu dipelajari.
 3. **Arti Indonesia**: (a) dibuat AI per level dengan label "perlu dicek" dan bisa dikoreksi, atau (b) dikosongkan sampai diisi manual. Rekomendasi saya (a) dengan status `needs_review`.
 4. **Pembaruan data ke rilis Desember 2026** (KANJIDIC2 2026-341, JMdict 2026-12-07, KanjiVG r20260714). Rekomendasi: ya.
 

@@ -7,5 +7,8 @@ from app.models.learning import (  # noqa: F401
     AIConversation, AIMessage, Bookmark, CardReview, CollectionContext, ExamSession, ExamSessionQuestion, KanjiNote, LearningProgress,
     QuestionRevision, StudyCard, StudyNote, StudyPlan, StudyPlanItem, UserAnswer,
 )
+from app.models.kanji_library import (  # noqa: F401
+    KanjiExample, KanjiLevelSource, KanjiMeaning, KanjiReading, KanjiSource, KanjiStrokeOrder,
+)
 from app.models.media import MediaAsset, MediaFolder  # noqa: F401
 from app.models.user import AuditLog, RefreshToken, User, UserSettings  # noqa: F401

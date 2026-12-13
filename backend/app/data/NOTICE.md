@@ -39,3 +39,12 @@ Kolom entri: k=bentuk kanji, r=bacaan, p=kelas kata ringkas, g=arti Inggris per 
 
 Kolom entri: t=kata, r=bacaan, l=level (1=N1), g=arti Inggris per makna, p=kelas kata, f=pita frekuensi (kecil = sering),
 s=nomor entri JMdict, x=contoh {ja, en, id, r=bacaan}.
+
+# Sumber data Kanji Library per level JLPT (`kanji_library.json`)
+
+- Dataset turunan berlisensi CC BY-SA 4.0. Sumber, versi, lisensi, dan sha256 lengkap: `data/kanji-library/PROVENANCE.md`.
+- Karakter, arti Inggris, bacaan, goresan, radikal, kelas, frekuensi: KANJIDIC2 2026-341. Contoh kata: JMdict 2026-12-07.
+  Contoh kalimat: Tatoeba lewat JMdict. Urutan goresan: KanjiVG r20260714.
+- Level JLPT N5-N1: daftar Jonathan Waller lewat kanji-data commit 7ada8dd, dicek identik dengan Jisho.org (13 Des 2026).
+  Perkiraan komunitas, bukan daftar resmi. Kanji jouyou atau ber-level JLPT lama di luar daftar Waller disimpan tanpa level.
+- Arti Indonesia tidak ada di file ini. Skrip pembuat: `backend/scripts/data_build/build_kanji_library.py`.
