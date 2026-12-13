@@ -374,6 +374,104 @@
   .snowflake { animation: none !important; display: none; }
 }
 
+/* Tema festival kembang api (Grammar Library) */
+.manabi-hanabi {
+  --primary: #c62835;
+  --primary-foreground: #fff;
+  --ring: #c62835;
+  --foreground: #172746;
+  --card-foreground: #172746;
+  --muted-foreground: #5b6882;
+  --border: rgb(222 227 237 / 0.95);
+  --muted: rgb(235 237 245 / 0.92);
+  --card: rgb(255 250 250 / 0.86);
+  --background: rgb(255 252 252 / 0.95);
+  color: var(--foreground);
+}
+.dark .manabi-hanabi {
+  --primary: #e0475a;
+  --ring: #e0475a;
+  --foreground: #eef1f8;
+  --card-foreground: #eef1f8;
+  --muted-foreground: #a9b2c4;
+  --border: rgb(255 255 255 / 0.1);
+  --muted: rgb(255 255 255 / 0.07);
+  --card: rgb(18 24 42 / 0.86);
+  --background: rgb(18 24 42 / 0.95);
+}
+.manabi-hanabi .bg-card {
+  border-color: rgb(255 255 255 / 0.92);
+  box-shadow: 0 12px 34px rgb(15 29 58 / 0.18);
+}
+.dark .manabi-hanabi .bg-card {
+  border-color: rgb(255 255 255 / 0.08);
+}
+.manabi-hanabi [data-slot="input"],
+.manabi-hanabi [data-slot="native-select"] {
+  background-color: rgb(255 255 255 / 0.9);
+}
+.dark .manabi-hanabi [data-slot="input"],
+.dark .manabi-hanabi [data-slot="native-select"] {
+  background-color: rgb(18 24 42 / 0.85);
+}
+/* Tombol outline tetap pekat di atas langit malam (mode gelap) */
+.dark .manabi-hanabi [data-slot="button"][data-variant="outline"] {
+  background-color: rgb(18 24 42 / 0.88);
+}
+/* Tab aktif merah MANABI seperti mockup */
+.manabi-hanabi [data-slot="tabs-trigger"][data-state="active"] {
+  background: #c62835;
+  color: #fff;
+  box-shadow: 0 3px 9px rgb(198 40 53 / 0.22);
+}
+.hanabi-burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.hanabi-flash {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #fff 0 30%, var(--fw) 55%, transparent 75%);
+  box-shadow: 0 0 18px 6px var(--fw);
+  opacity: 0;
+  animation: hanabi-flash var(--fw-dur) ease-out var(--fw-delay) infinite;
+}
+.hanabi-spark {
+  position: absolute;
+  left: -1.5px;
+  top: -1.5px;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--fw);
+  box-shadow: 0 0 6px 2px var(--fw);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: hanabi-spark var(--fw-dur) cubic-bezier(0.15, 0.7, 0.3, 1) var(--fw-delay) infinite;
+}
+@keyframes hanabi-flash {
+  0%, 10% { transform: scale(0.2); opacity: 0; }
+  14% { transform: scale(1.4); opacity: 1; }
+  30% { transform: scale(0.6); opacity: 0.35; }
+  45%, 100% { transform: scale(0.2); opacity: 0; }
+}
+@keyframes hanabi-spark {
+  0%, 11% { transform: rotate(var(--a)) translateY(0) scale(0.6); opacity: 0; }
+  15% { opacity: 1; }
+  50% { transform: rotate(var(--a)) translateY(calc(var(--fw-r) * -1)) scale(1); opacity: 0.8; }
+  75% { transform: rotate(var(--a)) translateY(calc(var(--fw-r) * -1.12)) scale(0.7); opacity: 0.25; }
+  100% { transform: rotate(var(--a)) translateY(calc(var(--fw-r) * -1.18)) scale(0.4); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hanabi-burst { display: none; }
+  .hanabi-flash, .hanabi-spark { animation: none !important; }
+}
+
 /* ===== Dashboard MANABI (sakura) =====
    Hanya berlaku di dalam .manabi-dash, jadi modul lain tidak berubah. */
 .manabi-dash {
