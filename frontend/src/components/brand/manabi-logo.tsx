@@ -2,7 +2,7 @@
  * Logo MANABI 学び (orisinal): matahari terbit merah, siluet Fuji navy, satu bunga sakura.
  * - ManabiLogo: versi lengkap untuk kartu login.
  * - ManabiMark: versi persegi ringkas untuk badge, header, favicon, dan ikon aplikasi
- *   (bentuk yang sama ada di src/app/icon.svg).
+ *   (favicon kini memakai emblem baru di src/app/icon.png).
  */
 export function ManabiLogo({ className, title = "Logo MANABI" }: { className?: string; title?: string }) {
   return (
