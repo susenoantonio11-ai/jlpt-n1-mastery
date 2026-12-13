@@ -30,6 +30,8 @@ async function login(ctxOpts) {
   const api = await p.evaluate(async () => (await fetch("/api/v1/dashboard/summary")).json());
   check("progres bank soal = data API", await p.getByText(`${api.totals.progress_pct.toFixed(0)}%`).first().isVisible());
   check("target harian = data API", await p.getByText(`${api.daily_target.answered_today}/${api.daily_target.target}`).first().isVisible());
+  check("sapaan Jepang", ["おはようございます", "こんにちは", "こんばんは"].includes((await p.locator("[data-testid=greeting-ja]").innerText()).trim()));
+  check("kotak akun demo dihapus", (await p.getByText("Akun demo", { exact: true }).count()) === 0);
   check("latar Four Seasons hanya di dashboard", (await p.locator("[data-scene=four-seasons]").count()) === 1);
   check("branding MANABI di sidebar", await p.locator("aside").getByRole("img", { name: /MANABI/ }).isVisible());
   check("tidak ada teks JLPT N1 Mastery", (await p.locator("body").innerText()).includes("JLPT N1 Mastery") === false);
