@@ -17,7 +17,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii";
 
 type ThemeConfig = {
   image: string;
@@ -89,6 +89,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#dce8f8] dark:bg-[#141a26]",
     particles: "petals",
     count: 22,
+  },
+  // Torii Kyoto (Document Import): lorong torii musim gugur, gambar bersih dari antonio.
+  // Gambar jadi fokus utama, jadi lapisan di atasnya hanya bayangan tipis (bukan putih tebal).
+  // Crop: angka pertama imageClass = posisi horizontal. Di HP 64% supaya deretan torii terlihat.
+  torii: {
+    image: "/themes/torii-background.webp",
+    imageClass: "bg-cover bg-[64%_center] md:bg-center",
+    overlayClass:
+      "bg-[linear-gradient(180deg,rgb(18_25_34/0.14),rgb(18_25_34/0.06)_42%,rgb(18_25_34/0.16))] dark:bg-[linear-gradient(180deg,rgb(14_16_22/0.6),rgb(14_16_22/0.5)_42%,rgb(14_16_22/0.66))]",
+    base: "bg-[#8d6047] dark:bg-[#1a1412]",
+    particles: "leaves",
+    count: 24,
   },
 };
 

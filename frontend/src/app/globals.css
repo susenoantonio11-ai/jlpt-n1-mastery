@@ -498,6 +498,53 @@
   background-color: rgb(22 27 40 / 0.88);
 }
 
+/* Tema Torii Kyoto (Document Import): panel ringkas dan tipis supaya pemandangan dominan */
+.manabi-torii {
+  --card: rgb(255 255 255 / 0.66);
+  --foreground: #23334c;
+  --card-foreground: #23334c;
+  --muted-foreground: #4d5b6d;
+  --border: rgb(255 255 255 / 0.78);
+  color: var(--foreground);
+}
+.dark .manabi-torii {
+  --card: rgb(24 22 26 / 0.8);
+  --foreground: #f1ece8;
+  --card-foreground: #f1ece8;
+  --muted-foreground: #b3aaa4;
+  --border: rgb(255 255 255 / 0.1);
+}
+.manabi-torii .bg-card {
+  backdrop-filter: blur(9px) saturate(1.1);
+  -webkit-backdrop-filter: blur(9px) saturate(1.1);
+  box-shadow: 0 10px 26px rgb(22 35 54 / 0.12), inset 0 1px rgb(255 255 255 / 0.45);
+}
+.manabi-torii .manabi-torii-panel {
+  background-color: rgb(255 255 255 / 0.58);
+}
+.dark .manabi-torii .manabi-torii-panel {
+  background-color: rgb(24 22 26 / 0.72);
+}
+.dark .manabi-torii .bg-card {
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.3);
+}
+.manabi-torii [data-slot="native-select"],
+.manabi-torii select,
+.manabi-torii [data-slot="select-trigger"] {
+  background-color: rgb(255 255 255 / 0.9);
+}
+.dark .manabi-torii [data-slot="native-select"],
+.dark .manabi-torii select,
+.dark .manabi-torii [data-slot="select-trigger"] {
+  background-color: rgb(24 22 26 / 0.85);
+}
+.manabi-torii [data-slot="button"][data-variant="outline"] {
+  background-color: rgb(255 255 255 / 0.9);
+}
+.dark .manabi-torii [data-slot="button"][data-variant="outline"] {
+  background-color: rgb(24 22 26 / 0.88);
+}
+
 /* ===== Dashboard MANABI (sakura) =====
    Hanya berlaku di dalam .manabi-dash, jadi modul lain tidak berubah. */
 .manabi-dash {
