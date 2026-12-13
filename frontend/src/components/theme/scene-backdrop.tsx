@@ -114,14 +114,15 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     particles: "leaves",
     count: 22,
   },
-  // Gion Matsuri (Practice Center): gambar dari antonio. Pill UI kanan atas yang ikut tergambar
-  // sudah dihapus, panel bayangan di kiri ditutup kabut hangat. Kiri lembut, kanan tetap tajam.
+  // Gion Matsuri (Practice Center): "Gion Festival Sunset Street" dari antonio, gambar bersih
+  // (kiri sudah buram bawaan, kanan tajam). Posisi dan lapisan mengikuti CSS dari antonio:
+  // <768px 65%, 768-1023px 58%, desktop center. Lapisan pink sangat tipis agar festival tetap jelas.
   gion: {
     image: "/themes/gion-background.webp",
-    imageClass: "bg-cover bg-[68%_center] md:bg-[right_center]",
+    imageClass: "scale-[1.01] bg-cover bg-[65%_center] md:bg-[58%_center] lg:bg-center",
     overlayClass:
-      "bg-[linear-gradient(90deg,rgb(255_244_240/0.42),rgb(255_244_240/0.16)_55%,rgb(255_244_240/0)_80%),linear-gradient(180deg,rgb(255_244_240/0.04),rgb(255_244_240/0.18))] dark:bg-[linear-gradient(90deg,rgb(24_16_19/0.82),rgb(24_16_19/0.62)),linear-gradient(180deg,rgb(24_16_19/0.1),rgb(24_16_19/0.42))]",
-    base: "bg-[#f4dcd6] dark:bg-[#1a1215]",
+      "bg-[linear-gradient(90deg,rgb(255_239_240/0.25),rgb(255_255_255/0.05))] md:bg-[linear-gradient(90deg,rgb(255_239_240/0.12)_0%,rgb(255_239_240/0.05)_35%,rgb(255_255_255/0)_65%)] dark:bg-[linear-gradient(90deg,rgb(24_16_19/0.82),rgb(24_16_19/0.62)),linear-gradient(180deg,rgb(24_16_19/0.1),rgb(24_16_19/0.42))]",
+    base: "bg-[#f8e9eb] dark:bg-[#1a1215]",
     particles: "petals",
     count: 18,
   },
