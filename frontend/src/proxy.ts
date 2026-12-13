@@ -46,7 +46,7 @@ export const config = {
   matcher: [
     "/api/:path*",
     {
-      source: "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|webp|avif|ico|webmanifest)$).*)",
+      source: "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|webp|avif|ico|webmanifest|json)$).*)",
       // Prefetch tidak di-redirect: halaman app tidak memuat data sensitif di payload RSC
       // (semua data diambil lewat API yang diotorisasi backend).
       missing: [

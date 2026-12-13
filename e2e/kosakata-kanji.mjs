@@ -155,6 +155,55 @@ await page.waitForSelector("[data-testid=vk-kanji-sentences] >> text=AI, perlu d
 await page.screenshot({ path: `${out}/vk-kanji-detail-1440.png`, fullPage: true });
 pass(9, "detail kanji 祭: 11画, onyomi/kunyomi/hiragana, radikal 示, kosakata JMdict, bookmark + status tersimpan, contoh AI berlabel");
 
+// Urutan coretan (KanjiVG): animasi, kontrol, latihan menulis
+await page.getByTestId("vk-stroke-section").scrollIntoViewIfNeeded();
+await page.waitForFunction(() => /Coretan \d+ \/ 11/.test(document.querySelector("[data-testid=vk-stroke-counter]")?.textContent || ""));
+await page.waitForFunction(() => document.querySelector("[data-testid=vk-stroke-counter]")?.textContent.includes("11 / 11"), null, { timeout: 25000 });
+assert((await page.getByTestId("vk-stroke-section").innerText()).includes("KanjiVG"), "atribusi KanjiVG");
+await page.getByTestId("vk-stroke-replay").click();
+await page.getByTestId("vk-stroke-play").click(); // jeda
+await page.waitForFunction(() => document.querySelector("[data-testid=vk-stroke-play]")?.textContent.includes("Putar"));
+const c0 = await page.getByTestId("vk-stroke-counter").innerText();
+const n0 = Number(c0.match(/Coretan (\d+)/)[1]);
+assert(n0 < 11, `ulang mereset animasi ${c0}`);
+await page.getByTestId("vk-stroke-prev").click();
+const nPrev = Number((await page.getByTestId("vk-stroke-counter").innerText()).match(/Coretan (\d+)/)[1]);
+await page.getByTestId("vk-stroke-next").click();
+await page.getByTestId("vk-stroke-next").click();
+const n1 = Number((await page.getByTestId("vk-stroke-counter").innerText()).match(/Coretan (\d+)/)[1]);
+assert(n1 === nPrev + 2, `langkah per coretan ${nPrev} -> ${n1}`);
+await page.getByTestId("vk-stroke-speed-0.25").click();
+assert(await page.getByTestId("vk-stroke-speed-0.25").getAttribute("aria-pressed") === "true", "mode lambat");
+await page.screenshot({ path: `${out}/vk-stroke-1440.png`, clip: await page.getByTestId("vk-stroke-section").boundingBox() });
+// Latihan: coretan 1 benar, coretan 2 dibalik -> arah terbalik
+await page.getByTestId("vk-stroke-mode-practice").click();
+await page.waitForSelector("[data-testid=vk-practice-svg]");
+async function drawStroke(i, reverse) {
+  const pts = await page.evaluate(([i, reverse]) => {
+    const svg = document.querySelector("[data-testid=vk-practice-svg]");
+    const path = svg.querySelectorAll("path")[i];
+    const r = svg.getBoundingClientRect(); const L = path.getTotalLength();
+    const out = [];
+    for (let k = 0; k <= 12; k++) { const p = path.getPointAtLength((L * k) / 12); out.push([r.left + (p.x / 109) * r.width, r.top + (p.y / 109) * r.height]); }
+    return reverse ? out.reverse() : out;
+  }, [i, reverse]);
+  await page.mouse.move(...pts[0]); await page.mouse.down();
+  for (const p of pts.slice(1)) await page.mouse.move(...p, { steps: 2 });
+  await page.mouse.up();
+}
+await drawStroke(0, false);
+await page.waitForSelector("[data-testid=vk-practice-counter] >> text=coretan ke-2 dari 11");
+await drawStroke(1, true);
+await page.waitForSelector("[data-testid=vk-practice-feedback] >> text=Arahnya terbalik");
+assert((await page.getByTestId("vk-practice-mistakes").innerText()).includes("1"), "kesalahan dihitung");
+await page.screenshot({ path: `${out}/vk-stroke-practice-1440.png`, clip: await page.getByTestId("vk-stroke-section").boundingBox() });
+// Data yang jumlah coretannya tidak cocok dengan KANJIDIC2 tidak dianimasikan otomatis
+await page.goto(`${B}/cards/kanji/${encodeURIComponent("辻")}`);
+await page.getByTestId("vk-stroke-section").scrollIntoViewIfNeeded();
+await page.waitForSelector("[data-testid=vk-stroke-unverified]");
+assert(await page.locator("[data-testid=vk-stroke-svg]").count() === 0, "tidak ada animasi untuk data tak tervalidasi");
+pass(11, "urutan coretan 祭 11 coretan: autoplay, jeda, ulang, langkah, lambat, latihan benar/arah terbalik, 辻 tidak tervalidasi");
+
 // Detail kosakata dari panel
 await page.goto(`${B}/cards`);
 await page.getByTestId("vk-vocab-link").click();

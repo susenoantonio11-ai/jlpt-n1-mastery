@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, Bookmark, BookmarkCheck, Loader2, PenLine, Sparkles, Star, Volume2 } from "lucide-react";
+import { StrokeOrder } from "@/components/cards/stroke-order";
 import { FuriganaText } from "@/components/questions/japanese-text";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -279,15 +280,19 @@ export function KanjiDetailPage() {
             onPatch={patch}
             onSave={() => quickSave(k.character, "kanji")}
           />
-          <div
-            className="rounded-2xl border border-dashed bg-white/70 p-3 text-center text-xs dark:bg-white/5"
-            title="Animasi urutan coretan dibuat di tahap 4"
-          >
-            <PenLine className="mx-auto mb-1 size-4 text-[#bd252d]" />
-            <span className="text-muted-foreground">Animasi urutan coretan (筆順) menyusul di tahap 4.</span>
-          </div>
         </div>
       </section>
+
+      <Section
+        title={
+          <span className="inline-flex items-center gap-2">
+            <PenLine className="size-4" /> Urutan coretan <span lang="ja">筆順</span>
+          </span>
+        }
+        testid="vk-stroke-section"
+      >
+        <StrokeOrder char={k.character} />
+      </Section>
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="Contoh kosakata" testid="vk-kanji-words">
