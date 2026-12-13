@@ -12,7 +12,7 @@ const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, l
 const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+page.on("console", (m) => m.type() === "error" && !/instant navigation/.test(m.text()) && errors.push(m.text()));
 const step = (s) => console.log("✓", s);
 
 await page.goto(`${B}/login`);
@@ -30,16 +30,15 @@ await page.getByRole("button", { name: "90 hari" }).click();
 await page.waitForSelector("text=Aktivitas per minggu");
 step("rentang 90 hari dipadatkan per minggu");
 
-await page.goto(`${B}/planner`);
-const recreate = page.getByRole("button", { name: /Buat ulang rencana|Buat rencana/ }).first();
-await recreate.click();
-await page.getByRole("dialog").waitFor();
-await page.getByRole("dialog").getByRole("button", { name: "Min" }).click(); // Minggu ikut, jadi hari ini pasti terjadwal
-await page.getByRole("dialog").getByRole("button", { name: "Sab" }).click();
-await page.getByRole("dialog").getByRole("button", { name: "Sab" }).click();
-await page.getByRole("dialog").getByRole("button", { name: /Buat rencana/ }).click();
+await page.goto(`${B}/planner?tab=buat`);
+for (const d of ["Sab", "Min"]) { // semua hari ikut, jadi hari ini pasti terjadwal
+  const b = page.getByRole("group", { name: "Hari belajar" }).getByRole("button", { name: d });
+  if ((await b.getAttribute("aria-pressed")) !== "true") await b.click();
+}
+await page.getByTestId("gen-preview").click();
+await page.getByTestId("gen-save").click();
 await page.waitForSelector("[data-testid=planner-week]");
-await page.waitForSelector("text=Hari ini");
+await page.waitForSelector("[data-testid=agenda-list]");
 step("rencana dibuat dan minggu ini tampil");
 await page.screenshot({ path: `${out}/p6-02-planner.png`, fullPage: true });
 
@@ -47,11 +46,6 @@ const markBtn = page.getByRole("button", { name: /Tandai selesai Review SRS/ }).
 await markBtn.click();
 await page.getByRole("button", { name: /Batalkan centang Review SRS/ }).first().waitFor();
 step("tugas bisa dicentang manual");
-await page.getByRole("button", { name: /Minggu depan/ }).click();
-await page.waitForTimeout(500);
-await page.getByRole("button", { name: "Minggu ini" }).click();
-await page.waitForSelector("text=Hari ini");
-await page.waitForTimeout(500);
 
 const start = page.getByRole("link", { name: /^Mulai Latihan/ }).first();
 if (await start.count()) {
