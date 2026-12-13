@@ -32,9 +32,12 @@ const GRADES = [
 export function FlashcardReview({
   kind,
   onExit,
+  dueOnly = false,
 }: {
   kind: CardKind | null;
   onExit: () => void;
+  /** true = hanya kartu yang jatuh tempo (spaced repetition), tanpa kartu baru. */
+  dueOnly?: boolean;
 }) {
   const [queue, setQueue] = useState<StudyCard[] | null>(null);
   const [done, setDone] = useState(0);
@@ -44,7 +47,7 @@ export function FlashcardReview({
 
   useEffect(() => {
     api(
-      `/cards/review?limit=30${kind ? `&kind=${kind}` : ""}`,
+      `/cards/review?limit=30${kind ? `&kind=${kind}` : ""}${dueOnly ? "&due_only=true" : ""}`,
       z.array(cardSchema),
     )
       .then((r) => {
@@ -55,7 +58,7 @@ export function FlashcardReview({
         toast.error(e instanceof Error ? e.message : "Gagal memuat kartu");
         setQueue([]);
       });
-  }, [kind]);
+  }, [kind, dueOnly]);
 
   const card = queue?.[0];
 

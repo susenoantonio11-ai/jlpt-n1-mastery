@@ -633,6 +633,62 @@
   background-color: rgb(28 22 24 / 0.88);
 }
 
+/* ===== Kosakata & Kanji (omatsuri) =====
+   Hanya di dalam .manabi-omatsuri. Ivory, cream, soft pink, vermilion, burgundy sesuai CSS antonio. */
+.manabi-omatsuri {
+  --primary: #bd252d;
+  --primary-foreground: #ffffff;
+  --ring: #bd252d;
+  --card: rgb(255 249 244 / 0.86);
+  --foreground: #30202a;
+  --card-foreground: #30202a;
+  --muted-foreground: #78676a;
+  --border: rgb(241 214 203 / 0.9);
+  --muted: rgb(249 230 223 / 0.7);
+  --accent: rgb(189 37 45 / 0.09);
+  --accent-foreground: #811c25;
+  color: var(--foreground);
+}
+.dark .manabi-omatsuri {
+  --primary: #e0505b;
+  --ring: #e0505b;
+  --card: rgb(36 24 28 / 0.84);
+  --foreground: #f6ecee;
+  --card-foreground: #f6ecee;
+  --muted-foreground: #c8b9bd;
+  --border: rgb(255 255 255 / 0.1);
+  --muted: rgb(255 255 255 / 0.06);
+  --accent: rgb(224 80 91 / 0.16);
+  --accent-foreground: #ffb3b9;
+}
+.manabi-omatsuri .bg-card {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 6px 20px rgb(100 40 35 / 0.1);
+}
+.dark .manabi-omatsuri .bg-card {
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+}
+.manabi-omatsuri .vk-red {
+  background: linear-gradient(135deg, #d0313a, #a51c27);
+  box-shadow: 0 6px 16px rgb(189 37 45 / 0.24);
+}
+.manabi-omatsuri .vk-hero-shadow {
+  text-shadow: 0 1px 2px rgb(255 248 241 / 0.95), 0 0 14px rgb(255 248 241 / 0.85);
+}
+.dark .manabi-omatsuri .vk-hero-shadow {
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+}
+/* Seigaiha lebih tegas untuk sudut kiri bawah halaman */
+.manabi-omatsuri .vk-seigaiha {
+  --sg: rgb(201 54 58 / 0.16);
+  background:
+    radial-gradient(circle at 50% 100%, transparent 38%, var(--sg) 39%, var(--sg) 44%, transparent 45%, transparent 56%, var(--sg) 57%, var(--sg) 62%, transparent 63%) 0 0 / 56px 28px,
+    radial-gradient(circle at 50% 100%, transparent 38%, var(--sg) 39%, var(--sg) 44%, transparent 45%, transparent 56%, var(--sg) 57%, var(--sg) 62%, transparent 63%) 28px 14px / 56px 28px;
+  mask-image: radial-gradient(ellipse at 0% 100%, #000 35%, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse at 0% 100%, #000 35%, transparent 72%);
+}
+
 /* ===== AI Tutor (momiji danau) =====
    Hanya di dalam .manabi-tutor. Kaca dari prototipe antonio (--glass rgba(255,249,247,.83), blur 16). */
 .manabi-tutor {

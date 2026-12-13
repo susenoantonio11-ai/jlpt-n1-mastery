@@ -28,6 +28,8 @@ export const cardSchema = z.object({
   difficulty: z.number().nullable().default(null),
   tags: z.array(z.string()).default([]),
   context_count: z.number().default(0),
+  jlpt_level: z.number().nullable().default(null),
+  jlpt_level_estimated: z.boolean().default(false),
 });
 export type StudyCard = z.infer<typeof cardSchema>;
 export type CollectionStatus = StudyCard["status"];
@@ -47,6 +49,9 @@ export const cardStatsSchema = z.object({
   due_now: z.number(),
   new: z.number(),
   reviewed_today: z.number(),
+  vocabulary_week: z.number().default(0),
+  kanji_week: z.number().default(0),
+  due_next_24h: z.number().default(0),
 });
 export type CardStats = z.infer<typeof cardStatsSchema>;
 

@@ -67,3 +67,23 @@ def test_cards_are_private_and_source_must_be_visible(client):
     assert client.get("/api/v1/cards").json()["total"] == 0
     assert client.patch(f"/api/v1/cards/{c['id']}", json={"note": "x"}).status_code == 404
     assert client.post("/api/v1/cards", json=_card(source_question_id=q["id"])).status_code == 404
+
+
+def test_level_filter_and_week_stats(client):
+    register(client)
+    # 祭 tidak punya level isian, levelnya diambil dari perkiraan referensi KANJIDIC/Waller
+    from app.services import kanji_ref
+    lv = kanji_ref.get("祭")["j"]
+    client.post("/api/v1/cards", json={"kind": "kanji", "term": "祭", "meaning_id": "festival"})
+    client.post("/api/v1/cards", json=_card())
+    items = client.get(f"/api/v1/cards?level={lv}").json()["items"]
+    assert [c["term"] for c in items] == ["祭"]
+    assert items[0]["jlpt_level"] == lv and items[0]["jlpt_level_estimated"] is True
+    other = 1 if lv != 1 else 2
+    assert client.get(f"/api/v1/cards?level={other}&kind=kanji").json()["total"] == 0
+    assert client.get("/api/v1/cards?level=6").status_code == 422
+    st = client.get("/api/v1/cards/stats").json()
+    assert st["vocabulary_week"] == 1 and st["kanji_week"] == 1 and st["due_next_24h"] == 0
+    # due_only: kartu baru tidak ikut antrean spaced repetition
+    assert len(client.get("/api/v1/cards/review").json()) == 2
+    assert client.get("/api/v1/cards/review?due_only=true").json() == []

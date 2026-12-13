@@ -46,3 +46,9 @@ def same_radical(ch: str, limit: int = 12) -> list[str]:
     sib = [c for c, x in _all().items() if x.get("r") == e["r"] and c != ch and x.get("f")]
     sib.sort(key=lambda c: _all()[c]["f"])
     return sib[:limit]
+
+
+@lru_cache(maxsize=5)
+def chars_at_level(level: int) -> tuple[str, ...]:
+    """Kanji referensi dengan perkiraan level JLPT `level` (1-5)."""
+    return tuple(c for c, e in _all().items() if e.get("j") == level)
