@@ -137,8 +137,46 @@ await page.getByRole("button", { name: /Lihat semua Favorit/ }).click();
 await page.waitForFunction(() => document.querySelectorAll("[data-testid=card-list] li").length === 1);
 pass(7, "Favorit dari Question Bank: 保存済み lalu 言葉あり, muncul di tab Favorit dan filter Koleksi");
 
+// Detail kanji bertema omatsuri
+await page.goto(`${B}/cards/kanji/${encodeURIComponent("祭")}`);
+await page.waitForSelector("[data-testid=vk-kanji-detail]");
+assert(await page.locator("[data-scene=omatsuri]").count() === 1, "detail kanji bertema omatsuri");
+const kd = await page.getByTestId("vk-kanji-detail").innerText();
+assert(kd.includes("11画") && kd.includes("サイ") && kd.includes("まつ(り)") && kd.includes("さい") && kd.includes("Radikal") && kd.includes("示"), `detail kanji ${kd.slice(0, 400)}`);
+assert((await page.getByTestId("vk-kanji-words").innerText()).includes("祭り"), "contoh kosakata JMdict");
+await page.getByTestId("vk-bookmark").click();
+await page.waitForSelector("[data-testid=vk-bookmark][aria-pressed=true]");
+await page.getByTestId("vk-status").selectOption("learning");
+await page.waitForSelector("[data-sonner-toast] >> text=Status: Sedang dipelajari");
+const kc = (await (await page.request.get(api("/cards?kind=kanji&q=" + encodeURIComponent("祭")))).json()).items.find((c) => c.term === "祭");
+assert(kc.bookmarked === true && kc.status === "learning", `bookmark/status tersimpan ${JSON.stringify(kc)}`);
+await page.getByRole("button", { name: /Buat dengan AI/ }).click();
+await page.waitForSelector("[data-testid=vk-kanji-sentences] >> text=AI, perlu dicek");
+await page.screenshot({ path: `${out}/vk-kanji-detail-1440.png`, fullPage: true });
+pass(9, "detail kanji 祭: 11画, onyomi/kunyomi/hiragana, radikal 示, kosakata JMdict, bookmark + status tersimpan, contoh AI berlabel");
+
+// Detail kosakata dari panel
+await page.goto(`${B}/cards`);
+await page.getByTestId("vk-vocab-link").click();
+await page.waitForSelector("[data-testid=vk-word-detail]");
+const wd = await page.getByTestId("vk-word-detail").innerText();
+assert(wd.includes("Romaji") && wd.includes("Meaning (EN)") && wd.includes("Kategori"), `detail kata ${wd.slice(0, 300)}`);
+await page.getByTestId("vk-bookmark").click();
+await page.waitForSelector("[data-testid=vk-bookmark][aria-pressed=true]");
+await page.getByTestId("vk-status").selectOption("mastered");
+await page.waitForSelector("[data-sonner-toast] >> text=Status: Dikuasai");
+const wid = new URL(page.url()).pathname.split("/").pop();
+const wj = await (await page.request.get(api(`/vocab/my/${wid}`))).json();
+assert(wj.bookmarked === true && wj.status === "mastered", "bookmark/status kata tersimpan");
+await page.screenshot({ path: `${out}/vk-word-detail-1440.png`, fullPage: true });
+pass(10, "detail kosakata dari panel: romaji, arti EN, kategori, bookmark + status tersimpan");
+
 const m = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "id-ID", storageState: await ctx.storageState() });
 const mp = await m.newPage();
+await mp.goto(`${B}/cards/kanji/${encodeURIComponent("祭")}`);
+await mp.waitForSelector("[data-testid=vk-kanji-detail]");
+assert(await mp.evaluate(() => document.documentElement.scrollWidth) <= 390, "detail kanji mobile tanpa overflow");
+await mp.screenshot({ path: `${out}/vk-kanji-detail-390.png`, fullPage: true });
 await mp.goto(`${B}/cards`);
 await mp.waitForSelector("[data-testid=vk-kanji-char]");
 const sw = await mp.evaluate(() => document.documentElement.scrollWidth);

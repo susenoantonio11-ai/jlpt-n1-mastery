@@ -293,7 +293,17 @@ export function FeaturedVocab({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
               <div lang="ja">
-                <p className="font-jp text-2xl font-semibold">{w.term}</p>
+                {w.card_id ? (
+                  <Link
+                    href={`/cards/word/${w.card_id}`}
+                    className="font-jp text-2xl font-semibold hover:text-[#bd252d]"
+                    data-testid="vk-vocab-link"
+                  >
+                    {w.term}
+                  </Link>
+                ) : (
+                  <p className="font-jp text-2xl font-semibold">{w.term}</p>
+                )}
                 {w.reading && w.reading !== w.term && <p className="text-muted-foreground text-sm">{w.reading}</p>}
               </div>
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm">
@@ -383,9 +393,9 @@ export function FeaturedKanji({
             <dd className="min-w-0">{meaning || "-"}</dd>
           </dl>
           <Link
-            href={`/library/kanji/${encodeURIComponent(k.character)}`}
+            href={`/cards/kanji/${encodeURIComponent(k.character)}`}
             className="col-span-2 flex items-center justify-center gap-3 rounded-xl border bg-white/85 p-3 text-sm hover:border-[#bd252d]/50 sm:col-span-1 sm:flex-col sm:gap-1 sm:px-5 dark:bg-white/5"
-            title="Detail kanji. Animasi urutan coretan sedang dibangun (tahap 4)."
+            title="Buka detail kanji"
           >
             <span aria-hidden lang="ja" className="font-serif-jp text-4xl text-[#30202a]/25 sm:text-6xl dark:text-white/25">
               {k.character}
