@@ -1,6 +1,7 @@
 import { SakuraPetals } from "@/components/auth/japan-scene";
 import { cn } from "@/lib/utils";
 import { MomijiLeaves } from "./momiji-leaves";
+import { Snowfall } from "./snowfall";
 
 /**
  * Latar pemandangan MANABI yang bisa dipakai ulang di halaman mana pun.
@@ -15,7 +16,7 @@ import { MomijiLeaves } from "./momiji-leaves";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji";
+export type SceneTheme = "sakura" | "momiji" | "winter";
 
 type ThemeConfig = {
   image: string;
@@ -24,7 +25,7 @@ type ThemeConfig = {
   /** Lapisan pastel di atas gambar agar teks tetap terbaca (terang dan gelap). */
   overlayClass: string;
   base: string;
-  particles: "petals" | "leaves";
+  particles: "petals" | "leaves" | "snow";
   count: number;
 };
 
@@ -50,6 +51,17 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     particles: "leaves",
     count: 26,
   },
+  // Musim dingin (Kanji Library): gambar bersih dari antonio. Bagian atas dibiarkan jernih
+  // (Fuji, pagoda, jembatan), makin ke bawah makin putih salju #EAF1FA agar panel terbaca.
+  winter: {
+    image: "/themes/winter-background.webp",
+    imageClass: "bg-cover bg-[62%_top] md:bg-[center_top]",
+    overlayClass:
+      "bg-[linear-gradient(180deg,rgb(234_241_250/0)_0%,rgb(234_241_250/0.12)_30%,rgb(234_241_250/0.42)_60%,rgb(234_241_250/0.62)_100%)] dark:bg-[linear-gradient(90deg,rgb(15_20_32/0.74),rgb(15_20_32/0.6)),linear-gradient(180deg,rgb(15_20_32/0.1),rgb(15_20_32/0.45))]",
+    base: "bg-[#eaf1fa] dark:bg-[#131824]",
+    particles: "snow",
+    count: 84,
+  },
 };
 
 export function SceneBackdrop({ theme }: { theme: SceneTheme }) {
@@ -59,7 +71,13 @@ export function SceneBackdrop({ theme }: { theme: SceneTheme }) {
       <div className={cn("absolute inset-0 bg-no-repeat", t.imageClass)} style={{ backgroundImage: `url(${t.image})` }} />
       <div className={cn("absolute inset-0", t.overlayClass)} />
       <div className="absolute inset-0 opacity-85 dark:opacity-35">
-        {t.particles === "petals" ? <SakuraPetals className="z-0" count={t.count} /> : <MomijiLeaves count={t.count} />}
+        {t.particles === "petals" ? (
+          <SakuraPetals className="z-0" count={t.count} />
+        ) : t.particles === "leaves" ? (
+          <MomijiLeaves count={t.count} />
+        ) : (
+          <Snowfall count={t.count} />
+        )}
       </div>
     </div>
   );

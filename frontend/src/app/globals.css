@@ -318,6 +318,62 @@
   .momiji-leaf { animation: none !important; display: none; }
 }
 
+/* Tema musim dingin (Kanji Library) */
+.manabi-winter {
+  --primary: #c62835;
+  --primary-foreground: #fff;
+  --ring: #c62835;
+  --foreground: #25334a;
+  --card-foreground: #25334a;
+  --muted-foreground: #5f6b7d;
+  --border: rgb(214 224 238 / 0.9);
+  --muted: rgb(234 241 250 / 0.85);
+  --card: rgb(255 250 247 / 0.8);
+  color: var(--foreground);
+}
+.dark .manabi-winter {
+  --primary: #e0475a;
+  --ring: #e0475a;
+  --foreground: #eef2f8;
+  --card-foreground: #eef2f8;
+  --muted-foreground: #a7b0bf;
+  --border: rgb(255 255 255 / 0.1);
+  --muted: rgb(255 255 255 / 0.06);
+  --card: rgb(22 27 40 / 0.84);
+}
+.manabi-winter [data-slot="input"],
+.manabi-winter [data-slot="native-select"] {
+  background-color: rgb(255 255 255 / 0.9);
+}
+.dark .manabi-winter [data-slot="input"],
+.dark .manabi-winter [data-slot="native-select"] {
+  background-color: rgb(22 27 40 / 0.85);
+}
+.snowflake {
+  position: absolute;
+  top: -24px;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / var(--alpha, 0.7));
+  box-shadow: 0 0 7px rgb(255 255 255 / 0.45);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: snow-fall linear infinite;
+}
+.snowflake-breeze {
+  filter: blur(0.35px);
+}
+@keyframes snow-fall {
+  0% { transform: translate3d(0, -8vh, 0); opacity: 0; }
+  8% { opacity: var(--alpha, 0.7); }
+  28% { transform: translate3d(var(--d1, 10px), 26vh, 0); }
+  55% { transform: translate3d(var(--d2, -20px), 57vh, 0); }
+  82% { transform: translate3d(var(--d3, 30px), 88vh, 0); opacity: var(--alpha, 0.7); }
+  100% { transform: translate3d(var(--d4, -40px), 112vh, 0); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snowflake { animation: none !important; display: none; }
+}
+
 /* ===== Dashboard MANABI (sakura) =====
    Hanya berlaku di dalam .manabi-dash, jadi modul lain tidak berubah. */
 .manabi-dash {
@@ -373,6 +429,16 @@ body:has(.manabi-glass) .manabi-topbar-pill {
   box-shadow: 0 8px 22px rgb(80 49 73 / 0.10);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+}
+body:has(.manabi-glass) .manabi-topbar-menu {
+  border-radius: 9999px;
+  background: rgb(255 250 251 / 0.82);
+  box-shadow: 0 6px 18px rgb(37 51 74 / 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.dark body:has(.manabi-glass) .manabi-topbar-menu {
+  background: rgb(30 29 39 / 0.8);
 }
 .dark body:has(.manabi-glass) .manabi-topbar-pill {
   background: rgb(30 29 39 / 0.75);
