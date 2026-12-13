@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Download, Loader2, Star } from "lucide-react";
@@ -253,11 +254,16 @@ function Favorites({ count, version, onShowAll }: { count: number; version: numb
         <>
           <ul className="flex flex-wrap gap-2">
             {list.map((c) => (
-              <li key={c.id} lang="ja" className="font-jp rounded-xl border bg-white/85 px-3 py-1.5 dark:bg-white/5">
-                <span className={c.kind === "kanji" ? "font-serif-jp text-xl" : "font-semibold"}>{c.term}</span>
-                {c.kind !== "kanji" && c.reading && c.reading !== c.term && (
-                  <span className="text-muted-foreground ml-1 text-xs">{c.reading}</span>
-                )}
+              <li key={c.id} lang="ja">
+                <Link
+                  href={c.kind === "kanji" ? `/cards/kanji/${encodeURIComponent(c.term)}` : `/cards/word/${c.id}`}
+                  className="font-jp block rounded-xl border bg-white/85 px-3 py-1.5 hover:border-[#bd252d] dark:bg-white/5"
+                >
+                  <span className={c.kind === "kanji" ? "font-serif-jp text-xl" : "font-semibold"}>{c.term}</span>
+                  {c.kind !== "kanji" && c.reading && c.reading !== c.term && (
+                    <span className="text-muted-foreground ml-1 text-xs">{c.reading}</span>
+                  )}
+                </Link>
               </li>
             ))}
           </ul>

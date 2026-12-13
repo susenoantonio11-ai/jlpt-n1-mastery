@@ -398,14 +398,16 @@ export function StudyCards() {
                   <li key={c.id} className="flex items-start gap-3 rounded-2xl border bg-white/75 p-3.5 dark:bg-white/5">
                     <div className="w-20 shrink-0 text-center" lang="ja">
                       {c.kind === "kanji" ? (
-                        <Link href={`/library/kanji/${encodeURIComponent(c.term)}`} className="font-serif-jp text-4xl hover:text-[#bd252d]">
+                        <Link href={`/cards/kanji/${encodeURIComponent(c.term)}`} className="font-serif-jp text-4xl hover:text-[#bd252d]">
                           {c.term}
                         </Link>
                       ) : (
-                        <ruby className="font-jp text-lg font-semibold">
-                          {c.term}
-                          <rt>{c.reading}</rt>
-                        </ruby>
+                        <Link href={`/cards/word/${c.id}`} className="hover:text-[#bd252d]">
+                          <ruby className="font-jp text-lg font-semibold">
+                            {c.term}
+                            <rt>{c.reading}</rt>
+                          </ruby>
+                        </Link>
                       )}
                     </div>
                     <div className="min-w-0 flex-1 space-y-1 text-sm">

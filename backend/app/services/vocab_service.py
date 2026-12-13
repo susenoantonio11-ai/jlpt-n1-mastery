@@ -459,6 +459,9 @@ def _detail(db: Session, user: User, v: Vocabulary | None, card: StudyCard | Non
                                                 id_origin=ContentOrigin.USER if e.get("id") else None))
     if v is not None:
         examples += [_ex_out(ex) for ex in _master_examples(db, [v.id]).get(v.id, [])]
+    from app.services import furigana
+    for ex in examples[:12]:
+        ex.tokens = furigana.tokens(ex.ja)
     pos = list(v.pos) if v is not None else ([card.details.get("pos")] if card and (card.details or {}).get("pos") else [])
     return WordDetail(**w.model_dump(), pos=pos, examples=examples, questions=_questions_for(db, user, v, card),
                       note=card.note if card else None, attribution=ATTRIBUTION)

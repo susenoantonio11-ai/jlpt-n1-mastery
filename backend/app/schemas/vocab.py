@@ -17,6 +17,7 @@ class VocabExampleOut(BaseModel):
     id_origin: ContentOrigin | None = None
     source: str  # tatoeba | ai | user | question
     source_ref: str | None = None
+    tokens: list[dict] = []  # furigana per kata [{s, r}] dari analisis morfologi (hanya di detail), bisa keliru
 
 
 class SrsOut(BaseModel):

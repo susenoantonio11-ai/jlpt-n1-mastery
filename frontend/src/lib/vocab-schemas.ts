@@ -17,6 +17,7 @@ export const exampleSchema = z.object({
   id_origin: originSchema.nullable().optional(),
   source: z.string(),
   source_ref: z.string().nullable().optional(),
+  tokens: z.array(z.object({ s: z.string(), r: z.string().nullable().optional() })).default([]),
 });
 export type VocabExample = z.infer<typeof exampleSchema>;
 
