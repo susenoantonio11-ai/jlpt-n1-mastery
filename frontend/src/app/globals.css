@@ -661,51 +661,13 @@
   background-color: rgb(28 22 24 / 0.88);
 }
 
-/* ===== Practice Center (gion, Japanese Classical Modern) =====
-   Hanya di dalam .manabi-gion. Palet natural dari prototipe antonio: ivory, beige, terracotta lembut,
-   maroon, cokelat hangat. Kontras dijaga cukup untuk keterbacaan tapi tidak tajam. */
-.manabi-gion {
-  --primary: #a65349;
-  --primary-foreground: #ffffff;
-  --ring: #c98a7e;
-  --card: rgb(255 249 242 / 0.88);
-  --foreground: #382f2a;
-  --card-foreground: #382f2a;
-  --muted-foreground: #7d7068;
-  --border: rgb(128 91 72 / 0.15);
-  --muted: rgb(244 232 222 / 0.9);
-  --accent: #f6e4dc;
-  --accent-foreground: #87443c;
-  color: var(--foreground);
-}
-.dark .manabi-gion {
-  --primary: #c9786d;
-  --primary-foreground: #ffffff;
-  --ring: #c9786d;
-  --card: rgb(34 26 23 / 0.86);
-  --foreground: #f1e8e2;
-  --card-foreground: #f1e8e2;
-  --muted-foreground: #b6a9a0;
-  --border: rgb(255 255 255 / 0.1);
-  --muted: rgb(255 255 255 / 0.06);
-  --accent: rgb(201 120 109 / 0.16);
-  --accent-foreground: #f0c2ba;
-}
-.manabi-gion .bg-card {
-  border-color: rgb(255 249 240 / 0.9);
-  box-shadow: 0 9px 24px rgb(95 64 46 / 0.09);
-  backdrop-filter: blur(13px);
-  -webkit-backdrop-filter: blur(13px);
-}
-.dark .manabi-gion .bg-card {
-  border-color: rgb(255 255 255 / 0.1);
-  box-shadow: 0 10px 26px rgb(0 0 0 / 0.3);
-}
-/* Permukaan lembut di dalam panel: kartu mode, chip kategori, baris opsi AI */
+/* ===== Practice Center (gion) =====
+   Dipakai bersama .manabi-omatsuri supaya warna, gradasi, dan bentuk sama dengan Kosakata & Kanji.
+   Di sini hanya permukaan tambahan khusus Practice Center. */
 .manabi-gion .gion-soft {
-  background-color: rgb(255 255 255 / 0.68);
-  border: 1px solid rgb(255 255 255 / 0.9);
-  box-shadow: 0 4px 12px rgb(100 70 52 / 0.06);
+  background-color: rgb(255 255 255 / 0.7);
+  border: 1px solid rgb(241 214 203 / 0.9);
+  box-shadow: 0 3px 10px rgb(100 40 35 / 0.05);
 }
 .dark .manabi-gion .gion-soft {
   background-color: rgb(255 255 255 / 0.04);
@@ -714,36 +676,30 @@
 }
 .manabi-gion .gion-soft[aria-checked="true"],
 .manabi-gion .gion-soft[aria-pressed="true"] {
-  background-color: rgb(255 239 232 / 0.92);
-  border-color: #d88779;
+  background-color: #fdeeea;
+  border-color: #e7a29b;
 }
 .dark .manabi-gion .gion-soft[aria-checked="true"],
 .dark .manabi-gion .gion-soft[aria-pressed="true"] {
-  background-color: rgb(201 120 109 / 0.14);
-  border-color: rgb(216 135 121 / 0.6);
+  background-color: rgb(224 80 91 / 0.14);
+  border-color: rgb(224 80 91 / 0.5);
 }
 .manabi-gion .gion-heading {
-  color: #8e3f35;
+  color: #a3172a;
 }
 .dark .manabi-gion .gion-heading {
-  color: #e7b2a8;
-}
-.manabi-gion .gion-primary {
-  background: linear-gradient(100deg, #ad5c50, #8d443b);
-  box-shadow: 0 6px 14px rgb(141 68 59 / 0.16);
+  color: #ffb3b9;
 }
 .manabi-gion [data-slot="native-select"],
 .manabi-gion select,
-.manabi-gion [data-slot="input"],
-.manabi-gion [data-slot="button"][data-variant="outline"] {
-  background-color: #fffdfa;
-  border-color: #e3d5ca;
+.manabi-gion [data-slot="input"] {
+  background-color: rgb(255 255 255 / 0.9);
+  border-color: rgb(241 214 203 / 0.9);
 }
 .dark .manabi-gion [data-slot="native-select"],
 .dark .manabi-gion select,
-.dark .manabi-gion [data-slot="input"],
-.dark .manabi-gion [data-slot="button"][data-variant="outline"] {
-  background-color: rgb(34 26 23 / 0.9);
+.dark .manabi-gion [data-slot="input"] {
+  background-color: rgb(36 24 28 / 0.9);
   border-color: rgb(255 255 255 / 0.1);
 }
 

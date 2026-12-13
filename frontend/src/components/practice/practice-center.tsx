@@ -34,6 +34,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { BrushLine, VkOrnaments } from "@/components/cards/vk-dashboard";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { api } from "@/lib/api";
 import { CATEGORY_LABEL, MODE_LABEL } from "@/lib/labels";
@@ -215,43 +216,50 @@ export function PracticeCenter() {
     .join(" · ");
 
   return (
-    <div className="manabi-glass manabi-gion">
+    <div className="manabi-glass manabi-omatsuri manabi-gion relative">
       <SceneBackdrop theme="gion" />
+      <VkOrnaments />
+      {/* Papan vertikal 祇園祭 seperti di mockup, di kanan atas hero */}
+      <div
+        aria-hidden
+        lang="ja"
+        className="font-serif-jp pointer-events-none absolute top-16 right-0 hidden w-14 flex-col items-center rounded-b-md border border-[#e9d3c6] bg-[#fffaf4]/95 py-3 text-[28px] leading-[1.15] font-bold text-[#2a1a22] shadow-[0_8px_20px_rgb(100_40_35/0.18)] lg:flex dark:border-white/10 dark:bg-[#24181c]/90 dark:text-white"
+      >
+        <span className="mb-2 h-1.5 w-8 rounded-full bg-[#bd252d]" />
+        <span>祇</span>
+        <span>園</span>
+        <span>祭</span>
+      </div>
       <div className="mx-auto w-full max-w-[1320px]">
-        {/* Hero sekitar 30% layar: judul di atas pemandangan Gion */}
-        <header className="flex min-h-[200px] items-center pt-2 pb-6 sm:min-h-[230px] lg:min-h-[calc(30vh-40px)]">
-          <div className="flex max-w-3xl items-center gap-4 sm:gap-5">
+        {/* Hero: judul di atas pemandangan Gion, gaya sama dengan Kosakata & Kanji */}
+        <header className="pt-20 pb-6 sm:pt-28 lg:pt-[clamp(5rem,9vw,8.5rem)]">
+          <div className="flex items-center gap-4">
             <span
-              className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[#a65349]/90 text-white shadow-[0_8px_18px_rgb(105_59_48/0.15)] sm:size-16"
               aria-hidden
+              className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[76px]"
             >
-              <SquarePen className="size-7 sm:size-8" />
+              <SquarePen className="size-8 sm:size-9" />
             </span>
-            <div className="min-w-0 rounded-2xl bg-[rgb(255_249_242/0.58)] px-4 py-3 shadow-[0_6px_24px_rgb(95_64_46/0.06)] backdrop-blur-[3px] sm:px-5 dark:bg-[rgb(26_18_15/0.6)]">
-              <h1 className="font-serif-jp text-3xl leading-tight font-bold text-[#55372f] sm:text-4xl lg:text-[2.6rem] dark:text-[#f3e3da]">
+            <div className="vk-hero-shadow min-w-0">
+              <h1 className="font-serif text-3xl leading-tight font-semibold text-[#2a1a22] sm:text-[42px] dark:text-white">
                 Practice Center
               </h1>
               <p
                 lang="ja"
                 data-testid="practice-title-ja"
-                className="font-serif-jp mt-0.5 flex items-center gap-3 text-lg tracking-[0.12em] text-[#70463c] sm:text-2xl dark:text-[#e3c2b7]"
+                className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]"
               >
-                <span
-                  className="hidden h-px w-8 bg-current opacity-50 sm:block"
-                  aria-hidden
-                />
-                練習センター
-                <span
-                  className="hidden h-px w-8 bg-current opacity-50 sm:block"
-                  aria-hidden
-                />
-              </p>
-              <p className="mt-2 text-sm text-[#493b35] dark:text-[#d8ccc4]">
-                Latihan dari bank soalmu sendiri. Hanya soal yang punya kunci
-                jawaban yang bisa dinilai.
+                <span className="font-serif-jp text-lg tracking-[0.12em] sm:text-xl">
+                  練習センター
+                </span>
+                <BrushLine className="h-3 w-24 sm:w-32" />
               </p>
             </div>
           </div>
+          <p className="vk-hero-shadow mt-3 max-w-2xl text-sm font-medium text-[#3a2a30] dark:text-white/85">
+            Latihan dari bank soalmu sendiri. Hanya soal yang punya kunci
+            jawaban yang bisa dinilai.
+          </p>
         </header>
 
         {avail && avail.total === 0 && (
@@ -307,8 +315,8 @@ export function PracticeCenter() {
                       className={cn(
                         "size-5 shrink-0",
                         on
-                          ? "text-[#a34c42] dark:text-[#e7b2a8]"
-                          : "text-[#8c6f63] dark:text-[#c9b3a8]",
+                          ? "text-[#bd252d] dark:text-[#ff8f99]"
+                          : "text-[#a3172a]/70 dark:text-[#ffb3b9]/70",
                       )}
                       aria-hidden
                     />
@@ -346,14 +354,14 @@ export function PracticeCenter() {
                   type="button"
                   aria-pressed={on}
                   onClick={() => setCats(toggle(cats, c))}
-                  className="gion-soft focus-visible:ring-ring inline-flex min-w-0 items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                  className="gion-soft focus-visible:ring-ring inline-flex h-11 min-w-0 items-center gap-2 rounded-full px-4 text-sm lg:gap-1.5 lg:px-3 font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
                 >
                   <span
                     className={cn(
                       "grid size-4.5 shrink-0 place-items-center rounded-[5px] border",
                       on
-                        ? "bg-primary border-primary text-primary-foreground"
-                        : "border-[#c4b3a8]",
+                        ? "vk-red border-transparent text-white"
+                        : "border-[#d9b9b0]",
                     )}
                     aria-hidden
                   >
@@ -443,7 +451,10 @@ export function PracticeCenter() {
                     aria-pressed={diff.includes(d)}
                     aria-label={`Kesulitan ${d}`}
                     onClick={() => setDiff(toggle(diff, d))}
-                    className="h-9 rounded-xl font-bold"
+                    className={cn(
+                      "h-10 rounded-full font-bold",
+                      diff.includes(d) && "vk-red border-transparent",
+                    )}
                   >
                     {d}
                   </Button>
@@ -564,7 +575,7 @@ export function PracticeCenter() {
               size="lg"
               onClick={start}
               disabled={busy || pool === 0}
-              className="gion-primary rounded-xl px-6 font-bold"
+              className="vk-red h-11 rounded-full px-7 font-bold"
             >
               {busy ? <Loader2 className="animate-spin" /> : <Play />} Mulai
               latihan
@@ -578,26 +589,30 @@ export function PracticeCenter() {
           className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"
         >
           <Stat
-            icon={<Layers className="size-6" />}
-            tone="bg-[#eceaf6] text-[#6a6aa8]"
+            icon={<Layers className="size-6" strokeWidth={1.8} />}
             label="Total Soal"
             hint="Soal yang bisa dinilai"
             value={avail ? fmt(avail.total) : null}
+            sub={
+              avail && (
+                <span className="text-muted-foreground">
+                  {fmt(avail.unverified_keys)} berkunci saran AI
+                </span>
+              )
+            }
           />
           <Stat
-            icon={<CircleCheck className="size-6" />}
-            tone="bg-[#e7f0e0] text-[#4e8257]"
+            icon={<CircleCheck className="size-6" strokeWidth={1.8} />}
             label="Sudah Dikerjakan"
             hint="Soal Question Bank yang pernah kamu jawab"
             value={bank ? fmt(bank.answered_questions) : null}
             percent={
               bank ? pct(bank.answered_questions, bank.total_questions) : null
             }
-            bar="bg-[#6d9b6f]"
+            bar="bg-emerald-600/80"
           />
           <Stat
-            icon={<Clock className="size-6" />}
-            tone="bg-[#f8ecd8] text-[#b67a35]"
+            icon={<Clock className="size-6" strokeWidth={1.8} />}
             label="Perlu Review"
             hint="Jatuh tempo SRS atau terakhir salah"
             value={reviewCount !== null ? fmt(reviewCount) : null}
@@ -606,13 +621,20 @@ export function PracticeCenter() {
                 ? pct(reviewCount, avail.total)
                 : null
             }
-            bar="bg-[#c9904d]"
+            bar="bg-[#bd252d]/80"
           />
           <Stat
-            icon={<Bookmark className="size-6" />}
-            tone="bg-[#f6e2dc] text-[#a65349]"
+            icon={<Bookmark className="size-6" strokeWidth={1.8} />}
             label="Bookmark"
             value={avail ? fmt(avail.bookmarked) : null}
+            sub={
+              <Link
+                href="/questions"
+                className="font-semibold text-[#a3172a] underline-offset-4 hover:underline dark:text-[#ffb3b9]"
+              >
+                Kelola di Question Bank
+              </Link>
+            }
           />
         </section>
 
@@ -719,7 +741,7 @@ function AiOption({
           {title}
           <Badge
             variant="outline"
-            className="border-[#d9b9ad] text-[10px] font-semibold text-[#87443c] dark:text-[#f0c2ba]"
+            className="rounded-full border-[#efc9c2] bg-[#f9dcd7]/60 text-[10px] font-semibold text-[#bd252d] dark:bg-[#bd252d]/25 dark:text-[#ffb3b9]"
           >
             {tag}
           </Badge>
@@ -737,43 +759,40 @@ function AiOption({
 
 function Stat({
   icon,
-  tone,
   label,
   value,
   percent,
   bar,
   hint,
+  sub,
 }: {
   icon: React.ReactNode;
-  tone: string;
   label: string;
   value: string | null;
   percent?: number | null;
   bar?: string;
   hint?: string;
+  sub?: React.ReactNode;
 }) {
   return (
-    <div
-      className="bg-card flex items-center gap-3 rounded-2xl border p-3 sm:p-4"
+    <article
+      className="bg-card flex items-center gap-3 rounded-2xl border p-3.5 sm:gap-4 sm:p-5"
       title={hint}
     >
       <span
-        className={cn(
-          "grid size-11 shrink-0 place-items-center rounded-full sm:size-12 dark:opacity-85",
-          tone,
-        )}
+        className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/85 text-[#bd252d] shadow-sm sm:size-12 dark:bg-white/10 dark:text-[#ff8f99]"
         aria-hidden
       >
         {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-muted-foreground truncate text-xs sm:text-sm">
+        <p className="text-muted-foreground truncate text-xs leading-tight sm:text-sm">
           {label}
         </p>
         {value === null ? (
           <Skeleton className="mt-1 h-7 w-16" />
         ) : (
-          <p className="flex items-baseline justify-between gap-2 text-xl font-bold tabular-nums sm:text-2xl">
+          <p className="flex items-baseline justify-between gap-2 text-2xl font-semibold tabular-nums sm:text-[28px]">
             {value}
             {percent !== undefined && percent !== null && (
               <span className="text-sm font-semibold">{percent}%</span>
@@ -782,7 +801,7 @@ function Stat({
         )}
         {percent !== undefined && percent !== null && (
           <div
-            className="mt-1 h-1.5 rounded-full bg-[#e6ddd5] dark:bg-white/15"
+            className="mt-1 h-1.5 rounded-full bg-[#f1e2dc] dark:bg-white/15"
             aria-hidden
           >
             <div
@@ -791,8 +810,13 @@ function Stat({
             />
           </div>
         )}
+        {sub && (
+          <p className="mt-0.5 truncate text-[11px] font-medium sm:text-xs">
+            {sub}
+          </p>
+        )}
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -832,7 +856,7 @@ function HistoryRow({ s }: { s: SessionBrief }) {
           {STATUS_LABEL[s.status]}
         </Badge>
         {score !== null && (
-          <span className="w-10 shrink-0 text-right text-sm font-bold text-[#4e8257] tabular-nums dark:text-[#a3d0a5]">
+          <span className="w-10 shrink-0 text-right text-sm font-bold text-emerald-700 tabular-nums dark:text-emerald-400">
             {score}%
           </span>
         )}
