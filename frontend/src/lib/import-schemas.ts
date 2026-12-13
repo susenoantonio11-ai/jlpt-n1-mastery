@@ -71,8 +71,22 @@ export const documentSchema = z.object({
   questions_saved: z.number(),
   folder_id: z.string().nullable().optional(),
   folder_name: z.string().nullable().optional(),
+  vocabulary_added: z.number().optional().default(0),
+  kanji_added: z.number().optional().default(0),
 });
 export type ImportDocument = z.infer<typeof documentSchema>;
+
+export const importSummarySchema = z.object({
+  total_documents: z.number(),
+  documents_week: z.number(),
+  questions_extracted: z.number(),
+  questions_week: z.number(),
+  vocabulary_added: z.number(),
+  vocabulary_week: z.number(),
+  kanji_added: z.number(),
+  kanji_week: z.number(),
+});
+export type ImportSummary = z.infer<typeof importSummarySchema>;
 
 export const jobSchema = jobBriefSchema.extend({
   document_id: z.string(),

@@ -48,14 +48,16 @@ await page.fill("[data-testid=new-folder-name]", `Import ${stamp}`);
 await page.getByRole("button", { name: "Buat", exact: true }).click();
 await page.waitForFunction(() => document.querySelector("[data-testid=folder-select]")?.value);
 await page.setInputFiles("input[type=file]", [file]);
+await page.waitForSelector(`text=latihan-${stamp}.txt`);
+await page.waitForSelector("text=1 file dipilih");
+await page.getByRole("button", { name: "Mulai Import" }).click();
 await page.waitForSelector("text=Terupload");
-step("upload txt");
+step("pilih file lalu Mulai Import");
 await page.screenshot({ path: `${out}/p3-01-upload.png`, fullPage: true });
 
-const row = page.locator("div[data-slot=card]", { hasText: `latihan-${stamp}.txt` });
-await row.getByRole("button", { name: /Proses/ }).click();
+// satu file: dialog proses terbuka otomatis
 await page.waitForSelector("text=Proses dokumen");
-const start = page.getByRole("button", { name: "Mulai" });
+const start = page.getByRole("button", { name: "Mulai", exact: true });
 if (!(await start.isDisabled())) throw new Error("Mulai harus nonaktif sebelum konfirmasi hak");
 await page.getByLabel(/Saya berhak memakai/).check();
 if (!(await start.isDisabled())) throw new Error("Mulai harus nonaktif sebelum persetujuan AI");

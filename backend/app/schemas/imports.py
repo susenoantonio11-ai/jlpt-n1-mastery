@@ -58,6 +58,20 @@ class DocumentOut(BaseModel):
     duplicate: bool = False
     latest_job: JobBrief | None = None
     questions_saved: int = 0
+    vocabulary_added: int = 0  # kartu kosakata yang dikoleksi dari soal/dokumen ini
+    kanji_added: int = 0
+
+
+class ImportSummary(BaseModel):
+    """Statistik halaman Document Import, dihitung dari data asli user."""
+    total_documents: int
+    documents_week: int
+    questions_extracted: int  # kandidat soal dari proses terakhir tiap dokumen
+    questions_week: int
+    vocabulary_added: int
+    vocabulary_week: int
+    kanji_added: int
+    kanji_week: int
 
 
 class StartJobIn(BaseModel):

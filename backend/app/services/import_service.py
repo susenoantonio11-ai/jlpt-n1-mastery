@@ -23,14 +23,15 @@ from app.ai.extraction import (
 from app.ai.providers import Attachment, LLMProviderError, get_provider
 from app.core.config import get_settings
 from app.models import (
-    Document, ExtractedQuestion, ExtractionJob, MediaFolder, Question, QuestionExplanation, QuestionOption, User,
+    CollectionContext, Document, ExtractedQuestion, ExtractionJob, MediaFolder, Question, QuestionExplanation, QuestionOption,
+    StudyCard, User,
 )
 from app.models.enums import (
     AnswerOrigin, ContentOrigin, DocumentStatus, ExplanationKind, ImportTarget, JobStatus, ReviewStatus, SourceType,
-    VerificationStatus,
+    StudyCardKind, VerificationStatus,
 )
 from app.schemas.imports import (
-    ApproveOut, CandidateData, CandidateOut, DocumentOut, ImportConfig, JobBrief, JobOut, UnitOut,
+    ApproveOut, CandidateData, CandidateOut, DocumentOut, ImportConfig, ImportSummary, JobBrief, JobOut, UnitOut,
 )
 from app.schemas.questions import QuestionIn
 from app.services import audit, question_service
@@ -231,12 +232,65 @@ def list_documents(db: Session, user: User, folder_id: uuid.UUID | None = None) 
         Question.owner_id == user.id).group_by(Question.source_document_id)).all())
     fids = {d.folder_id for d in docs if d.folder_id}
     folders = dict(db.execute(select(MediaFolder.id, MediaFolder.name).where(MediaFolder.id.in_(fids))).all()) if fids else {}
+    cards = _cards_by_document(db, user, [d.id for d in docs])
+    per_doc: dict[uuid.UUID, dict[str, int]] = {}
+    for (doc_id, _cid), (kind, _at) in cards.items():
+        per_doc.setdefault(doc_id, {}).setdefault(kind, 0)
+        per_doc[doc_id][kind] += 1
     return [DocumentOut(id=d.id, original_filename=d.original_filename, mime_type=d.mime_type, size_bytes=d.size_bytes,
                         page_count=d.page_count, status=d.status, created_at=d.created_at, folder_id=d.folder_id,
                         folder_name=folders.get(d.folder_id) if d.folder_id else None,
                         latest_job=job_brief(latest[d.id], counts.get(latest[d.id].id, {})) if d.id in latest else None,
-                        questions_saved=saved.get(d.id, 0))
+                        questions_saved=saved.get(d.id, 0),
+                        vocabulary_added=per_doc.get(d.id, {}).get(StudyCardKind.VOCABULARY, 0),
+                        kanji_added=per_doc.get(d.id, {}).get(StudyCardKind.KANJI, 0))
             for d in docs]
+
+
+def _cards_by_document(db: Session, user: User, doc_ids: list[uuid.UUID]) -> dict[tuple, tuple]:
+    """Kartu kosakata/kanji yang berasal dari dokumen: lewat soal hasil import (source_question_id atau konteks koleksi)
+    atau konteks yang langsung menunjuk dokumen. Return {(doc_id, card_id): (kind, created_at)} tanpa duplikat."""
+    if not doc_ids:
+        return {}
+    out: dict[tuple, tuple] = {}
+    base = select(StudyCard.kind, StudyCard.created_at, StudyCard.id).where(StudyCard.user_id == user.id)
+    q1 = base.add_columns(Question.source_document_id).join(Question, Question.id == StudyCard.source_question_id).where(
+        Question.source_document_id.in_(doc_ids))
+    q2 = base.add_columns(CollectionContext.document_id).join(CollectionContext, CollectionContext.card_id == StudyCard.id).where(
+        CollectionContext.document_id.in_(doc_ids))
+    q3 = (base.add_columns(Question.source_document_id).join(CollectionContext, CollectionContext.card_id == StudyCard.id)
+          .join(Question, Question.id == CollectionContext.question_id).where(Question.source_document_id.in_(doc_ids)))
+    for q in (q1, q2, q3):
+        for kind, at, cid, doc_id in db.execute(q):
+            out[(doc_id, cid)] = (kind, at)
+    return out
+
+
+def summary(db: Session, user: User, now: datetime | None = None) -> ImportSummary:
+    now = now or datetime.now(UTC)
+    week = now - timedelta(days=7)
+    docs = list(db.scalars(select(Document).where(Document.owner_id == user.id, Document.deleted_at.is_(None))))
+    ids = [d.id for d in docs]
+    latest: dict[uuid.UUID, ExtractionJob] = {}
+    if ids:
+        for j in db.scalars(select(ExtractionJob).where(ExtractionJob.document_id.in_(ids),
+                                                        ExtractionJob.target == ImportTarget.QUESTIONS)
+                            .order_by(ExtractionJob.created_at.desc())):
+            latest.setdefault(j.document_id, j)
+    counts = _counts(db, [j.id for j in latest.values()])
+    extracted = {j.id: sum(counts.get(j.id, {}).values()) for j in latest.values()}
+    unique_cards: dict[uuid.UUID, tuple] = {}
+    for (_doc, cid), val in _cards_by_document(db, user, ids).items():
+        unique_cards[cid] = val
+    def n(kind, since=None):
+        return sum(1 for k, at in unique_cards.values() if k == kind and (since is None or at >= since))
+    return ImportSummary(
+        total_documents=len(docs), documents_week=sum(1 for d in docs if d.created_at >= week),
+        questions_extracted=sum(extracted.values()),
+        questions_week=sum(extracted[j.id] for j in latest.values() if j.created_at >= week),
+        vocabulary_added=n(StudyCardKind.VOCABULARY), vocabulary_week=n(StudyCardKind.VOCABULARY, week),
+        kanji_added=n(StudyCardKind.KANJI), kanji_week=n(StudyCardKind.KANJI, week),
+    )
 
 
 def move_document(db: Session, user: User, doc_id: uuid.UUID, folder_id: uuid.UUID | None, move_questions: bool) -> Document:

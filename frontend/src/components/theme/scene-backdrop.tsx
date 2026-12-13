@@ -17,7 +17,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "gion" | "samurai" | "tutor-momiji" | "omatsuri";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji";
 
 type ThemeConfig = {
   image: string;
@@ -27,6 +27,8 @@ type ThemeConfig = {
   overlayClass: string;
   base: string;
   particles: "petals" | "leaves" | "snow" | "hanabi";
+  /** Jumlah daun momiji tambahan di atas salju (hanya untuk particles "snow"). */
+  leaves?: number;
   count: number;
   /** Kelopak sakura tambahan (dipakai tema hanabi). */
   petals?: number;
@@ -161,6 +163,19 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     particles: "leaves",
     count: 14,
   },
+  // Desa salju momiji (Document Import): "Snowy Momiji Village with Torii Gate" dari antonio, gambar
+  // bersih. Kiri dan tengah sudah berkabut bawaan gambar, desa, jembatan, dan torii di kanan tetap tajam.
+  // Lapisan ivory tipis di kiri saja supaya teks terbaca. Salju turun ditambah sedikit daun momiji.
+  "winter-momiji": {
+    image: "/themes/winter-momiji-background.webp",
+    imageClass: "bg-cover bg-[72%_center] lg:bg-center",
+    overlayClass:
+      "bg-[linear-gradient(180deg,rgb(255_246_240/0.5),rgb(255_246_240/0.3)_45%,rgb(255_246_240/0.42))] md:bg-[radial-gradient(ellipse_48%_36%_at_30%_14%,rgb(255_246_240/0.55),transparent_75%),linear-gradient(90deg,rgb(255_246_240/0.42)_0%,rgb(255_246_240/0.22)_45%,rgb(255_246_240/0.04)_78%,rgb(255_246_240/0)_100%)] dark:bg-[linear-gradient(90deg,rgb(24_17_20/0.86),rgb(24_17_20/0.62)),linear-gradient(180deg,rgb(24_17_20/0.1),rgb(24_17_20/0.42))]",
+    base: "bg-[#f6ebe6] dark:bg-[#18120f]",
+    particles: "snow",
+    count: 46,
+    leaves: 8,
+  },
 };
 
 export function SceneBackdrop({ theme }: { theme: SceneTheme }) {
@@ -180,7 +195,10 @@ export function SceneBackdrop({ theme }: { theme: SceneTheme }) {
         ) : t.particles === "leaves" ? (
           <MomijiLeaves count={t.count} />
         ) : (
-          <Snowfall count={t.count} />
+          <>
+            <Snowfall count={t.count} />
+            {t.leaves ? <MomijiLeaves count={t.leaves} /> : null}
+          </>
         )}
       </div>
     </div>
