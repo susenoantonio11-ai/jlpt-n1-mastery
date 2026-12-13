@@ -233,3 +233,34 @@ def test_upload_unavailable_on_vercel_without_blob(client, monkeypatch, tmp_path
     assert client.get(f"{API}/config").json()["upload_mode"] == "unavailable"
     r = _upload(client)
     assert r.status_code == 503 and r.json()["error"]["code"] == "storage_not_configured"
+
+
+def test_summary_counts_real_data(client, mock_ai):
+    register(client)
+    empty = client.get(f"{API}/summary").json()
+    assert empty == {"total_documents": 0, "documents_week": 0, "questions_extracted": 0, "questions_week": 0,
+                     "vocabulary_added": 0, "vocabulary_week": 0, "kanji_added": 0, "kanji_week": 0}
+    doc = _upload(client).json()
+    job = _run(client, doc["id"])
+    items = client.get(f"{API}/jobs/{job['id']}/candidates").json()["items"]
+    qid = client.post(f"{API}/candidates/approve", json={"ids": [items[0]["id"]]}).json()["question_ids"][0]
+    # kartu yang disimpan dari soal hasil import dihitung sebagai kosakata/kanji dari dokumen itu
+    client.post("/api/v1/cards", json={"kind": "vocabulary", "term": "忙しい", "reading": "いそがしい", "meaning_id": "sibuk",
+                                       "source_question_id": qid})
+    client.post("/api/v1/cards", json={"kind": "kanji", "term": "忙", "meaning_id": "sibuk", "source_question_id": qid})
+    client.post("/api/v1/cards", json={"kind": "kanji", "term": "雨", "meaning_id": "hujan"})  # bukan dari dokumen
+    s = client.get(f"{API}/summary").json()
+    assert s["total_documents"] == 1 and s["documents_week"] == 1
+    assert s["questions_extracted"] == 3 and s["questions_week"] == 3
+    assert s["vocabulary_added"] == 1 and s["kanji_added"] == 1 and s["kanji_week"] == 1
+    d = client.get(f"{API}/documents").json()[0]
+    assert d["vocabulary_added"] == 1 and d["kanji_added"] == 1
+
+
+def test_document_download_param(client, mock_ai):
+    register(client)
+    doc = _upload(client).json()
+    inline = client.get(f"{API}/documents/{doc['id']}/file")
+    assert inline.headers["content-disposition"].startswith("inline")
+    dl = client.get(f"{API}/documents/{doc['id']}/file?download=true")
+    assert dl.status_code == 200 and dl.headers["content-disposition"].startswith("attachment")

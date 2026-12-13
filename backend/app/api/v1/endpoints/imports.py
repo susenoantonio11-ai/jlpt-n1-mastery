@@ -7,7 +7,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.core.config import get_settings
 from app.schemas.imports import (
     ApproveIn, ApproveOut, BlobRegisterIn, CandidateData, CandidateList, CandidateOut, DocumentMoveIn, DocumentOut,
-    ImportConfig, JobOut,
+    ImportConfig, ImportSummary, JobOut,
     RejectIn, StartJobIn,
 )
 from app.services import import_service as svc
@@ -18,6 +18,12 @@ router = APIRouter(prefix="/imports", tags=["imports"])
 @router.get("/config", response_model=ImportConfig)
 def import_config(user: CurrentUser):
     return svc.config()
+
+
+@router.get("/summary", response_model=ImportSummary)
+def import_summary(user: CurrentUser, db: DbSession):
+    """Statistik Document Import: dokumen, soal hasil ekstraksi, kosakata dan kanji yang dikoleksi dari dokumen."""
+    return svc.summary(db, user)
 
 
 @router.get("/documents", response_model=list[DocumentOut])
@@ -63,10 +69,10 @@ def get_document(doc_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.get("/documents/{doc_id}/file")
-def document_file(doc_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def document_file(doc_id: uuid.UUID, user: CurrentUser, db: DbSession, download: bool = False):
     doc, data = svc.document_file(db, user, doc_id)
-    # inline hanya untuk tipe yang aman ditampilkan, sisanya diunduh
-    inline = doc.mime_type in ("application/pdf", "image/png", "image/jpeg", "text/plain")
+    # inline hanya untuk tipe yang aman ditampilkan, sisanya diunduh. download=true memaksa unduh.
+    inline = not download and doc.mime_type in ("application/pdf", "image/png", "image/jpeg", "text/plain")
     disp = "inline" if inline else "attachment"
     media = "text/plain; charset=utf-8" if doc.mime_type == "text/plain" else doc.mime_type
     headers = {

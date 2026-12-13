@@ -20,3 +20,4 @@ e2e/node_modules/
 
 # Output screenshot e2e lokal
 e2e/screenshots/
+/screenshots/

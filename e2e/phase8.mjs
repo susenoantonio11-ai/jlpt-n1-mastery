@@ -67,13 +67,12 @@ await page.getByTestId("folder-questions").getByRole("link", { name: /Import fil
 await page.waitForURL(/\/import\?folder=/);
 await page.waitForFunction((id) => document.querySelector("[data-testid=folder-select]")?.value === id, folderId);
 await page.setInputFiles("input[type=file]", [SHEET]);
-await page.waitForSelector("text=Terupload");
-const row = page.locator("div[data-slot=card]", { hasText: `chokai-sheet-${stamp}.png` });
-await row.getByRole("button", { name: /Proses/ }).click();
+await page.getByRole("button", { name: "Mulai Import" }).click();
+await page.waitForSelector("text=Proses dokumen");
 await page.getByTestId("vision-mode").check();
 await page.getByLabel(/Saya berhak memakai/).check();
 await page.getByLabel(/Saya setuju isi dokumen/).check();
-await page.getByRole("button", { name: "Mulai" }).click();
+await page.getByRole("button", { name: "Mulai", exact: true }).click();
 await page.waitForURL(/\/import\/jobs\//);
 await page.waitForSelector("text=Menunggu review", { timeout: 30000 });
 await page.waitForSelector("[data-testid=figure-preview] img");
