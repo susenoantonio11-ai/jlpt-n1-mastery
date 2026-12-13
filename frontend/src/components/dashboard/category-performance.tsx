@@ -35,7 +35,7 @@ export function CategoryPerformance({ data }: { data: Dashboard["category_perfor
               aria-valuemax={100}
               aria-valuenow={pct ?? 0}
             >
-              <div className="h-full rounded-full bg-[var(--series-correct)]" style={{ width: `${pct ?? 0}%` }} />
+              <div className="manabi-meter-fill h-full rounded-full bg-[var(--series-correct)]" style={{ width: `${pct ?? 0}%` }} />
             </div>
           </li>
         );
