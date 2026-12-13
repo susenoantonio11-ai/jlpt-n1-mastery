@@ -17,7 +17,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "gion";
 
 type ThemeConfig = {
   image: string;
@@ -113,6 +113,17 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#f5e3dc] dark:bg-[#1a1315]",
     particles: "leaves",
     count: 22,
+  },
+  // Gion Matsuri (Practice Center): gambar dari antonio. Pill UI kanan atas yang ikut tergambar
+  // sudah dihapus, panel bayangan di kiri ditutup kabut hangat. Kiri lembut, kanan tetap tajam.
+  gion: {
+    image: "/themes/gion-background.webp",
+    imageClass: "bg-cover bg-[68%_center] md:bg-[right_center]",
+    overlayClass:
+      "bg-[linear-gradient(90deg,rgb(255_244_240/0.42),rgb(255_244_240/0.16)_55%,rgb(255_244_240/0)_80%),linear-gradient(180deg,rgb(255_244_240/0.04),rgb(255_244_240/0.18))] dark:bg-[linear-gradient(90deg,rgb(24_16_19/0.82),rgb(24_16_19/0.62)),linear-gradient(180deg,rgb(24_16_19/0.1),rgb(24_16_19/0.42))]",
+    base: "bg-[#f4dcd6] dark:bg-[#1a1215]",
+    particles: "petals",
+    count: 18,
   },
 };
 
