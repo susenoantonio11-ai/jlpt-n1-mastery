@@ -17,6 +17,7 @@ class FolderIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     parent_id: uuid.UUID | None = None
     description: str | None = Field(default=None, max_length=255)
+    jlpt_level: int | None = Field(default=None, ge=1, le=5)
 
     @field_validator("name")
     @classmethod
@@ -30,6 +31,8 @@ class FolderIn(BaseModel):
 class FolderPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     description: str | None = Field(default=None, max_length=255)
+    # Kirim null secara eksplisit untuk mengosongkan level (campuran)
+    jlpt_level: int | None = Field(default=None, ge=1, le=5)
 
 
 class FolderOut(BaseModel):
@@ -41,6 +44,7 @@ class FolderOut(BaseModel):
     folder_count: int
     document_count: int = 0
     question_count: int = 0
+    jlpt_level: int | None = None
     created_at: datetime
 
 

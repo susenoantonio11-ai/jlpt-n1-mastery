@@ -125,6 +125,9 @@ class Question(TimestampMixin, Base):
     source_page: Mapped[int | None] = mapped_column(sa.Integer)
     created_by: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="SET NULL"))
     deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    needs_classification: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, default=False, server_default=sa.false(),
+        comment="Kategori hasil import belum yakin; hilang setelah user menyimpan soal")
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
 
     options: Mapped[list["QuestionOption"]] = relationship(

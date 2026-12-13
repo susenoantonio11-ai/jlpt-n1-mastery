@@ -1,0 +1,733 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { z } from "zod";
+import {
+  AlertCircle,
+  BookOpenText,
+  Bookmark,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  CircleCheck,
+  Clock,
+  FileText,
+  FileUp,
+  Filter,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Headphones,
+  LayoutGrid,
+  Layers,
+  List,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Search,
+  ShieldQuestion,
+  Trash2,
+  Languages,
+  PenLine,
+} from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { api } from "@/lib/api";
+import { bankSummarySchema, SECTION_INFO, SECTIONS, type BankFolder, type BankSummary, type Section } from "@/lib/question-schemas";
+import { cn } from "@/lib/utils";
+
+/** Nilai `folder` di URL untuk soal tanpa folder. */
+export const UNFILED = "none";
+
+const SORTS = {
+  recent: "Terbaru",
+  name: "Nama A–Z",
+  count: "Jumlah soal",
+  progress: "Progress",
+} as const;
+type SortKey = keyof typeof SORTS;
+
+const SECTION_STYLE: Record<Section, { icon: typeof Languages; chip: string; bar: string }> = {
+  mojigoi: { icon: Languages, chip: "bg-[#fde3e6] text-[#c62835] dark:bg-[#c62835]/20 dark:text-[#ff8c95]", bar: "bg-[#3b6fe0]" },
+  bunpou: { icon: PenLine, chip: "bg-[#e1ecfd] text-[#2f62c9] dark:bg-[#2f62c9]/25 dark:text-[#9dbcff]", bar: "bg-[#f08a1c]" },
+  dokkai: { icon: BookOpenText, chip: "bg-[#dff3e6] text-[#1f8a4c] dark:bg-[#1f8a4c]/25 dark:text-[#86dba8]", bar: "bg-[#22a35a]" },
+  choukai: { icon: Headphones, chip: "bg-[#ece4fb] text-[#6b45c6] dark:bg-[#6b45c6]/25 dark:text-[#c3aaff]", bar: "bg-[#3b6fe0]" },
+};
+
+const fmt = (n: number) => n.toLocaleString("id-ID");
+const pct = (done: number, total: number) => (total ? Math.round((done * 100) / total) : 0);
+const levelLabel = (l: number | null) => (l ? `N${l}` : null);
+const folderKey = (f: BankFolder) => f.id ?? UNFILED;
+
+function formatDate(iso: string | null) {
+  if (!iso) return "belum ada aktivitas";
+  return new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(
+    new Date(iso),
+  );
+}
+
+export function FolderBrowser() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const selected = params.get("folder");
+
+  const [data, setData] = useState<BankSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<SortKey>("recent");
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [showFilter, setShowFilter] = useState(false);
+  const [level, setLevel] = useState("");
+  const [hideEmpty, setHideEmpty] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [editing, setEditing] = useState<BankFolder | "new" | null>(null);
+  const [deleting, setDeleting] = useState<BankFolder | null>(null);
+  const detailRef = useRef<HTMLElement>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await api("/questions/bank-summary", bankSummarySchema));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal memuat Question Bank");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- muat ringkasan saat halaman dibuka
+    void load();
+  }, [load]);
+
+  const select = useCallback(
+    (key: string | null) => {
+      const next = new URLSearchParams(params.toString());
+      if (key) next.set("folder", key);
+      else next.delete("folder");
+      router.replace(`${pathname}${next.size ? `?${next}` : ""}`, { scroll: false });
+      setCollapsed(false);
+      if (key) requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+    },
+    [params, pathname, router],
+  );
+
+  const all = useMemo(() => {
+    if (!data) return [];
+    // "Belum dikelompokkan" hanya muncul kalau memang ada soal tanpa folder
+    return data.unfiled.question_count > 0 ? [...data.folders, data.unfiled] : data.folders;
+  }, [data]);
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = all.filter(
+      (f) =>
+        (!q || `${f.path} ${levelLabel(f.jlpt_level) ?? ""}`.toLowerCase().includes(q)) &&
+        (!level || (level === "mixed" ? f.jlpt_level === null : String(f.jlpt_level) === level)) &&
+        (!hideEmpty || f.question_count > 0),
+    );
+    const prog = (f: BankFolder) => pct(f.answered_count, f.question_count);
+    const sorted = [...list];
+    if (sort === "name") sorted.sort((a, b) => a.path.localeCompare(b.path, "id"));
+    if (sort === "count") sorted.sort((a, b) => b.question_count - a.question_count);
+    if (sort === "progress") sorted.sort((a, b) => prog(b) - prog(a));
+    if (sort === "recent") sorted.sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""));
+    return sorted;
+  }, [all, search, level, hideEmpty, sort]);
+
+  const current = all.find((f) => folderKey(f) === selected) ?? null;
+  const filterCount = (level ? 1 : 0) + (hideEmpty ? 1 : 0);
+
+  return (
+    <>
+      <header className="mb-4 flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div className="rounded-2xl bg-[rgb(48_26_26/0.42)] px-4 py-3 text-white shadow-[0_10px_30px_rgb(40_16_16/0.18)] backdrop-blur-md sm:px-5 dark:bg-[rgb(18_12_14/0.6)]">
+          <div className="flex items-center gap-3">
+            <FolderOpen className="size-7 shrink-0 sm:size-8" aria-hidden />
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Question Bank</h1>
+          </div>
+          <p className="mt-1 text-sm text-white/90">Kelola kumpulan soal berdasarkan folder, tipe soal, dan level JLPT.</p>
+        </div>
+        <div className="flex flex-wrap gap-2 text-foreground xl:pt-6">
+          <Button variant="outline" asChild>
+            <Link href={current?.id ? `/import?folder=${current.id}` : "/import"}>
+              <FileUp /> Import dokumen
+            </Link>
+          </Button>
+          <Button onClick={() => setEditing("new")}>
+            <Plus /> Folder baru
+          </Button>
+        </div>
+      </header>
+
+      <section aria-label="Ringkasan" className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat icon={<Folder className="size-6" />} tone="bg-[#fff1cf] text-[#e0a106]" label="Total Folder" value={data ? fmt(data.total_folders) : null} />
+        <Stat icon={<Layers className="size-6" />} tone="bg-[#ece4fb] text-[#6b45c6]" label="Total Soal" value={data ? fmt(data.total_questions) : null} />
+        <Stat
+          icon={<CircleCheck className="size-6" />}
+          tone="bg-[#dff3e6] text-[#1f8a4c]"
+          label="Selesai Dikerjakan"
+          value={data ? fmt(data.answered_questions) : null}
+          extra={data ? pct(data.answered_questions, data.total_questions) : null}
+        />
+        <Stat icon={<Bookmark className="size-6" />} tone="bg-[#fde3e6] text-[#c62835]" label="Bookmark" value={data ? fmt(data.bookmarked_questions) : null} />
+      </section>
+
+      <div className="mb-3 flex flex-col gap-2 md:flex-row">
+        <div className="relative flex-1">
+          <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari folder, tipe soal, atau kata kunci..."
+            className="h-10 rounded-xl pl-9"
+            aria-label="Cari folder"
+            maxLength={100}
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <NativeSelect value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Urutkan folder" className="h-10 w-40 rounded-xl">
+            {Object.entries(SORTS).map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </NativeSelect>
+          <Button
+            variant={showFilter || filterCount ? "secondary" : "outline"}
+            className="h-10 rounded-xl"
+            onClick={() => setShowFilter((s) => !s)}
+            aria-expanded={showFilter}
+          >
+            <Filter /> Filter{filterCount ? ` (${filterCount})` : ""}
+          </Button>
+          <div className="bg-card flex h-10 items-center rounded-xl border p-1" role="group" aria-label="Tampilan">
+            <Button size="icon-sm" variant={view === "grid" ? "default" : "ghost"} aria-label="Tampilan grid" aria-pressed={view === "grid"} onClick={() => setView("grid")}>
+              <LayoutGrid />
+            </Button>
+            <Button size="icon-sm" variant={view === "list" ? "default" : "ghost"} aria-label="Tampilan daftar" aria-pressed={view === "list"} onClick={() => setView("list")}>
+              <List />
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {showFilter && (
+        <div className="bg-card mb-3 flex flex-wrap items-end gap-4 rounded-xl border p-3">
+          <div className="space-y-1">
+            <Label htmlFor="qb-level" className="text-xs">
+              Level JLPT folder
+            </Label>
+            <NativeSelect id="qb-level" value={level} onChange={(e) => setLevel(e.target.value)} className="w-44">
+              <option value="">Semua level</option>
+              {[1, 2, 3, 4, 5].map((l) => (
+                <option key={l} value={String(l)}>
+                  N{l}
+                </option>
+              ))}
+              <option value="mixed">Campuran / belum diisi</option>
+            </NativeSelect>
+          </div>
+          <label className="flex h-9 items-center gap-2 text-sm">
+            <Switch checked={hideEmpty} onCheckedChange={setHideEmpty} aria-label="Sembunyikan folder kosong" />
+            Sembunyikan folder kosong
+          </label>
+          <Button variant="link" size="sm" asChild className="ml-auto">
+            <Link href="/questions?view=all">Filter lanjutan di semua soal (status review, kunci jawaban, tag…)</Link>
+          </Button>
+        </div>
+      )}
+
+      {search.trim() && (
+        <p className="text-muted-foreground mb-2 text-sm">
+          Mencari isi soal?{" "}
+          <Link className="text-primary font-medium underline-offset-2 hover:underline" href={`/questions?view=all&q=${encodeURIComponent(search.trim())}`}>
+            Cari “{search.trim()}” di semua soal
+          </Link>
+        </p>
+      )}
+
+      {error && (
+        <Alert variant="destructive" className="bg-card mb-4">
+          <AlertCircle />
+          <AlertTitle>Gagal memuat Question Bank</AlertTitle>
+          <AlertDescription>
+            {error}
+            <Button size="sm" variant="outline" className="mt-2" onClick={() => void load()}>
+              Coba lagi
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="text-lg font-bold drop-shadow-[0_1px_2px_rgb(255_255_255/0.7)] dark:drop-shadow-none">Daftar Folder</h2>
+        <Link href="/questions?view=all" className="bg-card text-primary rounded-full border px-3 py-1 text-sm font-medium hover:underline">
+          Lihat semua soal
+        </Link>
+      </div>
+
+      {loading && !data ? (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-24 rounded-2xl" />
+          ))}
+        </div>
+      ) : data && all.length === 0 ? (
+        <Empty className="bg-card rounded-2xl border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <FolderPlus />
+            </EmptyMedia>
+            <EmptyTitle>Belum ada folder soal</EmptyTitle>
+            <EmptyDescription>Buat folder, lalu import dokumen soal ke dalamnya. Folder yang sama juga dipakai di Document Import dan Media Library.</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent className="flex-row justify-center">
+            <Button onClick={() => setEditing("new")}>
+              <Plus /> Folder baru
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/import">
+                <FileUp /> Import dokumen
+              </Link>
+            </Button>
+          </EmptyContent>
+        </Empty>
+      ) : data && shown.length === 0 ? (
+        <div className="bg-card text-muted-foreground rounded-2xl border p-6 text-center text-sm">Tidak ada folder yang cocok dengan pencarian atau filter.</div>
+      ) : (
+        <ul className={cn("grid gap-3", view === "grid" ? "md:grid-cols-2 xl:grid-cols-3" : "grid-cols-1")} aria-live="polite">
+          {shown.map((f) => (
+            <FolderCard
+              key={folderKey(f)}
+              f={f}
+              view={view}
+              active={folderKey(f) === selected}
+              onOpen={() => select(folderKey(f) === selected ? null : folderKey(f))}
+              onEdit={() => setEditing(f)}
+              onDelete={() => setDeleting(f)}
+            />
+          ))}
+        </ul>
+      )}
+
+      {current && (
+        <section
+          ref={detailRef}
+          aria-label={`Detail folder ${current.name}`}
+          className="bg-card mt-4 scroll-mt-20 rounded-2xl border p-3 sm:p-5"
+        >
+          <FolderDetail f={current} collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
+        </section>
+      )}
+
+      {data && data.needs_classification > 0 && !current && (
+        <p className="bg-card mt-4 flex items-center gap-2 rounded-xl border px-3 py-2 text-sm">
+          <ShieldQuestion className="size-4 shrink-0 text-[#b7791f]" />
+          {fmt(data.needs_classification)} soal hasil import masih perlu diklasifikasikan. Buka foldernya untuk memeriksa.
+        </p>
+      )}
+
+      <FolderDialog
+        target={editing}
+        onClose={() => setEditing(null)}
+        onSaved={(id) => {
+          setEditing(null);
+          void load();
+          if (id) select(id);
+        }}
+      />
+      <DeleteDialog
+        target={deleting}
+        onClose={() => setDeleting(null)}
+        onDeleted={() => {
+          setDeleting(null);
+          if (deleting && folderKey(deleting) === selected) select(null);
+          void load();
+        }}
+      />
+    </>
+  );
+}
+
+function Stat({ icon, tone, label, value, extra }: { icon: React.ReactNode; tone: string; label: string; value: string | null; extra?: number | null }) {
+  return (
+    <div className="bg-card flex items-center gap-3 rounded-2xl border p-3 sm:p-4">
+      <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl sm:size-12", tone)} aria-hidden>
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-muted-foreground truncate text-xs sm:text-sm">{label}</p>
+        {value === null ? (
+          <Skeleton className="mt-1 h-7 w-16" />
+        ) : (
+          <p className="flex items-baseline justify-between gap-2 text-xl font-bold tabular-nums sm:text-2xl">
+            {value}
+            {extra !== undefined && extra !== null && <span className="text-sm font-semibold">{extra}%</span>}
+          </p>
+        )}
+        {extra !== undefined && extra !== null && (
+          <div className="mt-1 h-1.5 rounded-full bg-black/10 dark:bg-white/15" aria-hidden>
+            <div className="h-full rounded-full bg-[#22a35a]" style={{ width: `${extra}%` }} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Ring({ value }: { value: number }) {
+  const r = 11;
+  const c = 2 * Math.PI * r;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums" aria-label={`Progress ${value}%`}>
+      <svg viewBox="0 0 28 28" className="size-7 -rotate-90" aria-hidden>
+        <circle cx="14" cy="14" r={r} fill="none" strokeWidth="3.5" className="stroke-black/10 dark:stroke-white/15" />
+        <circle cx="14" cy="14" r={r} fill="none" strokeWidth="3.5" strokeLinecap="round" className="stroke-[#2f62c9]" strokeDasharray={`${(value / 100) * c} ${c}`} />
+      </svg>
+      {value}%
+    </span>
+  );
+}
+
+function FolderCard({
+  f,
+  view,
+  active,
+  onOpen,
+  onEdit,
+  onDelete,
+}: {
+  f: BankFolder;
+  view: "grid" | "list";
+  active: boolean;
+  onOpen: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const progress = pct(f.answered_count, f.question_count);
+  const lvl = levelLabel(f.jlpt_level);
+  return (
+    <li
+      className={cn(
+        "bg-card relative rounded-2xl border transition-shadow hover:shadow-lg",
+        active && "border-primary ring-primary/30 ring-2",
+      )}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-expanded={active}
+        className="focus-visible:ring-ring flex w-full flex-col gap-2 rounded-2xl p-4 pr-12 text-left focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <span className="flex min-w-0 items-center gap-3">
+          {f.id ? (
+            <Folder className="size-8 shrink-0 fill-[#ffc83d] text-[#e9a800]" aria-hidden />
+          ) : (
+            <Folder className="size-8 shrink-0 fill-[#d9dde5] text-[#9aa3b2]" aria-hidden />
+          )}
+          <span className="min-w-0">
+            <span className="block truncate text-base font-bold">{f.name}</span>
+            {f.path !== f.name && <span className="text-muted-foreground block truncate text-xs">{f.path}</span>}
+          </span>
+        </span>
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-sm">
+            <FileText className="size-4 shrink-0" aria-hidden />
+            {fmt(f.question_count)} soal
+            {lvl && (
+              <Badge variant="outline" className="ml-1 border-current/30">
+                {lvl}
+              </Badge>
+            )}
+          </span>
+          <Ring value={progress} />
+        </span>
+        {view === "list" && f.question_count > 0 && (
+          <span className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs">
+            {f.sections.map((s) => (
+              <span key={s.key}>
+                <span lang="ja">{SECTION_INFO[s.key].ja}</span> {fmt(s.total)}
+              </span>
+            ))}
+            {f.unclassified_count > 0 && <span>Perlu diklasifikasikan {fmt(f.unclassified_count)}</span>}
+          </span>
+        )}
+      </button>
+      {f.id && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" aria-label={`Menu folder ${f.name}`}>
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={onOpen}>
+              <FolderOpen /> {active ? "Tutup detail" : "Buka"}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onEdit}>
+              <Pencil /> Ubah nama & level
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href={`/media?folder=${f.id}`}>
+                <Folder /> Buka di Media Library
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+              <Trash2 /> Hapus folder
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </li>
+  );
+}
+
+function FolderDetail({ f, collapsed, onToggle }: { f: BankFolder; collapsed: boolean; onToggle: () => void }) {
+  const key = folderKey(f);
+  const types = f.sections.filter((s) => s.total > 0).length;
+  return (
+    <>
+      <div className="flex items-start gap-3">
+        <Folder className="mt-0.5 size-10 shrink-0 fill-[#ffc83d] text-[#e9a800]" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <h2 className="flex flex-wrap items-center gap-2 text-xl font-bold">
+            {f.name}
+            {levelLabel(f.jlpt_level) && <Badge variant="outline">{levelLabel(f.jlpt_level)}</Badge>}
+          </h2>
+          <p className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <span className="inline-flex items-center gap-1">
+              <FileText className="size-4" aria-hidden /> {fmt(f.question_count)} soal
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Layers className="size-4" aria-hidden /> {types} tipe soal
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Clock className="size-4" aria-hidden /> Terakhir diperbarui: {formatDate(f.updated_at)}
+            </span>
+          </p>
+        </div>
+        <Button variant="outline" size="icon" onClick={onToggle} aria-label={collapsed ? "Tampilkan kategori" : "Sembunyikan kategori"} aria-expanded={!collapsed}>
+          {collapsed ? <ChevronDown /> : <ChevronUp />}
+        </Button>
+      </div>
+
+      {!collapsed &&
+        (f.question_count === 0 ? (
+          <Empty className="mt-4 rounded-xl border border-dashed bg-white/40 dark:bg-white/5">
+            <EmptyHeader>
+              <EmptyTitle>Folder ini belum berisi soal</EmptyTitle>
+              <EmptyDescription>Import dokumen soal ke folder ini atau tambahkan soal manual lalu pilih folder ini.</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent className="flex-row justify-center">
+              {f.id && (
+                <Button asChild>
+                  <Link href={`/import?folder=${f.id}`}>
+                    <FileUp /> Import ke folder ini
+                  </Link>
+                </Button>
+              )}
+              <Button variant="outline" asChild>
+                <Link href="/questions/new">
+                  <Plus /> Soal baru
+                </Link>
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <ul className="mt-4 space-y-2">
+            {SECTIONS.map((sec) => {
+              const s = f.sections.find((x) => x.key === sec) ?? { key: sec, total: 0, answered: 0 };
+              const st = SECTION_STYLE[sec];
+              const Icon = st.icon;
+              const p = pct(s.answered, s.total);
+              const info = SECTION_INFO[sec];
+              return (
+                <li key={sec}>
+                  <Link
+                    href={`/questions?folder=${key}&section=${sec}`}
+                    className="focus-visible:ring-ring grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl border bg-white/75 px-3 py-2.5 transition-colors hover:bg-white focus-visible:ring-2 focus-visible:outline-none sm:grid-cols-[auto_minmax(0,1fr)_6rem_minmax(8rem,12rem)_3rem_auto] dark:bg-white/5 dark:hover:bg-white/10"
+                  >
+                    <span className={cn("grid size-11 place-items-center rounded-xl", st.chip)} aria-hidden>
+                      <Icon className="size-5" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-bold">
+                        <span lang="ja">{info.ja}</span> ({info.name})
+                      </span>
+                      <span className="text-muted-foreground block truncate text-sm">{info.sub}</span>
+                    </span>
+                    <span className="text-right text-sm font-medium tabular-nums sm:text-left">{fmt(s.total)} soal</span>
+                    <span className="col-span-2 col-start-2 flex items-center gap-2 sm:col-span-1 sm:col-start-auto" aria-label={`Progress ${p}%`}>
+                      <span className="h-2 flex-1 rounded-full bg-black/10 dark:bg-white/15">
+                        <span className={cn("block h-full rounded-full", st.bar)} style={{ width: `${p}%` }} />
+                      </span>
+                      <span className="w-10 text-right text-sm tabular-nums sm:hidden">{p}%</span>
+                    </span>
+                    <span className="hidden text-right text-sm tabular-nums sm:block">{p}%</span>
+                    <ChevronRight className="text-muted-foreground row-start-1 hidden size-5 sm:col-start-6 sm:block" aria-hidden />
+                  </Link>
+                </li>
+              );
+            })}
+            {f.unclassified_count > 0 && (
+              <li>
+                <Link
+                  href={`/questions?folder=${key}&nc=1`}
+                  className="focus-visible:ring-ring flex items-center gap-3 rounded-xl border border-dashed border-[#d69e2e]/60 bg-[#fff8e6]/85 px-3 py-2.5 hover:bg-[#fff8e6] focus-visible:ring-2 focus-visible:outline-none dark:bg-[#d69e2e]/10"
+                >
+                  <span className="grid size-11 place-items-center rounded-xl bg-[#fdecc8] text-[#b7791f]" aria-hidden>
+                    <ShieldQuestion className="size-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-bold">Perlu diklasifikasikan</span>
+                    <span className="text-muted-foreground block text-sm">Kategori dari AI belum yakin. Periksa dan simpan ulang soalnya.</span>
+                  </span>
+                  <span className="text-sm font-medium tabular-nums">{fmt(f.unclassified_count)} soal</span>
+                  <ChevronRight className="text-muted-foreground size-5" aria-hidden />
+                </Link>
+              </li>
+            )}
+          </ul>
+        ))}
+    </>
+  );
+}
+
+const folderOut = z.object({ id: z.string() });
+
+function FolderDialog({ target, onClose, onSaved }: { target: BankFolder | "new" | null; onClose: () => void; onSaved: (id: string | null) => void }) {
+  const isNew = target === "new";
+  const [name, setName] = useState("");
+  const [level, setLevel] = useState("");
+  const [saving, setSaving] = useState(false);
+  const open = target !== null;
+
+  useEffect(() => {
+    if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- isi form saat dialog dibuka
+    setName(isNew ? "" : (target?.name ?? ""));
+    setLevel(isNew || !target?.jlpt_level ? "" : String(target.jlpt_level));
+  }, [open, isNew, target]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n) return;
+    setSaving(true);
+    try {
+      const jlpt_level = level ? Number(level) : null;
+      if (isNew) {
+        const f = await api("/media/folders", folderOut, { method: "POST", body: { name: n, jlpt_level } });
+        toast.success(`Folder “${n}” dibuat`);
+        onSaved(f.id);
+      } else if (target && typeof target === "object" && target.id) {
+        await api(`/media/folders/${target.id}`, folderOut, { method: "PATCH", body: { name: n, jlpt_level } });
+        toast.success("Folder diperbarui");
+        onSaved(null);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal menyimpan folder");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form onSubmit={save} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>{isNew ? "Buat folder baru" : "Ubah folder"}</DialogTitle>
+            <DialogDescription>Folder ini juga muncul di Document Import dan Media Library.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1.5">
+            <Label htmlFor="qb-folder-name">Nama folder</Label>
+            <Input id="qb-folder-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder="Contoh: N1 2015 Desember" autoFocus />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="qb-folder-level">Level JLPT</Label>
+            <NativeSelect id="qb-folder-level" value={level} onChange={(e) => setLevel(e.target.value)}>
+              <option value="">Campuran / belum diisi</option>
+              {[1, 2, 3, 4, 5].map((l) => (
+                <option key={l} value={String(l)}>
+                  N{l}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Batal
+            </Button>
+            <Button type="submit" disabled={saving || !name.trim()}>
+              {isNew ? "Buat folder" : "Simpan"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DeleteDialog({ target, onClose, onDeleted }: { target: BankFolder | null; onClose: () => void; onDeleted: () => void }) {
+  const [busy, setBusy] = useState(false);
+  async function remove() {
+    if (!target?.id) return;
+    setBusy(true);
+    try {
+      await api(`/media/folders/${target.id}`, null, { method: "DELETE" });
+      toast.success(`Folder “${target.name}” dihapus`);
+      onDeleted();
+    } catch (err) {
+      // Server menolak folder yang masih berisi soal, dokumen, file, atau subfolder (409)
+      toast.error(err instanceof Error ? err.message : "Gagal menghapus folder");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open={target !== null} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Hapus folder “{target?.name}”?</DialogTitle>
+          <DialogDescription>
+            {target && target.question_count > 0
+              ? `Folder ini masih berisi ${fmt(target.question_count)} soal. Soal tidak akan ikut terhapus: pindahkan soalnya ke folder lain dulu (lewat edit soal), baru folder bisa dihapus.`
+              : "Folder hanya bisa dihapus kalau kosong (tanpa soal, dokumen import, file media, dan subfolder). Soal tidak pernah ikut terhapus."}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Batal
+          </Button>
+          <Button variant="destructive" onClick={() => void remove()} disabled={busy || (target?.question_count ?? 0) > 0}>
+            <Trash2 /> Hapus folder
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
