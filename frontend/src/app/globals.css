@@ -535,77 +535,50 @@
   background-color: rgb(24 22 26 / 0.88);
 }
 
-/* ===== Document Import: desa salju momiji =====
-   Hanya di dalam .manabi-yuki. Kaca ivory 85-92%, border ivory transparan, bayangan sangat lembut,
-   tombol utama merah MANABI yang tidak terlalu terang. */
-.manabi-yuki {
-  --primary: #b93640;
-  --primary-foreground: #ffffff;
-  --ring: #b93640;
-  --foreground: #3a2f33;
-  --card-foreground: #3a2f33;
-  --muted-foreground: #7a6d70;
-  --border: rgb(159 119 111 / 0.2);
-  --muted: rgb(248 232 225 / 0.7);
-  --card: rgb(255 249 243 / 0.88);
-  color: var(--foreground);
-}
-.dark .manabi-yuki {
-  --primary: #d9535c;
-  --ring: #d9535c;
-  --foreground: #f3ebe7;
-  --card-foreground: #f3ebe7;
-  --muted-foreground: #b9aca9;
-  --border: rgb(255 255 255 / 0.1);
-  --muted: rgb(255 255 255 / 0.06);
-  --card: rgb(30 23 26 / 0.86);
-}
+/* ===== Document Import (desa salju momiji) =====
+   Dipakai bersama .manabi-omatsuri supaya warna, gradasi, dan bentuk sama dengan Kosakata & Kanji.
+   Di sini hanya kelas bantu permukaan Document Import. */
 .manabi-yuki .yuki-glass {
-  background-color: rgb(255 249 243 / 0.88);
-  border: 1px solid rgb(255 255 255 / 0.85);
-  border-radius: 20px;
-  box-shadow: 0 9px 28px rgb(104 72 62 / 0.09), inset 0 1px 0 rgb(255 255 255 / 0.6);
-  backdrop-filter: blur(12px) saturate(1.05);
-  -webkit-backdrop-filter: blur(12px) saturate(1.05);
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1.5rem;
+  box-shadow: 0 6px 20px rgb(100 40 35 / 0.1);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 .dark .manabi-yuki .yuki-glass {
-  background-color: rgb(30 23 26 / 0.86);
-  border-color: rgb(255 255 255 / 0.08);
-  box-shadow: 0 9px 28px rgb(0 0 0 / 0.3);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
 }
 .manabi-yuki .yuki-soft {
-  background-color: rgb(255 255 255 / 0.55);
-  border: 1px solid rgb(255 255 255 / 0.8);
+  background-color: rgb(255 255 255 / 0.75);
+  border: 1px solid rgb(241 214 203 / 0.9);
 }
 .dark .manabi-yuki .yuki-soft {
-  background-color: rgb(255 255 255 / 0.04);
-  border-color: rgb(255 255 255 / 0.08);
+  background-color: rgb(255 255 255 / 0.05);
+  border-color: rgb(255 255 255 / 0.1);
 }
 .manabi-yuki .yuki-tint {
-  background-color: #f8e7e1;
-  color: #b43c43;
+  background-color: rgb(255 255 255 / 0.85);
+  color: #bd252d;
+  box-shadow: 0 1px 2px rgb(100 40 35 / 0.08);
 }
 .dark .manabi-yuki .yuki-tint {
-  background-color: rgb(217 83 92 / 0.16);
-  color: #f0a0a6;
+  background-color: rgb(224 80 91 / 0.16);
+  color: #ffb3b9;
 }
 .manabi-yuki [data-slot="native-select"],
 .manabi-yuki select,
 .manabi-yuki [data-slot="select-trigger"],
-.manabi-yuki [data-slot="input"] {
+.manabi-yuki [data-slot="input"],
+.manabi-yuki [data-slot="button"][data-variant="outline"] {
   background-color: rgb(255 255 255 / 0.9);
 }
 .dark .manabi-yuki [data-slot="native-select"],
 .dark .manabi-yuki select,
 .dark .manabi-yuki [data-slot="select-trigger"],
-.dark .manabi-yuki [data-slot="input"] {
-  background-color: rgb(30 23 26 / 0.85);
-}
-.manabi-yuki [data-slot="button"][data-variant="outline"] {
-  background-color: rgb(255 255 255 / 0.85);
-}
+.dark .manabi-yuki [data-slot="input"],
 .dark .manabi-yuki [data-slot="button"][data-variant="outline"] {
-  background-color: rgb(30 23 26 / 0.85);
+  background-color: rgb(36 24 28 / 0.9);
 }
 
 /* ===== Question Bank (fuji-koi) =====

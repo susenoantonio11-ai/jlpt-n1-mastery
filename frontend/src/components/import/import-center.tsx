@@ -29,6 +29,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { BrushLine, VkOrnaments } from "@/components/cards/vk-dashboard";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -318,23 +319,30 @@ export function ImportCenter() {
   };
 
   return (
-    <div className="manabi-glass manabi-yuki">
+    <div className="manabi-glass manabi-omatsuri manabi-yuki relative">
       <SceneBackdrop theme="winter-momiji" />
+      <VkOrnaments />
       <div className="mx-auto w-full max-w-[1440px] pt-2 pb-10 md:pt-5">
-        <header className="mb-5 flex items-start gap-3 sm:gap-4">
-          <span className="grid size-12 shrink-0 place-items-center rounded-[16px] bg-[linear-gradient(145deg,#d95b5c,#b8323c)] text-white shadow-[0_9px_20px_rgb(174_66_66/0.25)] sm:size-[66px] sm:rounded-[20px]">
-            <FolderOpen className="size-6 sm:size-8" />
-          </span>
-          <div className="min-w-0 [text-shadow:0_0_10px_rgb(255_248_243/0.95),0_0_22px_rgb(255_248_243/0.8),0_0_2px_rgb(255_248_243)] dark:[text-shadow:0_1px_8px_rgb(0_0_0/0.6)]">
-            <h1 className="font-serif text-[27px] leading-tight font-bold text-[#30262a] sm:text-[38px] dark:text-white">Document Import</h1>
-            <p className="font-serif-jp relative mt-0.5 inline-flex items-center gap-2 text-[15px] tracking-wide text-[#3d3033] sm:text-[19px] dark:text-[#f0e2df]">
-              ドキュメントのインポート
-              <BrushStroke className="h-3 w-20 sm:w-28" />
-            </p>
-            <p className="mt-2 max-w-[860px] text-[12.5px] leading-relaxed font-medium text-[#3f3437] sm:text-[13.5px] dark:text-[#d8ccc9]">
-              Unggah dan kelola dokumen belajar. Sistem akan mengekstrak soal, kosakata, kanji, dan materi penting secara otomatis.
-            </p>
+        {/* Hero gaya Kosakata & Kanji */}
+        <header className="pt-10 pb-6 sm:pt-14">
+          <div className="flex items-center gap-4">
+            <span
+              aria-hidden
+              className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[76px]"
+            >
+              <FolderOpen className="size-8 sm:size-9" />
+            </span>
+            <div className="vk-hero-shadow min-w-0">
+              <h1 className="font-serif text-3xl leading-tight font-semibold text-[#2a1a22] sm:text-[42px] dark:text-white">Document Import</h1>
+              <p lang="ja" data-testid="import-title-ja" className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]">
+                <span className="font-serif-jp text-base tracking-[0.06em] whitespace-nowrap sm:text-xl sm:tracking-[0.12em]">ドキュメントのインポート</span>
+                <BrushLine className="hidden h-3 w-32 shrink-0 sm:block" />
+              </p>
+            </div>
           </div>
+          <p className="vk-hero-shadow mt-3 max-w-2xl text-sm font-medium text-[#3a2a30] dark:text-white/85">
+            Unggah dan kelola dokumen belajar. Sistem akan mengekstrak soal, kosakata, kanji, dan materi penting secara otomatis.
+          </p>
         </header>
 
         <nav className="mb-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-2.5" role="tablist" aria-label="Bagian Document Import">
@@ -350,8 +358,8 @@ export function ImportCenter() {
                 className={cn(
                   "inline-flex items-center justify-center gap-2 rounded-full border px-3 py-2.5 text-[12px] font-semibold transition-colors sm:min-w-[190px] sm:px-5 sm:text-[13px]",
                   active
-                    ? "border-[#b93640] bg-[#c0393f] text-white shadow-[0_6px_15px_rgb(189_57_65/0.25)]"
-                    : "border-white/85 bg-[rgb(255_250_246/0.82)] text-[#4a3e41] shadow-[0_3px_12px_rgb(99_65_58/0.06)] hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-[#eadcd9]",
+                    ? "vk-red border-transparent text-white"
+                    : "border-[#f1d6cb] bg-white/85 text-[#5a3a40] shadow-sm hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-white/80",
                 )}
               >
                 <t.icon className="size-4" /> {t.label}
@@ -437,10 +445,10 @@ export function ImportCenter() {
                       : "border-[#be5b5b]/40 bg-[linear-gradient(135deg,rgb(255_251_247/0.75),rgb(250_235_233/0.5))] hover:border-[#bf5155]/70 dark:bg-white/[0.03]",
                   )}
                 >
-                  <CloudUpload className="mb-1 size-12 text-[#c0393f]" strokeWidth={1.6} />
+                  <CloudUpload className="mb-1 size-12 text-[#bd252d]" strokeWidth={1.6} />
                   <p className="text-[17px] font-bold">Unggah Dokumen Belajar</p>
                   <p className="text-muted-foreground text-[13px]">Seret &amp; lepas file di sini, atau klik untuk memilih file</p>
-                  <span className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#c0393f] px-7 py-2.5 text-[13px] font-bold text-white shadow-[0_6px_14px_rgb(185_54_64/0.25)]">
+                  <span className="mt-3 inline-flex items-center gap-2 vk-red rounded-full px-7 py-2.5 text-[13px] font-bold text-white">
                     <Upload className="size-4" /> Pilih File
                   </span>
                   <p className="text-muted-foreground mt-3 text-[11px]">Format: PDF, DOCX, DOC, PPTX, XLSX, TXT, JPG, PNG</p>
@@ -454,7 +462,7 @@ export function ImportCenter() {
                   <div className="mt-3" aria-label="File dipilih">
                     <div className="mb-1.5 flex items-center justify-between text-[12px]">
                       <strong>{staged.length} file dipilih</strong>
-                      <button type="button" className="font-semibold text-[#b43c43]" onClick={() => setStaged([])}>
+                      <button type="button" className="font-semibold text-[#bd252d]" onClick={() => setStaged([])}>
                         Hapus semua
                       </button>
                     </div>
@@ -583,7 +591,7 @@ export function ImportCenter() {
                 <button
                   type="button"
                   onClick={() => goTab("history")}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/90 px-4 whitespace-nowrap py-1.5 text-[12.5px] font-bold text-[#b93640] shadow-sm hover:bg-white dark:bg-white/10"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/90 px-4 whitespace-nowrap py-1.5 text-[12.5px] font-bold text-[#bd252d] shadow-sm hover:bg-white dark:bg-white/10"
                 >
                   Lihat Semua <ArrowRight className="size-4" />
                 </button>
@@ -660,17 +668,9 @@ export function ImportCenter() {
   );
 }
 
-function BrushStroke({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 120 12" className={className} aria-hidden>
-      <path d="M2 7.5 C 30 4.2, 70 3.2, 118 5.6 C 80 6.4, 40 8.4, 6 10.2 Z" fill="#c0393f" opacity="0.92" />
-    </svg>
-  );
-}
-
 function PanelTitle({ icon: Icon, children, className }: { icon: typeof Clock3; children: React.ReactNode; className?: string }) {
   return (
-    <h2 className={cn("mb-3 flex items-center gap-2 text-[16px] font-bold text-[#b43d43] dark:text-[#f0a0a6]", className)}>
+    <h2 className={cn("mb-3 flex items-center gap-2 text-[16px] font-bold text-[#a3172a] dark:text-[#ffb3b9]", className)}>
       <Icon className="size-5" /> {children}
     </h2>
   );
@@ -702,7 +702,7 @@ function SourceButton({
     </>
   );
   const cls =
-    "yuki-soft flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-left transition-colors hover:border-[#be4349]/40 hover:bg-[#fff5f0]/90 dark:hover:bg-white/10";
+    "yuki-soft flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-left transition-colors hover:border-[#bd252d]/40 hover:bg-[#fff5f0]/90 dark:hover:bg-white/10";
   return href ? (
     <Link href={href} className={cls}>
       {inner}
@@ -747,7 +747,7 @@ function FeatureRow({ title, hint, control }: { title: string; hint: string; con
 
 function AutoMark() {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#b93640]" title="Selalu aktif">
+    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#bd252d]" title="Selalu aktif">
       <Check className="size-4" />
     </span>
   );
@@ -790,16 +790,16 @@ function FeatureToggles({ prefs, setPrefs, config }: { prefs: Prefs; setPrefs: (
 
 function StatsRow({ summary, loading }: { summary: ImportSummary | null; loading: boolean }) {
   const items = [
-    { label: "Total Dokumen", value: summary?.total_documents, week: summary?.documents_week, unit: "minggu ini", icon: <FileText className="size-6" />, tone: "text-[#c0393f] bg-[#fbe6e6]" },
-    { label: "Soal Diekstrak", value: summary?.questions_extracted, week: summary?.questions_week, unit: "soal", icon: <ListChecks className="size-6" />, tone: "text-[#c0393f] bg-[#fbe8e2]" },
-    { label: "Kosakata Ditambahkan", value: summary?.vocabulary_added, week: summary?.vocabulary_week, unit: "kata", icon: <span className="font-serif-jp text-[24px] leading-none">あ</span>, tone: "text-[#c0393f] bg-[#f9ece4]" },
-    { label: "Kanji Ditambahkan", value: summary?.kanji_added, week: summary?.kanji_week, unit: "kanji", icon: <span className="font-serif-jp text-[24px] leading-none">漢</span>, tone: "text-[#c0393f] bg-[#fbe6e6]" },
+    { label: "Total Dokumen", value: summary?.total_documents, week: summary?.documents_week, unit: "minggu ini", icon: <FileText className="size-6" />, tone: "text-[#bd252d]" },
+    { label: "Soal Diekstrak", value: summary?.questions_extracted, week: summary?.questions_week, unit: "soal", icon: <ListChecks className="size-6" />, tone: "text-[#bd252d]" },
+    { label: "Kosakata Ditambahkan", value: summary?.vocabulary_added, week: summary?.vocabulary_week, unit: "kata", icon: <span className="font-serif-jp text-[24px] leading-none">あ</span>, tone: "text-[#bd252d]" },
+    { label: "Kanji Ditambahkan", value: summary?.kanji_added, week: summary?.kanji_week, unit: "kanji", icon: <span className="font-serif-jp text-[24px] leading-none">漢</span>, tone: "text-[#bd252d]" },
   ];
   return (
     <div className="my-4 grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4" aria-label="Statistik import" data-testid="import-stats">
       {items.map((it) => (
         <article key={it.label} className="yuki-glass flex min-h-[92px] items-center gap-3 p-3 sm:min-h-[104px] sm:gap-4 sm:p-4">
-          <span className={cn("grid size-10 shrink-0 place-items-center rounded-[14px] bg-white shadow-sm sm:size-14 dark:bg-white/10", it.tone)}>
+          <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl bg-white/85 shadow-sm sm:size-14 dark:bg-white/10", it.tone)}>
             {it.icon}
           </span>
           <div className="min-w-0">
@@ -871,7 +871,7 @@ function HistoryTable({ docs, loading, full = false, ...p }: RowProps & { docs: 
   if (!docs || docs.length === 0) {
     return (
       <div className="yuki-soft rounded-[14px] px-4 py-8 text-center">
-        <FileText className="mx-auto mb-2 size-7 text-[#c0393f]" />
+        <FileText className="mx-auto mb-2 size-7 text-[#bd252d]" />
         <p className="font-semibold">Belum ada dokumen</p>
         <p className="text-muted-foreground text-[12.5px]">Upload dokumen belajar pertamamu di tab Import Dokumen.</p>
       </div>
@@ -929,10 +929,10 @@ function HistoryCard({ doc, full, folders, onMove, onProcess, onDelete, onOpenJo
       <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
         <span>{job ? job.candidates : 0} soal</span>
         <span>
-          <span className="font-serif-jp text-[#c0393f]">あ</span> {doc.vocabulary_added} kata
+          <span className="font-serif-jp text-[#bd252d]">あ</span> {doc.vocabulary_added} kata
         </span>
         <span>
-          <span className="font-serif-jp text-[#c0393f]">漢</span> {doc.kanji_added} kanji
+          <span className="font-serif-jp text-[#bd252d]">漢</span> {doc.kanji_added} kanji
         </span>
         {doc.questions_saved > 0 && <span className="text-muted-foreground">{doc.questions_saved} soal tersimpan</span>}
       </p>
@@ -1006,10 +1006,10 @@ function HistoryRow({ doc, full, folders, onMove, onProcess, onDelete, onOpenJob
             <FileText className="text-muted-foreground size-3.5" /> {job ? job.candidates : 0} soal
           </span>
           <span className="inline-flex items-center gap-1" title="Kosakata yang kamu simpan dari dokumen ini">
-            <span className="font-serif-jp text-[#c0393f]">あ</span> {doc.vocabulary_added} kata
+            <span className="font-serif-jp text-[#bd252d]">あ</span> {doc.vocabulary_added} kata
           </span>
           <span className="inline-flex items-center gap-1" title="Kanji yang kamu simpan dari dokumen ini">
-            <span className="font-serif-jp text-[#c0393f]">漢</span> {doc.kanji_added} kanji
+            <span className="font-serif-jp text-[#bd252d]">漢</span> {doc.kanji_added} kanji
           </span>
         </span>
       </td>
@@ -1076,7 +1076,7 @@ function IconAction({
   children: React.ReactNode;
 }) {
   const cls =
-    "text-muted-foreground grid size-8 place-items-center rounded-[8px] transition-colors hover:bg-[#f7e7e2] hover:text-[#b43c43] dark:hover:bg-white/10 [&_svg]:size-[17px]";
+    "text-muted-foreground grid size-8 place-items-center rounded-[8px] transition-colors hover:bg-[#f7e7e2] hover:text-[#bd252d] dark:hover:bg-white/10 [&_svg]:size-[17px]";
   return href ? (
     <a href={href} target={download ? undefined : "_blank"} rel="noopener noreferrer" aria-label={label} title={label} className={cls}>
       {children}
@@ -1110,7 +1110,7 @@ function ResultsPanel({
         <Skeleton className="h-24 w-full" />
       ) : withResults.length === 0 ? (
         <div className="yuki-soft rounded-[14px] px-4 py-8 text-center">
-          <Layers3 className="mx-auto mb-2 size-7 text-[#c0393f]" />
+          <Layers3 className="mx-auto mb-2 size-7 text-[#bd252d]" />
           <p className="font-semibold">Belum ada hasil ekstraksi</p>
           <p className="text-muted-foreground text-[12.5px]">Proses dokumen dari tab Import Dokumen untuk melihat hasilnya di sini.</p>
         </div>

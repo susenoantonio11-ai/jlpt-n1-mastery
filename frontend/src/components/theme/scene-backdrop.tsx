@@ -192,7 +192,7 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     imageClass: "bg-cover bg-[72%_center] lg:bg-center",
     overlayClass:
       "bg-[linear-gradient(180deg,rgb(255_246_240/0.5),rgb(255_246_240/0.3)_45%,rgb(255_246_240/0.42))] md:bg-[radial-gradient(ellipse_48%_36%_at_30%_14%,rgb(255_246_240/0.55),transparent_75%),linear-gradient(90deg,rgb(255_246_240/0.42)_0%,rgb(255_246_240/0.22)_45%,rgb(255_246_240/0.04)_78%,rgb(255_246_240/0)_100%)] dark:bg-[linear-gradient(90deg,rgb(24_17_20/0.86),rgb(24_17_20/0.62)),linear-gradient(180deg,rgb(24_17_20/0.1),rgb(24_17_20/0.42))]",
-    base: "bg-[#f6ebe6] dark:bg-[#18120f]",
+    base: "bg-[#fff7f0] dark:bg-[#181012]",
     particles: "snow",
     count: 46,
     leaves: 8,
