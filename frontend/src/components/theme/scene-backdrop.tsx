@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji";
 
 type ThemeConfig = {
   image: string;
@@ -196,6 +196,19 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     particles: "snow",
     count: 46,
     leaves: 8,
+  },
+  // Fuji momiji (Media Library): "Autumn Serenity Over Mount Fuji" dari antonio, gambar bersih.
+  // Permintaan antonio: background penuh dan diam, 40% atas pemandangan tajam, 60% bawah bagian
+  // berkabut alami dari gambar. Warna lain tetap mengikuti Kosakata & Kanji. Kabut ivory tipis di
+  // kiri atas hanya untuk keterbacaan judul, lalu memudar halus mulai 40% tinggi layar.
+  "media-fuji": {
+    image: "/themes/media-fuji-momiji-background.webp",
+    imageClass: "bg-cover bg-[64%_top] lg:bg-[center_top]",
+    overlayClass:
+      "bg-[radial-gradient(ellipse_46%_26%_at_24%_27%,rgb(255_247_240/0.88),rgb(255_247_240/0.55)_50%,rgb(255_247_240/0)_80%),linear-gradient(180deg,rgb(255_247_240/0)_0%,rgb(255_247_240/0.04)_38%,rgb(255_247_240/0.3)_52%,rgb(255_247_240/0.45)_100%)] dark:bg-[linear-gradient(180deg,rgb(24_15_18/0.5),rgb(24_15_18/0.72)_40%,rgb(24_15_18/0.86)_100%)]",
+    base: "bg-[#fff7f0] dark:bg-[#181012]",
+    particles: "leaves",
+    count: 16,
   },
 };
 
