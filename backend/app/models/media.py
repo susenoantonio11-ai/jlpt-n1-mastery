@@ -19,6 +19,12 @@ class MediaFolder(TimestampMixin, Base):
     parent_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("media_folders.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(sa.String(80), nullable=False)
     description: Mapped[str | None] = mapped_column(sa.String(255))
+    jlpt_level: Mapped[int | None] = mapped_column(
+        sa.SmallInteger, comment="Level JLPT folder (1-5) yang diisi user; NULL = campuran/belum diisi")
+
+    __table_args__ = (
+        sa.CheckConstraint("jlpt_level IS NULL OR jlpt_level BETWEEN 1 AND 5", name="media_folder_jlpt_level_range"),
+    )
 
 
 class MediaAsset(TimestampMixin, Base):

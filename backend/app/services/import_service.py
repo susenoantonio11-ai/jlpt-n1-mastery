@@ -52,6 +52,9 @@ AI_NOTICE = {
     "mock": "Mode uji: AI tiruan, tidak ada data yang dikirim keluar.",
 }
 
+# Di bawah ambang ini kategori soal hasil import masuk "Perlu diklasifikasikan" sampai user menyimpannya
+CLASSIFY_CONFIDENCE = 0.75
+
 
 def _err(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status, detail={"code": code, "message": message})
@@ -616,6 +619,8 @@ def approve(db: Session, user: User, ids: list[uuid.UUID], tags: list[str]) -> A
         q = question_service.create_question(db, user, qin, source_type=SourceType.DOCUMENT, source_document_id=doc.id,
                                              source_page=c.page_number, answer_origin=origin)
         q.folder_id = doc.folder_id  # soal masuk ke folder yang sama dengan dokumennya
+        # Kategori dari AI dengan keyakinan rendah dan belum disentuh user: tandai, jangan dianggap pasti
+        q.needs_classification = c.edited is None and c.confidence is not None and c.confidence < CLASSIFY_CONFIDENCE
         _attach_figure(db, user, q, c, doc)
         if data.explanation:
             # Penjelasan dari dokumen sumber (atau hasil edit user) disimpan dengan asal yang jujur

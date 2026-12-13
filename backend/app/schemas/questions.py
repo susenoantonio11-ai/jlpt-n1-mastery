@@ -153,6 +153,7 @@ class QuestionListItem(BaseModel):
     created_at: datetime
     has_audio: bool = False
     folder: FolderBrief | None = None
+    needs_classification: bool = False
 
 
 class QuestionListOut(BaseModel):
@@ -258,6 +259,41 @@ class FacetsOut(BaseModel):
     tags: list[TagOut]
     grammar: list[GrammarBrief]
     folders: list[FolderBrief] = []
+
+
+Section = Literal["mojigoi", "bunpou", "dokkai", "choukai"]
+
+
+class BankCategoryStat(BaseModel):
+    key: Section
+    total: int
+    answered: int
+
+
+class BankFolderStat(BaseModel):
+    id: uuid.UUID | None  # None = soal tanpa folder ("Belum dikelompokkan")
+    name: str
+    path: str
+    parent_id: uuid.UUID | None
+    jlpt_level: int | None = None
+    question_count: int
+    answered_count: int
+    bookmarked_count: int
+    sections: list[BankCategoryStat]
+    category_counts: dict[str, int]
+    unclassified_count: int = 0
+    created_at: datetime | None
+    updated_at: datetime | None
+
+
+class BankSummaryOut(BaseModel):
+    folders: list[BankFolderStat]
+    unfiled: BankFolderStat
+    total_folders: int
+    total_questions: int
+    answered_questions: int
+    bookmarked_questions: int
+    needs_classification: int
 
 
 SortKey = Literal["newest", "oldest", "difficulty_asc", "difficulty_desc", "code", "weakest"]

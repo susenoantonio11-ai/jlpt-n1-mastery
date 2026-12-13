@@ -43,6 +43,7 @@ export const questionListItemSchema = z.object({
   created_at: z.string(),
   has_audio: z.boolean().optional(),
   folder: folderBrief.nullable().optional(),
+  needs_classification: z.boolean().default(false),
 });
 export type QuestionListItem = z.infer<typeof questionListItemSchema>;
 
@@ -203,3 +204,44 @@ export const QUESTION_TYPES: { value: string; label: string; category?: string }
 ];
 
 export type GeneratedField = "reading" | "translation_id" | "explanation";
+
+// ---- Question Bank berbasis folder (GET /questions/bank-summary)
+export const SECTIONS = ["mojigoi", "bunpou", "dokkai", "choukai"] as const;
+export type Section = (typeof SECTIONS)[number];
+
+export const SECTION_INFO: Record<Section, { ja: string; name: string; sub: string }> = {
+  mojigoi: { ja: "文字・語彙", name: "Moji-goi", sub: "Kanji & Kosakata" },
+  bunpou: { ja: "文法", name: "Bunpou", sub: "Tata Bahasa / Grammar" },
+  dokkai: { ja: "読解", name: "Dokkai", sub: "Pemahaman Bacaan" },
+  choukai: { ja: "聴解", name: "Choukai", sub: "Pemahaman Pendengaran" },
+};
+
+const bankSectionSchema = z.object({ key: z.enum(SECTIONS), total: z.number(), answered: z.number() });
+
+export const bankFolderSchema = z.object({
+  id: z.string().nullable(),
+  name: z.string(),
+  path: z.string(),
+  parent_id: z.string().nullable(),
+  jlpt_level: z.number().nullable().default(null),
+  question_count: z.number(),
+  answered_count: z.number(),
+  bookmarked_count: z.number(),
+  sections: z.array(bankSectionSchema),
+  category_counts: z.record(z.string(), z.number()),
+  unclassified_count: z.number().default(0),
+  created_at: z.string().nullable(),
+  updated_at: z.string().nullable(),
+});
+export type BankFolder = z.infer<typeof bankFolderSchema>;
+
+export const bankSummarySchema = z.object({
+  folders: z.array(bankFolderSchema),
+  unfiled: bankFolderSchema,
+  total_folders: z.number(),
+  total_questions: z.number(),
+  answered_questions: z.number(),
+  bookmarked_questions: z.number(),
+  needs_classification: z.number(),
+});
+export type BankSummary = z.infer<typeof bankSummarySchema>;

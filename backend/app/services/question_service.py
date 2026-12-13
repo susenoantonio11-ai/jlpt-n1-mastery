@@ -21,9 +21,19 @@ from app.models.enums import (
 )
 from app.schemas.questions import (
     AttemptOut, FacetsOut, FolderBrief, GrammarBrief, MediaRef, NoteIn, NoteOut, QuestionDetail, QuestionHistory, QuestionIn,
-    QuestionListItem, QuestionListOut, RevisionOut, SortKey, SourceDocBrief, TagOut, VerificationIn,
+    BankCategoryStat, BankFolderStat, BankSummaryOut, QuestionListItem, QuestionListOut, RevisionOut, Section,
+    SortKey, SourceDocBrief, TagOut, VerificationIn,
 )
 from app.services import audit
+
+# Bagian ujian JLPT. Moji-goi (文字・語彙) mencakup kanji dan kosakata sebagai satu bagian.
+SECTION_CATEGORIES: dict[str, tuple[Category, ...]] = {
+    "mojigoi": (Category.KANJI, Category.VOCABULARY),
+    "bunpou": (Category.GRAMMAR,),
+    "dokkai": (Category.READING,),
+    "choukai": (Category.LISTENING,),
+}
+CATEGORY_SECTION = {c: sec for sec, cats in SECTION_CATEGORIES.items() for c in cats}
 
 # Pengayaan teks sederhana yang bisa diisi langsung lewat form builder
 TEXT_FIELDS = {
@@ -99,7 +109,8 @@ def list_questions(
     folder_id: uuid.UUID | None = None,
     verification: VerificationStatus | None = None, answer_origin: AnswerOrigin | None = None,
     ownership: str | None = None, unanswered: bool = False, sort: SortKey = "newest", page: int = 1,
-    page_size: int = 20,
+    page_size: int = 20, section: Section | None = None, unfiled: bool = False,
+    needs_classification: bool = False,
 ) -> QuestionListOut:
     stmt = _base_query(user)
     if q:
@@ -121,6 +132,10 @@ def list_questions(
         ))
     if category:
         stmt = stmt.where(Question.category == category)
+    if section:
+        stmt = stmt.where(Question.category.in_(SECTION_CATEGORIES[section]), Question.needs_classification.is_(False))
+    if needs_classification:
+        stmt = stmt.where(Question.needs_classification.is_(True))
     if grammar_id:
         stmt = stmt.where(exists().where(question_grammar.c.question_id == Question.id,
                                          question_grammar.c.grammar_id == grammar_id))
@@ -130,6 +145,8 @@ def list_questions(
         stmt = stmt.where(Question.source_document_id == source_document_id)
     if folder_id:
         stmt = stmt.where(Question.folder_id == folder_id)
+    elif unfiled:
+        stmt = stmt.where(Question.folder_id.is_(None))
     if tag:
         stmt = stmt.where(exists().where(question_tags.c.question_id == Question.id, question_tags.c.tag_id == Tag.id,
                                          Tag.owner_id == user.id, func.lower(Tag.name) == tag.strip().lower()))
@@ -182,7 +199,7 @@ def list_questions(
             is_own=q.owner_id == user.id, is_bookmarked=q.id in bm, has_note=q.id in noted,
             grammar=[GrammarBrief.model_validate(g) for g in q.grammar_patterns], tags=tags.get(q.id, []),
             attempts=int(attempts), correct=int(correct), created_at=q.created_at, has_audio=q.audio_asset_id is not None,
-            folder=_folder_brief(q, fnames),
+            folder=_folder_brief(q, fnames), needs_classification=q.needs_classification,
         )
         for q, attempts, correct in rows
     ]
@@ -408,6 +425,7 @@ def update_question(db: Session, user: User, qid: uuid.UUID, data: QuestionIn) -
         origin = ContentOrigin(data.generated_fields[field]) if field in data.generated_fields else ContentOrigin.USER
         set_text_explanation(db, user, q, kind, getattr(data, field), origin=origin)
     set_tags(db, user, q, data.tags)
+    q.needs_classification = False  # user sudah menyimpan kategori secara sadar
     q.updated_at = datetime.now(UTC)
     add_revision(db, user, q, data.change_note or "Diubah")
     audit.record(db, "question.updated", user.id, "question", str(q.id))
@@ -544,4 +562,81 @@ def facets(db: Session, user: User) -> FacetsOut:
         documents=[SourceDocBrief(id=i, filename=f) for i, f in docs],
         tags=[TagOut(id=i, name=n, question_count=c) for i, n, c in tag_rows],
         grammar=[GrammarBrief.model_validate(g) for g in grammar],
+    )
+
+
+def bank_summary(db: Session, user: User) -> BankSummaryOut:
+    """Ringkasan Question Bank per folder (media_folders) dan per bagian ujian, dari data asli.
+
+    Progres = soal yang pernah dijawab user minimal sekali. Soal tanpa folder (termasuk soal
+    contoh sistem) dikumpulkan sebagai "Belum dikelompokkan" (folder_id None).
+    """
+    vis = visible_clause(user.id)
+    answered = exists().where(UserAnswer.question_id == Question.id, UserAnswer.user_id == user.id)
+    marked = exists().where(Bookmark.question_id == Question.id, Bookmark.user_id == user.id)
+    rows = db.execute(
+        select(Question.folder_id, Question.category, Question.needs_classification.label("nc"),
+               func.count().label("total"),
+               func.sum(case((answered, 1), else_=0)).label("answered"),
+               func.sum(case((marked, 1), else_=0)).label("bookmarked"),
+               func.max(Question.updated_at).label("updated"))
+        .where(vis).group_by(Question.folder_id, Question.category, Question.needs_classification)).all()
+
+    def empty() -> dict:
+        return {"total": 0, "answered": 0, "bookmarked": 0, "updated": None, "unclassified": 0,
+                "sections": {k: [0, 0] for k in SECTION_CATEGORIES}, "by_cat": {}}
+
+    agg: dict[uuid.UUID | None, dict] = {}
+    for r in rows:
+        a = agg.setdefault(r.folder_id, empty())
+        total, ans, bm = int(r.total), int(r.answered or 0), int(r.bookmarked or 0)
+        a["total"] += total
+        a["answered"] += ans
+        a["bookmarked"] += bm
+        if r.updated and (a["updated"] is None or r.updated > a["updated"]):
+            a["updated"] = r.updated
+        sec = CATEGORY_SECTION.get(Category(r.category))
+        if r.nc:
+            a["unclassified"] += total
+        elif sec:
+            a["sections"][sec][0] += total
+            a["sections"][sec][1] += ans
+        a["by_cat"][str(Category(r.category).value)] = total
+
+    def stat(a: dict) -> dict:
+        return {
+            "question_count": a["total"], "answered_count": a["answered"], "bookmarked_count": a["bookmarked"],
+            "sections": [BankCategoryStat(key=k, total=v[0], answered=v[1]) for k, v in a["sections"].items()],
+            "category_counts": a["by_cat"], "unclassified_count": a["unclassified"],
+        }
+
+    folders = list(db.scalars(select(MediaFolder).where(MediaFolder.owner_id == user.id)))
+    by_id = {f.id: f for f in folders}
+
+    def path(f: MediaFolder) -> str:
+        names, cur, n = [], f, 0
+        while cur is not None and n <= 8:
+            names.insert(0, cur.name)
+            cur, n = by_id.get(cur.parent_id) if cur.parent_id else None, n + 1
+        return " / ".join(names)
+
+    out = []
+    for f in folders:
+        a = agg.get(f.id, empty())
+        upd = max([d for d in (f.updated_at, a["updated"]) if d is not None], default=f.created_at)
+        out.append(BankFolderStat(id=f.id, name=f.name, path=path(f), parent_id=f.parent_id,
+                                  jlpt_level=f.jlpt_level, created_at=f.created_at,
+                                  updated_at=upd, **stat(a)))
+    out.sort(key=lambda o: o.updated_at, reverse=True)
+    u = agg.get(None, empty())
+    unfiled = BankFolderStat(id=None, name="Belum dikelompokkan", path="Belum dikelompokkan", parent_id=None,
+                             jlpt_level=None, created_at=None, updated_at=u["updated"], **stat(u))
+    totals = [a for a in agg.values()]
+    return BankSummaryOut(
+        folders=out, unfiled=unfiled,
+        total_folders=len(folders),
+        total_questions=sum(a["total"] for a in totals),
+        answered_questions=sum(a["answered"] for a in totals),
+        bookmarked_questions=sum(a["bookmarked"] for a in totals),
+        needs_classification=sum(a["unclassified"] for a in totals),
     )

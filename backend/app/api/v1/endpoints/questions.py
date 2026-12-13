@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query, Response, status
 from app.api.deps import CurrentUser, DbSession
 from app.models.enums import AnswerOrigin, Category, VerificationStatus
 from app.schemas.questions import (
-    FacetsOut, NoteIn, NoteOut, QuestionDetail, QuestionHistory, QuestionIn, QuestionListOut, SortKey,
+    BankSummaryOut, FacetsOut, NoteIn, NoteOut, QuestionDetail, QuestionHistory, QuestionIn, QuestionListOut, Section, SortKey,
     VerificationIn,
 )
 from app.services import question_service as svc
@@ -32,11 +32,20 @@ def list_questions(
     sort: SortKey = "newest",
     page: int = Query(default=1, ge=1, le=10_000),
     page_size: int = Query(default=20, ge=1, le=100),
+    section: Section | None = None,
+    unfiled: bool = False,
+    needs_classification: bool = False,
 ):
     return svc.list_questions(db, user, q=q, category=category, grammar_id=grammar_id, difficulty=difficulty,
                               source_document_id=source_document_id, folder_id=folder_id, tag=tag, bookmarked=bookmarked,
                               verification=verification, answer_origin=answer_origin, ownership=ownership,
-                              unanswered=unanswered, sort=sort, page=page, page_size=page_size)
+                              unanswered=unanswered, sort=sort, page=page, page_size=page_size,
+                              section=section, unfiled=unfiled, needs_classification=needs_classification)
+
+
+@router.get("/bank-summary", response_model=BankSummaryOut)
+def bank_summary(user: CurrentUser, db: DbSession):
+    return svc.bank_summary(db, user)
 
 
 @router.get("/facets", response_model=FacetsOut)

@@ -17,7 +17,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival";
 
 type ThemeConfig = {
   image: string;
@@ -101,6 +101,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#8d6047] dark:bg-[#1a1412]",
     particles: "leaves",
     count: 24,
+  },
+  // Festival Kyoto (Question Bank): jalan festival dengan lentera, pagoda, dan pejalan ber-yukata.
+  // Sementara dibuat dari mockup antonio (sidebar dipotong, area UI yang ikut tergambar diubah jadi
+  // kabut). Ganti file ini saat versi bersih tersedia, posisi dan lapisan tidak perlu diubah.
+  "kyoto-festival": {
+    image: "/themes/kyoto-festival-background.webp",
+    imageClass: "bg-cover bg-[86%_center] md:bg-center",
+    overlayClass:
+      "bg-[linear-gradient(90deg,rgb(255_246_240/0.34),rgb(255_246_240/0.12)_60%,rgb(255_246_240/0)),linear-gradient(180deg,rgb(255_246_240/0.04),rgb(255_246_240/0.22))] dark:bg-[linear-gradient(90deg,rgb(24_17_19/0.8),rgb(24_17_19/0.64)),linear-gradient(180deg,rgb(24_17_19/0.1),rgb(24_17_19/0.42))]",
+    base: "bg-[#f5e3dc] dark:bg-[#1a1315]",
+    particles: "leaves",
+    count: 22,
   },
 };
 

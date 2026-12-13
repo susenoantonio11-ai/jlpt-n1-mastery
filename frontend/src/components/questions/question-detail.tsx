@@ -166,7 +166,7 @@ export function QuestionDetailView() {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Button variant="ghost" size="sm" asChild>
-          <Link href={q.folder ? `/questions?folder_id=${q.folder.id}` : "/questions"}>
+          <Link href={q.folder ? `/questions?folder=${q.folder.id}` : "/questions"}>
             <ArrowLeft /> Question Bank
           </Link>
         </Button>

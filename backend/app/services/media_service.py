@@ -102,7 +102,8 @@ def _folder_out(db: Session, folders: list[MediaFolder]) -> list[FolderOut]:
         Question.folder_id.in_(ids), Question.deleted_at.is_(None)).group_by(Question.folder_id)).all())
     return [FolderOut(id=f.id, parent_id=f.parent_id, name=f.name, description=f.description,
                       asset_count=assets.get(f.id, 0), folder_count=subs.get(f.id, 0),
-                      document_count=docs.get(f.id, 0), question_count=qs.get(f.id, 0), created_at=f.created_at)
+                      document_count=docs.get(f.id, 0), question_count=qs.get(f.id, 0), created_at=f.created_at,
+                      jlpt_level=f.jlpt_level)
             for f in folders]
 
 
@@ -141,7 +142,8 @@ def create_folder(db: Session, user: User, body: FolderIn) -> MediaFolder:
         MediaFolder.parent_id.is_(None) if body.parent_id is None else MediaFolder.parent_id == body.parent_id))
     if dup:
         raise _err(409, "folder_exists", "Sudah ada folder dengan nama itu di sini")
-    f = MediaFolder(owner_id=user.id, parent_id=body.parent_id, name=body.name, description=body.description)
+    f = MediaFolder(owner_id=user.id, parent_id=body.parent_id, name=body.name, description=body.description,
+                    jlpt_level=body.jlpt_level)
     db.add(f)
     db.flush()
     return f
@@ -153,6 +155,8 @@ def patch_folder(db: Session, user: User, folder_id: uuid.UUID, body: FolderPatc
         f.name = body.name.strip()
     if body.description is not None:
         f.description = body.description.strip() or None
+    if "jlpt_level" in body.model_fields_set:
+        f.jlpt_level = body.jlpt_level
     db.flush()
     return f
 

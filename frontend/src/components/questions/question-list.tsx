@@ -40,6 +40,8 @@ import {
   type QuestionListItem,
 } from "@/lib/question-schemas";
 import { CATEGORIES } from "@/lib/schemas";
+import { SECTION_INFO, type Section } from "@/lib/question-schemas";
+import { UNFILED } from "./folder-browser";
 import { AnswerOriginBadge, CategoryBadge, DifficultyDots, VerificationBadge } from "./badges";
 
 const PAGE_SIZE = 20;
@@ -82,11 +84,21 @@ export function QuestionList() {
     [params, pathname, router],
   );
 
+  // Lingkup dari tampilan folder: ?folder=<id|none>&section=<bagian> atau &nc=1 (perlu diklasifikasikan)
+  const folderScope = params.get("folder");
+  const section = params.get("section") as Section | null;
+  const ncScope = params.get("nc") === "1";
   const query = useMemo(() => {
     const q = new URLSearchParams(params.toString());
+    q.delete("view");
+    q.delete("folder");
+    q.delete("nc");
+    if (folderScope === UNFILED) q.set("unfiled", "true");
+    else if (folderScope) q.set("folder_id", folderScope);
+    if (ncScope) q.set("needs_classification", "true");
     q.set("page_size", String(PAGE_SIZE));
     return q.toString();
-  }, [params]);
+  }, [params, folderScope, ncScope]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,9 +144,18 @@ export function QuestionList() {
 
   return (
     <>
+      <ScopeHeader folder={folderScope} section={section} nc={ncScope} facets={facets} />
       <PageHeader
-        title="Question Bank"
-        description="Semua soal kamu dan soal contoh sistem. Cari, saring, bookmark, lalu latihan."
+        title={
+          section ? `${SECTION_INFO[section].ja} (${SECTION_INFO[section].name})` : ncScope ? "Perlu diklasifikasikan" : folderScope ? "Semua soal di folder" : "Semua soal"
+        }
+        description={
+          section
+            ? SECTION_INFO[section].sub
+            : ncScope
+              ? "Kategori soal ini dari AI dengan keyakinan rendah. Buka soalnya, periksa kategori, lalu simpan."
+              : "Semua soal kamu dan soal contoh sistem. Cari, saring, bookmark, lalu latihan."
+        }
         actions={
           <>
             <Button variant="outline" asChild>
@@ -177,11 +198,11 @@ export function QuestionList() {
         </div>
       </div>
 
-      <div className="mb-4 flex flex-wrap gap-1.5">
+      <div className={`mb-4 flex flex-wrap gap-1.5 ${section && section !== "mojigoi" ? "hidden" : ""}`}>
         <Button size="sm" variant={params.get("category") ? "ghost" : "secondary"} onClick={() => setParams({ category: null })}>
           Semua
         </Button>
-        {CATEGORIES.map((c) => (
+        {(section === "mojigoi" ? (["kanji", "vocabulary"] as const) : CATEGORIES).map((c) => (
           <Button key={c} size="sm" variant={params.get("category") === c ? "secondary" : "ghost"} onClick={() => setParams({ category: c })}>
             <span lang="ja">{CATEGORY_LABEL[c].ja}</span>
             <span className="hidden sm:inline">{CATEGORY_LABEL[c].id}</span>
@@ -235,7 +256,15 @@ export function QuestionList() {
             <EmptyMedia variant="icon">
               <Library />
             </EmptyMedia>
-            <EmptyTitle>{params.size ? "Tidak ada soal yang cocok" : "Bank soal masih kosong"}</EmptyTitle>
+            <EmptyTitle>
+              {activeFilters.length || params.get("q")
+                ? "Tidak ada soal yang cocok"
+                : section
+                  ? `Belum ada soal ${SECTION_INFO[section].ja} di sini`
+                  : params.size
+                    ? "Belum ada soal di sini"
+                    : "Bank soal masih kosong"}
+            </EmptyTitle>
             <EmptyDescription>
               {params.size ? "Coba ubah kata kunci atau hapus beberapa filter." : "Tambahkan soal secara manual atau import dari dokumen PDF, Word, PowerPoint, atau foto."}
             </EmptyDescription>
@@ -300,6 +329,7 @@ function QuestionRow({ q, onBookmark }: { q: QuestionListItem; onBookmark: () =>
               {!q.is_own && <Badge variant="outline">Contoh sistem</Badge>}
               {q.verification_status !== "verified" && <VerificationBadge status={q.verification_status} />}
               {(q.answer_origin === "ai_suggested" || q.answer_origin === "unknown") && <AnswerOriginBadge origin={q.answer_origin} />}
+              {q.needs_classification && <Badge variant="outline" className="border-[#d69e2e]/60 text-[#9a6412]">Perlu diklasifikasikan</Badge>}
             </div>
             <Link href={`/questions/${q.id}`} className="block rounded-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               <p lang="ja" className="line-clamp-2 text-base">
@@ -409,4 +439,27 @@ function filterLabel(key: string, value: string, facets: Facets | null): string 
     default:
       return value;
   }
+}
+
+function ScopeHeader({ folder, section, nc, facets }: { folder: string | null; section: Section | null; nc: boolean; facets: Facets | null }) {
+  const folderName = folder === UNFILED ? "Belum dikelompokkan" : folder ? (facets?.folders.find((f) => f.id === folder)?.name ?? "Folder") : null;
+  return (
+    <nav aria-label="Breadcrumb" className="bg-card mb-3 inline-flex max-w-full flex-wrap items-center gap-1 rounded-full border px-3 py-1 text-sm">
+      <Link href="/questions" className="text-primary font-medium hover:underline">
+        Question Bank
+      </Link>
+      {folderName && (
+        <>
+          <ChevronRight className="text-muted-foreground size-3.5" aria-hidden />
+          <Link href={`/questions?folder=${folder}`} className="max-w-48 truncate hover:underline">
+            {folderName}
+          </Link>
+        </>
+      )}
+      <ChevronRight className="text-muted-foreground size-3.5" aria-hidden />
+      <span aria-current="page" className="font-medium">
+        {section ? <span lang="ja">{SECTION_INFO[section].ja}</span> : nc ? "Perlu diklasifikasikan" : "Semua soal"}
+      </span>
+    </nav>
+  );
 }

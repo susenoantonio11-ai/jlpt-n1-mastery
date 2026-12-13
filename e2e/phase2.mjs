@@ -21,7 +21,7 @@ await page.fill("#password", "DemoPass123!");
 await page.click("button[type=submit]");
 await page.waitForURL("**/dashboard");
 
-await page.goto(`${B}/questions`);
+await page.goto(`${B}/questions?view=all`);
 await page.waitForSelector("text=/\\d+ soal/");
 step("list: " + (await page.locator("text=/\\d+ soal/").first().textContent()));
 await page.screenshot({ path: `${out}/p2-01-list.png`, fullPage: true });
@@ -98,7 +98,7 @@ step("soal sistem tanpa tombol edit: " + ((await page.locator("a:has-text('Edit'
 
 // Mobile
 await page.setViewportSize({ width: 390, height: 844 });
-await page.goto(`${B}/questions`);
+await page.goto(`${B}/questions?view=all`);
 await page.waitForSelector("text=/\\d+ soal/");
 await page.screenshot({ path: `${out}/p2-04-mobile.png`, fullPage: true });
 
