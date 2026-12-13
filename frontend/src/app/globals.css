@@ -767,9 +767,12 @@
   --muted: #f0e5e9;
   --accent: #fbe6eb;
   --accent-foreground: #8f1d27;
-  /* Seri chart: biru navy lembut vs sakura tua. Beda terang-gelap jelas, tetap terbaca tanpa warna. */
-  --series-correct: #34507e;
-  --series-incorrect: #f0a3b5;
+  /* Seri chart palet momiji: merah daun momiji (benar) dan emas daun ginkgo (salah).
+     Beda terang-gelap cukup jelas agar tetap terbaca tanpa warna, tapi tidak kontras keras. */
+  --series-correct: #b8473f;
+  --series-correct-soft: #d9776a;
+  --series-incorrect: #e2b77e;
+  --series-incorrect-soft: #f0d3a6;
   color: var(--foreground);
 }
 .dark .manabi-dash {
@@ -783,8 +786,10 @@
   --accent-foreground: #f6c3cc;
   --primary: #e0475a;
   --ring: #e0475a;
-  --series-correct: #9db4e0;
-  --series-incorrect: #f4b7c5;
+  --series-correct: #e07a6e;
+  --series-correct-soft: #b8564b;
+  --series-incorrect: #e9c48f;
+  --series-incorrect-soft: #b9935f;
 }
 .manabi-glass [data-slot="card"] {
   position: relative;
@@ -837,7 +842,10 @@ body:has(.manabi-glass) .manabi-topbar-menu {
   box-shadow: 0 12px 34px rgb(0 0 0 / 0.22);
 }
 .manabi-dash [data-slot="progress"] [data-slot="progress-indicator"] {
-  background: linear-gradient(90deg, var(--primary), #e78c9a);
+  background: linear-gradient(90deg, var(--series-correct), var(--series-correct-soft));
+}
+.manabi-dash .manabi-meter-fill {
+  background: linear-gradient(90deg, var(--series-correct), var(--series-correct-soft));
 }
 .font-serif-jp {
   font-family: var(--font-serif-jp), "Hiragino Mincho ProN", "Yu Mincho", serif;
