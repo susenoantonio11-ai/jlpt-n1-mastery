@@ -18,6 +18,8 @@ class SessionFilters(BaseModel):
     source_document_id: uuid.UUID | None = None
     # Soal yang kuncinya masih saran AI (belum diverifikasi) hanya ikut bila diminta
     include_unverified_keys: bool = False
+    # Level JLPT diambil dari level folder soal (media_folders.jlpt_level). Soal di folder tanpa level tidak ikut.
+    level: int | None = Field(default=None, ge=1, le=5)
 
 
 class PracticeCreate(BaseModel):
@@ -25,6 +27,12 @@ class PracticeCreate(BaseModel):
     count: int = Field(default=10, ge=1, le=100)
     time_limit_minutes: int | None = Field(default=None, ge=1, le=240)
     filters: SessionFilters = Field(default_factory=SessionFilters)
+    # Pemilihan soal adaptif dari riwayat jawaban (bukan acak). Berbasis aturan, tidak memanggil LLM.
+    recommend: bool = False
+
+
+class PracticeCountOut(BaseModel):
+    matching: int
 
 
 class MockCreate(BaseModel):
@@ -182,3 +190,5 @@ class AvailabilityOut(BaseModel):
     wrong: int
     bookmarked: int
     unverified_keys: int
+    by_level: dict[str, int] = Field(default_factory=dict)  # "1".."5" dari level folder
+    unleveled: int = 0  # soal di folder tanpa level atau tanpa folder

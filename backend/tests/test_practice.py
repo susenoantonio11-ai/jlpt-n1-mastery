@@ -253,3 +253,35 @@ def test_session_isolation(client):
     register(client, email="b@example.com")
     assert client.get(f"{P}/sessions/{s['id']}").status_code == 404
     assert client.get(f"{P}/sessions").json() == []
+
+
+def test_practice_level_filter_count_and_recommend(client):
+    register(client)
+    n1 = _folder(client, "N1 bank", level=1)
+    n3 = _folder(client, "N3 bank", level=3)
+    _make(client, 3, "grammar", folder_id=n1)
+    _make(client, 2, "kanji", folder_id=n3)
+    loose = _make(client, 2, "vocabulary")  # tanpa folder: tidak punya level
+    a = client.get(f"{P}/availability").json()
+    assert a["by_level"] == {"1": 3, "3": 2} and a["unleveled"] == 2 and a["total"] == 7
+
+    def count(**kw):
+        body = {"mode": kw.pop("mode", "learning"), "count": 10, "filters": kw}
+        r = client.post(f"{P}/count", json=body)
+        assert r.status_code == 200, r.text
+        return r.json()["matching"]
+
+    assert count() == 7 and count(level=1) == 3 and count(level=3) == 2 and count(level=2) == 0
+    assert count(level=1, categories=["kanji"]) == 0 and count(difficulty=[3]) == 7 and count(mode="review") == 0
+
+    r = client.post(f"{P}/sessions", json={"mode": "random", "count": 10, "filters": {"level": 1}})
+    assert r.status_code == 201 and r.json()["total_questions"] == 3
+    assert client.post(f"{P}/sessions", json={"mode": "random", "filters": {"level": 2}}).status_code == 422
+
+    # Jawab salah satu soal tanpa level, lalu rekomendasi harus menaruhnya paling depan
+    s = client.post(f"{P}/sessions", json={"mode": "learning", "count": 10, "filters": {"categories": ["vocabulary"]}}).json()
+    item = next(i for i in s["items"] if i["question_id"] == loose[0])
+    r = client.post(f"{P}/sessions/{s['id']}/answers", json={"question_id": loose[0], "option_id": _opt(item, 4)})
+    assert r.status_code == 200, r.text
+    rec = client.post(f"{P}/sessions", json={"mode": "random", "count": 1, "recommend": True}).json()
+    assert rec["items"][0]["question_id"] == loose[0] and "rekomendasi" in rec["title"]
