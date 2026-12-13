@@ -53,38 +53,3 @@ export const analyticsSchema = z.object({
   min_answers_for_insights: z.number(),
 });
 export type Analytics = z.infer<typeof analyticsSchema>;
-
-export const planItemSchema = z.object({
-  id: z.string(),
-  scheduled_for: z.string(),
-  kind: z.string(),
-  title: z.string(),
-  target_count: z.number().nullable(),
-  progress: z.number(),
-  done: z.boolean(),
-  manual_done: z.boolean(),
-  href: z.string(),
-});
-export type PlanItem = z.infer<typeof planItemSchema>;
-
-export const plannerSchema = z.object({
-  today: z.string(),
-  srs_due: z.number(),
-  items: z.array(planItemSchema),
-  plan: z
-    .object({
-      id: z.string(),
-      title: z.string(),
-      starts_on: z.string(),
-      ends_on: z.string().nullable(),
-      weekly_schedule: z.record(z.string(), z.unknown()),
-      created_at: z.string(),
-      days_to_exam: z.number().nullable(),
-      total_items: z.number(),
-      done_items: z.number(),
-      past_items: z.number(),
-      past_done: z.number(),
-    })
-    .nullable(),
-});
-export type Planner = z.infer<typeof plannerSchema>;

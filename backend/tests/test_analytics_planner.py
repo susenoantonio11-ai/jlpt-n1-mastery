@@ -112,3 +112,51 @@ def test_planner_item_isolation(client):
     register(client, email="other@example.com")
     assert client.patch(f"/api/v1/planner/items/{item['id']}", json={"completed": True}).status_code == 404
     assert client.delete(f"/api/v1/planner/plans/{p['plan']['id']}").status_code == 404
+
+
+def test_planner_preview_times_settings_and_ics(client):
+    register(client)
+    today = _today()
+    body = {"exam_date": (today + timedelta(days=40)).isoformat(), "study_days": [0, 1, 2, 3, 4, 5, 6],
+            "jlpt_level": 3, "start_time": "07:30", "session_minutes": 30, "break_minutes": 5,
+            "focus": ["vocabulary", "listening"], "reminder_minutes": 10}
+    # Draf tidak menyimpan apa pun
+    pv = client.post("/api/v1/planner/preview", json=body)
+    assert pv.status_code == 200, pv.text
+    d = pv.json()
+    assert d["method"] == "rule_based" and d["title"].startswith("Menuju JLPT N3")
+    assert set(d["weights"]) == {"vocabulary", "listening"}
+    assert client.get("/api/v1/planner").json()["plan"] is None
+    first_day = [i for i in d["items"] if i["scheduled_for"] == today.isoformat()]
+    assert first_day[0]["kind"] == "review" and first_day[0]["start_at"].startswith(f"{today.isoformat()}T07:30")
+    assert first_day[1]["start_at"][11:16] == "08:05"  # 30 menit + jeda 5
+    assert all(not (a["end_at"] > b["start_at"]) for a, b in zip(first_day, first_day[1:]))  # tidak tumpang tindih
+    assert client.post("/api/v1/planner/preview", json={**body, "start_time": "25:00"}).status_code == 422
+
+    r = client.post("/api/v1/planner/plans", json=body).json()
+    plan = r["plan"]
+    assert plan["weekly_schedule"]["jlpt_level"] == 3 and len(r["today_items"]) >= 2
+    s = r["summary"]
+    assert s["sessions_done"] == 0 and s["week_total"] >= 2 and len(s["accuracy"]) == 5
+    assert {k["kind"] for k in s["by_kind"]} >= {"review"}
+
+    # Ubah jam mulai: semua sesi bergeser tanpa membuat ulang tugas
+    assert client.patch(f"/api/v1/planner/plans/{plan['id']}", json={"start_time": "20:00", "session_minutes": 60}).status_code == 204
+    r2 = client.get("/api/v1/planner").json()
+    assert r2["today_items"][0]["start_at"][11:16] == "20:00" and r2["today_items"][0]["minutes"] == 60
+    assert r2["plan"]["total_items"] == plan["total_items"]
+
+    ics = client.get("/api/v1/planner/calendar.ics")
+    assert ics.status_code == 200 and ics.headers["content-type"].startswith("text/calendar")
+    text = ics.text
+    assert text.startswith("BEGIN:VCALENDAR\r\n") and text.endswith("END:VCALENDAR\r\n")
+    assert text.count("BEGIN:VEVENT") == text.count("BEGIN:VALARM") >= 2 and "TRIGGER:-PT10M" in text
+    assert all(len(ln.encode()) <= 75 for ln in text.split("\r\n"))
+    uid = f"UID:{r2['today_items'][0]['id']}@manabi-study-planner"
+    assert uid in text and client.get("/api/v1/planner/calendar.ics").text.count(uid) == 1
+
+    # Isolasi antar user
+    client.post("/api/v1/auth/logout")
+    register(client, email="other2@example.com")
+    assert client.patch(f"/api/v1/planner/plans/{plan['id']}", json={"start_time": "06:00"}).status_code == 404
+    assert client.get("/api/v1/planner/calendar.ics").status_code == 404

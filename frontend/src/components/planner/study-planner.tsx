@@ -1,30 +1,34 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 import {
+  BarChart3,
+  Bell,
+  CalendarCheck,
+  CalendarDays,
   CalendarPlus,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Circle,
+  Clock,
+  Download,
+  Flame,
+  Home,
+  ListChecks,
   Loader2,
-  Play,
   RotateCcw,
+  Settings,
+  Sparkles,
+  Target,
   Trash2,
+  XCircle,
 } from "lucide-react";
-import { PageHeader } from "@/components/layout/page-header";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import { BrushLine, VkOrnaments } from "@/components/cards/vk-dashboard";
+import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -35,320 +39,225 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import {
-  plannerSchema,
   type PlanItem,
   type Planner,
-} from "@/lib/analytics-schemas";
-import { CATEGORY_LABEL, PLAN_KIND_LABEL } from "@/lib/labels";
-import type { Category } from "@/lib/schemas";
+  fmtDate,
+  fmtMinutes,
+  kindStyle,
+  plannerSchema,
+  weekStartOf,
+} from "@/lib/planner-schemas";
 import { cn } from "@/lib/utils";
+import { AgendaList, type CalView, CalendarToolbar, MonthGrid, WeekGrid, rangeFor } from "./planner-calendar";
+import { PlanGenerator, pill } from "./planner-generator";
 
-const DAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
-const CATS: Category[] = ["kanji", "vocabulary", "grammar", "reading"];
-const dayFmt = new Intl.DateTimeFormat("id-ID", {
-  weekday: "long",
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
-const iso = (d: Date) => d.toISOString().slice(0, 10);
-const addDays = (s: string, n: number) => {
-  const d = new Date(`${s}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return iso(d);
+const TABS = [
+  { id: "beranda", label: "Beranda", icon: Home },
+  { id: "rencana", label: "Rencana Belajar", icon: ListChecks },
+  { id: "kalender", label: "Kalender", icon: CalendarDays },
+  { id: "buat", label: "Buat Jadwal", icon: Sparkles },
+  { id: "progress", label: "Progress", icon: BarChart3 },
+  { id: "integrasi", label: "Integrasi Kalender", icon: CalendarCheck },
+  { id: "pengaturan", label: "Pengaturan", icon: Settings },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+const CAT_LABEL: Record<string, string> = {
+  kanji: "Kanji",
+  vocabulary: "Kosakata",
+  grammar: "Tata bahasa",
+  reading: "Membaca",
+  listening: "Mendengar",
 };
+const DOW = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+const ICS_URL = "/api/v1/planner/calendar.ics";
 
 export function StudyPlanner() {
-  const [p, setP] = useState<Planner | null>(null);
-  const [start, setStart] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const tab = (TABS.find((t) => t.id === params.get("tab"))?.id ?? "beranda") as Tab;
+  const [base, setBase] = useState<Planner | null>(null);
+  const [cal, setCal] = useState<Planner | null>(null);
+  const [view, setView] = useState<CalView>("week");
+  const [anchor, setAnchor] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const load = useCallback((s: string | null) => {
-    api(`/planner?days=7${s ? `&start=${s}` : ""}`, plannerSchema)
-      .then(setP)
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Gagal memuat planner"),
-      );
-  }, []);
+  const setTab = (t: Tab) => {
+    const q = new URLSearchParams(params.toString());
+    if (t === "beranda") q.delete("tab");
+    else q.set("tab", t);
+    router.replace(`${pathname}${q.size ? `?${q}` : ""}`, { scroll: false });
+  };
 
+  // Data dasar: 42 hari mulai Senin minggu ini (agenda, minggu ini, daftar rencana awal)
+  const load = useCallback(() => {
+    api("/planner?days=7", plannerSchema)
+      .then((p) => setBase(p))
+      .catch((e) => toast.error(e instanceof Error ? e.message : "Gagal memuat Study Planner"));
+  }, []);
+  useEffect(load, [load]);
+
+  const today = base?.today ?? null;
+  const a = anchor ?? today;
+  const loadCal = useCallback(() => {
+    if (!a) return;
+    const r = rangeFor(view, a);
+    api(`/planner?start=${r.start}&days=${r.days}`, plannerSchema)
+      .then(setCal)
+      .catch((e) => toast.error(e instanceof Error ? e.message : "Gagal memuat kalender"));
+  }, [a, view]);
   useEffect(() => {
-    load(start);
-  }, [start, load]);
+    if (tab === "kalender") loadCal();
+  }, [tab, loadCal]);
 
   async function toggle(item: PlanItem) {
     try {
-      await api(`/planner/items/${item.id}`, null, {
-        method: "PATCH",
-        body: { completed: !item.manual_done },
-      });
-      load(start);
+      await api(`/planner/items/${item.id}`, null, { method: "PATCH", body: { completed: !item.manual_done } });
+      load();
+      if (tab === "kalender") loadCal();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
     }
   }
 
   async function remove() {
-    if (!p?.plan) return;
+    if (!base?.plan) return;
     try {
-      await api(`/planner/plans/${p.plan.id}`, null, { method: "DELETE" });
+      await api(`/planner/plans/${base.plan.id}`, null, { method: "DELETE" });
       setConfirmDelete(false);
-      setStart(null);
-      load(null);
+      load();
       toast.success("Rencana dihapus");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal menghapus");
     }
   }
 
-  if (!p) return <Skeleton className="h-96 w-full" />;
-
-  const weekStart =
-    start ??
-    addDays(p.today, -((new Date(`${p.today}T00:00:00Z`).getUTCDay() + 6) % 7));
-  const byDay = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).map(
-    (d) => ({ date: d, items: p.items.filter((x) => x.scheduled_for === d) }),
-  );
-  const plan = p.plan;
+  const p = base;
+  const plan = p?.plan ?? null;
 
   return (
-    <div>
-      <PageHeader
-        title="Study Planner"
-        description="Rencana harian menuju tanggal ujian. Progres dihitung otomatis dari jawabanmu."
-        actions={
-          <Button
-            onClick={() => setCreating(true)}
-            variant={plan ? "outline" : "default"}
-          >
-            <CalendarPlus /> {plan ? "Buat ulang rencana" : "Buat rencana"}
-          </Button>
-        }
-      />
+    <div className="manabi-glass manabi-omatsuri manabi-planner relative">
+      <SceneBackdrop theme="oshogatsu" />
+      <VkOrnaments />
 
-      {p.srs_due > 0 && (
-        <Alert className="mb-4">
-          <RotateCcw className="size-4" />
-          <AlertTitle>{p.srs_due} soal jatuh tempo review</AlertTitle>
-          <AlertDescription>
-            <Link href="/practice?mode=review" className="underline">
-              Mulai sesi review
-            </Link>{" "}
-            supaya jadwal SM-2 tetap efektif.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {!plan ? (
-        <Card>
-          <CardContent className="py-10 text-center">
-            <p className="font-medium">Belum ada rencana belajar</p>
-            <p className="text-muted-foreground mx-auto mt-1 max-w-md text-sm">
-              Masukkan tanggal ujian, hari belajar, dan target soal per hari.
-              Kategori yang akurasinya rendah otomatis mendapat porsi lebih
-              banyak.
+      {/* Hero tanpa kotak di batas 40% supaya kaligrafi 謹賀新年 dan pemandangan di atas tetap utuh */}
+      <header className="pt-[9.5rem] pb-5 sm:pt-[15rem] lg:pt-[calc((100vw-16rem)*0.31-2.25rem)]">
+        <div className="flex items-center gap-4">
+          <span aria-hidden className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[76px]">
+            <CalendarDays className="size-8 sm:size-9" strokeWidth={1.8} />
+          </span>
+          <div className="vk-hero-shadow min-w-0">
+            <h1 className="font-serif text-3xl leading-tight font-semibold whitespace-nowrap text-[#2a1a22] sm:text-[42px] dark:text-white">Study Planner</h1>
+            <p lang="ja" data-testid="planner-title-ja" className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]">
+              <span className="font-serif-jp text-lg tracking-[0.12em] whitespace-nowrap sm:text-xl">学習プランナー</span>
+              <BrushLine className="h-3 w-16 shrink-0 sm:w-32" />
             </p>
-            <Button className="mt-4" onClick={() => setCreating(true)}>
-              <CalendarPlus /> Buat rencana
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-4">
-          <Card>
-            <CardHeader className="flex flex-row items-start justify-between gap-3">
-              <div>
-                <CardTitle className="text-base">{plan.title}</CardTitle>
-                <CardDescription>
-                  {plan.days_to_exam !== null &&
-                    `${plan.days_to_exam} hari lagi menuju ujian · `}
-                  {typeof plan.weekly_schedule.daily_questions === "number" &&
-                    `${plan.weekly_schedule.daily_questions} soal per hari`}
-                </CardDescription>
-              </div>
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label="Hapus rencana"
-                onClick={() => setConfirmDelete(true)}
-              >
-                <Trash2 />
-              </Button>
-            </CardHeader>
-            <CardContent className="grid gap-4 text-sm sm:grid-cols-2">
-              <div>
-                <p className="text-muted-foreground text-xs">
-                  Kepatuhan jadwal sampai kemarin
-                </p>
-                <p className="text-lg font-semibold tabular-nums">
-                  {plan.past_items
-                    ? `${Math.round((plan.past_done / plan.past_items) * 100)}%`
-                    : "Belum ada"}{" "}
-                  <span className="text-muted-foreground text-sm font-normal">
-                    ({plan.past_done}/{plan.past_items} tugas)
-                  </span>
-                </p>
-              </div>
-              <div>
-                <p className="text-muted-foreground text-xs">Seluruh rencana</p>
-                <Progress
-                  value={
-                    plan.total_items
-                      ? (plan.done_items / plan.total_items) * 100
-                      : 0
-                  }
-                  className="mt-2"
-                />
-                <p className="text-muted-foreground mt-1 text-xs">
-                  {plan.done_items} dari {plan.total_items} tugas selesai
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <div className="flex items-center justify-between">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setStart(addDays(weekStart, -7))}
-            >
-              <ChevronLeft /> Minggu lalu
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setStart(null)}>
-              Minggu ini
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setStart(addDays(weekStart, 7))}
-            >
-              Minggu depan <ChevronRight />
-            </Button>
           </div>
-
-          <div
-            className="grid gap-3 md:grid-cols-2 xl:grid-cols-4"
-            data-testid="planner-week"
-          >
-            {byDay.map(({ date, items }) => (
-              <Card
-                key={date}
-                className={cn(
-                  date === p.today && "border-primary ring-primary ring-1",
-                )}
-              >
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm">
-                    {dayFmt.format(new Date(`${date}T00:00:00Z`))}
-                    {date === p.today && (
-                      <Badge className="ml-2">Hari ini</Badge>
-                    )}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {items.length === 0 ? (
-                    <p className="text-muted-foreground text-xs">
-                      {date < plan.starts_on
-                        ? "Sebelum rencana dimulai"
-                        : plan.ends_on && date >= plan.ends_on
-                          ? "Hari ujian atau sesudahnya"
-                          : "Hari libur"}
-                    </p>
-                  ) : (
-                    items.map((it) => (
-                      <div
-                        key={it.id}
-                        className={cn(
-                          "rounded-md border p-2 text-sm",
-                          it.done && "bg-muted/50",
-                        )}
-                      >
-                        <div className="flex items-start gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void toggle(it)}
-                            aria-label={
-                              it.manual_done
-                                ? `Batalkan centang ${it.title}`
-                                : `Tandai selesai ${it.title}`
-                            }
-                            className="mt-0.5"
-                          >
-                            {it.done ? (
-                              <CheckCircle2 className="size-4 text-emerald-600" />
-                            ) : (
-                              <Circle className="text-muted-foreground size-4" />
-                            )}
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <p
-                              className={cn(
-                                "font-medium",
-                                it.done && "text-muted-foreground line-through",
-                              )}
-                            >
-                              {it.title}
-                            </p>
-                            <p className="text-muted-foreground text-xs">
-                              {PLAN_KIND_LABEL[it.kind] ?? it.kind}
-                              {it.target_count !== null &&
-                                ` · ${Math.min(it.progress, it.target_count)}/${it.target_count}`}
-                            </p>
-                          </div>
-                          {!it.done && date <= p.today && (
-                            <Button
-                              asChild
-                              size="icon"
-                              variant="ghost"
-                              className="size-7"
-                              aria-label={`Mulai ${it.title}`}
-                            >
-                              <Link href={it.href}>
-                                <Play />
-                              </Link>
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-          <p className="text-muted-foreground text-xs">
-            Tugas latihan dianggap selesai saat jumlah jawaban di kategori itu
-            pada hari yang sama mencapai target. Review dihitung dari sesi mode
-            review, mock dari mock exam yang dikumpulkan. Kamu juga bisa
-            mencentang manual.
-          </p>
         </div>
-      )}
+        <p className="vk-hero-shadow mt-3 max-w-2xl text-sm font-medium text-[#3a2a30] dark:text-white/85">
+          Rencana belajar menuju tanggal ujian JLPT. Jadwal disusun dari target, waktu luang, dan akurasimu, lalu progres dihitung otomatis dari jawaban.
+        </p>
+      </header>
 
-      {creating && (
-        <CreatePlanDialog
-          today={p.today}
-          onClose={() => setCreating(false)}
-          onCreated={(np) => {
-            setCreating(false);
-            setStart(null);
-            setP(np);
-          }}
-        />
+      <nav aria-label="Menu Study Planner" className="mb-4 flex gap-2 overflow-x-auto pb-1" role="tablist">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            data-testid={`tab-${t.id}`}
+            className={cn(
+              "flex h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold shadow-sm transition-colors",
+              tab === t.id ? "vk-red border-transparent text-white" : "bg-white/90 text-[#5a3a40] hover:bg-white dark:bg-white/10 dark:text-white/85",
+            )}
+          >
+            <t.icon className="size-4" /> {t.label}
+          </button>
+        ))}
+      </nav>
+
+      {!p ? (
+        <Skeleton className="h-96 w-full rounded-3xl" />
+      ) : (
+        <>
+          {p.srs_due > 0 && (tab === "beranda" || tab === "rencana") && (
+            <div className="mb-4 flex items-center gap-3 rounded-2xl border bg-white/85 p-3 text-sm dark:bg-white/5">
+              <RotateCcw className="size-5 shrink-0 text-[#bd252d]" />
+              <span className="flex-1">
+                <b>{p.srs_due} soal</b> jatuh tempo review SM-2.
+              </span>
+              <Button asChild size="sm" variant="outline" className="h-8 rounded-full">
+                <Link href="/practice?mode=review">Mulai review</Link>
+              </Button>
+            </div>
+          )}
+
+          {!plan && tab !== "buat" && tab !== "integrasi" ? (
+            <EmptyPlan onCreate={() => setTab("buat")} />
+          ) : tab === "beranda" && plan ? (
+            <Beranda p={p} onToggle={toggle} goTab={setTab} />
+          ) : tab === "rencana" && plan ? (
+            <PlanList p={p} onToggle={toggle} onDelete={() => setConfirmDelete(true)} />
+          ) : tab === "kalender" ? (
+            <Card className="rounded-3xl">
+              <CardContent className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <SectionTitle icon={<CalendarDays />} title="Kalender Belajar" />
+                  <CalendarToolbar view={view} anchor={a!} today={p.today} onView={setView} onAnchor={setAnchor} />
+                </div>
+                {!cal ? (
+                  <Skeleton className="h-80 w-full" />
+                ) : view === "week" ? (
+                  <WeekGrid items={cal.items} start={weekStartOf(a!)} today={p.today} />
+                ) : view === "month" ? (
+                  <MonthGrid
+                    items={cal.items}
+                    start={rangeFor("month", a!).start}
+                    month={a!}
+                    today={p.today}
+                    onPick={(d) => {
+                      setAnchor(d);
+                      setView("day");
+                    }}
+                  />
+                ) : (
+                  <AgendaList items={cal.items} today={p.today} onToggle={toggle} empty="Tidak ada sesi di hari ini." />
+                )}
+                <Legend />
+              </CardContent>
+            </Card>
+          ) : tab === "buat" ? (
+            <PlanGenerator
+              data={p}
+              onSaved={(np) => {
+                setBase(np);
+                setTab("beranda");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+          ) : tab === "progress" && plan ? (
+            <ProgressTab p={p} />
+          ) : tab === "integrasi" ? (
+            <IntegrationTab hasPlan={!!plan} reminder={plan?.weekly_schedule.reminder_minutes ?? 15} />
+          ) : tab === "pengaturan" && plan ? (
+            <SettingsTab key={plan.id} p={p} onSaved={load} onDelete={() => setConfirmDelete(true)} />
+          ) : null}
+
+          <Stats p={p} />
+        </>
       )}
 
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Hapus rencana ini?</DialogTitle>
-            <DialogDescription>
-              Semua tugas di rencana ini ikut terhapus. Riwayat jawaban dan SRS
-              tidak terpengaruh.
-            </DialogDescription>
+            <DialogDescription>Semua sesi di rencana ini ikut terhapus. Riwayat jawaban dan SRS tidak terpengaruh.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmDelete(false)}>
@@ -364,159 +273,530 @@ export function StudyPlanner() {
   );
 }
 
-function CreatePlanDialog({
-  today,
-  onClose,
-  onCreated,
-}: {
-  today: string;
-  onClose: () => void;
-  onCreated: (p: Planner) => void;
-}) {
-  const [exam, setExam] = useState(addDays(today, 90));
-  const [days, setDays] = useState([0, 1, 2, 3, 4, 5]);
-  const [daily, setDaily] = useState(20);
-  const [focus, setFocus] = useState<Category[]>([]);
-  const [mockEvery, setMockEvery] = useState(1);
+/* ---------- Bagian kecil ---------- */
+
+function SectionTitle({ icon, title, sub }: { icon: ReactNode; title: string; sub?: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-[#bd252d] [&_svg]:size-5 dark:text-[#ff8f99]">{icon}</span>
+      <div>
+        <h2 className="font-serif text-lg leading-tight font-semibold">{title}</h2>
+        {sub && <p className="text-muted-foreground text-xs">{sub}</p>}
+      </div>
+    </div>
+  );
+}
+
+function Bar({ value, className }: { value: number; className?: string }) {
+  return (
+    <div className="h-2 overflow-hidden rounded-full bg-[#f1d6cb]/70 dark:bg-white/10">
+      <div className={cn("h-full rounded-full", className ?? "vk-red")} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+    </div>
+  );
+}
+
+function Legend() {
+  return (
+    <div className="flex flex-wrap gap-3 text-xs">
+      {["vocabulary", "kanji", "grammar", "reading", "listening", "review", "mock_exam"].map((k) => (
+        <span key={k} className="text-muted-foreground flex items-center gap-1.5">
+          <span className={cn("size-2.5 rounded-full", kindStyle(k).dot)} /> {kindStyle(k).label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+
+function EmptyPlan({ onCreate }: { onCreate: () => void }) {
+  return (
+    <Card className="rounded-3xl">
+      <CardContent className="py-10 text-center">
+        <span className="vk-red mx-auto grid size-14 place-items-center rounded-2xl text-white">
+          <CalendarPlus className="size-7" />
+        </span>
+        <p className="mt-3 font-serif text-lg font-semibold">Belum ada rencana belajar</p>
+        <p className="text-muted-foreground mx-auto mt-1 max-w-md text-sm">
+          Tentukan target JLPT, tanggal ujian, hari dan jam belajar. Kategori yang akurasinya rendah otomatis mendapat porsi lebih banyak.
+        </p>
+        <Button className="vk-red mt-4 h-10 rounded-full border-transparent px-5 font-semibold" onClick={onCreate} data-testid="empty-create">
+          <Sparkles /> Buat jadwal
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+/* ---------- Beranda ---------- */
+
+function Beranda({ p, onToggle, goTab }: { p: Planner; onToggle: (i: PlanItem) => void; goTab: (t: Tab) => void }) {
+  const plan = p.plan!;
+  const pr = plan.weekly_schedule;
+  const s = p.summary;
+  const todayDone = p.today_items.filter((i) => i.done).length;
+  const weekStart = weekStartOf(p.today);
+  return (
+    <div className="grid gap-4 lg:grid-cols-12">
+      <article className="vk-red relative overflow-hidden rounded-3xl p-5 text-white lg:col-span-4" data-testid="planner-target">
+        <p className="text-sm text-white/85">Target Saya</p>
+        <p className="font-serif text-4xl font-semibold">JLPT N{pr.jlpt_level}</p>
+        <p className="mt-3 text-sm text-white/85">Tanggal ujian</p>
+        <p className="text-lg font-semibold">{plan.ends_on ? fmtDate(plan.ends_on, { day: "numeric", month: "long", year: "numeric" }) : "-"}</p>
+        {plan.days_to_exam !== null && <p className="text-sm text-white/90">{plan.days_to_exam} hari lagi</p>}
+        <div className="mt-4 space-y-1 text-sm text-white/90">
+          <p>Hari belajar: {(pr.study_days ?? []).map((d) => DOW[d]).join(", ") || "-"}</p>
+          <p>
+            Mulai {pr.start_time} · {pr.session_minutes} menit per sesi
+          </p>
+          <p>Rencana dibuat {fmtDate(plan.starts_on, { day: "numeric", month: "short", year: "numeric" })}</p>
+        </div>
+        <span aria-hidden lang="ja" className="font-serif-jp absolute -right-2 -bottom-5 text-[96px] leading-none text-white/15">
+          試験
+        </span>
+      </article>
+
+      <Card className="rounded-3xl lg:col-span-4">
+        <CardContent className="space-y-3">
+          <SectionTitle icon={<Target />} title={`Progress Rencana N${pr.jlpt_level}`} sub="Sesi selesai dari seluruh rencana" />
+          <div className="flex items-end justify-between">
+            <p className="text-4xl font-bold tabular-nums" data-testid="plan-progress">
+              {pct(plan.done_items, plan.total_items)}%
+            </p>
+            <p className="text-muted-foreground text-xs">
+              {plan.done_items}/{plan.total_items} sesi
+            </p>
+          </div>
+          <Bar value={pct(plan.done_items, plan.total_items)} />
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+            {s.by_kind.map((k) => (
+              <div key={k.kind} className={cn("rounded-xl border px-1.5 py-1 text-center", kindStyle(k.kind).chip)}>
+                <p className="truncate text-[11px] font-semibold">{kindStyle(k.kind).label}</p>
+                <p className="text-sm font-bold tabular-nums">
+                  {k.done}/{k.total}
+                </p>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-3xl lg:col-span-4">
+        <CardContent className="space-y-3">
+          <SectionTitle icon={<CalendarCheck />} title="Agenda Hari Ini" sub={fmtDate(p.today, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} />
+          {p.today_items.length > 0 && (
+            <div>
+              <p className="mb-1 text-xs font-semibold">
+                {todayDone} dari {p.today_items.length} sesi ({pct(todayDone, p.today_items.length)}%)
+              </p>
+              <Bar value={pct(todayDone, p.today_items.length)} className="bg-emerald-500" />
+            </div>
+          )}
+          <AgendaList items={p.today_items} today={p.today} onToggle={onToggle} empty="Hari ini bukan hari belajar. Istirahat juga bagian dari rencana." />
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-3xl lg:col-span-8">
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SectionTitle icon={<CalendarDays />} title="Kalender Minggu Ini" />
+            <Button variant="outline" size="sm" className="h-8 rounded-full bg-white/80" onClick={() => goTab("kalender")}>
+              Buka kalender
+            </Button>
+          </div>
+          <WeekGrid items={p.items} start={weekStart} today={p.today} compact />
+          <Legend />
+        </CardContent>
+      </Card>
+
+      <div className="space-y-4 lg:col-span-4">
+        <Card className="rounded-3xl">
+          <CardContent className="space-y-3">
+            <SectionTitle icon={<CalendarCheck />} title="Integrasi Kalender" />
+            <div className="flex items-center justify-between rounded-2xl border bg-white/75 p-2.5 text-sm dark:bg-white/5">
+              <span className="font-semibold">Google Calendar</span>
+              <span className="rounded-full border border-[#d3d6ec] bg-[#ecedf7] px-2 py-0.5 text-xs font-semibold text-[#3b4377]" data-testid="gcal-status">
+                Belum terhubung
+              </span>
+            </div>
+            <p className="text-muted-foreground text-xs">Sinkronisasi otomatis menyusul. Sekarang kamu bisa mengekspor jadwal ke file kalender lalu mengimpornya.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm" className="vk-red h-9 rounded-full border-transparent px-4 font-semibold">
+                <a href={ICS_URL} download data-testid="ics-download">
+                  <Download /> Unduh .ics
+                </a>
+              </Button>
+              <Button size="sm" variant="outline" className="h-9 rounded-full bg-white/80" onClick={() => goTab("integrasi")}>
+                Cara impor
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="rounded-3xl">
+          <CardContent className="space-y-2">
+            <SectionTitle icon={<Settings />} title="Preferensi Belajar" />
+            <div className="grid grid-cols-2 gap-2 text-sm">
+              <Pref label="Jam mulai" value={pr.start_time} />
+              <Pref label="Durasi sesi" value={`${pr.session_minutes} menit`} />
+              <Pref label="Jeda" value={`${pr.break_minutes} menit`} />
+              <Pref label="Intensitas" value={{ relaxed: "Santai", normal: "Normal", intensive: "Intensif" }[pr.intensity]} />
+            </div>
+            <Button variant="outline" size="sm" className="h-8 rounded-full bg-white/80" onClick={() => goTab("pengaturan")}>
+              Ubah preferensi
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function Pref({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border bg-white/75 px-2.5 py-1.5 dark:bg-white/5">
+      <p className="text-muted-foreground text-[11px]">{label}</p>
+      <p className="font-semibold tabular-nums">{value}</p>
+    </div>
+  );
+}
+
+/* ---------- Rencana Belajar ---------- */
+
+function PlanList({ p, onToggle, onDelete }: { p: Planner; onToggle: (i: PlanItem) => void; onDelete: () => void }) {
+  const plan = p.plan!;
+  const [all, setAll] = useState<PlanItem[] | null>(null);
+  const [showPast, setShowPast] = useState(false);
+  useEffect(() => {
+    api(`/planner?start=${plan.starts_on}&days=62`, plannerSchema)
+      .then((r) => setAll(r.items))
+      .catch(() => setAll([]));
+  }, [plan.starts_on, p]);
+  const items = (all ?? []).filter((i) => showPast || i.scheduled_for >= p.today);
+  const days = [...new Set(items.map((i) => i.scheduled_for))];
+  return (
+    <Card className="rounded-3xl">
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <SectionTitle
+            icon={<ListChecks />}
+            title={plan.title}
+            sub={`${fmtDate(plan.starts_on, { day: "numeric", month: "short" })} sampai ${plan.ends_on ? fmtDate(plan.ends_on, { day: "numeric", month: "short", year: "numeric" }) : "-"} · ${plan.total_items} sesi`}
+          />
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" className="h-8 rounded-full bg-white/80" onClick={() => setShowPast((v) => !v)}>
+              {showPast ? "Sembunyikan yang lewat" : "Tampilkan yang lewat"}
+            </Button>
+            <Button size="sm" variant="ghost" className="h-8 rounded-full" onClick={onDelete} aria-label="Hapus rencana">
+              <Trash2 />
+            </Button>
+          </div>
+        </div>
+        {!all ? (
+          <Skeleton className="h-60 w-full" />
+        ) : (
+          <div className="space-y-4" data-testid="plan-list">
+            {days.map((d) => (
+              <section key={d}>
+                <h3 className={cn("mb-1.5 text-sm font-semibold", d === p.today && "text-[#a3172a] dark:text-[#ffb3b9]")}>
+                  {fmtDate(d, { weekday: "long", day: "numeric", month: "long" })}
+                  {d === p.today && " · Hari ini"}
+                </h3>
+                <AgendaList items={items.filter((i) => i.scheduled_for === d)} today={p.today} onToggle={onToggle} empty="" />
+              </section>
+            ))}
+            <p className="text-muted-foreground text-xs">
+              Daftar menampilkan 62 hari pertama rencana. Sesi latihan dianggap selesai saat jumlah jawaban di kategori itu pada hari yang sama mencapai target. Review
+              dihitung dari sesi mode review, mock dari mock exam yang dikumpulkan. Kamu juga bisa mencentang manual.
+            </p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/* ---------- Progress ---------- */
+
+function ProgressTab({ p }: { p: Planner }) {
+  const plan = p.plan!;
+  const s = p.summary;
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card className="rounded-3xl">
+        <CardContent className="space-y-4">
+          <SectionTitle icon={<ListChecks />} title="Kepatuhan Jadwal" sub="Dari sesi yang sudah lewat (sampai kemarin)" />
+          <div className="flex items-end gap-3">
+            <p className="text-4xl font-bold tabular-nums">{plan.past_items ? `${pct(plan.past_done, plan.past_items)}%` : "-"}</p>
+            <p className="text-muted-foreground pb-1 text-sm">
+              {plan.past_done}/{plan.past_items} sesi
+            </p>
+          </div>
+          <ul className="space-y-3" data-testid="progress-by-kind">
+            {s.by_kind.map((k) => (
+              <li key={k.kind}>
+                <div className="mb-1 flex justify-between text-sm">
+                  <span className="font-semibold">{kindStyle(k.kind).label}</span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {k.done}/{k.total} selesai · {k.past ? `${pct(k.past_done, k.past)}% tepat waktu` : "belum ada yang lewat"}
+                  </span>
+                </div>
+                <Bar value={pct(k.done, k.total)} className={kindStyle(k.kind).bar} />
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+      <Card className="rounded-3xl">
+        <CardContent className="space-y-4">
+          <SectionTitle icon={<BarChart3 />} title="Akurasi per Kategori" sub="Dari semua jawabanmu, dipakai untuk membagi porsi jadwal" />
+          <ul className="space-y-3" data-testid="progress-accuracy">
+            {s.accuracy.map((c) => (
+              <li key={c.category}>
+                <div className="mb-1 flex justify-between text-sm">
+                  <span className="font-semibold">{CAT_LABEL[c.category] ?? c.category}</span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {c.accuracy_pct === null ? "Belum ada jawaban" : `${c.accuracy_pct}% dari ${c.answered} jawaban`}
+                  </span>
+                </div>
+                <Bar value={c.accuracy_pct ?? 0} className={kindStyle(c.category).bar} />
+              </li>
+            ))}
+          </ul>
+          <p className="text-muted-foreground text-xs">
+            Angka ini bukan prediksi lulus ujian. Untuk perkiraan kelulusan per bagian, gunakan Mock Examination.
+          </p>
+        </CardContent>
+      </Card>
+      <Card className="rounded-3xl lg:col-span-2">
+        <CardContent className="grid gap-3 sm:grid-cols-3">
+          <Pref label="Waktu belajar dari sesi selesai" value={fmtMinutes(s.minutes_done)} />
+          <Pref label="Minggu ini (selesai / rencana)" value={`${fmtMinutes(s.week_minutes_done)} / ${fmtMinutes(s.week_minutes_planned)}`} />
+          <Pref label="Streak terpanjang" value={`${s.streak_longest} hari`} />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/* ---------- Integrasi Kalender ---------- */
+
+function IntegrationTab({ hasPlan, reminder }: { hasPlan: boolean; reminder: number }) {
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card className="rounded-3xl">
+        <CardContent className="space-y-3">
+          <SectionTitle icon={<CalendarCheck />} title="Google Calendar" sub="Sinkronisasi otomatis dua arah" />
+          <div className="flex items-center justify-between rounded-2xl border bg-white/75 p-3 text-sm dark:bg-white/5">
+            <span className="font-semibold">Status</span>
+            <span className="rounded-full border border-[#d3d6ec] bg-[#ecedf7] px-2 py-0.5 text-xs font-semibold text-[#3b4377]">Belum terhubung</span>
+          </div>
+          <p className="text-sm">
+            Koneksi langsung ke Google Calendar belum aktif di MANABI. Fitur ini butuh OAuth client resmi dari Google Cloud milik pemilik aplikasi, jadi tombol
+            hubungkan baru akan muncul setelah itu disiapkan. MANABI tidak akan menampilkan status terhubung sebelum Google benar-benar mengonfirmasi izinmu.
+          </p>
+          <Button disabled className="h-10 rounded-full px-5" title="Belum tersedia">
+            Hubungkan Google (segera)
+          </Button>
+        </CardContent>
+      </Card>
+      <Card className="rounded-3xl">
+        <CardContent className="space-y-3">
+          <SectionTitle icon={<Download />} title="Ekspor ke Kalender (.ics)" sub="Berfungsi sekarang untuk semua aplikasi kalender" />
+          <p className="text-sm">
+            File berisi semua sesi rencana aktif mulai hari ini, lengkap dengan jam mulai dan selesai
+            {reminder ? `, plus pengingat ${reminder} menit sebelum sesi` : ""}.
+          </p>
+          {hasPlan ? (
+            <Button asChild className="vk-red h-10 rounded-full border-transparent px-5 font-semibold">
+              <a href={ICS_URL} download data-testid="ics-download-integrasi">
+                <Download /> Unduh manabi-study-planner.ics
+              </a>
+            </Button>
+          ) : (
+            <p className="text-muted-foreground text-sm">Buat rencana dulu supaya ada sesi untuk diekspor.</p>
+          )}
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>Buka Google Calendar di komputer, klik ikon roda gigi lalu Setelan.</li>
+            <li>Pilih Impor &amp; ekspor, lalu pilih file .ics tadi.</li>
+            <li>Pilih kalender tujuan (sebaiknya buat kalender khusus, misalnya &quot;MANABI&quot;) lalu klik Impor.</li>
+          </ol>
+          <p className="text-muted-foreground text-xs">
+            Catatan jujur: ini salinan sekali impor, bukan sinkron. Kalau jadwal berubah, unduh dan impor lagi. Google Calendar bisa saja mengabaikan
+            pengingat di file dan memakai notifikasi default kalendermu, jadi cek setelan notifikasi kalender tujuan.
+          </p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/* ---------- Pengaturan ---------- */
+
+function SettingsTab({ p, onSaved, onDelete }: { p: Planner; onSaved: () => void; onDelete: () => void }) {
+  const plan = p.plan!;
+  const pr = plan.weekly_schedule;
+  const [title, setTitle] = useState(plan.title);
+  const [level, setLevel] = useState(pr.jlpt_level);
+  const [startTime, setStartTime] = useState(pr.start_time);
+  const [session, setSession] = useState(pr.session_minutes);
+  const [brk, setBrk] = useState(pr.break_minutes);
+  const [reminder, setReminder] = useState(pr.reminder_minutes);
   const [busy, setBusy] = useState(false);
 
-  async function submit() {
+  async function save() {
     setBusy(true);
     try {
-      const r = await api("/planner/plans", plannerSchema, {
-        method: "POST",
-        body: {
-          exam_date: exam,
-          study_days: days,
-          daily_questions: daily,
-          focus,
-          mock_every_weeks: mockEvery,
-        },
+      await api(`/planner/plans/${plan.id}`, null, {
+        method: "PATCH",
+        body: { title, jlpt_level: level, start_time: startTime, session_minutes: session, break_minutes: brk, reminder_minutes: reminder },
       });
-      toast.success("Rencana dibuat");
-      onCreated(r);
+      toast.success("Preferensi disimpan, jam semua sesi ikut diperbarui");
+      onSaved();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal membuat rencana");
+      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+    } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Buat rencana belajar</DialogTitle>
-          <DialogDescription>
-            Rencana lama (bila ada) dinonaktifkan. Maksimal 16 minggu ke depan
-            dijadwalkan sekaligus.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="exam-date">Tanggal ujian</Label>
-            <Input
-              id="exam-date"
-              type="date"
-              min={addDays(today, 1)}
-              value={exam}
-              onChange={(e) => setExam(e.target.value)}
-            />
-            <p className="text-muted-foreground text-xs">
-              JLPT biasanya diadakan hari Minggu pertama Juli dan Desember. Cek
-              jadwal resmi di jlpt.jp.
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card className="rounded-3xl">
+        <CardContent className="space-y-3">
+          <SectionTitle icon={<Settings />} title="Preferensi Rencana" sub="Jam semua sesi dihitung ulang tanpa membuat ulang rencana" />
+          <div className="space-y-1.5">
+            <Label htmlFor="set-title" className="text-xs font-semibold">
+              Nama rencana
+            </Label>
+            <Input id="set-title" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SelectField id="set-level" label="Target JLPT" value={level} onChange={setLevel} options={[5, 4, 3, 2, 1].map((n) => [n, `N${n}`])} />
+            <div className="space-y-1.5">
+              <Label htmlFor="set-start" className="text-xs font-semibold">
+                Jam mulai
+              </Label>
+              <Input id="set-start" type="time" value={startTime} onChange={(e) => e.target.value && setStartTime(e.target.value)} />
+            </div>
+            <SelectField id="set-session" label="Durasi sesi" value={session} onChange={setSession} options={[15, 25, 30, 45, 60, 90, 120].map((n) => [n, `${n} menit`])} />
+            <SelectField id="set-break" label="Jeda antar sesi" value={brk} onChange={setBrk} options={[0, 5, 10, 15, 20, 30].map((n) => [n, `${n} menit`])} />
+          </div>
+          <p className="text-muted-foreground text-xs">Hari belajar, tanggal ujian, dan porsi materi diubah lewat Buat Jadwal karena mengubah susunan sesi.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button className="vk-red h-10 rounded-full border-transparent px-5 font-semibold" disabled={busy || !title.trim()} onClick={() => void save()} data-testid="settings-save">
+              {busy && <Loader2 className="animate-spin" />} Simpan preferensi
+            </Button>
+            <Button variant="outline" className={pill} onClick={onDelete}>
+              <Trash2 /> Hapus rencana
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+      <Card className="rounded-3xl">
+        <CardContent className="space-y-3">
+          <SectionTitle icon={<Bell />} title="Pengingat Belajar" />
+          <SelectField
+            id="set-reminder"
+            label="Pengingat di file kalender (.ics)"
+            value={reminder}
+            onChange={setReminder}
+            options={[[0, "Tanpa pengingat"], ...[5, 10, 15, 30, 60].map((n) => [n, `${n} menit sebelum sesi`] as [number, string])]}
+          />
+          <div className="rounded-2xl border border-[#eedcb8] bg-[#fbf3e4]/80 p-3 text-sm text-[#6b4a10] dark:bg-amber-500/10 dark:text-amber-200">
+            <p className="font-semibold">Notifikasi dari MANABI belum aktif</p>
+            <p className="mt-1 text-xs">
+              Pengingat harian, ringkasan mingguan, dan hitung mundur ujian lewat push browser atau email butuh penjadwal di server dan layanan email, yang belum
+              tersedia di MANABI. Supaya tidak memberi janji palsu, opsinya belum ditampilkan. Untuk sekarang, impor file .ics ke aplikasi kalendermu agar
+              mendapat pengingat sebelum sesi.
             </p>
           </div>
-          <div className="space-y-2">
-            <Label>Hari belajar</Label>
-            <div className="flex flex-wrap gap-1">
-              {DAYS.map((d, i) => (
-                <Button
-                  key={d}
-                  type="button"
-                  size="sm"
-                  variant={days.includes(i) ? "default" : "outline"}
-                  aria-pressed={days.includes(i)}
-                  onClick={() =>
-                    setDays(
-                      days.includes(i)
-                        ? days.filter((x) => x !== i)
-                        : [...days, i].sort(),
-                    )
-                  }
-                >
-                  {d}
-                </Button>
-              ))}
-            </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function SelectField({
+  id,
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+  options: [number, string][];
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-xs font-semibold">
+        {label}
+      </Label>
+      <NativeSelect id={id} value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {options.map(([v, l]) => (
+          <option key={v} value={v}>
+            {l}
+          </option>
+        ))}
+      </NativeSelect>
+    </div>
+  );
+}
+
+/* ---------- Statistik bawah (seperti Grammar Library) ---------- */
+
+function Stats({ p }: { p: Planner }) {
+  const s = p.summary;
+  const items: { label: string; value: string; icon: ReactNode; sub: string; progress?: number }[] = [
+    {
+      label: "Streak Belajar",
+      value: `${s.streak_current} hari`,
+      icon: <Flame className="size-6" strokeWidth={1.8} />,
+      sub: s.studied_today ? "Sudah belajar hari ini" : `Terpanjang ${s.streak_longest} hari`,
+    },
+    {
+      label: "Sesi Selesai",
+      value: String(s.sessions_done),
+      icon: <CheckCircle2 className="size-6" strokeWidth={1.8} />,
+      sub: `${fmtMinutes(s.minutes_done)} belajar terjadwal`,
+    },
+    {
+      label: "Sesi Terlewat",
+      value: String(s.sessions_missed),
+      icon: <XCircle className="size-6" strokeWidth={1.8} />,
+      sub: "Lewat dan belum dikerjakan",
+    },
+    {
+      label: "Target Minggu Ini",
+      value: `${s.week_done}/${s.week_total}`,
+      icon: <Clock className="size-6" strokeWidth={1.8} />,
+      sub: `${fmtMinutes(s.week_minutes_done)} dari ${fmtMinutes(s.week_minutes_planned)}`,
+      progress: pct(s.week_done, s.week_total),
+    },
+  ];
+  return (
+    <section aria-label="Ringkasan belajar" className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="planner-stats">
+      {items.map((it) => (
+        <article key={it.label} className="bg-card flex items-center gap-3 rounded-3xl border p-3 sm:gap-4 sm:p-4">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/85 text-[#bd252d] shadow-sm sm:size-14 dark:bg-white/10 dark:text-[#ffb3b9]">
+            {it.icon}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-muted-foreground text-xs sm:text-sm">{it.label}</p>
+            <p className="text-2xl leading-tight font-bold tabular-nums sm:text-[28px]" data-testid="planner-stat-value">
+              {it.value}
+            </p>
+            <p className="text-muted-foreground truncate text-[11px] sm:text-xs">{it.sub}</p>
+            {it.progress !== undefined && (
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#f1d6cb]/70 dark:bg-white/10">
+                <div className="vk-red h-full rounded-full" style={{ width: `${it.progress}%` }} />
+              </div>
+            )}
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="daily">Soal per hari</Label>
-              <Input
-                id="daily"
-                type="number"
-                min={5}
-                max={200}
-                value={daily}
-                onChange={(e) =>
-                  setDaily(
-                    Math.max(5, Math.min(200, Number(e.target.value) || 5)),
-                  )
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="mock-every">Mock exam tiap (minggu)</Label>
-              <Input
-                id="mock-every"
-                type="number"
-                min={1}
-                max={4}
-                value={mockEvery}
-                onChange={(e) =>
-                  setMockEvery(
-                    Math.max(1, Math.min(4, Number(e.target.value) || 1)),
-                  )
-                }
-              />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label>Fokus kategori (kosong berarti semua)</Label>
-            <div className="flex flex-wrap gap-1">
-              {CATS.map((c) => (
-                <Button
-                  key={c}
-                  type="button"
-                  size="sm"
-                  variant={focus.includes(c) ? "default" : "outline"}
-                  aria-pressed={focus.includes(c)}
-                  onClick={() =>
-                    setFocus(
-                      focus.includes(c)
-                        ? focus.filter((x) => x !== c)
-                        : [...focus, c],
-                    )
-                  }
-                >
-                  {CATEGORY_LABEL[c].id}
-                </Button>
-              ))}
-            </div>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Batal
-          </Button>
-          <Button
-            onClick={() => void submit()}
-            disabled={busy || days.length === 0}
-          >
-            {busy && <Loader2 className="animate-spin" />} Buat rencana
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </article>
+      ))}
+    </section>
   );
 }

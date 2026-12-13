@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu";
 
 type ThemeConfig = {
   image: string;
@@ -250,6 +250,22 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#fff7f0] dark:bg-[#181012]",
     particles: "leaves",
     count: 14,
+  },
+  // Oshogatsu (Study Planner): "oshogatsu-study-planner-background" dari antonio, gambar bersih (ema 謹賀新年,
+  // jam tengah malam, Fuji, torii, pagoda, kembang api). Aturan antonio: 40% atas pemandangan tajam tanpa panel,
+  // 60% bawah bagian blur bawaan gambar sebagai dasar konten. Warna lain ikut Kosakata & Kanji.
+  // Seperti kanji-shrine, di desktop gambar mulai setelah sidebar (left-64) dengan lebar penuh supaya ema dan
+  // kaligrafinya tidak tertutup sidebar. Bagian tajam gambar (55% tinggi gambar) jatuh di sekitar 40% layar.
+  // Judul halaman diletakkan tepat di bawahnya, di area blur.
+  oshogatsu: {
+    image: "/themes/oshogatsu-background.webp",
+    imageClass:
+      "bottom-auto h-[380px] bg-cover bg-[18%_top] [mask-image:linear-gradient(180deg,#000_70%,transparent)] sm:h-[500px] lg:left-64 lg:h-auto lg:aspect-[1672/941] lg:bg-[left_top] lg:[mask-image:linear-gradient(180deg,#000_72%,transparent)]",
+    overlayClass:
+      "bg-[linear-gradient(180deg,rgb(255_247_240/0)_0%,rgb(255_247_240/0)_32%,rgb(255_247_240/0.3)_48%,rgb(255_247_240/0.55)_100%)] dark:bg-[linear-gradient(180deg,rgb(24_15_18/0.3),rgb(24_15_18/0.62)_40%,rgb(24_15_18/0.84)_100%)]",
+    base: "bg-[#fff7f0] dark:bg-[#181012]",
+    particles: "snow",
+    count: 34,
   },
 };
 
