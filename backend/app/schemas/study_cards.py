@@ -59,6 +59,8 @@ class CardOut(BaseModel):
     difficulty: int | None = None
     tags: list[str] = Field(default_factory=list)
     context_count: int = 0
+    jlpt_level: int | None = None
+    jlpt_level_estimated: bool = False  # True bila level dari daftar perkiraan (bukan isian user)
 
 
 class CardList(BaseModel):
@@ -78,6 +80,9 @@ class CardStats(BaseModel):
     due_now: int
     new: int
     reviewed_today: int
+    vocabulary_week: int = 0
+    kanji_week: int = 0
+    due_next_24h: int = 0
 
 
 class ReviewIn(BaseModel):

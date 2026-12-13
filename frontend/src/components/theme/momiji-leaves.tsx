@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 // Daun momiji (maple) SVG orisinal. Posisi, ukuran, kecepatan, drift, warna dan opasitas dibuat
 // dengan generator deterministik (LCG), jadi markup server dan klien identik (tanpa hydration
 // mismatch) tapi tiap daun tetap berbeda.
-const LEAF_PATH =
+export const LEAF_PATH =
   "M50 4 C57 16 69 13 74 7 C76 20 88 22 96 20 C87 31 94 41 100 46 C86 48 82 59 87 69 C73 65 65 76 64 91 C55 82 45 82 36 96 C34 80 21 77 12 83 C17 69 9 60 0 57 C12 51 12 39 3 30 C18 32 25 23 24 10 C34 19 43 17 50 4 Z";
 const COLORS = ["#c93627", "#df542f", "#e77936", "#b92c2b", "#e8a13e", "#a92b2b"];
 const MAX = 26;

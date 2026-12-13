@@ -12,9 +12,9 @@ router = APIRouter(prefix="/cards", tags=["study-cards"])
 
 @router.get("", response_model=CardList)
 def list_cards(user: CurrentUser, db: DbSession, kind: StudyCardKind | None = None, q: str | None = Query(default=None, max_length=64),
-               source_question_id: uuid.UUID | None = None,
+               source_question_id: uuid.UUID | None = None, level: int | None = Query(default=None, ge=1, le=5),
                limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0)):
-    items, total = svc.list_cards(db, user, kind, q, limit, offset, source_question_id)
+    items, total = svc.list_cards(db, user, kind, q, limit, offset, source_question_id, level)
     return CardList(items=items, total=total)
 
 
@@ -25,8 +25,8 @@ def card_stats(user: CurrentUser, db: DbSession):
 
 @router.get("/review", response_model=list[CardOut])
 def review_queue(user: CurrentUser, db: DbSession, kind: StudyCardKind | None = None,
-                 limit: int = Query(default=20, ge=1, le=100)):
-    return svc.review_queue(db, user, kind, limit)
+                 limit: int = Query(default=20, ge=1, le=100), due_only: bool = False):
+    return svc.review_queue(db, user, kind, limit, due_only=due_only)
 
 
 @router.post("", response_model=CardOut, status_code=status.HTTP_201_CREATED)

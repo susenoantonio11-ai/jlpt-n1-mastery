@@ -11,12 +11,22 @@ import {
   Loader2,
   Pencil,
   Search,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
-import { PageHeader } from "@/components/layout/page-header";
+import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -41,6 +51,7 @@ import {
   type StudyCard,
 } from "@/lib/card-schemas";
 import { FlashcardReview } from "./flashcard-review";
+import { FeaturedKanji, FeaturedVocab, LevelPills, VkHero, VkOrnaments, VkShortcuts, VkStats } from "./vk-dashboard";
 
 const PAGE = 50;
 
@@ -109,14 +120,22 @@ const EMPTY: Draft = {
 export function StudyCards() {
   const params = useSearchParams();
   const [kind, setKind] = useState<"" | CardKind>("");
+  const [level, setLevel] = useState<number | null>(null);
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
+  const [version, setVersion] = useState(0);
   const [items, setItems] = useState<StudyCard[] | null>(null);
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<CardStats | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
-  const [reviewing, setReviewing] = useState(params.get("review") === "1");
+  const [reviewing, setReviewing] = useState<null | "all" | "due">(params.get("review") === "1" ? "all" : null);
+
+  // Pencarian berjalan otomatis 300 ms setelah berhenti mengetik
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
 
   const load = useCallback(
     async (append = false, offset = 0) => {
@@ -125,6 +144,7 @@ export function StudyCards() {
         offset: String(offset),
       });
       if (kind) sp.set("kind", kind);
+      if (level) sp.set("level", String(level));
       if (query) sp.set("q", query);
       try {
         const [list, st] = await Promise.all([
@@ -136,12 +156,13 @@ export function StudyCards() {
         );
         setTotal(list.total);
         setStats(st);
+        if (!append) setVersion((v) => v + 1);
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Gagal memuat kartu");
         setItems((prev) => prev ?? []);
       }
     },
-    [kind, query],
+    [kind, level, query],
   );
 
   useEffect(() => {
@@ -220,197 +241,237 @@ export function StudyCards() {
 
   if (reviewing) {
     return (
-      <FlashcardReview
-        kind={kind || null}
-        onExit={() => {
-          setReviewing(false);
-          void load();
-        }}
-      />
+      <div className="manabi-glass manabi-omatsuri relative pt-6">
+        <SceneBackdrop theme="omatsuri" />
+        <FlashcardReview
+          kind={kind || null}
+          dueOnly={reviewing === "due"}
+          onExit={() => {
+            setReviewing(null);
+            void load();
+          }}
+        />
+      </div>
     );
   }
 
   const toReview = (stats?.due_now ?? 0) + (stats?.new ?? 0);
+  const showAll = (k: "" | CardKind) => {
+    setKind(k);
+    document.getElementById("koleksi")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
-    <div>
-      <PageHeader
-        title="Kosakata & Kanji"
-        description="Buku hafalan pribadimu. Simpan kata dan kanji dari pembahasan AI di tiap soal, atau tambah sendiri, lalu hafalkan dengan flashcard berjadwal (SM-2)."
-        actions={
-          <>
-            <Button variant="outline" onClick={() => setDraft({ ...EMPTY })}>
+    <div className="manabi-glass manabi-omatsuri relative pb-6">
+      <SceneBackdrop theme="omatsuri" />
+      <VkOrnaments />
+      <div className="mx-auto max-w-[1360px] space-y-5">
+        <VkHero />
+        <VkStats stats={stats} />
+
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <LevelPills level={level} onChange={setLevel} />
+          <div className="flex flex-1 gap-2">
+            <label className="relative flex-1">
+              <span className="sr-only">Cari kata, bacaan, arti, atau kanji</span>
+              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2" />
+              <Input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Cari kata, bacaan, arti, atau kanji..."
+                className="bg-card h-11 rounded-full pl-10 shadow-sm"
+                data-testid="vk-search"
+              />
+            </label>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" className="bg-card size-11 rounded-xl" aria-label="Filter dan aksi">
+                  <SlidersHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuLabel>Jenis kartu</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={kind} onValueChange={(v) => setKind(v as "" | CardKind)}>
+                  <DropdownMenuRadioItem value="">Semua jenis</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="vocabulary">Kosakata</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="kanji">Kanji</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setDraft({ ...EMPTY })}>
+                  <BookmarkPlus /> Tambah kartu
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          <FeaturedVocab level={level} q={query} version={version} onAll={() => showAll("vocabulary")} />
+          <FeaturedKanji level={level} q={query} version={version} onAll={() => showAll("kanji")} />
+        </div>
+
+        <VkShortcuts
+          toReview={toReview}
+          dueNow={stats?.due_now ?? 0}
+          onFlashcard={() => (toReview ? setReviewing("all") : toast.message("Belum ada kartu untuk dihafal."))}
+          onSpaced={() =>
+            stats?.due_now ? setReviewing("due") : toast.message("Belum ada kartu yang jatuh tempo. Coba lagi nanti.")
+          }
+          onCollection={() => showAll("")}
+        />
+
+        <section id="koleksi" className="bg-card scroll-mt-20 rounded-3xl border p-4 sm:p-5">
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg font-bold text-[#a3172a] dark:text-[#ffb3b9]">Koleksi Saya</h2>
+              <p className="text-muted-foreground text-xs sm:text-sm">
+                {items === null ? "Memuat..." : `${total} kartu`}
+                {kind ? ` · ${CARD_KIND_LABEL[kind]}` : ""}
+                {level ? ` · N${level}` : ""}
+                {query ? ` · "${query}"` : ""}
+              </p>
+            </div>
+            <NativeSelect
+              value={kind}
+              onChange={(e) => setKind(e.target.value as "" | CardKind)}
+              aria-label="Jenis kartu"
+              className="bg-card w-36"
+            >
+              <option value="">Semua jenis</option>
+              <option value="vocabulary">Kosakata</option>
+              <option value="kanji">Kanji</option>
+            </NativeSelect>
+            <Button variant="outline" className="bg-card" onClick={() => setDraft({ ...EMPTY })}>
               <BookmarkPlus /> Tambah
             </Button>
-            <Button
-              onClick={() => setReviewing(true)}
-              disabled={toReview === 0}
-              data-testid="start-review"
-            >
+            <Button onClick={() => setReviewing("all")} disabled={toReview === 0} data-testid="start-review">
               <Layers /> Hafalkan ({toReview})
             </Button>
-          </>
-        }
-      />
+          </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Kosakata" value={stats?.vocabulary} />
-        <Stat label="Kanji" value={stats?.kanji} />
-        <Stat label="Jatuh tempo" value={stats?.due_now} />
-        <Stat label="Belum pernah dihafal" value={stats?.new} />
-      </div>
-
-      <form
-        className="mb-4 flex flex-col gap-2 sm:flex-row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setQuery(q.trim());
-        }}
-      >
-        <NativeSelect
-          value={kind}
-          onChange={(e) => setKind(e.target.value as "" | CardKind)}
-          aria-label="Jenis kartu"
-          className="sm:w-40"
-        >
-          <option value="">Semua jenis</option>
-          <option value="vocabulary">Kosakata</option>
-          <option value="kanji">Kanji</option>
-        </NativeSelect>
-        <Input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Cari kata, bacaan, atau arti"
-          className="flex-1"
-        />
-        <Button type="submit" variant="secondary">
-          <Search /> Cari
-        </Button>
-      </form>
-
-      {items === null ? (
-        <div className="space-y-2">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-16" />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        <Card>
-          <CardContent className="text-muted-foreground py-10 text-center text-sm">
-            {query || kind ? (
-              "Tidak ada kartu yang cocok."
-            ) : (
-              <>
-                Belum ada kartu. Buka soal di{" "}
-                <Link href="/questions" className="underline">
-                  Question Bank
-                </Link>
-                , tekan &quot;Jelaskan dengan AI&quot;, lalu tekan &quot;Simpan
-                semua&quot; di bagian kosakata dan kanji.
-              </>
-            )}
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          <p className="text-muted-foreground mb-2 text-xs">{total} kartu</p>
-          <ul className="divide-y rounded-md border" data-testid="card-list">
-            {items.map((c) => (
-              <li key={c.id} className="flex items-start gap-3 p-3">
-                <div className="w-28 shrink-0" lang="ja">
-                  {c.kind === "kanji" ? (
-                    <span className="text-3xl">{c.term}</span>
-                  ) : (
-                    <ruby className="text-lg font-medium">
-                      {c.term}
-                      <rt>{c.reading}</rt>
-                    </ruby>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1 space-y-1 text-sm">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="secondary">{CARD_KIND_LABEL[c.kind]}</Badge>
-                    <OriginBadge origin={c.origin} />
-                    {c.srs?.due_at && (
-                      <span className="text-muted-foreground text-xs">
-                        Review berikutnya{" "}
-                        {new Date(c.srs.due_at).toLocaleDateString("id-ID", {
-                          day: "numeric",
-                          month: "short",
-                        })}
-                      </span>
-                    )}
-                  </div>
-                  <p>{c.meaning_id}</p>
-                  <CardDetails card={c} />
-                  {c.note && (
-                    <p className="text-xs italic">Catatan: {c.note}</p>
-                  )}
-                  {c.source_question_id && (
-                    <Link
-                      href={`/questions/${c.source_question_id}`}
-                      className="text-muted-foreground text-xs underline"
-                    >
-                      Lihat soal asal
-                    </Link>
-                  )}
-                </div>
-                <div className="flex shrink-0 gap-1">
-                  {c.origin === "ai_generated" && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="size-8"
-                      onClick={() => void verify(c)}
-                      aria-label={`Tandai ${c.term} sudah dicek`}
-                      title="Tandai sudah dicek"
-                    >
-                      <CheckCircle2 />
-                    </Button>
-                  )}
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8"
-                    aria-label={`Ubah ${c.term}`}
-                    onClick={() =>
-                      setDraft({
-                        id: c.id,
-                        kind: c.kind,
-                        term: c.term,
-                        reading: c.reading,
-                        meaning_id: c.meaning_id,
-                        note: c.note ?? "",
-                      })
-                    }
-                  >
-                    <Pencil />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8"
-                    aria-label={`Hapus ${c.term}`}
-                    onClick={() => void remove(c)}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {items.length < total && (
-            <div className="mt-3 text-center">
-              <Button
-                variant="outline"
-                onClick={() => void load(true, items.length)}
-              >
-                Muat lagi
-              </Button>
+          {items === null ? (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-28 rounded-2xl" />
+              ))}
             </div>
+          ) : items.length === 0 ? (
+            <p className="text-muted-foreground py-8 text-center text-sm">
+              {query || kind || level ? (
+                "Tidak ada kartu yang cocok."
+              ) : (
+                <>
+                  Belum ada kartu. Buka soal di{" "}
+                  <Link href="/questions" className="underline">
+                    Question Bank
+                  </Link>
+                  , tekan &quot;Jelaskan dengan AI&quot;, lalu tekan &quot;Simpan semua&quot; di bagian kosakata dan kanji.
+                </>
+              )}
+            </p>
+          ) : (
+            <>
+              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="card-list">
+                {items.map((c) => (
+                  <li key={c.id} className="flex items-start gap-3 rounded-2xl border bg-white/75 p-3.5 dark:bg-white/5">
+                    <div className="w-20 shrink-0 text-center" lang="ja">
+                      {c.kind === "kanji" ? (
+                        <Link href={`/library/kanji/${encodeURIComponent(c.term)}`} className="font-serif-jp text-4xl hover:text-[#bd252d]">
+                          {c.term}
+                        </Link>
+                      ) : (
+                        <ruby className="font-jp text-lg font-semibold">
+                          {c.term}
+                          <rt>{c.reading}</rt>
+                        </ruby>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1 text-sm">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="secondary">{CARD_KIND_LABEL[c.kind]}</Badge>
+                        {c.jlpt_level && (
+                          <Badge
+                            variant="outline"
+                            className="border-[#f1c4bd] text-[#bd252d] dark:text-[#ffb3b9]"
+                            title={c.jlpt_level_estimated ? "Level perkiraan, bukan daftar resmi JLPT" : undefined}
+                          >
+                            N{c.jlpt_level}
+                          </Badge>
+                        )}
+                        <OriginBadge origin={c.origin} />
+                      </div>
+                      <p className="break-words">{c.meaning_id}</p>
+                      <CardDetails card={c} />
+                      {c.note && <p className="text-xs italic">Catatan: {c.note}</p>}
+                      <div className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
+                        {c.srs?.due_at && (
+                          <span>
+                            Review{" "}
+                            {new Date(c.srs.due_at).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}
+                          </span>
+                        )}
+                        {c.source_question_id && (
+                          <Link href={`/questions/${c.source_question_id}`} className="underline">
+                            Lihat soal asal
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 flex-col gap-0.5">
+                      {c.origin === "ai_generated" && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="size-8"
+                          onClick={() => void verify(c)}
+                          aria-label={`Tandai ${c.term} sudah dicek`}
+                          title="Tandai sudah dicek"
+                        >
+                          <CheckCircle2 />
+                        </Button>
+                      )}
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="size-8"
+                        aria-label={`Ubah ${c.term}`}
+                        onClick={() =>
+                          setDraft({
+                            id: c.id,
+                            kind: c.kind,
+                            term: c.term,
+                            reading: c.reading,
+                            meaning_id: c.meaning_id,
+                            note: c.note ?? "",
+                          })
+                        }
+                      >
+                        <Pencil />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="size-8"
+                        aria-label={`Hapus ${c.term}`}
+                        onClick={() => void remove(c)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {items.length < total && (
+                <div className="mt-4 text-center">
+                  <Button variant="outline" className="bg-card" onClick={() => void load(true, items.length)}>
+                    Muat lagi
+                  </Button>
+                </div>
+              )}
+            </>
           )}
-        </>
-      )}
+        </section>
+      </div>
 
       <Dialog open={draft !== null} onOpenChange={(o) => !o && setDraft(null)}>
         <DialogContent>
@@ -506,16 +567,5 @@ export function StudyCards() {
         </DialogContent>
       </Dialog>
     </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number | undefined }) {
-  return (
-    <Card>
-      <CardContent className="p-3">
-        <p className="text-muted-foreground text-xs">{label}</p>
-        <p className="text-2xl font-semibold">{value ?? "-"}</p>
-      </CardContent>
-    </Card>
   );
 }

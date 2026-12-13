@@ -17,7 +17,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "gion" | "samurai" | "tutor-momiji";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "gion" | "samurai" | "tutor-momiji" | "omatsuri";
 
 type ThemeConfig = {
   image: string;
@@ -148,6 +148,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#f8eef0] dark:bg-[#17141b]",
     particles: "leaves",
     count: 20,
+  },
+  // Omatsuri Odori (Kosakata & Kanji): festival bon odori malam musim gugur dari antonio. Sesuai
+  // mockup, gambar hanya mengisi bagian atas halaman (judul di atas kabut kiri bawaan gambar), lalu
+  // memudar ke ivory supaya statistik, kartu, dan daftar di bawahnya tetap terbaca.
+  omatsuri: {
+    image: "/themes/omatsuri-background.webp",
+    imageClass: "bg-[length:auto_440px] bg-[66%_top] sm:bg-[length:auto_560px] lg:bg-[length:100%_auto] lg:bg-[center_top]",
+    overlayClass:
+      "bg-[linear-gradient(180deg,rgb(255_247_240/0)_0px,rgb(255_247_240/0.06)_150px,rgb(255_247_240/0.62)_300px,rgb(255_247_240/0.95)_400px,#fff7f0_440px)] sm:bg-[linear-gradient(180deg,rgb(255_247_240/0)_0px,rgb(255_247_240/0.06)_200px,rgb(255_247_240/0.62)_390px,rgb(255_247_240/0.95)_510px,#fff7f0_560px)] lg:bg-[linear-gradient(180deg,rgb(255_247_240/0)_0%,rgb(255_247_240/0.04)_22%,rgb(255_247_240/0.55)_40%,rgb(255_247_240/0.9)_52%,#fff7f0_64%)] dark:bg-[linear-gradient(180deg,rgb(24_15_18/0.55),rgb(24_15_18/0.8)_40%,#181012_62%)]",
+    base: "bg-[#fff7f0] dark:bg-[#181012]",
+    particles: "leaves",
+    count: 14,
   },
 };
 

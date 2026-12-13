@@ -8,13 +8,13 @@ from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import LearningProgress, StudyCard, User
+from app.models import LearningProgress, StudyCard, User, Vocabulary
 from app.models.enums import ContentOrigin, LearningItemType, StudyCardKind
 from app.schemas.study_cards import CardIn, CardOut, CardPatch, CardSrs
-from app.services import question_service, srs
+from app.services import kanji_ref, question_service, srs
 
 GRADE_Q = {"again": 1, "hard": 3, "good": 4, "easy": 5}
 ITEM_TYPE = {StudyCardKind.VOCABULARY: LearningItemType.VOCABULARY, StudyCardKind.KANJI: LearningItemType.KANJI}
@@ -24,8 +24,24 @@ def _not_found() -> HTTPException:
     return HTTPException(404, detail={"code": "card_not_found", "message": "Kartu tidak ditemukan."})
 
 
-def to_out(card: StudyCard, lp: LearningProgress | None, context_count: int = 0) -> CardOut:
+def effective_level(card: StudyCard) -> tuple[int | None, bool]:
+    """Level JLPT kartu: isian user/dataset bila ada, kalau kanji tanpa level pakai perkiraan referensi.
+    Return (level, perkiraan_referensi)."""
+    if card.jlpt_level:
+        return card.jlpt_level, False
+    if card.kind == StudyCardKind.KANJI:
+        j = (kanji_ref.get(card.term) or {}).get("j")
+        return (j, True) if j else (None, False)
+    return None, False
+
+
+def to_out(card: StudyCard, lp: LearningProgress | None, context_count: int = 0,
+           vocab_level: int | None = None) -> CardOut:
+    level, estimated = effective_level(card)
+    if level is None and vocab_level:
+        level, estimated = vocab_level, True
     return CardOut(
+        jlpt_level=level, jlpt_level_estimated=estimated,
         status=card.status, bookmarked=card.bookmarked, difficulty=card.difficulty, tags=list(card.tags or []),
         context_count=context_count,
         id=card.id, kind=card.kind, term=card.term, reading=card.reading, meaning_id=card.meaning_id,
@@ -54,8 +70,14 @@ def get_owned(db: Session, user: User, card_id: uuid.UUID) -> StudyCard:
 
 
 def list_cards(db: Session, user: User, kind: StudyCardKind | None, q: str | None, limit: int, offset: int,
-               source_question_id: uuid.UUID | None = None) -> tuple[list[CardOut], int]:
+               source_question_id: uuid.UUID | None = None, level: int | None = None) -> tuple[list[CardOut], int]:
     stmt = select(StudyCard).where(StudyCard.user_id == user.id)
+    if level:
+        # Kosakata: level kartu atau level dataset Master Kotoba. Kanji tanpa level: perkiraan referensi KANJIDIC.
+        stmt = stmt.outerjoin(Vocabulary, Vocabulary.id == StudyCard.vocabulary_id).where(or_(
+            func.coalesce(StudyCard.jlpt_level, Vocabulary.jlpt_level) == level,
+            and_(StudyCard.kind == StudyCardKind.KANJI, StudyCard.jlpt_level.is_(None),
+                 StudyCard.term.in_(kanji_ref.chars_at_level(level)))))
     if kind:
         stmt = stmt.where(StudyCard.kind == kind)
     if source_question_id:
@@ -66,7 +88,15 @@ def list_cards(db: Session, user: User, kind: StudyCardKind | None, q: str | Non
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     cards = list(db.scalars(stmt.order_by(StudyCard.created_at.desc(), StudyCard.id).limit(limit).offset(offset)))
     prog = _progress(db, user.id, cards)
-    return [to_out(c, prog.get(c.id)) for c in cards], total
+    vlevels = _vocab_levels(db, cards)
+    return [to_out(c, prog.get(c.id), vocab_level=vlevels.get(c.vocabulary_id)) for c in cards], total
+
+
+def _vocab_levels(db: Session, cards: list[StudyCard]) -> dict[uuid.UUID, int]:
+    ids = {c.vocabulary_id for c in cards if c.vocabulary_id and not c.jlpt_level}
+    if not ids:
+        return {}
+    return {i: lv for i, lv in db.execute(select(Vocabulary.id, Vocabulary.jlpt_level).where(Vocabulary.id.in_(ids))) if lv}
 
 
 def upsert(db: Session, user: User, body: CardIn) -> tuple[StudyCard, bool]:
@@ -149,7 +179,7 @@ def delete(db: Session, user: User, card_id: uuid.UUID) -> None:
 
 
 def review_queue(db: Session, user: User, kind: StudyCardKind | None, limit: int,
-                 now: datetime | None = None) -> list[CardOut]:
+                 now: datetime | None = None, due_only: bool = False) -> list[CardOut]:
     """Kartu yang jatuh tempo lebih dulu (paling lama terlambat), lalu kartu baru yang belum pernah direview."""
     now = now or datetime.now(UTC)
     stmt = select(StudyCard).where(StudyCard.user_id == user.id)
@@ -159,7 +189,7 @@ def review_queue(db: Session, user: User, kind: StudyCardKind | None, limit: int
     prog = _progress(db, user.id, cards)
     due = [c for c in cards if c.id in prog and prog[c.id].due_at is not None and prog[c.id].due_at <= now]
     due.sort(key=lambda c: prog[c.id].due_at)
-    new = sorted((c for c in cards if c.id not in prog), key=lambda c: c.created_at)
+    new = [] if due_only else sorted((c for c in cards if c.id not in prog), key=lambda c: c.created_at)
     picked = (due + new)[:limit]
     return [to_out(c, prog.get(c.id)) for c in picked]
 
@@ -186,5 +216,11 @@ def stats(db: Session, user: User, now: datetime | None = None) -> dict:
     start = datetime.combine(now.astimezone(tz).date(), time.min, tz)
     today = db.scalar(select(func.count()).select_from(tracked.where(LearningProgress.last_reviewed_at >= start,
                                                                      LearningProgress.last_reviewed_at < start + timedelta(days=1)).subquery())) or 0
+    week = dict(db.execute(select(StudyCard.kind, func.count()).where(
+        StudyCard.user_id == user.id, StudyCard.created_at >= now - timedelta(days=7)).group_by(StudyCard.kind)).all())
+    due_24h = db.scalar(select(func.count()).select_from(tracked.where(
+        LearningProgress.due_at > now, LearningProgress.due_at <= now + timedelta(days=1)).subquery())) or 0
     return {"vocabulary": counts.get(StudyCardKind.VOCABULARY, 0), "kanji": counts.get(StudyCardKind.KANJI, 0),
-            "due_now": due_now, "new": new, "reviewed_today": today}
+            "due_now": due_now, "new": new, "reviewed_today": today,
+            "vocabulary_week": week.get(StudyCardKind.VOCABULARY, 0), "kanji_week": week.get(StudyCardKind.KANJI, 0),
+            "due_next_24h": due_24h}
