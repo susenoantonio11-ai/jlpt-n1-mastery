@@ -633,6 +633,49 @@
   background-color: rgb(28 22 24 / 0.88);
 }
 
+/* ===== AI Tutor (momiji danau) =====
+   Hanya di dalam .manabi-tutor. Kaca dari prototipe antonio (--glass rgba(255,249,247,.83), blur 16). */
+.manabi-tutor {
+  --primary: #c91f35;
+  --primary-foreground: #ffffff;
+  --ring: #c91f35;
+  --card: rgb(255 249 247 / 0.83);
+  --foreground: #202a3d;
+  --card-foreground: #202a3d;
+  --muted-foreground: #657080;
+  --border: rgb(255 255 255 / 0.8);
+  --muted: rgb(247 236 238 / 0.9);
+  --accent: rgb(213 72 83 / 0.11);
+  --accent-foreground: #a9152a;
+  color: var(--foreground);
+}
+.dark .manabi-tutor {
+  --primary: #e0505b;
+  --ring: #e0505b;
+  --card: rgb(32 26 36 / 0.83);
+  --foreground: #f5edf0;
+  --card-foreground: #f5edf0;
+  --muted-foreground: #c3b8c0;
+  --border: rgb(255 255 255 / 0.1);
+  --muted: rgb(255 255 255 / 0.06);
+  --accent: rgb(224 80 91 / 0.16);
+  --accent-foreground: #ffb3b9;
+}
+.manabi-tutor .bg-card {
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-color: rgb(255 255 255 / 0.8);
+  box-shadow: 0 12px 34px rgb(69 37 44 / 0.13);
+}
+.dark .manabi-tutor .bg-card {
+  border-color: rgb(255 255 255 / 0.1);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.3);
+}
+.manabi-tutor .tutor-red {
+  background: linear-gradient(100deg, #d51e35, #bd142d);
+  box-shadow: 0 5px 14px rgb(201 31 53 / 0.2);
+}
+
 /* ===== Mock Examination (samurai) =====
    Hanya di dalam .manabi-samurai. Nilai kaca dari CSS antonio (samurai-glass-panel). */
 .manabi-samurai {
