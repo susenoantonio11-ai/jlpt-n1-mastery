@@ -17,7 +17,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen";
 
 type ThemeConfig = {
   image: string;
@@ -76,6 +76,19 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     particles: "hanabi",
     count: 9,
     petals: 16,
+  },
+  // Shinkansen (Media Library): stasiun sakura sore hari, gambar bersih dari antonio.
+  // Atur crop di imageClass: angka pertama = posisi horizontal (0% kiri, 100% kanan).
+  // Di HP digeser ke 72% supaya hidung kereta tetap terlihat. Kabut putih tipis di kiri
+  // atas hanya untuk keterbacaan judul, bukan lapisan putih tebal.
+  shinkansen: {
+    image: "/themes/shinkansen-background.webp",
+    imageClass: "bg-cover bg-[72%_center] md:bg-center",
+    overlayClass:
+      "bg-[radial-gradient(ellipse_62%_34%_at_30%_9%,rgb(255_255_255/0.86),rgb(255_255_255/0.5)_45%,rgb(255_255_255/0)_75%),linear-gradient(90deg,rgb(248_250_255/0.18)_0%,rgb(248_250_255/0.04)_55%,rgb(248_250_255/0.02)_100%)] dark:bg-[linear-gradient(90deg,rgb(16_20_32/0.76),rgb(16_20_32/0.6)),linear-gradient(180deg,rgb(16_20_32/0.1),rgb(16_20_32/0.45))]",
+    base: "bg-[#dce8f8] dark:bg-[#141a26]",
+    particles: "petals",
+    count: 22,
   },
 };
 

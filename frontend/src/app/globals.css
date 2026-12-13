@@ -472,6 +472,32 @@
   .hanabi-flash, .hanabi-spark { animation: none !important; }
 }
 
+/* Tema Shinkansen (Media Library): hanya kartu kaca dan token terbaca, warna aksen tetap bawaan */
+.manabi-shinkansen {
+  --card: rgb(255 255 255 / 0.76);
+  --foreground: #24344d;
+  --card-foreground: #24344d;
+  --muted-foreground: #526078;
+  --border: rgb(255 255 255 / 0.8);
+  color: var(--foreground);
+}
+.dark .manabi-shinkansen {
+  --card: rgb(22 27 40 / 0.84);
+  --foreground: #eef2f8;
+  --card-foreground: #eef2f8;
+  --muted-foreground: #a7b0bf;
+  --border: rgb(255 255 255 / 0.1);
+}
+.manabi-shinkansen .bg-card {
+  box-shadow: 0 12px 34px rgb(36 53 78 / 0.1);
+}
+.manabi-shinkansen [data-slot="button"][data-variant="outline"] {
+  background-color: rgb(255 255 255 / 0.9);
+}
+.dark .manabi-shinkansen [data-slot="button"][data-variant="outline"] {
+  background-color: rgb(22 27 40 / 0.88);
+}
+
 /* ===== Dashboard MANABI (sakura) =====
    Hanya berlaku di dalam .manabi-dash, jadi modul lain tidak berubah. */
 .manabi-dash {
