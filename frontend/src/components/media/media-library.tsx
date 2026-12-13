@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  ChevronLeft,
   ChevronRight,
   FileText,
   FileUp,
@@ -12,19 +13,21 @@ import {
   FolderPlus,
   Headphones,
   ImageIcon,
+  Images,
+  LayoutGrid,
   Library,
   Loader2,
   Music,
   Pencil,
+  Search,
   Trash2,
   Upload,
 } from "lucide-react";
-import { PageHeader } from "@/components/layout/page-header";
+import { BrushLine, VkOrnaments } from "@/components/cards/vk-dashboard";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -38,6 +41,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import {
   assetSchema,
   browseSchema,
@@ -61,6 +65,17 @@ import { LiveTranscript } from "./live-transcript";
 import { useUploadMode } from "./media-picker";
 
 type Uploading = { key: string; name: string; pct: number; error?: string };
+type TabKey = "all" | "image" | "audio" | "document";
+type SortKey = "newest" | "oldest" | "name";
+
+const PAGE_SIZE = 8;
+// Video belum ada: backend Media Library hanya menyimpan audio dan gambar.
+const TABS: { key: TabKey; label: string; icon: typeof LayoutGrid }[] = [
+  { key: "all", label: "Semua", icon: LayoutGrid },
+  { key: "image", label: "Gambar", icon: ImageIcon },
+  { key: "audio", label: "Audio", icon: Headphones },
+  { key: "document", label: "Dokumen", icon: FileText },
+];
 
 export function MediaLibrary() {
   const params = useSearchParams();
@@ -77,6 +92,10 @@ export function MediaLibrary() {
   const [editAsset, setEditAsset] = useState<MediaAsset | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<TabKey>("all");
+  const [sort, setSort] = useState<SortKey>("newest");
+  const [page, setPage] = useState(1);
   const upload = useUploadMode();
   const fileRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -102,8 +121,11 @@ export function MediaLibrary() {
     void load();
   }, [load]);
 
-  const goto = (id: string | null) =>
+  const goto = (id: string | null) => {
+    setPage(1);
+    setOpen(null);
     router.push(id ? `${pathname}?folder=${id}` : pathname);
+  };
 
   async function handleFiles(files: File[]) {
     if (!upload || upload.mode === "unavailable") {
@@ -224,9 +246,43 @@ export function MediaLibrary() {
     data.documents.length === 0 &&
     data.question_count === 0;
 
+  const q = search.trim().toLowerCase();
+  const match = (s: string) => !q || s.toLowerCase().includes(q);
+  const folders = (data?.folders ?? []).filter((f) => match(f.name));
+  const documents = (data?.documents ?? []).filter((d) => match(d.filename));
+  const allAssets = (data?.assets ?? []).filter(
+    (a) => match(a.title) || match(a.filename),
+  );
+  const counts = {
+    all: allAssets.length + documents.length,
+    image: allAssets.filter((a) => a.kind === "image").length,
+    audio: allAssets.filter((a) => a.kind === "audio").length,
+    document: documents.length,
+  };
+  const assets = allAssets
+    .filter((a) => tab === "all" || a.kind === tab)
+    .sort((a, b) =>
+      sort === "name"
+        ? a.title.localeCompare(b.title)
+        : sort === "oldest"
+          ? a.created_at.localeCompare(b.created_at)
+          : b.created_at.localeCompare(a.created_at),
+    );
+  const showAssets = tab !== "document";
+  const showDocs = tab === "all" || tab === "document";
+  const pageCount = Math.max(1, Math.ceil(assets.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const pageAssets = assets.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE,
+  );
+  const openAsset = data?.assets.find((a) => a.id === open) ?? null;
+  const pill =
+    "h-11 rounded-full border bg-white/90 px-5 font-semibold text-[#a3172a] shadow-sm hover:bg-white dark:bg-white/10 dark:text-[#ffb3b9]";
+
   return (
     <div
-      className="manabi-glass manabi-shinkansen"
+      className="manabi-glass manabi-omatsuri manabi-media relative"
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -238,13 +294,59 @@ export function MediaLibrary() {
         void handleFiles(Array.from(e.dataTransfer.files));
       }}
     >
-      <SceneBackdrop theme="shinkansen" />
-      <PageHeader
-        title="Media Library"
-        description="Satu folder untuk semua: audio choukai (聴解), gambar, file soal yang diimport, dan soal hasil import. Buat folder dulu, lalu isi."
-        actions={
-          <div className="flex flex-wrap gap-2 sm:justify-end xl:flex-nowrap">
-            <Button variant="outline" asChild>
+      <SceneBackdrop theme="media-fuji" />
+      <VkOrnaments />
+
+      {/* Hero gaya Kosakata & Kanji */}
+      <header className="flex flex-col gap-4 pt-16 pb-6 sm:pt-20 lg:pt-[clamp(4rem,7vw,6.5rem)]">
+        <div>
+          <div className="flex items-center gap-4">
+            <span
+              aria-hidden
+              className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[76px]"
+            >
+              <Images className="size-8 sm:size-9" />
+            </span>
+            <div className="vk-hero-shadow min-w-0">
+              <h1 className="font-serif text-3xl leading-tight font-semibold text-[#2a1a22] sm:text-[42px] dark:text-white">
+                Media Library
+              </h1>
+              <p
+                lang="ja"
+                data-testid="media-title-ja"
+                className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]"
+              >
+                <span className="font-serif-jp text-lg tracking-[0.08em] whitespace-nowrap sm:text-xl sm:tracking-[0.12em]">
+                  メディアライブラリ
+                </span>
+                <BrushLine className="h-3 w-12 shrink-0 sm:w-32" />
+              </p>
+            </div>
+          </div>
+          <p className="vk-hero-shadow mt-3 max-w-2xl text-sm font-medium text-[#3a2a30] dark:text-white/85">
+            Satu folder untuk semua: audio choukai (聴解), gambar, file soal
+            yang diimport, dan soal hasil import. Buat folder dulu, lalu isi.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+          <div className="flex flex-1 gap-2">
+            <div className="relative max-w-md flex-1">
+              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2" />
+              <Input
+                type="search"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Cari media, folder, atau dokumen..."
+                aria-label="Cari media"
+                className="h-11 rounded-full pl-10 shadow-sm"
+              />
+            </div>
+          </div>
+          <div className="text-foreground flex flex-wrap gap-2">
+            <Button variant="outline" asChild className={pill}>
               <Link
                 href={`/import${folderId ? `?folder=${folderId}` : ""}`}
                 data-testid="import-to-folder"
@@ -252,7 +354,7 @@ export function MediaLibrary() {
                 <FileUp /> Import file soal
               </Link>
             </Button>
-            <Button variant="outline" asChild>
+            <Button variant="outline" asChild className={pill}>
               <Link
                 href={`/media/chokai${folderId ? `?folder=${folderId}` : ""}`}
               >
@@ -261,19 +363,21 @@ export function MediaLibrary() {
             </Button>
             <Button
               variant="outline"
+              className={pill}
               onClick={() => setFolderDlg({ name: "", description: "" })}
             >
               <FolderPlus /> Folder baru
             </Button>
             <Button
+              className="vk-red h-11 rounded-full border-transparent px-5 font-semibold"
               onClick={() => fileRef.current?.click()}
               disabled={!upload || upload.mode === "unavailable"}
             >
               <Upload /> Upload
             </Button>
           </div>
-        }
-      />
+        </div>
+      </header>
       <input
         ref={fileRef}
         type="file"
@@ -288,7 +392,7 @@ export function MediaLibrary() {
         }}
       />
       {upload?.mode === "unavailable" && (
-        <Alert className="mb-4">
+        <Alert className="mb-4 rounded-2xl">
           <AlertTitle>Upload belum tersedia</AlertTitle>
           <AlertDescription>
             Penyimpanan file belum terhubung di server.
@@ -296,44 +400,22 @@ export function MediaLibrary() {
         </Alert>
       )}
 
-      <nav
-        className="mb-3 flex flex-wrap items-center gap-1 text-sm"
-        aria-label="Lokasi folder"
-      >
-        <button
-          type="button"
-          className="hover:underline"
-          onClick={() => goto(null)}
-        >
-          Semua media
-        </button>
-        {data?.path.map((p) => (
-          <span key={p.id} className="flex items-center gap-1">
-            <ChevronRight className="text-muted-foreground size-3" />
-            <button
-              type="button"
-              className="hover:underline"
-              onClick={() => goto(p.id)}
-            >
-              {p.name}
-            </button>
-          </span>
-        ))}
-      </nav>
-
       <div
-        className={
-          dragging ? "ring-primary rounded-md ring-2 ring-offset-2" : undefined
-        }
+        className={cn(
+          "space-y-4",
+          dragging && "rounded-3xl ring-2 ring-[#bd252d] ring-offset-2",
+        )}
       >
         {queue.length > 0 && (
-          <ul className="mb-3 space-y-1">
+          <ul className="space-y-1">
             {queue.map((u) => (
               <li
                 key={u.key}
-                className="bg-card flex items-center gap-2 rounded-md border p-2 text-sm"
+                className="bg-card flex items-center gap-2 rounded-2xl border p-3 text-sm"
               >
-                {u.error ? null : <Loader2 className="size-4 animate-spin" />}
+                {u.error ? null : (
+                  <Loader2 className="size-4 animate-spin text-[#bd252d]" />
+                )}
                 <span className="flex-1 truncate">{u.name}</span>
                 <span
                   className={
@@ -349,239 +431,525 @@ export function MediaLibrary() {
           </ul>
         )}
 
-        {data === null ? (
-          <div className="space-y-2">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-14" />
-            ))}
-          </div>
-        ) : empty ? (
-          <Card>
-            <CardContent className="text-muted-foreground py-10 text-center text-sm">
-              Folder ini kosong. Tarik file audio (mp3, m4a, wav, ogg) atau
-              gambar (jpg, png, webp) ke sini, atau tekan Upload.
-              <br />
-              Saran: buat folder per tes, misalnya &quot;N1 2023 Juli&quot;,
-              lalu subfolder per mondai.
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="space-y-4">
-            {data.folders.length > 0 && (
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {data.folders.map((f) => (
-                  <div
-                    key={f.id}
-                    className="bg-card hover:bg-card/95 flex items-center gap-2 rounded-md border p-3 shadow-sm"
-                  >
+        {/* Folder */}
+        <section
+          aria-labelledby="media-folders-title"
+          className="bg-card rounded-3xl border p-4 sm:p-6"
+        >
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2
+                id="media-folders-title"
+                className="flex items-baseline gap-2 font-serif text-xl font-semibold text-[#2a1a22] dark:text-white"
+              >
+                Folder media
+                <span
+                  lang="ja"
+                  className="font-serif-jp text-sm font-normal text-[#a3172a] dark:text-[#ffb3b9]"
+                >
+                  フォルダ
+                </span>
+              </h2>
+              <nav
+                className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1 text-sm"
+                aria-label="Lokasi folder"
+              >
+                <button
+                  type="button"
+                  className="hover:text-[#a3172a] hover:underline"
+                  onClick={() => goto(null)}
+                >
+                  Semua media
+                </button>
+                {data?.path.map((p) => (
+                  <span key={p.id} className="flex items-center gap-1">
+                    <ChevronRight className="size-3" />
                     <button
                       type="button"
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                      onClick={() => goto(f.id)}
+                      className="hover:text-[#a3172a] hover:underline"
+                      onClick={() => goto(p.id)}
                     >
-                      <Folder className="size-5 shrink-0 text-amber-500" />
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">
-                          {f.name}
-                        </span>
-                        <span className="text-muted-foreground text-xs">
-                          {[
-                            `${f.asset_count} media`,
-                            f.document_count
-                              ? `${f.document_count} dokumen`
-                              : "",
-                            f.question_count ? `${f.question_count} soal` : "",
-                            f.folder_count ? `${f.folder_count} folder` : "",
-                          ]
-                            .filter(Boolean)
-                            .join(", ")}
-                        </span>
-                      </span>
+                      {p.name}
                     </button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={`Ubah folder ${f.name}`}
-                      onClick={() =>
-                        setFolderDlg({
-                          id: f.id,
-                          name: f.name,
-                          description: f.description ?? "",
-                        })
-                      }
-                    >
-                      <Pencil />
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={`Hapus folder ${f.name}`}
-                      onClick={() => void deleteFolder(f)}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </div>
+                  </span>
                 ))}
-              </div>
-            )}
-            {data.folder && (
-              <div
-                className="bg-card flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm"
-                data-testid="folder-questions"
-              >
-                <Library className="size-4 text-sky-700" />
-                <span className="flex-1">
-                  {data.question_count} soal di Question Bank tersimpan di
-                  folder ini.
-                </span>
-                <Button size="sm" variant="outline" asChild>
-                  <Link href={`/questions?folder_id=${data.folder.id}`}>
-                    Buka soal folder ini
-                  </Link>
-                </Button>
-                <Button size="sm" variant="outline" asChild>
-                  <Link href={`/import?folder=${data.folder.id}`}>
-                    <FileUp /> Import file soal ke sini
-                  </Link>
-                </Button>
-              </div>
-            )}
-            {data.documents.length > 0 && (
-              <div className="space-y-1">
-                <p className="text-sm font-medium">File soal yang diimport</p>
-                <ul
-                  className="bg-card divide-y rounded-md border"
-                  data-testid="folder-documents"
+              </nav>
+            </div>
+          </div>
+
+          {data === null ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-16 rounded-2xl" />
+              ))}
+            </div>
+          ) : folders.length === 0 ? (
+            <p className="text-muted-foreground rounded-2xl border border-dashed bg-white/50 p-4 text-center text-sm dark:bg-white/5">
+              {q
+                ? "Tidak ada folder yang cocok."
+                : 'Belum ada subfolder di sini. Tekan Folder baru, misalnya "N1 2023 Juli", lalu subfolder per mondai.'}
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {folders.map((f) => (
+                <div
+                  key={f.id}
+                  className="flex min-w-0 items-center gap-2 rounded-2xl border border-[#f1d6cb] bg-white/75 p-3 shadow-sm transition hover:bg-white dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"
                 >
-                  {data.documents.map((d) => (
-                    <li
-                      key={d.id}
-                      className="flex items-center gap-2 p-3 text-sm"
-                    >
-                      <FileText className="size-4 shrink-0 text-violet-600" />
-                      <span className="min-w-0 flex-1 truncate font-medium">
-                        {d.filename}
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                    onClick={() => goto(f.id)}
+                  >
+                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-amber-50 dark:bg-amber-400/10">
+                      <Folder className="size-6 fill-amber-300/70 text-amber-500" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">
+                        {f.name}
                       </span>
-                      <span className="text-muted-foreground hidden text-xs sm:inline">
-                        {d.page_count ? `${d.page_count} hlm · ` : ""}
-                        {d.status}
-                      </span>
-                      <Badge variant="secondary">
-                        {d.question_count} soal
-                      </Badge>
-                      <Button size="sm" variant="ghost" asChild>
-                        <Link href={`/import?doc=${d.id}`}>Proses</Link>
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {data.assets.length > 0 && (
-              <ul
-                className="bg-card divide-y rounded-md border"
-                data-testid="asset-list"
-              >
-                {data.assets.map((a) => (
-                  <li key={a.id} className="p-3">
-                    <div className="flex items-center gap-2">
-                      {a.kind === "audio" ? (
-                        <Music className="size-4 shrink-0 text-sky-600" />
-                      ) : (
-                        <ImageIcon className="size-4 shrink-0 text-emerald-600" />
-                      )}
-                      <button
-                        type="button"
-                        className="min-w-0 flex-1 truncate text-left font-medium hover:underline"
-                        onClick={() => setOpen(open === a.id ? null : a.id)}
-                      >
-                        {a.title}
-                      </button>
-                      <span className="text-muted-foreground hidden text-xs sm:inline">
+                      <span className="text-muted-foreground text-xs">
                         {[
-                          fmtDuration(a.duration_seconds),
-                          fmtSize(a.size_bytes),
+                          `${f.asset_count} media`,
+                          f.document_count ? `${f.document_count} dokumen` : "",
+                          f.question_count ? `${f.question_count} soal` : "",
+                          f.folder_count ? `${f.folder_count} folder` : "",
                         ]
                           .filter(Boolean)
-                          .join(" · ")}
+                          .join(", ")}
                       </span>
-                      {a.question_count > 0 && (
-                        <Badge variant="secondary">
-                          {a.question_count} soal
-                        </Badge>
-                      )}
-                      {a.transcript_ja && (
-                        <Badge variant="outline">ada skrip</Badge>
-                      )}
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={`Ubah ${a.title}`}
-                        onClick={() => setEditAsset(a)}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={`Hapus ${a.title}`}
-                        onClick={() => void deleteAsset(a)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                    {open === a.id && (
-                      <div className="mt-2 space-y-2">
-                        {a.kind === "audio" ? (
-                          <>
-                            <AudioPlayer assetId={a.id} audioRef={audioRef} />
-                            <LiveTranscript
-                              asset={a}
-                              audioRef={audioRef}
-                              onUpdated={(n) =>
-                                setData((d) =>
-                                  d
-                                    ? {
-                                        ...d,
-                                        assets: d.assets.map((x) =>
-                                          x.id === n.id ? n : x,
-                                        ),
-                                      }
-                                    : d,
-                                )
-                              }
-                            />
-                          </>
-                        ) : (
-                          <MediaImage assetId={a.id} alt={a.title} />
-                        )}
-                        {a.kind === "image" && a.transcript_ja && (
-                          <details>
-                            <summary className="cursor-pointer text-sm">
-                              Skrip audio
-                            </summary>
-                            <p
-                              className="mt-1 text-sm whitespace-pre-wrap"
-                              lang="ja"
-                            >
-                              {a.transcript_ja}
-                            </p>
-                          </details>
-                        )}
-                        <Button size="sm" variant="outline" asChild>
-                          <Link href={`/media/chokai?asset=${a.id}`}>
-                            Buat soal dari{" "}
-                            {a.kind === "audio" ? "audio" : "gambar"} ini
-                          </Link>
-                        </Button>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+                    </span>
+                  </button>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    className="rounded-full"
+                    aria-label={`Ubah folder ${f.name}`}
+                    onClick={() =>
+                      setFolderDlg({
+                        id: f.id,
+                        name: f.name,
+                        description: f.description ?? "",
+                      })
+                    }
+                  >
+                    <Pencil />
+                  </Button>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    className="rounded-full"
+                    aria-label={`Hapus folder ${f.name}`}
+                    onClick={() => void deleteFolder(f)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {data?.folder && (
+            <div
+              className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-[#f1d6cb] bg-[#fff7f0]/80 p-3 text-sm dark:border-white/10 dark:bg-white/5"
+              data-testid="folder-questions"
+            >
+              <span className="grid size-9 place-items-center rounded-xl bg-white/85 text-[#bd252d] shadow-sm">
+                <Library className="size-4" />
+              </span>
+              <span className="flex-1">
+                {data.question_count} soal di Question Bank tersimpan di folder
+                ini.
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                asChild
+                className="rounded-full"
+              >
+                <Link href={`/questions?folder_id=${data.folder.id}`}>
+                  Buka soal folder ini
+                </Link>
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                asChild
+                className="rounded-full"
+              >
+                <Link href={`/import?folder=${data.folder.id}`}>
+                  <FileUp /> Import file soal ke sini
+                </Link>
+              </Button>
+            </div>
+          )}
+        </section>
+
+        {/* Media */}
+        <section
+          aria-labelledby="media-all-title"
+          className="bg-card rounded-3xl border p-4 sm:p-6"
+        >
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2
+                id="media-all-title"
+                className="flex items-baseline gap-2 font-serif text-xl font-semibold text-[#2a1a22] dark:text-white"
+              >
+                {data?.folder ? "Media di folder ini" : "Media tanpa folder"}
+                <span
+                  lang="ja"
+                  className="font-serif-jp text-sm font-normal text-[#a3172a] dark:text-[#ffb3b9]"
+                >
+                  メディア
+                </span>
+              </h2>
+              <p className="text-muted-foreground text-sm">
+                Klik kartu untuk memutar audio, melihat gambar, atau membuat
+                soal.
+              </p>
+            </div>
+            <label className="text-muted-foreground flex items-center gap-2 text-sm">
+              Urutkan
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortKey)}
+                className="text-foreground h-9 rounded-full border px-3 text-sm"
+                aria-label="Urutkan media"
+              >
+                <option value="newest">Terbaru</option>
+                <option value="oldest">Terlama</option>
+                <option value="name">Nama A-Z</option>
+              </select>
+            </label>
           </div>
-        )}
+
+          <div
+            role="tablist"
+            aria-label="Jenis media"
+            className="mb-4 flex flex-wrap gap-2"
+          >
+            {TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.key}
+                onClick={() => {
+                  setTab(t.key);
+                  setPage(1);
+                }}
+                className={cn(
+                  "flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition",
+                  tab === t.key
+                    ? "vk-red border-transparent text-white"
+                    : "border-[#f1d6cb] bg-white/80 text-[#5a3a40] hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-white/80",
+                )}
+              >
+                <t.icon className="size-4" />
+                {t.label}
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 text-xs",
+                    tab === t.key
+                      ? "bg-white/25"
+                      : "bg-[#fbe9e4] text-[#a3172a] dark:bg-white/10 dark:text-[#ffb3b9]",
+                  )}
+                >
+                  {counts[t.key]}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {data === null ? (
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="aspect-[4/3] rounded-2xl" />
+              ))}
+            </div>
+          ) : empty ? (
+            <p className="text-muted-foreground rounded-2xl border border-dashed bg-white/50 px-4 py-10 text-center text-sm dark:bg-white/5">
+              Folder ini kosong. Tarik file audio (mp3, m4a, wav, ogg) atau
+              gambar (jpg, png, webp) ke sini, atau tekan Upload.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {showAssets &&
+                (assets.length === 0 ? (
+                  <p className="text-muted-foreground rounded-2xl border border-dashed bg-white/50 p-4 text-center text-sm dark:bg-white/5">
+                    {q
+                      ? "Tidak ada media yang cocok."
+                      : "Belum ada media jenis ini di sini."}
+                  </p>
+                ) : (
+                  <ul
+                    className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+                    data-testid="asset-list"
+                  >
+                    {pageAssets.map((a) => (
+                      <li
+                        key={a.id}
+                        className={cn(
+                          "group relative aspect-[4/3] overflow-hidden rounded-2xl border shadow-sm",
+                          open === a.id &&
+                            "ring-2 ring-[#bd252d] ring-offset-2 ring-offset-transparent",
+                        )}
+                      >
+                        <button
+                          type="button"
+                          className="absolute inset-0 text-left"
+                          aria-label={`Buka ${a.title}`}
+                          aria-expanded={open === a.id}
+                          onClick={() => setOpen(open === a.id ? null : a.id)}
+                        >
+                          {a.kind === "image" ? (
+                            <MediaImage
+                              assetId={a.id}
+                              alt={a.title}
+                              className="size-full max-h-none rounded-none border-0 object-cover"
+                            />
+                          ) : (
+                            <span className="grid size-full place-items-center bg-[linear-gradient(135deg,#fbe3dc,#f6c9c0_55%,#e9a9a2)] dark:bg-[linear-gradient(135deg,#3a2228,#2a181c)]">
+                              <span className="grid size-14 place-items-center rounded-2xl bg-white/85 text-[#bd252d] shadow-sm">
+                                <Headphones className="size-7" />
+                              </span>
+                            </span>
+                          )}
+                          <span className="absolute inset-x-0 bottom-0 flex items-end gap-2 bg-gradient-to-t from-black/70 via-black/35 to-transparent px-3 pt-8 pb-2.5 text-white">
+                            {a.kind === "audio" ? (
+                              <Music className="mb-0.5 size-4 shrink-0" />
+                            ) : (
+                              <ImageIcon className="mb-0.5 size-4 shrink-0" />
+                            )}
+                            <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+                              {a.title}
+                            </span>
+                            <span className="shrink-0 text-xs font-semibold">
+                              {a.kind === "audio" && a.duration_seconds
+                                ? fmtDuration(a.duration_seconds)
+                                : fmtSize(a.size_bytes)}
+                            </span>
+                          </span>
+                        </button>
+                        <span className="absolute top-2 left-2 flex gap-1">
+                          {a.question_count > 0 && (
+                            <Badge className="rounded-full bg-white/90 text-[#a3172a]">
+                              {a.question_count} soal
+                            </Badge>
+                          )}
+                          {a.transcript_ja && (
+                            <Badge className="rounded-full bg-white/90 text-[#5a3a40]">
+                              ada skrip
+                            </Badge>
+                          )}
+                        </span>
+                        <span className="absolute top-2 right-2 flex gap-1 opacity-100 transition sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            className="rounded-full bg-white/85 text-[#5a3a40] hover:bg-white"
+                            aria-label={`Ubah ${a.title}`}
+                            onClick={() => setEditAsset(a)}
+                          >
+                            <Pencil />
+                          </Button>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            className="rounded-full bg-white/85 text-[#5a3a40] hover:bg-white"
+                            aria-label={`Hapus ${a.title}`}
+                            onClick={() => void deleteAsset(a)}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ))}
+
+              {showAssets && openAsset && (
+                <div
+                  className="space-y-3 rounded-2xl border border-[#f1d6cb] bg-white/80 p-4 dark:border-white/10 dark:bg-white/5"
+                  data-testid="asset-detail"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="grid size-9 place-items-center rounded-xl bg-white text-[#bd252d] shadow-sm">
+                      {openAsset.kind === "audio" ? (
+                        <Music className="size-4" />
+                      ) : (
+                        <ImageIcon className="size-4" />
+                      )}
+                    </span>
+                    <p className="min-w-0 flex-1 truncate font-semibold">
+                      {openAsset.title}
+                    </p>
+                    <span className="text-muted-foreground text-xs">
+                      {[
+                        fmtDuration(openAsset.duration_seconds),
+                        fmtSize(openAsset.size_bytes),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-full"
+                      onClick={() => setOpen(null)}
+                    >
+                      Tutup
+                    </Button>
+                  </div>
+                  {openAsset.kind === "audio" ? (
+                    <>
+                      <AudioPlayer assetId={openAsset.id} audioRef={audioRef} />
+                      <LiveTranscript
+                        asset={openAsset}
+                        audioRef={audioRef}
+                        onUpdated={(n) =>
+                          setData((d) =>
+                            d
+                              ? {
+                                  ...d,
+                                  assets: d.assets.map((x) =>
+                                    x.id === n.id ? n : x,
+                                  ),
+                                }
+                              : d,
+                          )
+                        }
+                      />
+                    </>
+                  ) : (
+                    <MediaImage assetId={openAsset.id} alt={openAsset.title} />
+                  )}
+                  {openAsset.kind === "image" && openAsset.transcript_ja && (
+                    <details>
+                      <summary className="cursor-pointer text-sm">
+                        Skrip audio
+                      </summary>
+                      <p className="mt-1 text-sm whitespace-pre-wrap" lang="ja">
+                        {openAsset.transcript_ja}
+                      </p>
+                    </details>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    asChild
+                    className="rounded-full"
+                  >
+                    <Link href={`/media/chokai?asset=${openAsset.id}`}>
+                      Buat soal dari{" "}
+                      {openAsset.kind === "audio" ? "audio" : "gambar"} ini
+                    </Link>
+                  </Button>
+                </div>
+              )}
+
+              {showAssets && assets.length > PAGE_SIZE && (
+                <footer className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">
+                    Menampilkan {(safePage - 1) * PAGE_SIZE + 1}
+                    {"–"}
+                    {Math.min(safePage * PAGE_SIZE, assets.length)} dari{" "}
+                    {assets.length} media
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      className="rounded-full"
+                      aria-label="Halaman sebelumnya"
+                      disabled={safePage <= 1}
+                      onClick={() => setPage(safePage - 1)}
+                    >
+                      <ChevronLeft />
+                    </Button>
+                    {Array.from({ length: pageCount }, (_, i) => i + 1).map(
+                      (n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          aria-current={n === safePage ? "page" : undefined}
+                          onClick={() => setPage(n)}
+                          className={cn(
+                            "grid size-8 place-items-center rounded-full text-sm font-semibold",
+                            n === safePage
+                              ? "vk-red text-white"
+                              : "hover:bg-white/80 dark:hover:bg-white/10",
+                          )}
+                        >
+                          {n}
+                        </button>
+                      ),
+                    )}
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      className="rounded-full"
+                      aria-label="Halaman berikutnya"
+                      disabled={safePage >= pageCount}
+                      onClick={() => setPage(safePage + 1)}
+                    >
+                      <ChevronRight />
+                    </Button>
+                  </div>
+                </footer>
+              )}
+
+              {showDocs && documents.length > 0 && (
+                <div className="space-y-2">
+                  <p className="flex items-center gap-2 text-sm font-semibold">
+                    <FileText className="size-4 text-[#bd252d]" /> File soal
+                    yang diimport
+                  </p>
+                  <ul
+                    className="divide-y overflow-hidden rounded-2xl border border-[#f1d6cb] bg-white/75 dark:border-white/10 dark:bg-white/5"
+                    data-testid="folder-documents"
+                  >
+                    {documents.map((d) => (
+                      <li
+                        key={d.id}
+                        className="flex items-center gap-2 p-3 text-sm"
+                      >
+                        <FileText className="size-4 shrink-0 text-[#a3172a]" />
+                        <span className="min-w-0 flex-1 truncate font-medium">
+                          {d.filename}
+                        </span>
+                        <span className="text-muted-foreground hidden text-xs sm:inline">
+                          {d.page_count ? `${d.page_count} hlm · ` : ""}
+                          {d.status}
+                        </span>
+                        <Badge
+                          variant="secondary"
+                          className="rounded-full bg-[#fbe9e4] text-[#a3172a]"
+                        >
+                          {d.question_count} soal
+                        </Badge>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          asChild
+                          className="rounded-full"
+                        >
+                          <Link href={`/import?doc=${d.id}`}>Proses</Link>
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {tab === "document" && documents.length === 0 && (
+                <p className="text-muted-foreground rounded-2xl border border-dashed bg-white/50 p-4 text-center text-sm dark:bg-white/5">
+                  Belum ada file soal yang diimport ke sini.
+                </p>
+              )}
+            </div>
+          )}
+        </section>
       </div>
 
       <Dialog
