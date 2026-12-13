@@ -29,7 +29,7 @@ Keterbatasan yang dinyatakan di UI:
 Yang harus disiapkan pemilik aplikasi (tidak bisa dilakukan dari kode):
 1. Project Google Cloud, aktifkan Google Calendar API.
 2. OAuth consent screen (External). Scope yang direncanakan: `https://www.googleapis.com/auth/calendar.app.created` (buat dan kelola kalender "MANABI" sendiri) dan, bila mau baca jam sibuk, `https://www.googleapis.com/auth/calendar.freebusy`. Selama status Testing, hanya test user yang didaftarkan yang bisa login dan refresh token kedaluwarsa 7 hari. Scope Calendar termasuk sensitive, jadi publikasi butuh verifikasi Google.
-3. OAuth Client ID tipe Web, redirect URI `https://jlpt.nexstudio.id/api/v1/google/oauth/callback`.
+3. OAuth Client ID tipe Web, redirect URI `https://manabi.nexstudio.id/api/v1/google/oauth/callback`.
 4. Isi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY` (kunci enkripsi refresh token) di Vercel env project `jlpt-n1-api` sendiri. Jangan dikirim lewat chat.
 
 Yang akan dibangun: migration `google_connections` (refresh token terenkripsi), `calendar_event_mappings` (item ↔ event id, etag), endpoint connect/callback (state + PKCE), disconnect + revoke, sync manual idempotent (upsert per UID), status dari validasi token di server.
