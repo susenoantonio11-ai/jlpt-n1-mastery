@@ -3,15 +3,17 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { BookOpen, Bookmark, CheckCircle2, LayoutGrid, LineChart, Layers, Search } from "lucide-react";
+import { BookOpen, Bookmark, CheckCircle2, LayoutGrid, LineChart, Layers, Search, Star, TrendingUp } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
+import { Skeleton } from "@/components/ui/skeleton";
+import { BrushLine, VkOrnaments } from "@/components/cards/vk-dashboard";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { LEVELS, overviewSchema, setLabel, setSchema, VOCAB_CHANGED_EVENT, wordListSchema, type VocabDetail, type VocabOverview, type VocabWord } from "@/lib/vocab-schemas";
 import { CollectZone } from "@/components/collect/collect-provider";
 import { COLLECT_SAVED_EVENT } from "@/lib/collect-schemas";
-import { Ring, Term } from "./vocab-bits";
+import { Term } from "./vocab-bits";
 import { VocabDetailDialog, type DetailTarget } from "./vocab-detail";
 import { VocabFormDialog } from "./vocab-form";
 import { JlptVocabulary } from "./vocab-jlpt";
@@ -45,10 +47,10 @@ function GlobalSearch({ onOpen }: { onOpen: (w: VocabWord) => void }) {
     return () => clearTimeout(t);
   }, [q]);
   return (
-    <div className="relative w-full sm:w-80">
+    <div className="relative w-full sm:w-80 lg:mt-[clamp(1rem,4vw,3.5rem)]">
       <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
       <Input
-        className="rounded-xl pl-9"
+        className="h-11 rounded-full border-white/80 bg-white/90 pl-9 shadow-sm"
         placeholder="Cari kosakata..."
         value={q}
         onChange={(e) => {
@@ -75,6 +77,30 @@ function GlobalSearch({ onOpen }: { onOpen: (w: VocabWord) => void }) {
         </ul>
       )}
     </div>
+  );
+}
+
+function Stat({ icon, label, value, note, progress, testid }: { icon: React.ReactNode; label: string; value: string | undefined; note?: string; progress?: number; testid: string }) {
+  return (
+    <article className="bg-card flex items-center gap-3 rounded-3xl border p-3 sm:gap-4 sm:p-4">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/85 text-[#bd252d] shadow-sm sm:size-14 dark:bg-white/10 dark:text-[#ffb3b9]">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <p className="text-muted-foreground text-xs sm:text-sm">{label}</p>
+        {value === undefined ? (
+          <Skeleton className="mt-1 h-7 w-14" />
+        ) : (
+          <p className="text-2xl leading-tight font-bold sm:text-[28px]" data-testid={testid}>
+            {value}
+          </p>
+        )}
+        {progress !== undefined && (
+          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#f1d6cb]/70 dark:bg-white/10">
+            <div className="vk-red h-full rounded-full" style={{ width: `${Math.min(100, progress)}%` }} />
+          </div>
+        )}
+        {note && <p className="text-muted-foreground truncate text-[11px]">{note}</p>}
+      </div>
+    </article>
   );
 }
 
@@ -136,30 +162,33 @@ export function VocabLibrary() {
     setDetail(w.card_id && (tab === "my" || !w.vocabulary_id) ? { card_id: w.card_id } : { vocabulary_id: w.vocabulary_id });
 
   return (
-    <CollectZone source={{ module: "library", label: "Master Kotoba" }} className="manabi-glass manabi-momiji">
-      {/* Latar musim gugur + daun momiji. Ganti tema cukup ubah prop theme ("sakura" | "momiji"). */}
-      <SceneBackdrop theme="momiji" />
-      <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="bg-card flex items-center gap-4 rounded-2xl border px-4 py-3 shadow-xs">
-          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/90 shadow-sm dark:bg-white/10">
-            <BookOpen className="size-8 text-blue-600" />
-          </span>
-          <div className="flex flex-col gap-1 md:flex-row md:items-center md:gap-5">
-            <div>
-              <h1 className="text-2xl leading-tight font-bold tracking-tight sm:text-3xl">Master Kotoba</h1>
-              <p lang="ja" className="font-serif-jp text-lg leading-tight font-bold text-[#C62835] dark:text-[#F08A98]">
-                マスター語彙
+    <CollectZone source={{ module: "library", label: "Master Kotoba" }} className="manabi-glass manabi-omatsuri manabi-kotoba relative">
+      {/* Taman Nara musim semi. 40% atas pemandangan dibiarkan terbuka, konten mulai di bagian blur. */}
+      <SceneBackdrop theme="nara-spring" />
+      <VkOrnaments />
+      {/* Hero gaya Grammar Library: tanpa kotak supaya pemandangan tidak tertutup */}
+      <header className="mt-4 mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 lg:mt-[clamp(1rem,4vw,3.5rem)] lg:max-w-[780px]">
+          <div className="flex items-center gap-4">
+            <span aria-hidden className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[76px]">
+              <BookOpen className="size-8 sm:size-9" />
+            </span>
+            <div className="min-w-0 [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_14px_rgb(40_14_20/0.65)]">
+              <h1 className="font-serif text-[26px] leading-tight font-semibold whitespace-nowrap text-white sm:text-[42px]">Master Kotoba</h1>
+              <p lang="ja" data-testid="kotoba-title-ja" className="flex items-center gap-3 text-[#ffe4e8]">
+                <span className="font-serif-jp text-lg tracking-[0.12em] whitespace-nowrap sm:text-xl">マスター語彙</span>
+                <BrushLine className="h-3 w-16 shrink-0 sm:w-32" />
               </p>
             </div>
-            <p className="text-muted-foreground max-w-md text-sm md:border-l md:border-[#25334A]/30 md:pl-5 dark:md:border-white/20">
-              Kuasai kosakata JLPT N5 – N1 lengkap dengan arti, contoh kalimat, dan latihan.
-            </p>
           </div>
+          <p className="mt-3 max-w-2xl text-sm font-medium text-white/95 [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_12px_rgb(40_14_20/0.55)]">
+            Kuasai kosakata JLPT N5 sampai N1 lengkap dengan arti, contoh kalimat, dan latihan.
+          </p>
         </div>
         <GlobalSearch onOpen={(w) => setDetail({ vocabulary_id: w.vocabulary_id })} />
-      </div>
+      </header>
 
-      <div className="bg-card mb-5 grid grid-cols-2 gap-1 rounded-2xl border p-1 shadow-xs md:grid-cols-4" role="tablist" aria-label="Bagian Master Kotoba">
+      <div className="mb-5 grid grid-cols-2 gap-1 rounded-full border border-white/80 bg-[#fff9f4]/80 p-1 shadow-sm backdrop-blur max-md:rounded-3xl md:grid-cols-4 dark:border-white/10 dark:bg-[#24181c]/80" role="tablist" aria-label="Bagian Master Kotoba">
         {TABS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
@@ -169,50 +198,13 @@ export function VocabLibrary() {
             data-testid={`tab-${key}`}
             onClick={() => setParam({ tab: key === "jlpt" ? null : key, q: null, word: null })}
             className={cn(
-              "flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors sm:text-base",
-              tab === key ? "bg-blue-600 text-white shadow" : "hover:bg-background",
+              "flex items-center justify-center gap-1.5 rounded-full px-2 py-2.5 text-[13px] font-medium whitespace-nowrap transition-colors sm:gap-2 sm:px-3 sm:text-base",
+              tab === key ? "vk-red text-white shadow" : "text-[#4a3a40] hover:bg-white/70 dark:text-[#f6ecee] dark:hover:bg-white/10",
             )}
           >
-            <Icon className="size-5" /> {label}
+            <Icon className="size-4 shrink-0 sm:size-5" /> {label}
           </button>
         ))}
-      </div>
-
-      <div className="mb-5 grid gap-3 md:grid-cols-3" data-testid="stats">
-        <div className="bg-card flex items-center gap-4 rounded-2xl border p-4 shadow-xs">
-          <span className="grid size-16 place-items-center rounded-full bg-blue-50 dark:bg-blue-950">
-            <BookOpen className="size-7 text-blue-600" />
-          </span>
-          <div>
-            <p className="text-muted-foreground text-sm">Total Kosakata</p>
-            <p className="text-3xl font-bold" data-testid="stat-total">
-              {overview ? overview.database_total.toLocaleString("id-ID") : "–"}
-            </p>
-            <p className="text-muted-foreground text-xs">{overview ? `${overview.collection_total.toLocaleString("id-ID")} di koleksi kamu` : ""}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-4 rounded-2xl border bg-emerald-50/60 p-4 shadow-xs dark:bg-emerald-950/30">
-          <span className="grid size-16 place-items-center rounded-full bg-emerald-100 dark:bg-emerald-900">
-            <CheckCircle2 className="size-8 text-emerald-600" />
-          </span>
-          <div>
-            <p className="text-muted-foreground text-sm">Sudah Dikuasai</p>
-            <p className="text-3xl font-bold" data-testid="stat-mastered">
-              {overview ? overview.mastered.toLocaleString("id-ID") : "–"}
-            </p>
-            <p className="text-muted-foreground text-xs">{overview ? `${overview.learning + overview.familiar} dipelajari · ${overview.new} baru` : ""}</p>
-          </div>
-        </div>
-        <div className="bg-card flex items-center gap-4 rounded-2xl border p-4 shadow-xs">
-          <Ring pct={overview?.progress_pct ?? 0} />
-          <div>
-            <p className="text-muted-foreground text-sm">Progress Belajar</p>
-            <p className="text-2xl font-bold">
-              {overview ? `${overview.mastered.toLocaleString("id-ID")} / ${overview.database_total.toLocaleString("id-ID")}` : "–"}
-            </p>
-            <p className="text-muted-foreground text-xs">{overview ? `${overview.due_now} kartu jatuh tempo` : ""}</p>
-          </div>
-        </div>
       </div>
 
       {(tab === "jlpt" || tab === "study") && (
@@ -228,13 +220,13 @@ export function VocabLibrary() {
                 data-testid={`level-n${n}`}
                 onClick={() => setParam({ level: String(n), set: null })}
                 className={cn(
-                  "bg-card rounded-xl border py-2.5 text-lg font-semibold shadow-xs transition-colors",
-                  level === n ? "border-blue-600 bg-blue-600 text-white" : "hover:border-muted-foreground/30",
+                  "rounded-2xl border-2 py-2.5 text-lg font-semibold shadow-xs transition-colors",
+                  level === n ? "vk-red border-transparent text-white" : "bg-card border-transparent hover:border-[#f1d6cb]",
                 )}
                 title={s ? `${s.database_total} kata, ${s.sets} set, ${s.mastered} dikuasai` : undefined}
               >
                 N{n}
-                {s && <span className={cn("block text-[11px] font-normal", level === n ? "text-blue-100" : "text-muted-foreground")}>{s.database_total} kata</span>}
+                {s && <span className={cn("block text-[11px] font-normal", level === n ? "text-white/85" : "text-muted-foreground")}>{s.database_total} kata</span>}
               </button>
             );
           })}
@@ -253,6 +245,14 @@ export function VocabLibrary() {
       {tab === "my" && <MyVocabulary initialQ={params.get("q") ?? ""} startFound={!!legacyWord || params.get("view") === "found"} onOpen={open} onAdd={(lv) => setForm({ open: true, editing: null, level: lv })} />}
       {tab === "study" && <VocabularyStudy setId={setId} setName={setName} level={level} />}
       {tab === "progress" && <LearningProgress />}
+
+      {/* 4 statistik dipindah ke bawah seperti Grammar Library. Semua angka dari /vocab/overview. */}
+      <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="stats" aria-label="Statistik Master Kotoba">
+        <Stat icon={<BookOpen className="size-6" />} label="Total Kosakata" testid="stat-total" value={overview?.database_total.toLocaleString("id-ID")} note={overview ? `${overview.collection_total.toLocaleString("id-ID")} di koleksi kamu` : undefined} />
+        <Stat icon={<CheckCircle2 className="size-6" />} label="Sudah Dikuasai" testid="stat-mastered" value={overview?.mastered.toLocaleString("id-ID")} note={overview ? `${overview.learning + overview.familiar} dipelajari · ${overview.new} baru` : undefined} />
+        <Stat icon={<TrendingUp className="size-6" />} label="Progress Belajar" testid="stat-progress" value={overview ? `${Math.round(overview.progress_pct)}%` : undefined} progress={overview?.progress_pct} note={overview ? `${overview.due_now} kartu jatuh tempo` : undefined} />
+        <Stat icon={<Star className="size-6" />} label="Favorit" testid="stat-favorite" value={overview?.bookmarked.toLocaleString("id-ID")} note="Kosakata yang kamu bookmark" />
+      </section>
 
       <p className="text-muted-foreground mt-6 text-[11px] leading-snug" data-testid="attribution">
         {overview?.attribution}
