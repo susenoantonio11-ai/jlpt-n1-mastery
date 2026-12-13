@@ -241,22 +241,22 @@ export function GrammarLibrary() {
     <div className="manabi-glass manabi-omatsuri manabi-hanabi relative">
       <SceneBackdrop theme="hanabi-river" />
       <VkOrnaments />
-      {/* Hero gaya Kosakata & Kanji, di panel kaca supaya terbaca di atas langit malam */}
-      <header className="bg-card mt-2 mb-4 flex flex-col gap-4 rounded-3xl border p-5 sm:p-6 lg:mt-[clamp(0.5rem,3vw,3rem)] lg:max-w-[780px]">
+      {/* Hero gaya Kosakata & Kanji, tanpa kotak supaya pemandangan festival tetap terlihat */}
+      <header className="mt-4 mb-6 flex flex-col gap-4 lg:mt-[clamp(1rem,4vw,3.5rem)] lg:max-w-[780px]">
         <div className="min-w-0">
           <div className="flex items-center gap-4">
             <span aria-hidden className="vk-red font-serif-jp grid size-16 shrink-0 place-items-center rounded-2xl text-3xl text-white sm:size-[76px] sm:text-4xl">
               文
             </span>
-            <div className="min-w-0">
-              <h1 className="font-serif text-[26px] leading-tight font-semibold whitespace-nowrap text-[#2a1a22] sm:text-[42px] dark:text-white">Grammar Library</h1>
-              <p lang="ja" data-testid="grammar-title-ja" className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]">
+            <div className="min-w-0 [text-shadow:0_1px_3px_rgb(0_0_0/0.55),0_2px_14px_rgb(20_12_40/0.55)]">
+              <h1 className="font-serif text-[26px] leading-tight font-semibold whitespace-nowrap text-white sm:text-[42px]">Grammar Library</h1>
+              <p lang="ja" data-testid="grammar-title-ja" className="flex items-center gap-3 text-[#ffd9de]">
                 <span className="font-serif-jp text-lg tracking-[0.12em] whitespace-nowrap sm:text-xl">文法ライブラリ</span>
                 <BrushLine className="h-3 w-16 shrink-0 sm:w-32" />
               </p>
             </div>
           </div>
-          <p className="mt-3 max-w-2xl text-sm font-medium text-[#3a2a30] dark:text-white/85">
+          <p className="mt-3 max-w-2xl text-sm font-medium text-white/95 [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_12px_rgb(20_12_40/0.55)]">
             Pola grammar per level N5 sampai N1. Level adalah perkiraan karena JLPT tidak menerbitkan daftar grammar resmi.
           </p>
         </div>
@@ -283,12 +283,6 @@ export function GrammarLibrary() {
         </div>
       </header>
 
-      <section aria-label="Ringkasan belajar" className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="grammar-stats">
-        <Stat icon={<BookOpenText className="size-6" />} label="Total Grammar" value={all?.total} />
-        <Stat icon={<Star className="size-6" />} label="Favorit Saya" value={all?.favorite} />
-        <Stat icon={<CheckCircle2 className="size-6" />} label="Sudah Dikuasai" value={all?.mastered} />
-        <Stat icon={<BarChart3 className="size-6" />} label="Progress Belajar" value={all ? `${all.progress_pct}%` : undefined} progress={all?.progress_pct} />
-      </section>
 
       <LevelTabs facets={facets} level={level} onPick={(n) => setParam({ level: n ? String(n) : null, id: null })} />
 
@@ -427,6 +421,13 @@ export function GrammarLibrary() {
           </div>
         </div>
       )}
+
+      <section aria-label="Ringkasan belajar" className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="grammar-stats">
+        <Stat icon={<BookOpenText className="size-6" />} label="Total Grammar" value={all?.total} />
+        <Stat icon={<Star className="size-6" />} label="Favorit Saya" value={all?.favorite} />
+        <Stat icon={<CheckCircle2 className="size-6" />} label="Sudah Dikuasai" value={all?.mastered} />
+        <Stat icon={<BarChart3 className="size-6" />} label="Progress Belajar" value={all ? `${all.progress_pct}%` : undefined} progress={all?.progress_pct} />
+      </section>
 
       <Dialog open={importOpen} onOpenChange={setImportOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
