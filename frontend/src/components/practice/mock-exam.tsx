@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  ArrowRight,
   BarChart3,
   Bot,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   CircleX,
   ClipboardList,
   Clock,
+  Eye,
   FileText,
   Folder,
   GraduationCap,
@@ -98,6 +100,7 @@ export function MockExam() {
   const [avail, setAvail] = useState<MockAvailability | null>(null);
   const [availError, setAvailError] = useState<string | null>(null);
   const [history, setHistory] = useState<SessionBrief[] | null>(null);
+  const [loadedAt, setLoadedAt] = useState(0);
   const [historyError, setHistoryError] = useState(false);
   const [allOpen, setAllOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -139,7 +142,10 @@ export function MockExam() {
   function loadHistory() {
     setHistoryError(false);
     api("/practice/sessions?limit=100", sessionBriefSchema.array())
-      .then((r) => setHistory(r.filter((s) => s.mode === "mock")))
+      .then((r) => {
+        setLoadedAt(Date.now());
+        setHistory(r.filter((s) => s.mode === "mock"));
+      })
       .catch(() => {
         setHistory([]);
         setHistoryError(true);
@@ -217,26 +223,31 @@ export function MockExam() {
   const scores = done.map(scorePct).filter((x): x is number => x !== null);
   const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
 
+  const weekAgo = loadedAt - 7 * 864e5;
+  const doneWeek = done.filter((h) => new Date(h.started_at).getTime() >= weekAgo).length;
+  const est = done.map((h) => h.estimated_result).filter((e): e is NonNullable<typeof e> => e?.total_estimate !== undefined && !!e?.total_max);
+  const sameMax = est.length > 0 && est.every((e) => e.total_max === est[0].total_max);
+  const avgEst = sameMax ? Math.round(est.reduce((a, e) => a + (e.total_estimate ?? 0), 0) / est.length) : null;
+  const pctOf = (n: number) =>
+    done.length
+      ? `${((n / done.length) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}% dari total`
+      : "Belum ada ujian";
+
   return (
     <div className="manabi-glass manabi-samurai">
       <SceneBackdrop theme="samurai" />
-      <div className="w-full max-w-[1100px]">
-        <header className="mb-4 inline-flex max-w-full items-start gap-3 rounded-2xl bg-[rgb(55_25_25/0.62)] px-5 py-4 text-white shadow-[0_10px_30px_rgb(40_16_16/0.2)] backdrop-blur-md sm:px-6 dark:bg-[rgb(18_12_14/0.66)]">
-          <GraduationCap className="mt-1 size-8 shrink-0 sm:size-9" aria-hidden />
+      <div className="mx-auto w-full max-w-[1440px] pb-8">
+        <header className="samurai-hero mt-[64px] mb-6 flex max-w-[780px] items-center gap-3 rounded-[22px] px-4 py-4 text-white sm:mt-[110px] sm:gap-4 sm:px-5 lg:mt-[130px]">
+          <span className="samurai-primary grid size-12 shrink-0 place-items-center rounded-[16px] sm:size-[60px] sm:rounded-[18px]" aria-hidden>
+            <GraduationCap className="size-7 sm:size-8" />
+          </span>
           <div className="min-w-0">
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Mock Examination</h1>
-            <p className="mt-1 text-sm text-white/90">
+            <h1 className="text-[24px] leading-tight font-bold tracking-tight sm:text-[32px]">Mock Examination</h1>
+            <p className="mt-1 text-[12.5px] text-white/90 sm:text-sm">
               Simulasi ujian JLPT N5 sampai N1 dengan bagian dan waktu resmi. Skor yang keluar adalah estimasi.
             </p>
           </div>
         </header>
-
-        <section aria-label="Statistik mock exam" className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat icon={<ClipboardList className="size-6" />} tone="bg-[#fdf0d5] text-[#b7791f]" label="Total Mock Exam" value={history ? String(done.length) : null} />
-          <Stat icon={<CircleCheck className="size-6" />} tone="bg-[#dcf5e4] text-[#1f8a4c]" label="Lulus (合格)" value={history ? String(passed) : null} />
-          <Stat icon={<CircleX className="size-6" />} tone="bg-[#fde2e4] text-[#c52238]" label="Tidak Lulus (不合格)" value={history ? String(failed) : null} />
-          <Stat icon={<BarChart3 className="size-6" />} tone="bg-[#e0ebfd] text-[#2f62c9]" label="Rata-rata Skor" value={history ? (avg === null ? "-" : `${avg}%`) : null} />
-        </section>
 
         {inProgress && (
           <Alert className="bg-card mb-4">
@@ -253,10 +264,10 @@ export function MockExam() {
           </Alert>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)]">
           {/* ------------------------------------------------ konfigurasi */}
-          <section className="bg-card rounded-2xl border p-4 sm:p-6" aria-labelledby="cfg-title">
-            <h2 id="cfg-title" className="mb-5 flex items-center gap-2 text-lg font-bold sm:text-xl">
+          <section className="bg-card min-w-0 rounded-[20px] border p-4 sm:p-5" aria-labelledby="cfg-title">
+            <h2 id="cfg-title" className="mb-4 flex items-center gap-2 text-lg font-bold text-[#873b36] sm:text-xl dark:text-[#f0c2ba]">
               <ListChecks className="size-5" aria-hidden /> Buat Mock Examination Baru
             </h2>
 
@@ -271,7 +282,7 @@ export function MockExam() {
                     onClick={() => pickLevel(l)}
                     className={cn(
                       "rounded-xl border py-2.5 text-base font-bold transition-colors sm:text-lg",
-                      level === l ? "samurai-primary border-transparent text-white" : "bg-background/80 hover:bg-accent",
+                      level === l ? "border-[#a64b42] bg-[#a64b42] text-white shadow-[0_5px_12px_rgb(135_59_54/0.16)]" : "samurai-soft hover:bg-accent",
                     )}
                   >
                     N{l}
@@ -291,7 +302,7 @@ export function MockExam() {
                     onClick={() => setSource(s.value)}
                     className={cn(
                       "flex items-start gap-2 rounded-xl border p-3 text-left transition-colors",
-                      source === s.value ? "border-primary bg-accent ring-primary ring-1" : "bg-background/70 hover:bg-accent/60",
+                      source === s.value ? "border-primary/60 bg-[#fbefe9] dark:bg-accent" : "samurai-soft hover:bg-accent/60",
                     )}
                   >
                     <span
@@ -395,7 +406,7 @@ export function MockExam() {
                           onChange={() => setGroups((x) => (on ? x.filter((k) => k !== g.key) : [...x, g.key]))}
                           className="accent-primary size-4"
                         />
-                        <span lang="ja" className="font-medium">
+                        <span lang="ja" className="font-medium whitespace-nowrap">
                           {g.ja}
                         </span>
                         <span className="text-muted-foreground text-xs">{g.id}</span>
@@ -482,7 +493,7 @@ export function MockExam() {
               </div>
             </Step>
 
-            <div className="bg-background/60 mb-4 flex items-start gap-3 rounded-xl border p-3">
+            <div className="samurai-soft mb-4 flex items-start gap-3 rounded-xl p-3">
               <Switch id="mock-ai" checked={aiAnalysis} onCheckedChange={setAiAnalysis} className="mt-0.5" />
               <div>
                 <Label htmlFor="mock-ai" className="font-semibold">
@@ -513,20 +524,20 @@ export function MockExam() {
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setAdvanced((v) => !v)}
-                aria-expanded={advanced}
-                className="flex items-center gap-1.5 text-sm font-semibold"
-              >
-                <Settings2 className="size-4" aria-hidden /> Opsi Lanjutan
-                <ChevronDown className={cn("size-4 transition-transform", advanced && "rotate-180")} aria-hidden />
-              </button>
-              <Button onClick={start} disabled={!canStart} className="samurai-primary h-11 rounded-xl px-6 text-base font-bold">
-                {busy ? <Loader2 className="animate-spin" /> : <Play />} Mulai Mock Examination
-              </Button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setAdvanced((v) => !v)}
+              aria-expanded={advanced}
+              className="mb-3 flex items-center gap-1.5 text-sm font-semibold"
+            >
+              <Settings2 className="size-4" aria-hidden /> Opsi Lanjutan
+              <ChevronDown className={cn("size-4 transition-transform", advanced && "rotate-180")} aria-hidden />
+            </button>
+            <Button onClick={start} disabled={!canStart} className="samurai-primary relative h-12 w-full overflow-hidden rounded-[14px] text-base font-bold">
+              <Seigaiha className="pointer-events-none absolute -bottom-1 left-0 h-[46px] w-[120px] opacity-25" />
+              <Seigaiha className="pointer-events-none absolute right-0 -bottom-1 h-[46px] w-[120px] -scale-x-100 opacity-25" />
+              {busy ? <Loader2 className="animate-spin" /> : <Play />} Mulai Mock Examination
+            </Button>
             {plan && plan.total < 10 && (
               <p className="text-muted-foreground mt-2 text-right text-xs">
                 Butuh minimal 10 soal berkunci. Tersedia {plan.total} untuk pilihan ini.
@@ -534,7 +545,7 @@ export function MockExam() {
             )}
 
             {advanced && (
-              <div className="bg-background/60 mt-3 grid gap-3 rounded-xl border p-3 sm:grid-cols-3">
+              <div className="samurai-soft mt-3 grid gap-3 rounded-xl p-3 sm:grid-cols-3">
                 <div className="space-y-1">
                   <Label htmlFor="mock-scale" className="text-xs">
                     Ukuran ujian
@@ -566,9 +577,9 @@ export function MockExam() {
           </section>
 
           {/* ------------------------------------------------ kolom kanan: format dan riwayat, tinggi sama */}
-          <div className="grid gap-4 lg:grid-rows-2">
-            <section className="bg-card flex min-h-0 flex-col rounded-2xl border p-4" aria-labelledby="fmt-title" data-testid="format-panel">
-              <h2 id="fmt-title" className="mb-3 flex items-center gap-2 font-bold">
+          <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-rows-2">
+            <section className="bg-card flex min-h-0 flex-col rounded-[20px] border p-4 sm:p-5" aria-labelledby="fmt-title" data-testid="format-panel">
+              <h2 id="fmt-title" className="mb-3 flex items-center gap-2 text-lg font-bold text-[#873b36] dark:text-[#f0c2ba]">
                 <ListChecks className="size-5" aria-hidden /> Format Ujian JLPT N{level}
               </h2>
               {!plan || !bp ? (
@@ -577,30 +588,30 @@ export function MockExam() {
                 <div className="min-h-0 flex-1 overflow-auto">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="text-muted-foreground text-left text-xs">
-                        <th className="py-1 font-semibold">Bagian</th>
-                        <th className="py-1 text-right font-semibold">Soal</th>
-                        <th className="py-1 text-right font-semibold">Waktu</th>
+                      <tr className="text-muted-foreground bg-[#f4e6dc]/70 text-left text-xs dark:bg-white/5">
+                        <th className="rounded-l-lg px-2 py-2 font-semibold">Bagian</th>
+                        <th className="py-2 text-right font-semibold">Soal</th>
+                        <th className="rounded-r-lg px-2 py-2 text-right font-semibold">Waktu</th>
                       </tr>
                     </thead>
                     <tbody>
                       {plan.rows.map((r) => (
                         <tr key={r.key} className={cn("border-t border-black/5 dark:border-white/10", !r.chosen.length && "opacity-45")}>
-                          <td className="py-2 pr-2" lang="ja">
-                            <span className="text-xs leading-tight font-medium">{r.title}</span>
+                          <td className="px-2 py-2" lang="ja">
+                            <span className="text-[13px] leading-tight font-medium">{r.title}</span>
                           </td>
-                          <td className={cn("py-2 text-right tabular-nums", r.got < r.target && "text-amber-700 dark:text-amber-400")}>
+                          <td className={cn("py-2 text-right tabular-nums", r.got < r.target && "font-semibold text-[#b8743a] dark:text-amber-300")}>
                             {r.chosen.length ? `${r.got}/${r.target}` : "-"}
                           </td>
-                          <td className="py-2 text-right tabular-nums">
-                            {r.chosen.length && r.got ? `${r.minutes} mnt` : `(${r.official_minutes})`}
+                          <td className="px-2 py-2 text-right tabular-nums">
+                            {r.chosen.length && r.got ? `${r.minutes} menit` : `(${r.official_minutes} menit)`}
                           </td>
                         </tr>
                       ))}
-                      <tr className="bg-accent/80 font-bold">
+                      <tr className="bg-[#f4e2d9] font-bold text-[#873b36] dark:bg-accent dark:text-[#f0c2ba]">
                         <td className="rounded-l-lg px-2 py-2">Total</td>
                         <td className="py-2 text-right tabular-nums">{plan.total} soal</td>
-                        <td className="rounded-r-lg px-2 py-2 text-right tabular-nums">{plan.minutes} mnt</td>
+                        <td className="rounded-r-lg px-2 py-2 text-right tabular-nums">{plan.minutes} menit</td>
                       </tr>
                     </tbody>
                   </table>
@@ -614,23 +625,62 @@ export function MockExam() {
               )}
             </section>
 
-            <section className="bg-card flex min-h-0 flex-col rounded-2xl border p-4" aria-labelledby="hist-title">
+            <section className="bg-card flex min-h-0 flex-col rounded-[20px] border p-4 sm:p-5" aria-labelledby="hist-title">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <h2 id="hist-title" className="flex items-center gap-2 font-bold">
+                <h2 id="hist-title" className="flex items-center gap-2 text-lg font-bold text-[#873b36] dark:text-[#f0c2ba]">
                   <History className="size-5" aria-hidden /> Riwayat Mock Examination
                 </h2>
-                {history && history.length > 3 && (
-                  <button type="button" onClick={() => setAllOpen(true)} className="text-primary flex items-center text-xs font-semibold">
-                    Lihat Semua <ChevronRight className="size-3.5" />
+                {history && history.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setAllOpen(true)}
+                    className="flex shrink-0 items-center gap-1 rounded-full bg-white/85 px-3.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#873b36] shadow-sm hover:bg-white dark:bg-white/10 dark:text-[#f0c2ba]"
+                  >
+                    Lihat Semua <ArrowRight className="size-3.5" />
                   </button>
                 )}
               </div>
-              <div className="min-h-0 flex-1 overflow-auto" data-testid="mock-history">
+              <div className="relative min-h-0 flex-1 overflow-auto" data-testid="mock-history">
                 <HistoryList items={history} error={historyError} onRetry={loadHistory} limit={3} />
               </div>
             </section>
           </div>
         </div>
+
+        <section aria-label="Statistik mock exam" className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <Stat
+            icon={<ClipboardList className="size-6" />}
+            tone="bg-[#f8ecd6] text-[#a8772f]"
+            label="Total Mock Exam"
+            value={history ? String(done.length) : null}
+            sub={`+ ${doneWeek} minggu ini`}
+            subTone={doneWeek ? "text-[#4f7f58]" : undefined}
+          />
+          <Stat
+            icon={<CircleCheck className="size-6" />}
+            tone="bg-[#e3efe1] text-[#4f7f58]"
+            label="Lulus (合格)"
+            value={history ? String(passed) : null}
+            sub={pctOf(passed)}
+            subTone="text-[#4f7f58]"
+          />
+          <Stat
+            icon={<CircleX className="size-6" />}
+            tone="bg-[#f6e1dc] text-[#a64b42]"
+            label="Tidak Lulus (不合格)"
+            value={history ? String(failed) : null}
+            sub={pctOf(failed)}
+            subTone="text-[#a64b42]"
+          />
+          <Stat
+            icon={<BarChart3 className="size-6" />}
+            tone="bg-[#e3e8f1] text-[#5a6f93]"
+            label="Rata-rata Skor"
+            value={history ? (avgEst !== null ? `${avgEst} / ${est[0].total_max}` : avg === null ? "-" : `${avg}%`) : null}
+            sub={avg === null ? "Belum ada skor" : `${avg.toLocaleString("id-ID")}% (Estimasi)`}
+            subTone="text-[#4f7f58]"
+          />
+        </section>
       </div>
 
       <Dialog open={allOpen} onOpenChange={setAllOpen}>
@@ -652,6 +702,12 @@ export function scorePct(h: SessionBrief): number | null {
   if (h.correct_count !== null && h.total_questions) return Math.round((h.correct_count / h.total_questions) * 100);
   return null;
 }
+
+const SOURCE_LABEL: Record<string, { label: string; icon: typeof Folder }> = {
+  bank: { label: "Question Bank", icon: Folder },
+  auto: { label: "Otomatis (AI)", icon: Bot },
+  document: { label: "Dokumen Import", icon: FileText },
+};
 
 function HistoryList({
   items,
@@ -676,60 +732,105 @@ function HistoryList({
     );
   if (!items.length) return <p className="text-muted-foreground text-sm">Belum pernah mengerjakan Mock Examination.</p>;
   return (
-    <ul className="space-y-2">
-      {(limit ? items.slice(0, limit) : items).map((h) => {
-        const e = h.estimated_result;
-        const lvl = e?.level ?? Number(/N(\d)/.exec(h.title)?.[1] ?? 1);
-        const pct = scorePct(h);
-        const verdict =
-          h.status === "in_progress"
-            ? { t: "Berjalan", c: "bg-[#e0ebfd] text-[#2f62c9]" }
-            : h.status === "abandoned"
-              ? { t: "Ditinggal", c: "bg-muted text-muted-foreground" }
-              : e?.verdict === "pass"
-                ? { t: "合格", c: "bg-[#dcf5e4] text-[#1f8a4c]" }
-                : e?.verdict === "fail"
-                  ? { t: "不合格", c: "bg-[#fde2e4] text-[#c52238]" }
-                  : { t: "判定不可", c: "bg-muted text-muted-foreground" };
-        return (
-          <li key={h.id}>
-            <Link
-              href={`/mock-exam/session/${h.id}`}
-              className="bg-background/70 hover:bg-accent/60 flex items-center gap-3 rounded-xl border p-2.5 transition-colors"
-            >
-              <span className="bg-accent text-accent-foreground grid size-10 shrink-0 place-items-center rounded-lg text-sm font-bold">
-                N{lvl}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">
-                  {new Date(h.started_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
+    <table className="w-full min-w-[500px] text-left text-[12.5px]">
+      <thead>
+        <tr className="text-muted-foreground bg-[#f4e6dc]/70 text-xs dark:bg-white/5">
+          <th className="rounded-l-lg px-2 py-2 font-semibold">Tanggal</th>
+          <th className="px-2 py-2 font-semibold">Level</th>
+          <th className="px-2 py-2 font-semibold">Jenis Ujian</th>
+          <th className="px-2 py-2 text-right font-semibold">Skor</th>
+          <th className="px-2 py-2 font-semibold">Status</th>
+          <th className="rounded-r-lg px-2 py-2 text-right font-semibold">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {(limit ? items.slice(0, limit) : items).map((h) => {
+          const e = h.estimated_result;
+          const lvl = h.level ?? e?.level ?? Number(/N(\d)/.exec(h.title)?.[1] ?? 1);
+          const pct = scorePct(h);
+          const src = h.source ? SOURCE_LABEL[h.source] : undefined;
+          const verdict =
+            h.status === "in_progress"
+              ? { t: "Berjalan", c: "bg-[#e3e8f1] text-[#5a6f93]", icon: Clock }
+              : h.status === "abandoned"
+                ? { t: "Ditinggal", c: "bg-muted text-muted-foreground", icon: null }
+                : e?.verdict === "pass"
+                  ? { t: "Lulus", c: "bg-[#e3efe1] text-[#4f7f58]", icon: CircleCheck }
+                  : e?.verdict === "fail"
+                    ? { t: "Tidak Lulus", c: "bg-[#f6e1dc] text-[#a64b42]", icon: CircleX }
+                    : { t: "Belum pasti", c: "bg-muted text-muted-foreground", icon: null };
+          const ja = e?.verdict === "pass" ? "合格" : e?.verdict === "fail" ? "不合格" : undefined;
+          return (
+            <tr key={h.id} className="border-b border-[rgb(145_105_85/0.14)] last:border-b-0 dark:border-white/10">
+              <td className="px-2 py-2.5 whitespace-nowrap">
+                {new Date(h.started_at).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+              </td>
+              <td className="px-2 py-2.5">
+                <span className="rounded-md bg-[#f4e2d9] px-2 py-0.5 text-xs font-bold text-[#873b36] dark:bg-accent dark:text-[#f0c2ba]">N{lvl}</span>
+              </td>
+              <td className="px-2 py-2.5 whitespace-nowrap">
+                {src ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <src.icon className="text-muted-foreground size-4" aria-hidden /> {src.label}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">{h.title}</span>
+                )}
+              </td>
+              <td className="px-2 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums">
+                {e?.total_estimate !== undefined && e.total_max
+                  ? `${e.total_estimate} / ${e.total_max}`
+                  : h.status === "in_progress"
+                    ? `${h.answered}/${h.total_questions} dijawab`
+                    : pct !== null
+                      ? `${pct}%`
+                      : "-"}
+              </td>
+              <td className="px-2 py-2.5">
+                <span title={ja} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap", verdict.c)}>
+                  {verdict.icon && <verdict.icon className="size-3.5" aria-hidden />}
+                  {verdict.t}
+                  {ja && (
+                    <span lang="ja" className="sr-only">
+                      {ja}
+                    </span>
+                  )}
                 </span>
-                <span className="text-muted-foreground block truncate text-xs">
-                  {e?.total_estimate !== undefined
-                    ? `Skor est.: ${e.total_estimate} / ${e.total_max} (${pct}%)`
-                    : h.status === "in_progress"
-                      ? `${h.answered}/${h.total_questions} dijawab`
-                      : pct !== null
-                        ? `Benar ${pct}%`
-                        : h.title}
+              </td>
+              <td className="px-2 py-2.5">
+                <span className="flex justify-end gap-0.5">
+                  <Link
+                    href={`/mock-exam/session/${h.id}`}
+                    aria-label={h.status === "in_progress" ? "Lanjutkan ujian" : "Lihat hasil ujian"}
+                    title={h.status === "in_progress" ? "Lanjutkan ujian" : "Lihat hasil ujian"}
+                    className="text-muted-foreground grid size-8 place-items-center rounded-lg hover:bg-[#f4e2d9] hover:text-[#873b36]"
+                  >
+                    <Eye className="size-[17px]" />
+                  </Link>
+                  {h.status !== "in_progress" && h.status !== "abandoned" && (
+                    <Link
+                      href={`/mock-exam/session/${h.id}#analisis`}
+                      aria-label="Lihat analisis per bagian"
+                      title="Lihat analisis per bagian"
+                      className="text-muted-foreground grid size-8 place-items-center rounded-lg hover:bg-[#f4e2d9] hover:text-[#873b36]"
+                    >
+                      <BarChart3 className="size-[17px]" />
+                    </Link>
+                  )}
                 </span>
-              </span>
-              <span lang="ja" className={cn("rounded-full px-2.5 py-1 text-xs font-bold", verdict.c)}>
-                {verdict.t}
-              </span>
-              <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
-    <div className="mb-5">
-      <h3 className="mb-2.5 flex items-center gap-2 font-semibold">
+    <div className="mb-4">
+      <h3 className="mb-2.5 flex items-center gap-2 font-semibold text-[#873b36] dark:text-[#f0c2ba]">
         <span className="samurai-primary grid size-6 place-items-center rounded-full text-xs font-bold text-white" aria-hidden>
           {n}
         </span>
@@ -742,7 +843,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 
 function SubPanel({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
-    <div className="bg-background/60 rounded-xl border p-3">
+    <div className="samurai-soft rounded-xl p-3">
       <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold">
         {icon} {title}
       </p>
@@ -751,16 +852,53 @@ function SubPanel({ icon, title, children }: { icon: React.ReactNode; title: str
   );
 }
 
-function Stat({ icon, tone, label, value }: { icon: React.ReactNode; tone: string; label: string; value: string | null }) {
+function Stat({
+  icon,
+  tone,
+  label,
+  value,
+  sub,
+  subTone,
+}: {
+  icon: React.ReactNode;
+  tone: string;
+  label: string;
+  value: string | null;
+  sub?: string;
+  subTone?: string;
+}) {
   return (
-    <div className="bg-card flex items-center gap-3 rounded-2xl border p-3">
-      <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl", tone)} aria-hidden>
+    <div className="bg-card flex min-h-[96px] items-center gap-3 rounded-[20px] border p-3 sm:gap-4 sm:p-4">
+      <span className={cn("grid size-11 shrink-0 place-items-center rounded-[14px] sm:size-14", tone)} aria-hidden>
         {icon}
       </span>
       <div className="min-w-0">
-        <p className="text-muted-foreground truncate text-xs sm:text-sm">{label}</p>
-        {value === null ? <Skeleton className="mt-1 h-7 w-12" /> : <p className="text-xl font-bold tabular-nums sm:text-2xl">{value}</p>}
+        <p className="text-muted-foreground text-xs leading-tight sm:text-sm">{label}</p>
+        {value === null ? (
+          <Skeleton className="mt-1 h-7 w-12" />
+        ) : (
+          <>
+            <p className="text-xl font-bold tabular-nums sm:text-[26px]">{value}</p>
+            {sub && <p className={cn("text-muted-foreground text-[11px] font-semibold sm:text-xs", subTone)}>{sub}</p>}
+          </>
+        )}
       </div>
     </div>
+  );
+}
+
+/** Ornamen gelombang seigaiha (SVG original) untuk tombol mulai. */
+function Seigaiha({ className }: { className?: string }) {
+  const arcs = [];
+  for (let row = 0; row < 3; row++)
+    for (let col = -1; col < 5; col++) {
+      const cx = col * 30 + (row % 2 ? 15 : 0);
+      const cy = 46 - row * 10;
+      for (const r of [14, 10, 6]) arcs.push(<path key={`${row}-${col}-${r}`} d={`M${cx - r} ${cy} a${r} ${r} 0 0 1 ${r * 2} 0`} />);
+    }
+  return (
+    <svg viewBox="0 0 120 46" className={className} fill="none" stroke="white" strokeWidth="1.3" aria-hidden>
+      {arcs}
+    </svg>
   );
 }

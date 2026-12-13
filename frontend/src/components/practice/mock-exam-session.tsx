@@ -301,7 +301,7 @@ export function MockExamSession() {
                 <span
                   className={cn(
                     "flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-lg font-bold tabular-nums",
-                    remaining !== null && remaining < 300 ? "bg-[#c52238] text-white" : "bg-white/90 text-[#202638]",
+                    remaining !== null && remaining < 300 ? "bg-[#a64b42] text-white" : "bg-white/90 text-[#34302d]",
                   )}
                   aria-label="Sisa waktu bagian ini"
                   data-testid="section-timer"
@@ -310,7 +310,7 @@ export function MockExamSession() {
                 </span>
               </>
             )}
-            <Button variant="outline" size="sm" asChild className="bg-white/90 text-[#202638]">
+            <Button variant="outline" size="sm" asChild className="bg-white/90 text-[#34302d]">
               <Link href="/mock-exam">
                 <LogOut /> {inProgress ? "Keluar (tersimpan)" : "Kembali"}
               </Link>
@@ -384,7 +384,7 @@ export function MockExamSession() {
                       className={cn(
                         "relative aspect-square rounded-md text-xs font-semibold tabular-nums",
                         tone,
-                        i === idx && "ring-2 ring-[#202638] ring-offset-1 dark:ring-white",
+                        i === idx && "ring-2 ring-[#34302d] ring-offset-1 dark:ring-white",
                       )}
                     >
                       {inProgress ? n + 1 : it.position}
@@ -608,9 +608,9 @@ function QuestionCard({
 }
 
 const VERDICT = {
-  pass: { ja: "合格", id: "Lulus (estimasi)", c: "from-[#1f8a4c] to-[#16703c]" },
-  fail: { ja: "不合格", id: "Tidak lulus (estimasi)", c: "from-[#c91f35] to-[#a91428]" },
-  undetermined: { ja: "判定不可", id: "Belum bisa ditentukan", c: "from-[#5c6170] to-[#3e4350]" },
+  pass: { ja: "合格", id: "Lulus (estimasi)", c: "from-[#5f8a63] to-[#4a7350]" },
+  fail: { ja: "不合格", id: "Tidak lulus (estimasi)", c: "from-[#a64b42] to-[#873b36]" },
+  undetermined: { ja: "判定不可", id: "Belum bisa ditentukan", c: "from-[#82766e] to-[#665b55]" },
 } as const;
 
 function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: PracticeSession) => void }) {
@@ -650,7 +650,7 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
   const cats = (s.breakdown ?? []).filter((b) => b.total > 0);
 
   return (
-    <div className="mb-4 space-y-4" data-testid="mock-result">
+    <div id="analisis" className="mb-4 scroll-mt-20 space-y-4" data-testid="mock-result">
       <section className="bg-card grid gap-4 rounded-2xl border p-4 sm:p-6 md:grid-cols-[220px_minmax(0,1fr)]">
         <div className={cn("flex flex-col items-center justify-center rounded-2xl bg-gradient-to-br p-5 text-white", v.c)}>
           <p lang="ja" className="font-serif-jp text-5xl font-bold" data-testid="verdict">
@@ -677,7 +677,7 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
                   {x.tested ? (
                     <span className="tabular-nums">
                       <b>{x.scaled_estimate}</b>/{x.max} · min {x.min} ·{" "}
-                      <span className={x.meets_min ? "text-emerald-700" : "text-[#c52238]"}>
+                      <span className={x.meets_min ? "text-emerald-700" : "text-[#a64b42]"}>
                         {x.meets_min ? "memenuhi" : "di bawah minimal"}
                       </span>{" "}
                       <span className="text-muted-foreground">
@@ -689,8 +689,8 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
                   )}
                 </div>
                 <div className="bg-muted relative mt-1 h-2.5 overflow-hidden rounded-full" aria-hidden>
-                  <div className={cn("h-full rounded-full", x.meets_min ? "bg-emerald-500" : "bg-[#c52238]")} style={{ width: `${pct}%` }} />
-                  {x.tested && <div className="absolute top-0 h-full w-0.5 bg-[#202638]/60" style={{ left: `${minPct}%` }} />}
+                  <div className={cn("h-full rounded-full", x.meets_min ? "bg-emerald-500" : "bg-[#a64b42]")} style={{ width: `${pct}%` }} />
+                  {x.tested && <div className="absolute top-0 h-full w-0.5 bg-[#34302d]/60" style={{ left: `${minPct}%` }} />}
                 </div>
               </div>
             );
@@ -715,7 +715,7 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
                 <li key={b.category} className="flex items-center gap-2">
                   <span className="w-24 shrink-0">
                     {CATEGORY_LABEL[b.category as Category]?.ja ?? b.category}{" "}
-                    {b.category === est.weakest_category && <span className="text-[10px] font-bold text-[#c52238]">terlemah</span>}
+                    {b.category === est.weakest_category && <span className="text-[10px] font-bold text-[#a64b42]">terlemah</span>}
                   </span>
                   <Progress value={pct} className="flex-1" />
                   <span className="w-20 text-right tabular-nums">
@@ -763,7 +763,7 @@ function MockResult({ s, onUpdate }: { s: PracticeSession; onUpdate: (s: Practic
               )}
               {!!est.ai.weaknesses.length && (
                 <div>
-                  <p className="text-xs font-semibold text-[#c52238]">Kelemahan</p>
+                  <p className="text-xs font-semibold text-[#a64b42]">Kelemahan</p>
                   <ul className="list-disc pl-5">
                     {est.ai.weaknesses.map((x) => (
                       <li key={x}>{x}</li>

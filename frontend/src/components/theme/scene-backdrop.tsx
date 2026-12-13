@@ -2,6 +2,7 @@ import { SakuraPetals } from "@/components/auth/japan-scene";
 import { cn } from "@/lib/utils";
 import { Fireworks } from "./fireworks";
 import { MomijiLeaves } from "./momiji-leaves";
+import { ScrollAway } from "./scroll-away";
 import { Snowfall } from "./snowfall";
 
 /**
@@ -32,6 +33,8 @@ type ThemeConfig = {
   count: number;
   /** Kelopak sakura tambahan (dipakai tema hanabi). */
   petals?: number;
+  /** Gambar ikut ter-scroll ke atas (hanya untuk bagian atas halaman), bukan diam di belakang. */
+  scrollAway?: boolean;
 };
 
 const THEMES: Record<SceneTheme, ThemeConfig> = {
@@ -128,17 +131,19 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     particles: "petals",
     count: 18,
   },
-  // Samurai era (Mock Examination): "Samurai Overlooking Mount Fuji" dari antonio, gambar bersih.
-  // Kiri sudah buram bawaan, kanan tajam (samurai, kastel, Fuji, panji 忍). Lapisan mengikuti CSS
-  // antonio: bayangan merah tua sangat tipis di kiri saja. <1024px digeser ke 62% agar samurai tetap ada.
+  // Samurai di danau torii musim gugur (Mock Examination): "Samurai at the Autumn Torii Lake" dari
+  // antonio, gambar bersih. Sesuai mockup, pemandangan hanya di sekitar 30% atas (pagoda, Fuji, torii,
+  // samurai), lalu memudar ke cream #F8EEE5 supaya panel ujian di bawahnya tenang dan tidak kontras.
   samurai: {
     image: "/themes/samurai-background.webp",
-    imageClass: "bg-cover bg-[62%_center] lg:bg-center",
+    imageClass:
+      "bg-[length:auto_420px] bg-[72%_top] sm:bg-[length:auto_560px] lg:bg-[length:100%_auto] lg:bg-[center_-150px]",
     overlayClass:
-      "bg-[linear-gradient(90deg,rgb(35_15_18/0.1)_0%,rgb(35_15_18/0.04)_42%,rgb(20_15_20/0)_75%)] dark:bg-[linear-gradient(90deg,rgb(22_14_16/0.82),rgb(22_14_16/0.6)),linear-gradient(180deg,rgb(22_14_16/0.1),rgb(22_14_16/0.42))]",
-    base: "bg-[#5a2a24] dark:bg-[#1a1214]",
+      "bg-[linear-gradient(180deg,rgb(248_238_229/0)_0px,rgb(248_238_229/0.08)_190px,rgb(248_238_229/0.7)_330px,#f8eee5_420px)] sm:bg-[linear-gradient(180deg,rgb(248_238_229/0)_0px,rgb(248_238_229/0.08)_260px,rgb(248_238_229/0.7)_440px,#f8eee5_560px)] lg:bg-[linear-gradient(180deg,rgb(248_238_229/0)_0%,rgb(248_238_229/0.06)_30%,rgb(248_238_229/0.55)_52%,rgb(248_238_229/0.92)_66%,#f8eee5_78%)] dark:bg-[linear-gradient(180deg,rgb(24_15_14/0.5),rgb(24_15_14/0.82)_40%,#18100e_62%)]",
+    base: "bg-[#f8eee5] dark:bg-[#18100e]",
     particles: "leaves",
-    count: 22,
+    count: 18,
+    scrollAway: true,
   },
   // Momiji danau (AI Tutor): lanskap musim gugur dari antonio (Fuji, kastel, pagoda, torii, danau,
   // jembatan merah). Kiri sudah berkabut, kanan tajam. Kabut ivory tipis di kiri saja agar teks terbaca.
@@ -182,8 +187,17 @@ export function SceneBackdrop({ theme }: { theme: SceneTheme }) {
   const t = THEMES[theme];
   return (
     <div aria-hidden data-scene={theme} className={cn("pointer-events-none fixed inset-0 -z-10 overflow-hidden", t.base)}>
-      <div className={cn("absolute inset-0 bg-no-repeat", t.imageClass)} style={{ backgroundImage: `url(${t.image})` }} />
-      <div className={cn("absolute inset-0", t.overlayClass)} />
+      {t.scrollAway ? (
+        <ScrollAway>
+          <div className={cn("absolute inset-0 bg-no-repeat", t.imageClass)} style={{ backgroundImage: `url(${t.image})` }} />
+          <div className={cn("absolute inset-0", t.overlayClass)} />
+        </ScrollAway>
+      ) : (
+        <>
+          <div className={cn("absolute inset-0 bg-no-repeat", t.imageClass)} style={{ backgroundImage: `url(${t.image})` }} />
+          <div className={cn("absolute inset-0", t.overlayClass)} />
+        </>
+      )}
       <div className={cn("absolute inset-0", t.particles === "hanabi" ? "opacity-90 dark:opacity-70" : "opacity-85 dark:opacity-35")}>
         {t.particles === "hanabi" ? (
           <>

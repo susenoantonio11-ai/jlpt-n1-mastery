@@ -56,7 +56,7 @@ await page.getByRole("radio", { name: "N3" }).click();
 await page.waitForFunction(() => document.querySelector("[data-testid=format-panel]")?.textContent?.includes("JLPT N3"));
 await page.waitForFunction(() => document.querySelectorAll("[data-testid=format-panel] tbody tr").length === 4);
 const n3Text = await page.locator("[data-testid=format-panel]").innerText();
-assert(/\(30\)/.test(n3Text) && /\(40\)/.test(n3Text) && n3Text.includes("3 soal"), `N3: ${n3Text}`);
+assert(/\(30 menit\)/.test(n3Text) && /\(40 menit\)/.test(n3Text) && n3Text.includes("3 soal"), `N3: ${n3Text}`);
 assert(await page.getByRole("button", { name: /Mulai Mock Examination/ }).isDisabled(), "N3 hanya 3 soal: tombol mati");
 pass(2, "ganti ke N3: format 3 bagian (30/70/40 menit), soal N1 tidak tercampur, tombol mati karena < 10 soal");
 
@@ -119,9 +119,9 @@ await page.screenshot({ path: `${out}/mock-result-1440.png`, fullPage: true });
 pass(6, `hasil: ${verdict.trim()} (est. ${res.estimated_result.total_estimate}/${res.estimated_result.total_max}), analisis AI tersimpan`);
 
 await page.goto(`${B}/mock-exam`);
-await page.waitForSelector("[data-testid=mock-history] li");
+await page.waitForSelector("[data-testid=mock-history] tbody tr");
 const h = await page.locator("[data-testid=mock-history]").innerText();
-assert(/合格|不合格/.test(h), `riwayat ${h}`);
+assert(/Lulus|Tidak Lulus/.test(h) && /N1/.test(h) && /Question Bank/.test(h), `riwayat ${h}`);
 pass(7, "riwayat menampilkan hasil dan menuju halaman hasil");
 
 for (const [w, ht] of [[1024, 800], [390, 844]]) {

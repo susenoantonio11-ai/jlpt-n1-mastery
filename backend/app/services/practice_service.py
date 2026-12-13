@@ -294,7 +294,8 @@ def brief(s: ExamSession, answered: int) -> SessionBrief:
                         submitted_at=s.submitted_at, time_limit_seconds=s.time_limit_seconds,
                         total_questions=s.total_questions, answered=answered,
                         correct_count=s.correct_count if s.status != ExamStatus.IN_PROGRESS or s.mode in INSTANT else None,
-                        title=_title(s), estimated_result=s.estimated_result)
+                        title=_title(s), estimated_result=s.estimated_result,
+                        level=(s.config or {}).get("level"), source=(s.config or {}).get("source"))
 
 
 def list_sessions(db: Session, user: User, limit: int = 30) -> list[SessionBrief]:

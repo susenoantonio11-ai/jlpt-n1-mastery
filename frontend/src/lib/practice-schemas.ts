@@ -114,6 +114,8 @@ export const sessionBriefSchema = z.object({
   correct_count: z.number().nullable(),
   title: z.string(),
   estimated_result: estimateSchema,
+  level: z.number().nullable().optional(),
+  source: z.string().nullable().optional(),
 });
 export type SessionBrief = z.infer<typeof sessionBriefSchema>;
 

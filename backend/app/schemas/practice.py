@@ -150,6 +150,9 @@ class SessionBrief(BaseModel):
     correct_count: int | None
     title: str
     estimated_result: dict | None
+    # Dari config sesi (mock exam): level JLPT dan sumber soal (bank/auto/document)
+    level: int | None = None
+    source: str | None = None
 
 
 class SessionOut(SessionBrief):
