@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Eye, FileText, FileUp, Folder, Loader2, Play, RotateCw, ShieldAlert, Sparkles, Trash2, UploadCloud } from "lucide-react";
-import { PageHeader } from "@/components/layout/page-header";
+import { Eye, FileText, FileUp, Folder, History, Loader2, Play, RotateCw, ShieldAlert, Sparkles, Trash2, UploadCloud } from "lucide-react";
+import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -173,12 +173,22 @@ export function ImportCenter() {
   }
 
   return (
-    <>
-      <PageHeader
-        title="Document Import"
-        description="Pilih folder dulu, upload dokumen soal, biarkan sistem mendeteksi soalnya, lalu periksa sebelum disimpan ke Question Bank di folder yang sama."
-        actions={
-          <>
+    <div className="manabi-glass manabi-torii">
+      <SceneBackdrop theme="torii" />
+      <div className="mb-4 flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between md:pt-6 lg:pt-10">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/85 text-[#C62835] shadow-md">
+            <FileUp className="size-5" />
+          </span>
+          <div className="min-w-0 text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.55),0_2px_10px_rgb(0_0_0/0.35)]">
+            <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">Document Import</h1>
+            <p className="mt-1 max-w-3xl text-[13px] leading-snug">
+              Pilih folder dulu, upload dokumen soal, biarkan sistem mendeteksi soalnya, lalu periksa sebelum disimpan ke Question Bank di
+              folder yang sama.
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
             {folderId && (
               <Button variant="outline" asChild>
                 <Link href={`/media?folder=${folderId}`}>
@@ -189,9 +199,10 @@ export function ImportCenter() {
             <Button variant="outline" asChild>
               <Link href={folderId ? `/questions?folder_id=${folderId}` : "/questions"}>Question Bank</Link>
             </Button>
-          </>
-        }
-      />
+        </div>
+      </div>
+
+      <div className="mx-auto w-full max-w-[900px]">
 
       {loadError && (
         <Alert variant="destructive" className="mb-4">
@@ -226,8 +237,8 @@ export function ImportCenter() {
         </Alert>
       )}
 
-      <Card className="mb-6">
-        <CardContent className="space-y-4">
+      <Card className="manabi-torii-panel mb-3 gap-0 rounded-[17px] py-3.5">
+        <CardContent className="space-y-3 px-4">
           <div className="space-y-1">
             <Label htmlFor="import-folder" className="font-medium">
               1. Folder tujuan
@@ -264,15 +275,15 @@ export function ImportCenter() {
               setDragging(false);
               void handleFiles(e.dataTransfer.files);
             }}
-            className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors ${
-              dragging ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"
-            } ${folderId ? "" : "opacity-60"}`}
+            className={`flex min-h-[88px] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 py-3 text-center transition-colors ${
+              dragging ? "border-primary bg-white/50" : "border-white/90 bg-white/40 hover:bg-white/55 dark:border-white/25 dark:bg-white/5"
+            } ${folderId ? "" : "opacity-80"}`}
           >
-            <UploadCloud className="text-muted-foreground size-10" />
+            <UploadCloud className="text-muted-foreground size-7" />
             <p className="font-medium">
               {folderId ? "Jatuhkan file di sini atau klik untuk memilih" : "Pilih folder dulu, lalu jatuhkan file di sini"}
             </p>
-            <p className="text-muted-foreground text-sm">
+            <p className="text-muted-foreground text-xs">
               PDF, DOCX, DOC, PPTX, XLSX, TXT, JPG, PNG. Maksimal {config?.max_upload_mb ?? 25} MB per file dan {config?.max_pages ?? 60}{" "}
               halaman. Bisa beberapa file sekaligus.
             </p>
@@ -311,8 +322,12 @@ export function ImportCenter() {
         </CardContent>
       </Card>
 
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <h2 className="text-lg font-semibold">Riwayat import</h2>
+      <section className="manabi-torii-panel bg-card rounded-[17px] border p-3 sm:p-3.5" aria-label="Riwayat import">
+      <div className="mb-2 flex flex-wrap items-center gap-3">
+        <h2 className="flex items-center gap-2 text-base font-bold">
+          <History className="size-4" /> Riwayat import
+        </h2>
+        {docs && <span className="text-muted-foreground text-xs">{docs.length} dokumen</span>}
         {folderId && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={onlyFolder} onChange={(e) => setOnlyFolder(e.target.checked)} />
@@ -336,7 +351,7 @@ export function ImportCenter() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {shownDocs?.map((d) => (
             <DocumentRow
               key={d.id}
@@ -350,6 +365,8 @@ export function ImportCenter() {
           ))}
         </div>
       )}
+      </section>
+      </div>
 
       {config && (
         <ProcessDialog
@@ -380,7 +397,7 @@ export function ImportCenter() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }
 
@@ -402,8 +419,8 @@ function DocumentRow({
   const job = doc.latest_job;
   const active = job && ACTIVE_STATUSES.includes(job.status);
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">
+    <Card className="gap-0 rounded-[13px] py-2.5">
+      <CardContent className="flex flex-col gap-2 px-3 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <FileText className="text-muted-foreground size-4 shrink-0" />
