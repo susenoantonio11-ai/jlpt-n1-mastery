@@ -105,6 +105,13 @@ def mock_for(schema, user_content: str):
         return mock_kanji(user_content)
     if schema is CollectStudy:
         return mock_collect(user_content)
+    from app.ai.mock_analysis import MockAnalysis, Recommendation
+    if schema is MockAnalysis:
+        return MockAnalysis(
+            summary="[MOCK] Analisis contoh. Skor di atas adalah estimasi, bukan skor resmi JLPT.",
+            strengths=["[MOCK] Kekuatan contoh."], weaknesses=["[MOCK] Kelemahan contoh."],
+            recommendations=[Recommendation(title="[MOCK] Ulangi soal yang salah", detail="[MOCK] Detail.",
+                                            category="general")])
     from app.ai.enrichment import (
         AssistResult, Enrichment, GrammarItem, KanjiItem, OptionNote, PatternSegment, ReadingGuide, SentencePattern,
         TutorReply, VocabItem,

@@ -17,7 +17,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "gion";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "gion" | "samurai";
 
 type ThemeConfig = {
   image: string;
@@ -125,6 +125,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#f8e9eb] dark:bg-[#1a1215]",
     particles: "petals",
     count: 18,
+  },
+  // Samurai era (Mock Examination): "Samurai Overlooking Mount Fuji" dari antonio, gambar bersih.
+  // Kiri sudah buram bawaan, kanan tajam (samurai, kastel, Fuji, panji 忍). Lapisan mengikuti CSS
+  // antonio: bayangan merah tua sangat tipis di kiri saja. <1024px digeser ke 62% agar samurai tetap ada.
+  samurai: {
+    image: "/themes/samurai-background.webp",
+    imageClass: "bg-cover bg-[62%_center] lg:bg-center",
+    overlayClass:
+      "bg-[linear-gradient(90deg,rgb(35_15_18/0.1)_0%,rgb(35_15_18/0.04)_42%,rgb(20_15_20/0)_75%)] dark:bg-[linear-gradient(90deg,rgb(22_14_16/0.82),rgb(22_14_16/0.6)),linear-gradient(180deg,rgb(22_14_16/0.1),rgb(22_14_16/0.42))]",
+    base: "bg-[#5a2a24] dark:bg-[#1a1214]",
+    particles: "leaves",
+    count: 22,
   },
 };
 

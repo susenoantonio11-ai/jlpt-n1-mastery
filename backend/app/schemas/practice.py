@@ -28,8 +28,77 @@ class PracticeCreate(BaseModel):
 
 
 class MockCreate(BaseModel):
-    format: MockFormat = "mini"
+    level: int = Field(default=1, ge=1, le=5)
+    source: Literal["bank", "auto", "document"] = "bank"
+    categories: list[Category] = Field(
+        default_factory=lambda: [Category.KANJI, Category.VOCABULARY, Category.GRAMMAR, Category.READING,
+                                 Category.LISTENING], min_length=1, max_length=5)
+    folder_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+    source_document_id: uuid.UUID | None = None
+    audio_folder_id: uuid.UUID | None = None  # batasi soal 聴解 ke audio dari folder Media Library ini
+    scale: MockFormat = "full"
+    time_mode: Literal["official", "custom"] = "official"
+    custom_minutes: int | None = Field(default=None, ge=5, le=300)
     include_unverified_keys: bool = False
+    include_unleveled: bool = False  # soal di folder tanpa level ikut (bisa tercampur level)
+    ai_analysis: bool = True
+
+
+class MockScope(BaseModel):
+    level: int = Field(default=1, ge=1, le=5)
+    source: Literal["bank", "auto", "document"] = "bank"
+    folder_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+    source_document_id: uuid.UUID | None = None
+    audio_folder_id: uuid.UUID | None = None
+    include_unverified_keys: bool = False
+    include_unleveled: bool = False
+
+
+class MockFolderOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    jlpt_level: int | None
+    questions: int
+
+
+class MockDocumentOut(BaseModel):
+    id: uuid.UUID
+    filename: str
+    folder_name: str | None
+    questions: int
+
+
+class MockAvailabilityOut(BaseModel):
+    level: int
+    blueprint: dict
+    by_category: dict[str, int]
+    total: int
+    listening_without_audio: int
+    unleveled: int  # soal berkunci di folder tanpa level (tidak ikut kecuali include_unleveled)
+    folders: list[MockFolderOut]
+    documents: list[MockDocumentOut]
+    audio_folders: list[MockFolderOut]  # folder Media Library yang berisi audio, questions = jumlah audio
+
+
+class TickIn(BaseModel):
+    resume: bool = False
+
+
+class TimerSectionOut(BaseModel):
+    key: str
+    title: str
+    categories: list[str]
+    limit_s: int
+    used_s: float
+    remaining_s: int
+    status: Literal["pending", "active", "done"]
+
+
+class TimerOut(BaseModel):
+    status: str
+    current: int
+    remaining_seconds: int | None
+    sections: list[TimerSectionOut]
 
 
 class OptionPublic(BaseModel):
@@ -89,6 +158,7 @@ class SessionOut(SessionBrief):
     config: dict
     items: list[SessionItem]
     breakdown: list[dict] | None = None
+    timer: TimerOut | None = None
 
 
 class AnswerIn(BaseModel):

@@ -12,18 +12,94 @@ export const availabilitySchema = z.object({
 });
 export type Availability = z.infer<typeof availabilitySchema>;
 
+const estimateSectionSchema = z.object({
+  section: z.string(),
+  total: z.number(),
+  correct: z.number(),
+  scaled_estimate: z.number().nullable(),
+  meets_sectional_19: z.boolean(),
+  // v2 (Mock per level)
+  key: z.string().optional(),
+  tested: z.boolean().optional(),
+  max: z.number().optional(),
+  min: z.number().optional(),
+  meets_min: z.boolean().optional(),
+});
+
+const aiAnalysisSchema = z.object({
+  summary: z.string(),
+  strengths: z.array(z.string()),
+  weaknesses: z.array(z.string()),
+  recommendations: z.array(z.object({ title: z.string(), detail: z.string(), category: z.string() })),
+  model: z.string().optional(),
+  generated_at: z.string().optional(),
+});
+export type AiAnalysis = z.infer<typeof aiAnalysisSchema>;
+
 const estimateSchema = z
   .object({
-    sections: z.array(
-      z.object({ section: z.string(), total: z.number(), correct: z.number(), scaled_estimate: z.number(), meets_sectional_19: z.boolean() }),
-    ),
+    sections: z.array(estimateSectionSchema),
     max_per_section: z.number(),
     official_pass_total: z.number(),
     official_sectional_min: z.number(),
     listening_tested: z.boolean(),
     disclaimer: z.string(),
+    version: z.number().optional(),
+    level: z.number().optional(),
+    total_estimate: z.number().optional(),
+    total_max: z.number().optional(),
+    pass_total: z.number().optional(),
+    all_sections_tested: z.boolean().optional(),
+    verdict: z.enum(["pass", "fail", "undetermined"]).optional(),
+    weakest_category: z.string().nullable().optional(),
+    recommendations: z
+      .array(z.object({ category: z.string(), title: z.string(), detail: z.string(), href: z.string(), accuracy_pct: z.number() }))
+      .optional(),
+    ai: aiAnalysisSchema.optional(),
   })
   .nullable();
+export type Estimate = NonNullable<z.infer<typeof estimateSchema>>;
+
+export const timerSchema = z.object({
+  status: z.string(),
+  current: z.number(),
+  remaining_seconds: z.number().nullable(),
+  sections: z.array(
+    z.object({
+      key: z.string(),
+      title: z.string(),
+      categories: z.array(z.string()),
+      limit_s: z.number(),
+      used_s: z.number(),
+      remaining_s: z.number(),
+      status: z.enum(["pending", "active", "done"]),
+    }),
+  ),
+});
+export type MockTimer = z.infer<typeof timerSchema>;
+
+const mockFolderSchema = z.object({ id: z.string(), name: z.string(), jlpt_level: z.number().nullable(), questions: z.number() });
+
+export const mockAvailabilitySchema = z.object({
+  level: z.number(),
+  blueprint: z.object({
+    level: z.number(),
+    timed_sections: z.array(z.object({ key: z.string(), title: z.string(), categories: z.array(z.string()), official_minutes: z.number() })),
+    scoring_sections: z.array(z.object({ key: z.string(), title: z.string(), categories: z.array(z.string()), max: z.number(), min: z.number() })),
+    pass_total: z.number(),
+    total_max: z.number(),
+    target: z.record(z.string(), z.number()),
+    official_total_minutes: z.number(),
+  }),
+  by_category: z.record(z.string(), z.number()),
+  total: z.number(),
+  listening_without_audio: z.number(),
+  unleveled: z.number(),
+  folders: z.array(mockFolderSchema),
+  documents: z.array(z.object({ id: z.string(), filename: z.string(), folder_name: z.string().nullable(), questions: z.number() })),
+  audio_folders: z.array(mockFolderSchema),
+});
+export type MockAvailability = z.infer<typeof mockAvailabilitySchema>;
 
 export const sessionBriefSchema = z.object({
   id: z.string(),
@@ -76,6 +152,7 @@ export const sessionSchema = sessionBriefSchema.extend({
   breakdown: z
     .array(z.object({ category: z.string(), section: z.string().nullable(), total: z.number(), correct: z.number(), answered: z.number() }))
     .nullable(),
+  timer: timerSchema.nullable().optional(),
 });
 export type PracticeSession = z.infer<typeof sessionSchema>;
 

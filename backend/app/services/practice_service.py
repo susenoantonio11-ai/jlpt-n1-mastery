@@ -24,7 +24,7 @@ from app.models.enums import (
     AnswerOrigin, Category, ExamKind, ExamStatus, ExplanationKind, LearningItemType, PracticeMode, VerificationStatus,
 )
 from app.schemas.practice import (
-    AvailabilityOut, ItemAnswer, MockCreate, OptionPublic, PracticeCreate, SessionBrief, SessionFilters, SessionItem,
+    AvailabilityOut, ItemAnswer, OptionPublic, PracticeCreate, SessionBrief, SessionFilters, SessionItem,
     SessionOut,
 )
 from app.services import audit, srs
@@ -35,12 +35,6 @@ GRACE_S = 20
 SECTION = {Category.KANJI: "言語知識", Category.VOCABULARY: "言語知識", Category.GRAMMAR: "言語知識",
            Category.READING: "読解", Category.LISTENING: "聴解"}
 CATEGORY_ORDER = [Category.KANJI, Category.VOCABULARY, Category.GRAMMAR, Category.READING]
-# Komposisi mock: perkiraan proporsi bagian 言語知識・読解 JLPT N1, bukan salinan jumlah soal resmi.
-MOCK_FORMATS = {
-    "mini": {"title": "Mock mini", "minutes": 40, "counts": {Category.KANJI: 4, Category.VOCABULARY: 8, Category.GRAMMAR: 9, Category.READING: 9}},
-    "half": {"title": "Mock setengah", "minutes": 75, "counts": {Category.KANJI: 6, Category.VOCABULARY: 13, Category.GRAMMAR: 15, Category.READING: 16}},
-    "full": {"title": "Mock penuh 言語知識・読解", "minutes": 110, "counts": {Category.KANJI: 8, Category.VOCABULARY: 18, Category.GRAMMAR: 21, Category.READING: 23}},
-}
 MODE_TITLE = {"learning": "Latihan belajar", "exam": "Latihan mode ujian", "review": "Review soal lemah",
               "random": "Latihan acak", "bookmark": "Latihan bookmark"}
 MIN_MOCK = 10
@@ -131,31 +125,6 @@ def create_practice(db: Session, user: User, data: PracticeCreate) -> ExamSessio
     return _store(db, user, s, ids)
 
 
-def create_mock(db: Session, user: User, data: MockCreate) -> ExamSession:
-    fmt = MOCK_FORMATS[data.format]
-    base = _gradable(user, data.include_unverified_keys)
-    ids: list[uuid.UUID] = []
-    shortage = {}
-    for cat in CATEGORY_ORDER:
-        want = fmt["counts"][cat]
-        got = list(db.scalars(select(Question.id).where(base, Question.category == cat).order_by(func.random()).limit(want)))
-        ids += got
-        if len(got) < want:
-            shortage[cat.value] = {"wanted": want, "got": len(got)}
-    if len(ids) < MIN_MOCK:
-        raise _err(422, "not_enough_questions", f"Mock exam butuh minimal {MIN_MOCK} soal berkunci di bank soal. "
-                                                f"Saat ini tersedia {len(ids)}. Import atau buat soal dulu.")
-    total_wanted = sum(fmt["counts"].values())
-    # Waktu disesuaikan proporsional bila soal kurang, supaya tekanan waktunya tetap realistis
-    minutes = max(5, round(fmt["minutes"] * len(ids) / total_wanted))
-    s = ExamSession(user_id=user.id, kind=ExamKind.MOCK_LANGUAGE if data.format != "full" else ExamKind.MOCK_FULL,
-                    mode=PracticeMode.MOCK, status=ExamStatus.IN_PROGRESS,
-                    config={"format": data.format, "title": fmt["title"], "shortage": shortage,
-                            "include_unverified_keys": data.include_unverified_keys},
-                    time_limit_seconds=minutes * 60, total_questions=len(ids))
-    return _store(db, user, s, ids)
-
-
 def _store(db: Session, user: User, s: ExamSession, ids: list[uuid.UUID]) -> ExamSession:
     db.add(s)
     db.flush()
@@ -183,6 +152,8 @@ def _deadline(s: ExamSession) -> datetime | None:
 
 
 def expire_if_needed(db: Session, user: User, s: ExamSession) -> bool:
+    if "timer" in (s.config or {}):  # mock v2: timer per bagian, dijaga lewat tick
+        return False
     dl = _deadline(s)
     if s.status == ExamStatus.IN_PROGRESS and dl and datetime.now(UTC) > dl + timedelta(seconds=GRACE_S):
         submit(db, user, s, expired=True)
@@ -197,6 +168,12 @@ def _answers(db: Session, s: ExamSession) -> dict[uuid.UUID, UserAnswer]:
 
 def answer(db: Session, user: User, s: ExamSession, qid: uuid.UUID, option_id: uuid.UUID | None,
            time_ms: int | None) -> None:
+    from app.services import mock_exam_service as mock
+    if mock.is_v2(s) and s.status == ExamStatus.IN_PROGRESS:
+        mock.tick(db, user, s)
+        if s.status != ExamStatus.IN_PROGRESS:
+            db.commit()
+            raise _err(409, "session_expired", "Waktu habis. Ujian sudah dikumpulkan otomatis.")
     if expire_if_needed(db, user, s):
         db.commit()
         raise _err(409, "session_expired", "Waktu habis. Sesi sudah dikumpulkan otomatis.")
@@ -206,6 +183,9 @@ def answer(db: Session, user: User, s: ExamSession, qid: uuid.UUID, option_id: u
                                                        ExamSessionQuestion.question_id == qid))
     if item is None:
         raise _err(404, "not_in_session", "Soal tidak ada di sesi ini")
+    if mock.is_v2(s) and item.section != mock.current_key(s):
+        db.commit()
+        raise _err(409, "section_locked", "Soal ini ada di bagian lain. Kerjakan bagian yang sedang berjalan.")
     q = db.scalar(select(Question).where(Question.id == qid).options(selectinload(Question.options)))
     opt = next((o for o in q.options if o.id == option_id), None) if option_id else None
     if option_id and opt is None:
@@ -268,7 +248,8 @@ def submit(db: Session, user: User, s: ExamSession, *, expired: bool = False) ->
     s.submitted_at = now
     s.status = ExamStatus.EXPIRED if expired else ExamStatus.SUBMITTED
     if s.mode == PracticeMode.MOCK:
-        s.estimated_result = _estimate(_breakdown(db, s, answers))
+        from app.services import mock_exam_service as mock
+        s.estimated_result = mock.estimate(db, s, answers) if mock.is_v2(s) else _estimate(_breakdown(db, s, answers))
     audit.record(db, "practice.submitted", user.id, "exam_session", str(s.id),
                  meta={"correct": s.correct_count, "total": s.total_questions, "expired": expired})
     db.flush()
@@ -373,11 +354,16 @@ def session_out(db: Session, user: User, s: ExamSession) -> SessionOut:
             audio_asset_id=q.audio_asset_id, image_asset_id=q.image_asset_id,
             transcript_ja=transcripts.get(q.audio_asset_id) if revealed and q.audio_asset_id else None,
         ))
+    from app.services import mock_exam_service as mock
+    timer = mock.timer_out(s)
     dl = _deadline(s)
-    remaining = max(0, int((dl - datetime.now(UTC)).total_seconds())) if dl and not closed else None
+    if timer is not None:
+        remaining = timer.remaining_seconds
+    else:
+        remaining = max(0, int((dl - datetime.now(UTC)).total_seconds())) if dl and not closed else None
     b = brief(s, len(answers))
     if s.mode in INSTANT and not closed:
         b.correct_count = correct_so_far
     return SessionOut(**b.model_dump(), instant_feedback=s.mode in INSTANT, remaining_seconds=remaining,
                       config=s.config or {}, items=out_items,
-                      breakdown=_breakdown(db, s, answers) if closed else None)
+                      breakdown=_breakdown(db, s, answers) if closed else None, timer=timer)

@@ -4,8 +4,10 @@ from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.practice import (
-    AnswerIn, AvailabilityOut, MarkIn, MockCreate, PracticeCreate, SessionBrief, SessionOut,
+    AnswerIn, AvailabilityOut, MarkIn, MockAvailabilityOut, MockCreate, MockScope, PracticeCreate, SessionBrief,
+    SessionOut, TickIn, TimerOut,
 )
+from app.services import mock_exam_service as mock
 from app.services import practice_service as svc
 
 router = APIRouter(prefix="/practice", tags=["practice"])
@@ -28,9 +30,41 @@ def create(body: PracticeCreate, user: CurrentUser, db: DbSession):
     return svc.session_out(db, user, s)
 
 
+@router.post("/mock/availability", response_model=MockAvailabilityOut)
+def mock_availability(body: MockScope, user: CurrentUser, db: DbSession):
+    return mock.availability(db, user, body)
+
+
 @router.post("/mock", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
 def create_mock(body: MockCreate, user: CurrentUser, db: DbSession):
-    s = svc.create_mock(db, user, body)
+    s = mock.create(db, user, body)
+    db.commit()
+    return svc.session_out(db, user, s)
+
+
+@router.post("/sessions/{sid}/tick", response_model=TimerOut)
+def tick(sid: uuid.UUID, body: TickIn, user: CurrentUser, db: DbSession):
+    """Detak timer mock per bagian. resume=true saat halaman ujian dibuka lagi (waktu selama pergi tidak dihitung)."""
+    s = svc.own(db, user, sid)
+    if not mock.is_v2(s):
+        raise svc._err(422, "not_sectioned", "Sesi ini tidak memakai timer per bagian.")
+    mock.tick(db, user, s, resume=body.resume)
+    db.commit()
+    return mock.timer_out(s)
+
+
+@router.post("/sessions/{sid}/next-section", response_model=SessionOut)
+def next_section(sid: uuid.UUID, user: CurrentUser, db: DbSession):
+    s = svc.own(db, user, sid)
+    mock.next_section(db, user, s)
+    db.commit()
+    return svc.session_out(db, user, s)
+
+
+@router.post("/sessions/{sid}/analysis", response_model=SessionOut)
+def analysis(sid: uuid.UUID, user: CurrentUser, db: DbSession):
+    s = svc.own(db, user, sid)
+    mock.analyze(db, user, s)
     db.commit()
     return svc.session_out(db, user, s)
 
