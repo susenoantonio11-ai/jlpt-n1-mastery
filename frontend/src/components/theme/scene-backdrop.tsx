@@ -17,7 +17,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "gion" | "samurai";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "gion" | "samurai" | "tutor-momiji";
 
 type ThemeConfig = {
   image: string;
@@ -137,6 +137,17 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#5a2a24] dark:bg-[#1a1214]",
     particles: "leaves",
     count: 22,
+  },
+  // Momiji danau (AI Tutor): lanskap musim gugur dari antonio (Fuji, kastel, pagoda, torii, danau,
+  // jembatan merah). Kiri sudah berkabut, kanan tajam. Kabut ivory tipis di kiri saja agar teks terbaca.
+  "tutor-momiji": {
+    image: "/themes/tutor-momiji-background.webp",
+    imageClass: "bg-cover bg-[70%_center] lg:bg-center",
+    overlayClass:
+      "bg-[linear-gradient(90deg,rgb(255_239_238/0.5)_0%,rgb(255_239_238/0.24)_38%,rgb(255_239_238/0.04)_100%)] dark:bg-[linear-gradient(90deg,rgb(20_16_24/0.86),rgb(20_16_24/0.5),rgb(20_16_24/0.2))]",
+    base: "bg-[#f8eef0] dark:bg-[#17141b]",
+    particles: "leaves",
+    count: 20,
   },
 };
 
