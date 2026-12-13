@@ -70,7 +70,7 @@ export function StrokeOrder({ char }: { char: string }) {
   const [mode, setMode] = useState<"watch" | "practice">("watch");
 
   return (
-    <div ref={boxRef} data-testid="vk-stroke-order">
+    <div ref={boxRef} data-testid="vk-stroke-order" className="@container">
       {!res ? (
         <div className="bg-muted/40 mx-auto aspect-square w-full max-w-[280px] animate-pulse rounded-2xl" />
       ) : !data ? (
@@ -212,7 +212,7 @@ function Player({ data }: { data: StrokeData }) {
   const pct = Math.round(((step + prog) / total) * 100);
 
   return (
-    <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start sm:gap-5">
+    <div className="flex flex-col items-center gap-3 @lg:flex-row @lg:items-start @lg:gap-5">
       <svg
         viewBox={`0 0 ${VB} ${VB}`}
         className="aspect-square w-full max-w-[280px] shrink-0 rounded-2xl border bg-[#fffdf9] dark:bg-white/5"
@@ -362,7 +362,7 @@ function Practice({ data }: { data: StrokeData }) {
   const finished = done >= total;
 
   return (
-    <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start sm:gap-5">
+    <div className="flex flex-col items-center gap-3 @lg:flex-row @lg:items-start @lg:gap-5">
       <svg
         ref={svgRef}
         viewBox={`0 0 ${VB} ${VB}`}

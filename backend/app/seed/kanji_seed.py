@@ -12,7 +12,7 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from sqlalchemy import case, delete, select, text, update
+from sqlalchemy import case, delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.models import Kanji, KanjiExample, KanjiLevelSource, KanjiMeaning, KanjiReading, KanjiSource, KanjiStrokeOrder
@@ -77,6 +77,9 @@ def seed_kanji(db, data: dict | None = None) -> dict:
     fp = hashlib.sha256(raw).hexdigest()[:16]
     data = data if data is not None else json.loads(raw)
     validate(data)
+    # Baris lama (sebelum Kanji Library) menyimpan arti kosong '' yang sempat ditandai origin 'user' oleh migrasi
+    # 8011c021e095. Arti kosong = belum ada, supaya tombol terjemahan AI bisa mengisinya. Idempoten, jalan tiap seed.
+    db.execute(update(Kanji).where(func.btrim(Kanji.meaning_id) == "").values(meaning_id=None, meaning_id_origin=None))
     meta = data["meta"]["sources"]
     have = db.scalar(select(KanjiSource.version).where(KanjiSource.code == "manabi_dataset"))
     if have == fp:

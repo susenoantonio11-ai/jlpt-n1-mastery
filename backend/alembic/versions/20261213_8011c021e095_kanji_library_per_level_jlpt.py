@@ -153,7 +153,8 @@ def upgrade() -> None:
     op.execute("UPDATE kanji SET jlpt_level = NULL WHERE jlpt_level IS NOT NULL AND jlpt_level NOT BETWEEN 1 AND 5")
     op.execute("UPDATE kanji SET level_source = 'legacy' WHERE jlpt_level IS NOT NULL AND level_source IS NULL")
     op.execute("UPDATE kanji SET stroke_count = NULL WHERE stroke_count IS NOT NULL AND stroke_count NOT BETWEEN 1 AND 64")
-    op.execute("UPDATE kanji SET meaning_id_origin = 'user' WHERE meaning_id IS NOT NULL AND meaning_id_origin IS NULL")
+    op.execute("UPDATE kanji SET meaning_id = NULL WHERE btrim(meaning_id) = ''")
+    op.execute("UPDATE kanji SET meaning_id_origin = 'user' WHERE btrim(meaning_id) <> '' AND meaning_id_origin IS NULL")
     for name, cond in CHECKS:
         op.create_check_constraint(name, 'kanji', cond)
     op.create_foreign_key(op.f('fk_kanji_jlpt_level_jlpt_levels'), 'kanji', 'jlpt_levels', ['jlpt_level'], ['level'])

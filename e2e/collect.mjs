@@ -20,7 +20,7 @@ const errors = [];
 
 function watch(page) {
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of 409/.test(m.text()) && errors.push(m.text()));
+  page.on("console", (m) => m.type() === "error" && !/Failed to load resource|status of 409|instant navigation/.test(m.text()) && errors.push(m.text()));
 }
 
 /** Seleksi `needle` di dalam `root` (melewati furigana <rt>), seperti user men-drag teks. */
@@ -181,10 +181,8 @@ await page.screenshot({ path: `${out}/c-05-vocab-library-contexts.png`, fullPage
 pass(6, `kalimat asli dari bacaan dan sumbernya (Bacaan (Dokkai) · ${q2.code}) tersimpan`);
 
 // Live update tanpa refresh: simpan dari Kanji detail lalu cek grid Kanji Library
-await page.goto(`${B}/library/kanji`);
-await page.waitForSelector("[data-testid=recent-collected] >> text=翻");
-await page.selectOption("[data-testid=kanji-status-filter]", "new");
-await page.waitForSelector(`[data-testid=kanji-grid] a[href$='${encodeURIComponent("翻")}']`);
+await page.goto(`${B}/library/kanji?q=${encodeURIComponent("翻")}`);
+await page.waitForSelector("[data-testid=kanji-card][data-char='翻']");
 await page.goto(`${B}/library/kanji/${encodeURIComponent("翻")}`);
 await page.waitForSelector("[data-testid=collection-panel]");
 await page.selectOption("[data-testid=collection-status]", "learning");

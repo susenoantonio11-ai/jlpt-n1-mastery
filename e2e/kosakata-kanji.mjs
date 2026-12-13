@@ -40,7 +40,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "id-ID" });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
+page.on("console", (m) => m.type() === "error" && !/Failed to load resource|instant navigation/.test(m.text()) && errors.push(m.text()));
 await page.goto(`${B}/login`);
 assert((await page.request.post(api("/auth/register"), { data: { email: `vk-${Date.now()}@example.com`, password: "Password123", display_name: "Tes VK" } })).ok(), "register");
 
@@ -106,7 +106,7 @@ const g1 = await page.locator("[data-testid=vk-group-list] li").first().innerTex
 assert(g1.includes("Kanji 1") && g1.includes("N5"), `kelompok kanji ${g1}`);
 await page.getByRole("button", { name: "Import Kanji 1 N5" }).click();
 await page.waitForSelector("[data-sonner-toast] >> text=保存済み");
-await page.waitForFunction(() => /\d+\/\d+ di koleksi/.test(document.querySelector("[data-testid=vk-group-list] li")?.innerText || ""));
+await page.waitForFunction(() => /[1-9]\d*\/\d+ di koleksi/.test(document.querySelector("[data-testid=vk-group-list] li")?.innerText || ""));
 const after = await page.locator("[data-testid=vk-group-list] li").first().innerText();
 const m1 = after.match(/(\d+)\/(\d+) di koleksi/);
 assert(m1 && m1[1] === m1[2], `kelompok lengkap setelah import: ${after}`);

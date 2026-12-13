@@ -38,6 +38,10 @@ class MockProvider:
         if schema is GrammarEnrichment:
             from app.ai.mock_enrichment import mock_grammar_enrichment
             return mock_grammar_enrichment(user_content), LLMUsage(len(user_content), 0, self.model)
+        from app.ai.kanji_translate import KanjiTranslation
+        if schema is KanjiTranslation:
+            from app.ai.mock_enrichment import mock_kanji_translation
+            return mock_kanji_translation(user_content), LLMUsage(len(user_content), 0, self.model)
         from app.ai.vocab_translate import VocabTranslation
         if schema is VocabTranslation:
             from app.ai.mock_enrichment import mock_vocab_translation

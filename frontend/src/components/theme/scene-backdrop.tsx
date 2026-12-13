@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine";
 
 type ThemeConfig = {
   image: string;
@@ -235,6 +235,21 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#fff7f0] dark:bg-[#181012]",
     particles: "petals",
     count: 18,
+  },
+  // Kuil Shinto musim gugur (Kanji Library): "kanji-shrine-background" dari antonio, gambar bersih.
+  // Aturan antonio: 40% atas tajam (pendeta Shinto menulis kanji harus tetap terlihat), 60% bawah blur
+  // bawaan gambar sebagai dasar konten. Di desktop gambar mulai setelah sidebar (left-64) dengan lebar
+  // penuh, jadi pendeta, torii, Fuji, dan pagoda tampil utuh. Di HP digeser ke kiri (16%) agar pendeta terlihat.
+  // Ujung bawah gambar dimask supaya menyatu dengan ivory #FFF7F0 seperti Kosakata & Kanji.
+  "kanji-shrine": {
+    image: "/themes/kanji-shrine-background.webp",
+    imageClass:
+      "bottom-auto h-[400px] bg-cover bg-[16%_top] [mask-image:linear-gradient(180deg,#000_72%,transparent)] sm:h-[500px] lg:left-64 lg:h-auto lg:aspect-[1672/941] lg:bg-[left_top] lg:[mask-image:linear-gradient(180deg,#000_70%,transparent)]",
+    overlayClass:
+      "bg-[linear-gradient(180deg,rgb(255_247_240/0)_0%,rgb(255_247_240/0)_30%,rgb(255_247_240/0.3)_48%,rgb(255_247_240/0.5)_100%)] dark:bg-[linear-gradient(180deg,rgb(24_15_18/0.3),rgb(24_15_18/0.62)_40%,rgb(24_15_18/0.84)_100%)]",
+    base: "bg-[#fff7f0] dark:bg-[#181012]",
+    particles: "leaves",
+    count: 14,
   },
 };
 
