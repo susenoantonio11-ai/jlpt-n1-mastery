@@ -1,4 +1,3 @@
-import { ManabiMark } from "@/components/brand/manabi-logo";
 import { Proverb, SakuraPetals } from "@/components/auth/japan-scene";
 
 /**
@@ -13,8 +12,8 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
       {/* Pemandangan full-screen. Gradasi tipis di kiri bawah hanya untuk keterbacaan slogan. */}
       <div
         aria-hidden
-        className="fixed inset-0 z-0 bg-cover bg-[58%_center] bg-no-repeat md:bg-center"
-        style={{ backgroundImage: "url(/auth/manabi-japan-background.webp)" }}
+        className="fixed inset-0 z-0 bg-cover bg-[54%_center] bg-no-repeat md:bg-[40%_center]"
+        style={{ backgroundImage: "url(/auth/manabi-panorama-background.webp)" }}
       />
       <div
         aria-hidden
@@ -22,9 +21,10 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
       />
       <SakuraPetals className="fixed z-[1]" />
 
-      <div className="absolute top-4 left-4 z-10 flex items-center gap-2.5 rounded-full border border-white/90 bg-white/88 px-[13px] py-[7px] text-[13px] font-extrabold tracking-[0.04em] text-[#25334A] shadow-[0_6px_22px_rgb(48_35_54/0.12)] backdrop-blur-md md:top-[26px] md:left-[30px] md:px-[17px] md:py-[9px] md:text-[15px]">
-        <ManabiMark className="size-[27px] md:size-8" />
-        <span>MANABI</span>
+      <div className="absolute top-4 left-4 z-10 flex items-center gap-2.5 rounded-full border border-white/90 bg-white/88 px-[13px] py-[7px] text-[13px] font-extrabold tracking-[0.04em] shadow-[0_6px_22px_rgb(48_35_54/0.12)] backdrop-blur-md md:top-[26px] md:left-[30px] md:px-[17px] md:py-[9px] md:text-[15px]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/manabi-mark.png" alt="" aria-hidden className="size-[27px] object-contain md:size-8" />
+        <span className="text-[#BD252D]">MANABI</span>
       </div>
 
       <div className="relative z-10 grid min-h-svh grid-cols-1 p-4 pt-[78px] pb-[118px] md:grid-cols-[minmax(0,1fr)_minmax(360px,46%)] md:items-center md:p-[18px] lg:grid-cols-[minmax(0,1fr)_minmax(420px,40%)] lg:p-[clamp(22px,3vw,48px)]">
