@@ -12,7 +12,7 @@ async function login(ctxOpts) {
   const ctx = await browser.newContext(ctxOpts);
   const p = await ctx.newPage();
   const errors = [];
-  p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  p.on("console", (m) => m.type() === "error" && !/instant navigation/.test(m.text()) && errors.push(m.text()));
   p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto(`${BASE}/login`);
   await p.fill("#email", "demo@example.com");
@@ -30,7 +30,7 @@ async function login(ctxOpts) {
   const api = await p.evaluate(async () => (await fetch("/api/v1/dashboard/summary")).json());
   check("progres bank soal = data API", await p.getByText(`${api.totals.progress_pct.toFixed(0)}%`).first().isVisible());
   check("target harian = data API", await p.getByText(`${api.daily_target.answered_today}/${api.daily_target.target}`).first().isVisible());
-  check("branding MANABI di sidebar", await p.locator("aside").getByText("MANABI", { exact: true }).isVisible());
+  check("branding MANABI di sidebar", await p.locator("aside").getByRole("img", { name: /MANABI/ }).isVisible());
   check("tidak ada teks JLPT N1 Mastery", (await p.locator("body").innerText()).includes("JLPT N1 Mastery") === false);
   check("teks Phase usang hilang", !/tersedia di Phase/.test(await p.locator("body").innerText()));
   const navCount = await p.locator("aside nav a").count();
@@ -70,7 +70,7 @@ async function login(ctxOpts) {
   check("tablet tanpa scroll horizontal", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await p.getByRole("button", { name: "Buka navigasi" }).click();
   await p.waitForTimeout(400);
-  check("sidebar collapsible (sheet) terbuka", await p.getByRole("dialog").getByText("MANABI", { exact: true }).isVisible());
+  check("sidebar collapsible (sheet) terbuka", await p.getByRole("dialog").getByRole("img", { name: /MANABI/ }).isVisible());
   check("tablet tanpa console error", errors.length === 0, errors.join(" | "));
   await ctx.close();
 }

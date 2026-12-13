@@ -1,16 +1,15 @@
 import Link from "next/link";
-import { ManabiMark } from "@/components/brand/manabi-logo";
 
+/**
+ * Lambang resmi MANABI (aset dari antonio, tidak digambar ulang). Gambarnya punya latar peach bawaan,
+ * jadi tepinya dipudarkan dengan mask radial supaya menyatu dengan gradasi peach di atas sidebar.
+ * Ukuran dan posisi diatur lewat token --sb-logo-* di .manabi-sidebar (globals.css).
+ */
 export function Brand() {
   return (
-    <Link href="/dashboard" className="flex items-center gap-3 px-2" aria-label="MANABI 学び, ke dashboard">
-      <ManabiMark className="size-10 shrink-0" />
-      <span className="flex flex-col leading-none">
-        <span className="text-lg font-extrabold tracking-[0.04em] text-[#25334A] dark:text-[#F4EDF2]">MANABI</span>
-        <span lang="ja" className="font-serif-jp mt-1 text-[13px] leading-none font-bold text-[#C62835] dark:text-[#F08A98]">
-          学び
-        </span>
-      </span>
+    <Link href="/dashboard" className="manabi-sidebar-brand" aria-label="MANABI 学び, ke dashboard">
+      {/* eslint-disable-next-line @next/next/no-img-element -- aset kecil statis, tidak perlu optimasi next/image */}
+      <img src="/brand/manabi-emblem.webp" alt="MANABI 学び, 学び続ける、成長する" width={508} height={454} decoding="async" />
     </Link>
   );
 }

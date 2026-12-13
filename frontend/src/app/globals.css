@@ -842,3 +842,189 @@ body:has(.manabi-glass) .manabi-topbar-menu {
 .font-serif-jp {
   font-family: var(--font-serif-jp), "Hiragino Mincho ProN", "Yu Mincho", serif;
 }
+
+/* ===== Sidebar MANABI (lambang resmi + momiji line-art) =====
+   Semua ukuran dan warna diatur lewat token di bawah. Urutan menu, label, href dan ikon ada di
+   src/lib/navigation.ts. Warna dibuat lembut (ivory, peach, terracotta, emas champagne). */
+.manabi-sidebar {
+  --sb-width: 16rem;
+  --sb-pad-x: 0.75rem;
+  --sb-logo-width: 12.5rem;
+  --sb-logo-height: auto;
+  --sb-logo-align: center;
+  --sb-logo-position: center top;
+  --sb-logo-space-top: 0.5rem;
+  --sb-logo-space-bottom: 0.25rem;
+  --sb-group-gap: 1rem;
+  --sb-item-height: 2.35rem;
+  --sb-item-gap: 0.125rem;
+  --sb-font: 0.875rem;
+  --sb-heading-font: 0.6875rem;
+  --sb-icon: 1.0625rem;
+  --sb-radius: 0.875rem;
+  --sb-bg-top: #f9e6d2;
+  --sb-bg: #fff8f2;
+  --sb-border: rgb(226 196 170 / 0.55);
+  --sb-text: #5b4038;
+  --sb-icon-color: #8a5f52;
+  --sb-heading: #b5483e;
+  --sb-divider: rgb(201 160 92 / 0.55);
+  --sb-hover-bg: rgb(184 72 62 / 0.08);
+  --sb-hover-text: #9e3a32;
+  --sb-active-from: #c4574b;
+  --sb-active-to: #ad4640;
+  --sb-active-text: #fffaf6;
+  --sb-ornament-height: 7.5rem;
+  --sb-ornament-opacity: 0.32;
+  --sb-ornament-color: #b9574a;
+  width: var(--sb-width);
+  padding: 0 var(--sb-pad-x) 0;
+  border-color: var(--sb-border);
+  color: var(--sb-text);
+  background:
+    radial-gradient(120% 22rem at 50% 0%, var(--sb-bg-top) 0%, rgb(249 230 210 / 0.55) 55%, transparent 100%),
+    var(--sb-bg);
+}
+.dark .manabi-sidebar {
+  --sb-logo-space-top: 0.75rem;
+  --sb-bg-top: #2a1f1f;
+  --sb-bg: #1f1719;
+  --sb-border: rgb(255 255 255 / 0.07);
+  --sb-text: #eadbd6;
+  --sb-icon-color: #c9aaa1;
+  --sb-heading: #f0a49a;
+  --sb-divider: rgb(214 176 110 / 0.35);
+  --sb-hover-bg: rgb(240 164 154 / 0.1);
+  --sb-hover-text: #ffd3cc;
+  --sb-active-from: #b2524a;
+  --sb-active-to: #96413c;
+  --sb-ornament-color: #e39a8e;
+  --sb-ornament-opacity: 0.22;
+}
+.manabi-sidebar-brand {
+  display: flex;
+  justify-content: var(--sb-logo-align);
+  margin: var(--sb-logo-space-top) 0 var(--sb-logo-space-bottom);
+  border-radius: 1rem;
+  outline: none;
+}
+.manabi-sidebar-brand img {
+  width: var(--sb-logo-width);
+  height: var(--sb-logo-height);
+  max-width: 100%;
+  object-fit: contain;
+  object-position: var(--sb-logo-position);
+  /* tepi latar peach bawaan gambar dipudarkan agar menyatu dengan sidebar */
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent), linear-gradient(180deg, transparent, #000 9%, #000 93%, transparent);
+  mask-composite: intersect;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent), linear-gradient(180deg, transparent, #000 9%, #000 93%, transparent);
+  -webkit-mask-composite: source-in;
+}
+/* Mode gelap: latar peach bawaan logo tidak bisa dipudarkan ke gelap, jadi tampil sebagai plakat ivory */
+.dark .manabi-sidebar-brand img {
+  opacity: 0.95;
+  border-radius: 1rem;
+  mask-image: none;
+  -webkit-mask-image: none;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.manabi-sidebar-brand:focus-visible {
+  box-shadow: 0 0 0 2px rgb(181 72 62 / 0.45);
+}
+.manabi-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sb-group-gap);
+  position: relative;
+  z-index: 1;
+}
+.manabi-sidebar-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sb-item-gap);
+}
+.manabi-sidebar-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 0.75rem 0.25rem;
+  color: var(--sb-heading);
+  font-size: var(--sb-heading-font);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.manabi-sidebar-heading::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--sb-divider), transparent);
+}
+.manabi-sidebar-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--sb-item-height);
+  padding: 0 0.75rem;
+  border-radius: var(--sb-radius);
+  color: var(--sb-text);
+  font-size: var(--sb-font);
+  overflow: hidden;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+.manabi-sidebar-icon {
+  width: var(--sb-icon);
+  height: var(--sb-icon);
+  color: var(--sb-icon-color);
+}
+.manabi-sidebar-item:hover {
+  background: var(--sb-hover-bg);
+  color: var(--sb-hover-text);
+}
+.manabi-sidebar-item:hover .manabi-sidebar-icon {
+  color: var(--sb-hover-text);
+}
+.manabi-sidebar-item:focus-visible {
+  outline: 2px solid rgb(181 72 62 / 0.5);
+  outline-offset: 1px;
+}
+.manabi-sidebar-item[data-active="true"] {
+  background: linear-gradient(110deg, var(--sb-active-from), var(--sb-active-to));
+  color: var(--sb-active-text);
+  font-weight: 600;
+  box-shadow: 0 5px 14px rgb(160 64 56 / 0.16);
+}
+.manabi-sidebar-item[data-active="true"] .manabi-sidebar-icon {
+  color: var(--sb-active-text);
+}
+/* seigaiha tipis di ujung kanan menu aktif, seperti referensi */
+.manabi-sidebar-item[data-active="true"]::after {
+  --sg: rgb(255 255 255 / 0.16);
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 5.5rem;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 100%, transparent 38%, var(--sg) 39%, var(--sg) 44%, transparent 45%, transparent 56%, var(--sg) 57%, var(--sg) 62%, transparent 63%) 0 0 / 28px 14px,
+    radial-gradient(circle at 50% 100%, transparent 38%, var(--sg) 39%, var(--sg) 44%, transparent 45%, transparent 56%, var(--sg) 57%, var(--sg) 62%, transparent 63%) 14px 7px / 28px 14px;
+  mask-image: linear-gradient(90deg, transparent, #000 70%);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 70%);
+}
+.manabi-sidebar-ornament {
+  display: block;
+  flex-shrink: 0;
+  width: calc(100% + 2 * var(--sb-pad-x));
+  height: var(--sb-ornament-height);
+  margin: auto calc(-1 * var(--sb-pad-x)) 0;
+  padding-top: 1rem;
+  color: var(--sb-ornament-color);
+  opacity: var(--sb-ornament-opacity);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .manabi-sidebar-item {
+    transition: none;
+  }
+}
