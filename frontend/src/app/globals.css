@@ -1040,60 +1040,67 @@ body:has(.manabi-glass) .manabi-topbar-menu {
 /* ===== Dashboard: latar Four Seasons (hanya lapisan latar) =====
    Semua ukuran, posisi dan fade diatur lewat token di bawah, bukan lewat layout dashboard. */
 .manabi-four-seasons-scene {
-  --scene-height: 38vh;
-  --scene-min-height: 250px;
-  --scene-max-height: 420px;
-  --scene-position: center 6%;
+  /* Proporsi permintaan antonio: 40% atas layar pemandangan bersih (sungai terlihat),
+     60% bawah tempat layout. Gambar dibuat sedikit lebih tinggi dari 40% agar tepinya bisa dilebur. */
+  --scene-height: 60vh;
+  --scene-min-height: 300px;
+  --scene-max-height: 680px;
+  --scene-position: center 0%;
   --scene-overlay-opacity: 0.06;
   bottom: auto !important;
   height: clamp(var(--scene-min-height), var(--scene-height), var(--scene-max-height));
   background-size: cover;
   background-position: var(--scene-position);
   /* tepi bawah gambar dilebur ke ivory supaya tidak ada garis potong */
-  mask-image: linear-gradient(to bottom, #000 62%, transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent);
+  mask-image: linear-gradient(to bottom, #000 78%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent);
+}
+/* Area sapaan dashboard: mengisi 40% atas layar (dikurangi topbar), sapaan duduk di dasarnya
+   sehingga kartu statistik mulai tepat di batas 40%. */
+.manabi-dash-hero {
+  display: flex;
+  align-items: flex-end;
+  min-height: calc(40vh - 5.5rem);
 }
 .manabi-four-seasons-fade {
-  --scene-fade-start: 22%;
-  --scene-fade-end: 46%;
+  --scene-fade-start: 62%;
+  --scene-fade-end: 86%;
   --scene-fade-color: 255 248 241;
-  /* kabut ivory tipis di kiri atas supaya sapaan dashboard tetap terbaca di atas panorama */
-  --scene-text-haze: 0.62;
+  /* kabut ivory tipis di belakang sapaan supaya tetap terbaca tanpa menutupi sungai */
+  --scene-text-haze: 0.5;
   background:
-    radial-gradient(ellipse 34% 15% at 30% 15%, rgb(var(--scene-fade-color) / var(--scene-text-haze)), rgb(var(--scene-fade-color) / 0) 100%),
+    radial-gradient(ellipse 30% 11% at 30% 52%, rgb(var(--scene-fade-color) / var(--scene-text-haze)), rgb(var(--scene-fade-color) / 0) 100%),
     linear-gradient(
     to bottom,
-    rgb(var(--scene-fade-color) / 0.06) 0%,
-    rgb(var(--scene-fade-color) / 0.1) var(--scene-fade-start),
-    rgb(var(--scene-fade-color) / 0.82) var(--scene-fade-end),
-    rgb(var(--scene-fade-color)) 62%
+    rgb(var(--scene-fade-color) / 0) 0%,
+    rgb(var(--scene-fade-color) / 0.04) var(--scene-fade-start),
+    rgb(var(--scene-fade-color) / 0.8) var(--scene-fade-end),
+    rgb(var(--scene-fade-color)) 100%
   );
 }
 .dark .manabi-four-seasons-fade {
   --scene-fade-color: 24 16 18;
-  background: linear-gradient(
+  background:
+    radial-gradient(ellipse 34% 13% at 30% 52%, rgb(var(--scene-fade-color) / 0.62), rgb(var(--scene-fade-color) / 0) 100%),
+    linear-gradient(
     to bottom,
-    rgb(var(--scene-fade-color) / 0.35) 0%,
-    rgb(var(--scene-fade-color) / 0.55) var(--scene-fade-start),
-    rgb(var(--scene-fade-color) / 0.92) var(--scene-fade-end),
-    rgb(var(--scene-fade-color)) 62%
+    rgb(var(--scene-fade-color) / 0.3) 0%,
+    rgb(var(--scene-fade-color) / 0.4) var(--scene-fade-start),
+    rgb(var(--scene-fade-color) / 0.9) var(--scene-fade-end),
+    rgb(var(--scene-fade-color)) 100%
   );
 }
 @media (max-width: 900px) {
   .manabi-four-seasons-scene {
-    --scene-height: 38vh;
-    --scene-min-height: 220px;
-    --scene-position: 46% 8%;
+    --scene-height: 56vh;
+    --scene-min-height: 260px;
+    --scene-position: 46% 0%;
   }
 }
 @media (max-width: 600px) {
   .manabi-four-seasons-scene {
-    --scene-height: 34vh;
-    --scene-min-height: 200px;
-    --scene-position: 47% 8%;
-  }
-  .manabi-four-seasons-fade {
-    --scene-fade-start: 20%;
-    --scene-fade-end: 40%;
+    --scene-height: 52vh;
+    --scene-min-height: 240px;
+    --scene-position: 47% 0%;
   }
 }
