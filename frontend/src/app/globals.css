@@ -594,7 +594,7 @@
   --primary: #c62835;
   --primary-foreground: #ffffff;
   --ring: #c62835;
-  --card: rgb(255 255 255 / 0.62);
+  --card: rgb(255 255 255 / 0.76);
   --foreground: #25334a;
   --card-foreground: #25334a;
   --muted-foreground: #586274;
@@ -611,9 +611,11 @@
   --border: rgb(255 255 255 / 0.1);
 }
 .manabi-gion .bg-card {
-  backdrop-filter: blur(10px) saturate(1.1);
-  -webkit-backdrop-filter: blur(10px) saturate(1.1);
-  box-shadow: 0 10px 28px rgb(64 30 30 / 0.12), inset 0 1px rgb(255 255 255 / 0.5);
+  /* gion-glass dari antonio */
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgb(255 255 255 / 0.65);
+  box-shadow: 0 8px 30px rgb(72 35 45 / 0.1);
 }
 .dark .manabi-gion .bg-card {
   box-shadow: 0 10px 26px rgb(0 0 0 / 0.3);
