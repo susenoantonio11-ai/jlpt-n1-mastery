@@ -11,8 +11,8 @@ from fastapi import HTTPException
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import LearningProgress, StudyCard, User, Vocabulary
-from app.models.enums import ContentOrigin, LearningItemType, StudyCardKind
+from app.models import CollectionContext, LearningProgress, StudyCard, User, Vocabulary
+from app.models.enums import CollectionSource, ContentOrigin, LearningItemType, StudyCardKind
 from app.schemas.study_cards import CardIn, CardOut, CardPatch, CardSrs
 from app.services import kanji_ref, question_service, srs
 
@@ -22,6 +22,15 @@ ITEM_TYPE = {StudyCardKind.VOCABULARY: LearningItemType.VOCABULARY, StudyCardKin
 
 def _not_found() -> HTTPException:
     return HTTPException(404, detail={"code": "card_not_found", "message": "Kartu tidak ditemukan."})
+
+
+FAVORITE_SOURCES = (CollectionSource.QUESTION_BANK, CollectionSource.PRACTICE)
+
+
+def favorite_clause():
+    """Favorit = kata/kanji yang disimpan dari Question Bank atau saat latihan soal."""
+    ctx = select(CollectionContext.card_id).where(CollectionContext.source_module.in_(FAVORITE_SOURCES))
+    return or_(StudyCard.source_question_id.is_not(None), StudyCard.id.in_(ctx))
 
 
 def effective_level(card: StudyCard) -> tuple[int | None, bool]:
@@ -70,8 +79,11 @@ def get_owned(db: Session, user: User, card_id: uuid.UUID) -> StudyCard:
 
 
 def list_cards(db: Session, user: User, kind: StudyCardKind | None, q: str | None, limit: int, offset: int,
-               source_question_id: uuid.UUID | None = None, level: int | None = None) -> tuple[list[CardOut], int]:
+               source_question_id: uuid.UUID | None = None, level: int | None = None,
+               favorite: bool | None = None) -> tuple[list[CardOut], int]:
     stmt = select(StudyCard).where(StudyCard.user_id == user.id)
+    if favorite:
+        stmt = stmt.where(favorite_clause())
     if level:
         # Kosakata: level kartu atau level dataset Master Kotoba. Kanji tanpa level: perkiraan referensi KANJIDIC.
         stmt = stmt.outerjoin(Vocabulary, Vocabulary.id == StudyCard.vocabulary_id).where(or_(
@@ -84,7 +96,8 @@ def list_cards(db: Session, user: User, kind: StudyCardKind | None, q: str | Non
         stmt = stmt.where(StudyCard.source_question_id == source_question_id)
     if q and q.strip():
         like = f"%{q.strip()}%"
-        stmt = stmt.where(or_(StudyCard.term.ilike(like), StudyCard.reading.ilike(like), StudyCard.meaning_id.ilike(like)))
+        stmt = stmt.where(or_(StudyCard.term.ilike(like), StudyCard.reading.ilike(like), StudyCard.meaning_id.ilike(like),
+                              StudyCard.details["meaning_en"].astext.ilike(like)))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     cards = list(db.scalars(stmt.order_by(StudyCard.created_at.desc(), StudyCard.id).limit(limit).offset(offset)))
     prog = _progress(db, user.id, cards)
@@ -223,4 +236,6 @@ def stats(db: Session, user: User, now: datetime | None = None) -> dict:
     return {"vocabulary": counts.get(StudyCardKind.VOCABULARY, 0), "kanji": counts.get(StudyCardKind.KANJI, 0),
             "due_now": due_now, "new": new, "reviewed_today": today,
             "vocabulary_week": week.get(StudyCardKind.VOCABULARY, 0), "kanji_week": week.get(StudyCardKind.KANJI, 0),
-            "due_next_24h": due_24h}
+            "due_next_24h": due_24h,
+            "favorite": db.scalar(select(func.count()).select_from(StudyCard).where(
+                StudyCard.user_id == user.id, favorite_clause())) or 0}

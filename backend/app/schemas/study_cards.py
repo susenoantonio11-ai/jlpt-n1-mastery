@@ -83,7 +83,35 @@ class CardStats(BaseModel):
     vocabulary_week: int = 0
     kanji_week: int = 0
     due_next_24h: int = 0
+    favorite: int = 0  # disimpan dari Question Bank / latihan
 
 
 class ReviewIn(BaseModel):
     grade: Literal["again", "hard", "good", "easy"]
+
+
+class CardGroup(BaseModel):
+    kind: StudyCardKind
+    level: int
+    number: int
+    title: str
+    size: int
+    collected: int
+    set_id: uuid.UUID | None = None
+    preview: str = ""
+
+
+class CardGroupList(BaseModel):
+    items: list[CardGroup]
+    source: str
+
+
+class GroupImportIn(BaseModel):
+    kind: StudyCardKind
+    level: int = Field(ge=1, le=5)
+    number: int = Field(ge=1, le=1000)
+
+
+class GroupImportOut(BaseModel):
+    created: int  # baru tersimpan (保存済み)
+    existing: int  # sudah ada di koleksi (言葉あり)

@@ -11,6 +11,30 @@ const B = process.env.BASE_URL || "http://localhost:3000";
 const api = (p) => `${B}/api/v1${p}`;
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const pass = (n, s) => console.log(`✓ TEST ${n}: ${s}`);
+
+async function selectText(page, root, needle) {
+  await page.waitForLoadState("networkidle");
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.waitForFunction(([r, n]) => document.querySelector(r)?.textContent.includes(n), [root, needle]);
+      await page.evaluate(([r, n]) => {
+        const el = document.querySelector(r);
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+          acceptNode: (t) => (t.parentElement.closest("rt, rp") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+        });
+        const nodes = []; let full = "";
+        for (let t = walker.nextNode(); t; t = walker.nextNode()) { nodes.push([t, full.length]); full += t.data; }
+        const idx = full.indexOf(n);
+        const at = (pos, end) => { for (let i = nodes.length - 1; i >= 0; i--) { const [t, off] = nodes[i]; if (end ? off < pos : off <= pos) return [t, pos - off]; } };
+        const range = document.createRange();
+        range.setStart(...at(idx, false)); range.setEnd(...at(idx + n.length, true));
+        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      }, [root, needle]);
+      await page.waitForFunction((n) => { const t = document.querySelector("[data-testid=collect-toolbar]"); return t && t.dataset.text === n && t.dataset.ready === "true"; }, needle, { timeout: 8000 });
+      return;
+    } catch (e) { if (attempt >= 2) throw e; }
+  }
+}
 const errors = [];
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "id-ID" });
@@ -73,6 +97,46 @@ assert(await page.locator("[data-scene=omatsuri]").count() === 1, "sesi flashcar
 await page.screenshot({ path: `${out}/vk-flashcard-1440.png` });
 pass(4, "Lihat Semua memfilter koleksi, Spaced Repetition jujur saat belum jatuh tempo, Flashcard membuka sesi");
 
+// Kelompok: import kelompok kanji N5 dari Kanji Library -> 保存済み, ulang -> 言葉あり
+await page.goto(`${B}/cards`);
+await page.waitForSelector("[data-testid=vk-groups]");
+await page.getByRole("button", { name: "Kanji Library 漢字" }).click();
+await page.waitForSelector("[data-testid=vk-group-list] li");
+const g1 = await page.locator("[data-testid=vk-group-list] li").first().innerText();
+assert(g1.includes("Kanji 1") && g1.includes("N5"), `kelompok kanji ${g1}`);
+await page.getByRole("button", { name: "Import Kanji 1 N5" }).click();
+await page.waitForSelector("[data-sonner-toast] >> text=保存済み");
+await page.waitForFunction(() => /\d+\/\d+ di koleksi/.test(document.querySelector("[data-testid=vk-group-list] li")?.innerText || ""));
+const after = await page.locator("[data-testid=vk-group-list] li").first().innerText();
+const m1 = after.match(/(\d+)\/(\d+) di koleksi/);
+assert(m1 && m1[1] === m1[2], `kelompok lengkap setelah import: ${after}`);
+await page.getByRole("button", { name: "Import Kanji 1 N5" }).click();
+await page.waitForSelector("[data-sonner-toast] >> text=言葉あり");
+await page.screenshot({ path: `${out}/vk-groups-1440.png`, fullPage: true });
+pass(6, "import kelompok Kanji 1 N5: 保存済み, import ulang: 言葉あり (tanpa duplikat)");
+
+// Favorit dari Question Bank: blok kata -> Favorit -> 保存済み, ulang -> 言葉あり
+const SENT = "彼は周囲の反対を押し切って、自分の信念を貫いた。";
+const q = await (await page.request.post(api("/questions"), { data: { category: "vocabulary", stem_ja: SENT,
+  options: [{ text_ja: "しゅうい" }, { text_ja: "しゅうえ" }, { text_ja: "しゅい" }, { text_ja: "すうい" }], correct_position: 1 } })).json();
+await page.goto(`${B}/questions/${q.id}`);
+await selectText(page, "[data-collect-zone]", "信念");
+await page.getByTestId("collect-favorite").click();
+await page.waitForSelector("[data-sonner-toast] >> text=保存済み");
+await page.waitForTimeout(600);
+await selectText(page, "[data-collect-zone]", "信念");
+await page.getByTestId("collect-favorite").click();
+await page.waitForSelector("[data-sonner-toast] >> text=言葉あり");
+await page.screenshot({ path: `${out}/vk-favorite-exists.png` });
+const fav = await (await page.request.get(api("/cards?favorite=true"))).json();
+assert(fav.total === 1 && fav.items[0].term === "信念", `favorit ${JSON.stringify(fav.items.map((x) => x.term))}`);
+await page.goto(`${B}/cards`);
+await page.getByRole("tab", { name: /Favorit \(1\)/ }).click();
+await page.waitForSelector("[data-testid=vk-favorites] >> text=信念");
+await page.getByRole("button", { name: /Lihat semua Favorit/ }).click();
+await page.waitForFunction(() => document.querySelectorAll("[data-testid=card-list] li").length === 1);
+pass(7, "Favorit dari Question Bank: 保存済み lalu 言葉あり, muncul di tab Favorit dan filter Koleksi");
+
 const m = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "id-ID", storageState: await ctx.storageState() });
 const mp = await m.newPage();
 await mp.goto(`${B}/cards`);
@@ -80,7 +144,7 @@ await mp.waitForSelector("[data-testid=vk-kanji-char]");
 const sw = await mp.evaluate(() => document.documentElement.scrollWidth);
 assert(sw <= 390, `tidak overflow horizontal: ${sw}`);
 await mp.screenshot({ path: `${out}/vk-390.png`, fullPage: true });
-pass(5, "mobile 390px tanpa overflow horizontal");
+pass(8, "mobile 390px tanpa overflow horizontal");
 
 assert(errors.length === 0, `error konsol: ${errors.join(" | ")}`);
 await browser.close();
