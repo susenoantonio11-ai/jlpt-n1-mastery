@@ -22,6 +22,17 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Domain lama dialihkan permanen ke domain MANABI agar link lama tetap jalan dan Google pindah alamat.
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "jlpt.nexstudio.id" }],
+        destination: "https://manabi.nexstudio.id/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_ORIGIN}/api/:path*` }];
   },
