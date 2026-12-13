@@ -184,7 +184,7 @@ export function GrammarDetailPanel({
   }
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[1fr_260px]" data-testid="grammar-detail">
+    <div className="grid gap-3 xl:grid-cols-[1fr_250px]" data-testid="grammar-detail">
       <div className="min-w-0 space-y-4">
         <Card className="py-4">
           <CardContent className="space-y-4 px-4">
@@ -230,7 +230,7 @@ export function GrammarDetailPanel({
             </div>
             <div className="flex items-end gap-3">
               <div>
-                <h2 lang="ja" className="text-4xl font-bold tracking-tight" data-testid="detail-pattern">
+                <h2 lang="ja" className="text-4xl font-extrabold tracking-wide sm:text-[40px]" data-testid="detail-pattern">
                   {g.pattern}
                 </h2>
                 <p className="text-muted-foreground mt-1" lang="ja">
@@ -261,97 +261,97 @@ export function GrammarDetailPanel({
                 </p>
               </div>
             </div>
+            <Tabs defaultValue="explain" className="pt-1">
+              <TabsList className="w-full justify-start overflow-x-auto">
+                <TabsTrigger value="explain">Penjelasan Lengkap</TabsTrigger>
+                <TabsTrigger value="examples">Contoh Kalimat ({g.examples.length})</TabsTrigger>
+                <TabsTrigger value="related">Related Grammar</TabsTrigger>
+                <TabsTrigger value="tips">Tips & Trik</TabsTrigger>
+              </TabsList>
+              <TabsContent value="explain" className="space-y-3">
+                <Acc title="1. Makna dan Penggunaan" open>
+                  <Field value={g.explanation_id} origin={fo.explanation_id} />
+                  <Field label="English" value={g.explanation_en} origin={fo.explanation_en} />
+                  <Field label="Kondisi pemakaian" value={g.usage_notes} origin={fo.usage_notes} />
+                  {g.examples[0] && (
+                    <div className="space-y-1">
+                      <span className="text-muted-foreground text-xs font-medium">Contoh Kalimat</span>
+                      <ExampleBox ex={g.examples[0]} n={1} />
+                    </div>
+                  )}
+                  {!g.explanation_id && !g.usage_notes && !g.examples.length && <p className="text-muted-foreground">Belum ada penjelasan.</p>}
+                </Acc>
+                <Acc title="2. Pola Bentuk">
+                  <Field label="Rumus" value={g.formation} origin={fo.formation} ja />
+                  <Field label="Jenis kata yang disambung" value={g.connections} origin={fo.connections} />
+                </Acc>
+                <Acc title="3. Tingkat Formalitas">
+                  <Field value={g.formality} origin={fo.formality} />
+                  <Field label="Nuansa" value={g.nuance} origin={fo.nuance} />
+                </Acc>
+                <Acc title="4. Perbedaan dengan Pola Lain">
+                  {g.similar.length ? (
+                    <ul className="space-y-2">
+                      {g.similar.map((s, i) => (
+                        <li key={i}>
+                          <span lang="ja" className="font-medium">
+                            {s.pattern}
+                          </span>
+                          : {s.difference_id}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-muted-foreground">Belum ada perbandingan.</p>
+                  )}
+                  <OriginBadge origin={fo.similar} />
+                </Acc>
+              </TabsContent>
+              <TabsContent value="examples" className="space-y-2">
+                {g.examples.length ? g.examples.map((ex, i) => <ExampleBox key={i} ex={ex} n={i + 1} />) : <p className="text-muted-foreground text-sm">Belum ada contoh.</p>}
+                <p className="text-muted-foreground text-xs">Furigana dan bacaan hiragana dibuat dari analisis morfologi (SudachiPy), bisa keliru untuk kanji dengan banyak bacaan.</p>
+              </TabsContent>
+              <TabsContent value="related" className="space-y-2">
+                {g.related.length ? (
+                  g.related.map((r, i) => (
+                    <div key={i} className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+                      <Badge variant="outline">{REL_LABEL[r.relation_type] ?? r.relation_type}</Badge>
+                      <div className="min-w-0 flex-1">
+                        {r.id ? (
+                          <button type="button" className="font-medium underline" lang="ja" onClick={() => onOpen(r.id!)}>
+                            {r.pattern}
+                          </button>
+                        ) : (
+                          <span lang="ja" className="font-medium">
+                            {r.pattern}
+                          </span>
+                        )}
+                        {r.jlpt_level && <span className="text-muted-foreground ml-2 text-xs">N{r.jlpt_level}</span>}
+                        {!r.id && <span className="text-muted-foreground ml-2 text-xs">(belum ada di library)</span>}
+                        <p className="text-muted-foreground">{r.note_id ?? r.meaning_id}</p>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-muted-foreground text-sm">Belum ada pola terkait.</p>
+                )}
+              </TabsContent>
+              <TabsContent value="tips" className="space-y-2">
+                {tips.length ? (
+                  tips.map((t, i) => (
+                    <p key={i} className="flex gap-2 text-sm">
+                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> {t}
+                    </p>
+                  ))
+                ) : (
+                  <p className="text-muted-foreground text-sm">Belum ada tips.</p>
+                )}
+                <OriginBadge origin={fo.exam_tips} />
+              </TabsContent>
+            </Tabs>
           </CardContent>
         </Card>
 
-        <Tabs defaultValue="explain">
-          <TabsList className="w-full justify-start overflow-x-auto">
-            <TabsTrigger value="explain">Penjelasan Lengkap</TabsTrigger>
-            <TabsTrigger value="examples">Contoh Kalimat ({g.examples.length})</TabsTrigger>
-            <TabsTrigger value="related">Related Grammar</TabsTrigger>
-            <TabsTrigger value="tips">Tips & Trik</TabsTrigger>
-          </TabsList>
-          <TabsContent value="explain" className="space-y-3">
-            <Acc title="1. Makna dan Penggunaan" open>
-              <Field value={g.explanation_id} origin={fo.explanation_id} />
-              <Field label="English" value={g.explanation_en} origin={fo.explanation_en} />
-              <Field label="Kondisi pemakaian" value={g.usage_notes} origin={fo.usage_notes} />
-              {g.examples[0] && (
-                <div className="space-y-1">
-                  <span className="text-muted-foreground text-xs font-medium">Contoh Kalimat</span>
-                  <ExampleBox ex={g.examples[0]} n={1} />
-                </div>
-              )}
-              {!g.explanation_id && !g.usage_notes && !g.examples.length && <p className="text-muted-foreground">Belum ada penjelasan.</p>}
-            </Acc>
-            <Acc title="2. Pola Bentuk">
-              <Field label="Rumus" value={g.formation} origin={fo.formation} ja />
-              <Field label="Jenis kata yang disambung" value={g.connections} origin={fo.connections} />
-            </Acc>
-            <Acc title="3. Tingkat Formalitas">
-              <Field value={g.formality} origin={fo.formality} />
-              <Field label="Nuansa" value={g.nuance} origin={fo.nuance} />
-            </Acc>
-            <Acc title="4. Perbedaan dengan Pola Lain">
-              {g.similar.length ? (
-                <ul className="space-y-2">
-                  {g.similar.map((s, i) => (
-                    <li key={i}>
-                      <span lang="ja" className="font-medium">
-                        {s.pattern}
-                      </span>
-                      : {s.difference_id}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-muted-foreground">Belum ada perbandingan.</p>
-              )}
-              <OriginBadge origin={fo.similar} />
-            </Acc>
-          </TabsContent>
-          <TabsContent value="examples" className="space-y-2">
-            {g.examples.length ? g.examples.map((ex, i) => <ExampleBox key={i} ex={ex} n={i + 1} />) : <p className="text-muted-foreground text-sm">Belum ada contoh.</p>}
-            <p className="text-muted-foreground text-xs">Furigana dan bacaan hiragana dibuat dari analisis morfologi (SudachiPy), bisa keliru untuk kanji dengan banyak bacaan.</p>
-          </TabsContent>
-          <TabsContent value="related" className="space-y-2">
-            {g.related.length ? (
-              g.related.map((r, i) => (
-                <div key={i} className="flex items-start gap-2 rounded-lg border p-3 text-sm">
-                  <Badge variant="outline">{REL_LABEL[r.relation_type] ?? r.relation_type}</Badge>
-                  <div className="min-w-0 flex-1">
-                    {r.id ? (
-                      <button type="button" className="font-medium underline" lang="ja" onClick={() => onOpen(r.id!)}>
-                        {r.pattern}
-                      </button>
-                    ) : (
-                      <span lang="ja" className="font-medium">
-                        {r.pattern}
-                      </span>
-                    )}
-                    {r.jlpt_level && <span className="text-muted-foreground ml-2 text-xs">N{r.jlpt_level}</span>}
-                    {!r.id && <span className="text-muted-foreground ml-2 text-xs">(belum ada di library)</span>}
-                    <p className="text-muted-foreground">{r.note_id ?? r.meaning_id}</p>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="text-muted-foreground text-sm">Belum ada pola terkait.</p>
-            )}
-          </TabsContent>
-          <TabsContent value="tips" className="space-y-2">
-            {tips.length ? (
-              tips.map((t, i) => (
-                <p key={i} className="flex gap-2 text-sm">
-                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> {t}
-                </p>
-              ))
-            ) : (
-              <p className="text-muted-foreground text-sm">Belum ada tips.</p>
-            )}
-            <OriginBadge origin={fo.exam_tips} />
-          </TabsContent>
-        </Tabs>
 
         <Card className="py-4">
           <CardContent className="space-y-3 px-4 text-sm">

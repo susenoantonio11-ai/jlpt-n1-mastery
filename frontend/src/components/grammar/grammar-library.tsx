@@ -6,7 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, BookOpenText, FileUp, History, LayoutGrid, List, Plus, Search, SlidersHorizontal, Star } from "lucide-react";
 import { z } from "zod";
-import { PageHeader } from "@/components/layout/page-header";
+import { SceneBackdrop } from "@/components/theme/scene-backdrop";
+import { ToriiIcon } from "@/components/theme/torii-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -204,9 +205,9 @@ export function GrammarLibrary() {
               <li key={g.id}>
                 <div
                   className={cn(
-                    "hover:bg-muted/60 flex items-center gap-2 rounded-lg border border-l-4 p-2",
+                    "flex items-center gap-2 rounded-xl border border-l-4 bg-white/70 p-2 transition-colors hover:bg-white dark:bg-white/5 dark:hover:bg-white/10",
                     LEVEL_TONE[g.jlpt_level]?.card,
-                    openId === g.id && "bg-muted ring-primary/40 ring-1",
+                    openId === g.id && "border-[#ed9eaf] bg-[#ffe6ec]/90 ring-1 ring-[#e22d4b]/30 dark:bg-[#e0475a]/15",
                   )}
                 >
                   <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setParam({ id: g.id })} data-testid="grammar-item" data-level={g.jlpt_level}>
@@ -234,11 +235,22 @@ export function GrammarLibrary() {
   );
 
   return (
-    <>
-      <PageHeader
-        title="Grammar Library"
-        description="Pola grammar per level N5 sampai N1. Level adalah perkiraan karena JLPT tidak menerbitkan daftar grammar resmi."
-        actions={
+    <div className="manabi-glass manabi-hanabi">
+      <SceneBackdrop theme="hanabi" />
+      <div className="mb-5 flex flex-col gap-4 pt-1 text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.65),0_2px_12px_rgb(4_15_42/0.6)] xl:flex-row xl:items-end xl:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <ToriiIcon className="size-9 shrink-0 text-[#ff4b58] drop-shadow-[0_2px_8px_rgb(0_0_0/0.3)]" />
+            <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">Grammar Library</h1>
+            <span lang="ja" className="font-serif-jp text-lg font-bold text-[#ffdbe5] sm:text-xl">
+              文法ライブラリ
+            </span>
+          </div>
+          <p className="mt-2 max-w-xl text-sm text-[#f4f6ff]">
+            Pola grammar per level N5 sampai N1. Level adalah perkiraan karena JLPT tidak menerbitkan daftar grammar resmi.
+          </p>
+        </div>
+        <div className="text-foreground shrink-0 [text-shadow:none]">
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => setForm({ open: true, editing: null })} data-testid="add-grammar">
               <Plus /> Tambah Grammar
@@ -255,8 +267,8 @@ export function GrammarLibrary() {
               <SlidersHorizontal /> Filter
             </Button>
           </div>
-        }
-      />
+        </div>
+      </div>
       <LevelTabs facets={facets} level={level} onPick={(n) => setParam({ level: n ? String(n) : null, id: null })} />
 
       {showFilter && (
@@ -323,19 +335,19 @@ export function GrammarLibrary() {
         </Card>
       )}
 
-      {error && <p className="text-destructive mb-3 text-sm">{error}</p>}
+      {error && <p className="bg-card text-destructive mb-3 rounded-lg border px-3 py-2 text-sm">{error}</p>}
 
       <div className="mb-2 flex justify-end gap-1">
-        <Button size="sm" variant={view === "list" ? "secondary" : "ghost"} onClick={() => setView("list")} aria-label="Tampilan daftar">
+        <Button size="sm" variant={view === "list" ? "default" : "outline"} onClick={() => setView("list")} aria-label="Tampilan daftar">
           <List />
         </Button>
-        <Button size="sm" variant={view === "cards" ? "secondary" : "ghost"} onClick={() => setView("cards")} aria-label="Tampilan kartu" data-testid="view-cards">
+        <Button size="sm" variant={view === "cards" ? "default" : "outline"} onClick={() => setView("cards")} aria-label="Tampilan kartu" data-testid="view-cards">
           <LayoutGrid />
         </Button>
       </div>
 
       {view === "cards" && items ? (
-        <div className="space-y-6" data-testid="grammar-cards">
+        <div className="bg-card space-y-6 rounded-2xl border p-4" data-testid="grammar-cards">
           {LEVELS.filter((n) => !level || n === level).map((n) => {
             const group = items.filter((g) => g.jlpt_level === n);
             if (!group.length) return null;
@@ -368,11 +380,11 @@ export function GrammarLibrary() {
           })}
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]">
           <div className={cn(selected && "hidden lg:block")}>{list}</div>
           <div className={cn(!selected && "hidden lg:block")}>
             {selected && (
-              <Button size="sm" variant="ghost" className="mb-2 lg:hidden" onClick={() => setParam({ id: null })}>
+              <Button size="sm" variant="outline" className="mb-2 lg:hidden" onClick={() => setParam({ id: null })}>
                 <ArrowLeft /> Kembali ke daftar
               </Button>
             )}
@@ -421,7 +433,7 @@ export function GrammarLibrary() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

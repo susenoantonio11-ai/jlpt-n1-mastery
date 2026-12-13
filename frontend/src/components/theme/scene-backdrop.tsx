@@ -1,5 +1,6 @@
 import { SakuraPetals } from "@/components/auth/japan-scene";
 import { cn } from "@/lib/utils";
+import { Fireworks } from "./fireworks";
 import { MomijiLeaves } from "./momiji-leaves";
 import { Snowfall } from "./snowfall";
 
@@ -16,7 +17,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi";
 
 type ThemeConfig = {
   image: string;
@@ -25,8 +26,10 @@ type ThemeConfig = {
   /** Lapisan pastel di atas gambar agar teks tetap terbaca (terang dan gelap). */
   overlayClass: string;
   base: string;
-  particles: "petals" | "leaves" | "snow";
+  particles: "petals" | "leaves" | "snow" | "hanabi";
   count: number;
+  /** Kelopak sakura tambahan (dipakai tema hanabi). */
+  petals?: number;
 };
 
 const THEMES: Record<SceneTheme, ThemeConfig> = {
@@ -62,6 +65,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     particles: "snow",
     count: 84,
   },
+  // Hanabi (Grammar Library): festival kembang api malam musim panas, gambar dari antonio.
+  // Gambar tidak dianimasikan. Lapisan navy tipis menjaga teks putih di judul tetap terbaca.
+  hanabi: {
+    image: "/themes/hanabi-background.webp",
+    imageClass: "bg-cover bg-[60%_center] md:bg-center",
+    overlayClass:
+      "bg-[linear-gradient(90deg,rgb(7_19_44/0.14),rgb(8_23_51/0.04)_55%,rgb(8_23_51/0.08)),linear-gradient(180deg,rgb(5_17_43/0.12),rgb(5_17_43/0.26))] dark:bg-[linear-gradient(180deg,rgb(5_12_30/0.42),rgb(5_12_30/0.58))]",
+    base: "bg-[#0b1c3d]",
+    particles: "hanabi",
+    count: 9,
+    petals: 16,
+  },
 };
 
 export function SceneBackdrop({ theme }: { theme: SceneTheme }) {
@@ -70,8 +85,13 @@ export function SceneBackdrop({ theme }: { theme: SceneTheme }) {
     <div aria-hidden data-scene={theme} className={cn("pointer-events-none fixed inset-0 -z-10 overflow-hidden", t.base)}>
       <div className={cn("absolute inset-0 bg-no-repeat", t.imageClass)} style={{ backgroundImage: `url(${t.image})` }} />
       <div className={cn("absolute inset-0", t.overlayClass)} />
-      <div className="absolute inset-0 opacity-85 dark:opacity-35">
-        {t.particles === "petals" ? (
+      <div className={cn("absolute inset-0", t.particles === "hanabi" ? "opacity-90 dark:opacity-70" : "opacity-85 dark:opacity-35")}>
+        {t.particles === "hanabi" ? (
+          <>
+            <Fireworks count={t.count} />
+            <SakuraPetals className="z-0" count={t.petals ?? 0} />
+          </>
+        ) : t.particles === "petals" ? (
           <SakuraPetals className="z-0" count={t.count} />
         ) : t.particles === "leaves" ? (
           <MomijiLeaves count={t.count} />

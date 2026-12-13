@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, FileText, Languages, Layers, Search } from "lucide-react";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
+import { ToriiIcon } from "@/components/theme/torii-icon";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
@@ -18,18 +19,6 @@ import { COLLECT_SAVED_EVENT, STATUS_LABEL } from "@/lib/collect-schemas";
 const PAGE_SIZES = [30, 60, 120, 240];
 
 /** Gerbang torii kecil (SVG orisinal) untuk judul halaman. */
-function ToriiIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" aria-hidden className={className} fill="currentColor">
-      <path d="M3 9.5c7 1.6 14 2.3 21 2.3s14-.7 21-2.3v4.3c-1.4.4-2.9.7-4.4 1H7.4c-1.5-.3-3-.6-4.4-1z" />
-      <rect x="7" y="19" width="34" height="3.4" rx="1" />
-      <rect x="11" y="13.5" width="4" height="31" rx="1" />
-      <rect x="33" y="13.5" width="4" height="31" rx="1" />
-      <rect x="22" y="14.5" width="4" height="5" />
-    </svg>
-  );
-}
-
 /** Nomor halaman ringkas: 1 … 4 5 6 … 40 */
 function pageList(current: number, last: number): (number | "gap")[] {
   const set = new Set([0, last, current - 1, current, current + 1].filter((n) => n >= 0 && n <= last));
