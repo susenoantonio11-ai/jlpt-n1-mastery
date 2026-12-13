@@ -70,7 +70,7 @@ export function DashboardView() {
   if (loading && !data)
     return (
       <>
-        <SceneBackdrop theme="sakura" />
+        <SceneBackdrop theme="four-seasons" />
         <DashboardSkeleton />
       </>
     );
@@ -94,7 +94,7 @@ export function DashboardView() {
 
   return (
     <div className="manabi-dash manabi-glass flex flex-col gap-6">
-      <SceneBackdrop theme="sakura" />
+      <SceneBackdrop theme="four-seasons" />
       <PageHeader
         accent
         title={`${greeting(data.timezone)}, ${data.display_name}`}
