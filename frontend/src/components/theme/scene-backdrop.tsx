@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival" | "samurai-torii" | "tutor-autumn";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival" | "samurai-torii" | "tutor-autumn" | "winter-village";
 
 type ThemeConfig = {
   image: string;
@@ -326,6 +326,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#fbe1d8] dark:bg-[#19121a]",
     particles: "leaves",
     count: 12,
+    scrollAway: true,
+  },
+  // Document Import (desa salju momiji, gambar bersih "Snowy Japanese Village at Dawn" dari antonio):
+  // pemandangan di ~45% atas gambar, kabut ivory-peach dan seigaiha di bawahnya. Salju halus + daun.
+  "winter-village": {
+    image: "/themes/winter-village-background.webp",
+    imageClass: "manabi-import-scene",
+    overlayClass: "manabi-import-fade",
+    base: "bg-[#fbe6de] dark:bg-[#19131a]",
+    particles: "snow",
+    count: 36,
+    leaves: 8,
     scrollAway: true,
   },
 };

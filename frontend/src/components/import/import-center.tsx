@@ -29,6 +29,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { LanguageSelect } from "@/components/auth/language-select";
 import { BrushLine, VkOrnaments } from "@/components/cards/vk-dashboard";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -46,6 +47,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
+import { I18nProvider, INTL_LOCALE, useI18n, type I18nKey, type TVars } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
 import {
   ACTIVE_STATUSES,
@@ -65,11 +67,11 @@ import { extOf, MIME_BY_EXT } from "@/lib/upload-types";
 import { z } from "zod";
 
 type Tab = "import" | "history" | "results" | "settings";
-const TABS: { id: Tab; label: string; icon: typeof CloudUpload }[] = [
-  { id: "import", label: "Import Dokumen", icon: CloudUpload },
-  { id: "history", label: "Riwayat Import", icon: Clock3 },
-  { id: "results", label: "Hasil Ekstraksi", icon: Layers3 },
-  { id: "settings", label: "Pengaturan", icon: Settings2 },
+const TABS: { id: Tab; icon: typeof CloudUpload }[] = [
+  { id: "import", icon: CloudUpload },
+  { id: "history", icon: Clock3 },
+  { id: "results", icon: Layers3 },
+  { id: "settings", icon: Settings2 },
 ];
 
 type Staged = { key: string; file: File; error?: string };
@@ -97,12 +99,29 @@ function loadPrefs(): Prefs {
   }
 }
 
-const nf = new Intl.NumberFormat("id-ID");
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+/** Teks halaman dari kamus i18n (namespace imp) plus format angka/tanggal sesuai bahasa. */
+function useImpT() {
+  const { t, locale } = useI18n();
+  const intl = INTL_LOCALE[locale];
+  return {
+    t: (key: string, vars?: TVars) => t(`imp.${key}` as I18nKey, vars),
+    locale,
+    num: (n: number) => n.toLocaleString(intl),
+    date: (iso: string) =>
+      new Date(iso).toLocaleString(intl, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }),
+  };
 }
 
 export function ImportCenter() {
+  return (
+    <I18nProvider>
+      <ImportCenterInner />
+    </I18nProvider>
+  );
+}
+
+function ImportCenterInner() {
+  const { t } = useImpT();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -319,42 +338,45 @@ export function ImportCenter() {
   };
 
   return (
-    <div className="manabi-glass manabi-omatsuri manabi-yuki relative">
-      <SceneBackdrop theme="winter-momiji" />
+    <div className="manabi-glass manabi-omatsuri manabi-yuki manabi-import relative" data-testid="import-page">
+      <SceneBackdrop theme="winter-village" />
       <VkOrnaments />
-      <div className="mx-auto w-full max-w-[1440px] pt-2 pb-10 md:pt-5">
-        {/* Hero gaya Kosakata & Kanji */}
-        <header className="pt-10 pb-6 sm:pt-14">
-          <div className="flex items-center gap-4">
-            <span
-              aria-hidden
-              className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[76px]"
-            >
-              <FolderOpen className="size-8 sm:size-9" />
-            </span>
-            <div className="vk-hero-shadow min-w-0">
-              <h1 className="font-serif text-3xl leading-tight font-semibold text-[#2a1a22] sm:text-[42px] dark:text-white">Document Import</h1>
-              <p lang="ja" data-testid="import-title-ja" className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]">
-                <span className="font-serif-jp text-base tracking-[0.06em] whitespace-nowrap sm:text-xl sm:tracking-[0.12em]">ドキュメントのインポート</span>
-                <BrushLine className="hidden h-3 w-32 shrink-0 sm:block" />
-              </p>
-            </div>
+      <div className="mx-auto w-full max-w-[var(--di-content-max-width)] pb-10">
+        {/* 40% atas: pemandangan desa salju, judul duduk di dasarnya */}
+        <header className="manabi-import-hero pb-5">
+          <div className="mb-auto flex justify-end pb-4">
+            <LanguageSelect />
           </div>
-          <p className="vk-hero-shadow mt-3 max-w-2xl text-sm font-medium text-[#3a2a30] dark:text-white/85">
-            Unggah dan kelola dokumen belajar. Sistem akan mengekstrak soal, kosakata, kanji, dan materi penting secara otomatis.
-          </p>
+          <div className="di-hero-glow w-fit max-w-full min-w-0">
+            <div className="flex items-center gap-4">
+              <span
+                aria-hidden
+                className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[72px]"
+              >
+                <FolderOpen className="size-8 sm:size-9" />
+              </span>
+              <div className="min-w-0">
+                <h1 className="font-serif text-3xl leading-tight font-semibold text-[var(--di-title)] sm:text-[42px]">{t("title")}</h1>
+                <p lang="ja" data-testid="import-title-ja" className="flex items-center gap-3 text-[var(--di-accent)]">
+                  <span className="font-serif-jp text-base tracking-[0.06em] whitespace-nowrap sm:text-xl sm:tracking-[0.12em]">{t("titleJa")}</span>
+                  <BrushLine className="hidden h-3 w-32 shrink-0 sm:block" />
+                </p>
+              </div>
+            </div>
+            <p className="mt-2.5 max-w-2xl text-sm font-medium text-[var(--di-text)]">{t("subtitle")}</p>
+          </div>
         </header>
 
-        <nav className="mb-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-2.5" role="tablist" aria-label="Bagian Document Import">
-          {TABS.map((t) => {
-            const active = t.id === tab;
+        <nav className="mb-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-2.5" role="tablist" aria-label={t("tabsLabel")}>
+          {TABS.map((tb) => {
+            const active = tb.id === tab;
             return (
               <button
-                key={t.id}
+                key={tb.id}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => goTab(t.id)}
+                onClick={() => goTab(tb.id)}
                 className={cn(
                   "inline-flex items-center justify-center gap-2 rounded-full border px-3 py-2.5 text-[12px] font-semibold transition-colors sm:min-w-[190px] sm:px-5 sm:text-[13px]",
                   active
@@ -362,7 +384,7 @@ export function ImportCenter() {
                     : "border-[#f1d6cb] bg-white/85 text-[#5a3a40] shadow-sm hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-white/80",
                 )}
               >
-                <t.icon className="size-4" /> {t.label}
+                <tb.icon className="size-4" /> {t(`tab_${tb.id}`)}
               </button>
             );
           })}
@@ -370,11 +392,11 @@ export function ImportCenter() {
 
         {loadError && (
           <Alert variant="destructive" className="mb-4">
-            <AlertTitle>Gagal memuat</AlertTitle>
+            <AlertTitle>{t("loadFail")}</AlertTitle>
             <AlertDescription>
               {loadError}
               <Button size="sm" variant="outline" className="mt-2 w-fit" onClick={() => void reload()}>
-                <RotateCw /> Coba lagi
+                <RotateCw /> {t("retry")}
               </Button>
             </AlertDescription>
           </Alert>
@@ -382,11 +404,8 @@ export function ImportCenter() {
 
         {config?.upload_mode === "unavailable" && (
           <Alert variant="destructive" className="mb-4">
-            <AlertTitle>Penyimpanan file belum terhubung</AlertTitle>
-            <AlertDescription>
-              Server API belum terhubung ke Vercel Blob, jadi upload belum bisa dipakai. Pemilik aplikasi perlu menghubungkan Blob
-              store ke project API di dashboard Vercel.
-            </AlertDescription>
+            <AlertTitle>{t("storageTitle")}</AlertTitle>
+            <AlertDescription>{t("storageBody")}</AlertDescription>
           </Alert>
         )}
 
@@ -405,16 +424,16 @@ export function ImportCenter() {
         {tab === "import" && (
           <>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)_minmax(0,1fr)]">
-              <section className="yuki-glass min-w-0 p-4 sm:p-5 md:col-span-2 xl:col-span-1" aria-label="Unggah dokumen">
+              <section className="yuki-glass min-w-0 p-4 sm:p-5 md:col-span-2 xl:col-span-1" aria-label={t("uploadLabel")}>
                 <div className="mb-3 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
                   <label htmlFor="import-folder" className="shrink-0 text-[13px] font-semibold">
-                    Folder tujuan
+                    {t("folder")}
                   </label>
                   <div className="min-w-0 flex-1">
                     <FolderSelect
                       id="import-folder"
                       value={folderId}
-                      emptyLabel="Pilih folder..."
+                      emptyLabel={t("folderPick")}
                       onChange={(v, o) => {
                         setFolderId(v);
                         setFolderName(o?.path ?? null);
@@ -425,7 +444,7 @@ export function ImportCenter() {
                 <div
                   role="button"
                   tabIndex={0}
-                  aria-label="Pilih atau jatuhkan file di sini"
+                  aria-label={t("dropLabel")}
                   onClick={() => openPicker(false)}
                   onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && openPicker(false)}
                   onDragOver={(e) => {
@@ -442,28 +461,27 @@ export function ImportCenter() {
                     "flex min-h-[210px] cursor-pointer flex-col items-center justify-center gap-1 rounded-[17px] border-[1.5px] border-dashed px-4 py-6 text-center transition-colors",
                     dragging
                       ? "border-[#bf5155] bg-[#fff5ef]/90 dark:bg-white/10"
-                      : "border-[#be5b5b]/40 bg-[linear-gradient(135deg,rgb(255_251_247/0.75),rgb(250_235_233/0.5))] hover:border-[#bf5155]/70 dark:bg-white/[0.03]",
+                      : "border-[#be5b5b]/40 bg-[linear-gradient(135deg,rgb(255_251_247/0.75),rgb(250_235_233/0.5))] hover:border-[#bf5155]/70 dark:bg-white/[0.03] dark:bg-none",
                   )}
                 >
                   <CloudUpload className="mb-1 size-12 text-[#bd252d]" strokeWidth={1.6} />
-                  <p className="text-[17px] font-bold">Unggah Dokumen Belajar</p>
-                  <p className="text-muted-foreground text-[13px]">Seret &amp; lepas file di sini, atau klik untuk memilih file</p>
+                  <p className="text-[17px] font-bold">{t("dropTitle")}</p>
+                  <p className="text-muted-foreground text-[13px]">{t("dropHint")}</p>
                   <span className="mt-3 inline-flex items-center gap-2 vk-red rounded-full px-7 py-2.5 text-[13px] font-bold text-white">
-                    <Upload className="size-4" /> Pilih File
+                    <Upload className="size-4" /> {t("chooseFile")}
                   </span>
-                  <p className="text-muted-foreground mt-3 text-[11px]">Format: PDF, DOCX, DOC, PPTX, XLSX, TXT, JPG, PNG</p>
+                  <p className="text-muted-foreground mt-3 text-[11px]">{t("formats")}</p>
                   <p className="text-muted-foreground text-[11px]">
-                    Maksimal {config?.max_upload_mb ?? 25} MB per file · {config?.max_pages ?? 60} halaman per dokumen · Bisa beberapa file
-                    sekaligus
+                    {t("limits", { mb: config?.max_upload_mb ?? 25, pages: config?.max_pages ?? 60 })}
                   </p>
                 </div>
 
                 {staged.length > 0 && (
-                  <div className="mt-3" aria-label="File dipilih">
+                  <div className="mt-3" aria-label={t("stagedLabel")}>
                     <div className="mb-1.5 flex items-center justify-between text-[12px]">
-                      <strong>{staged.length} file dipilih</strong>
+                      <strong>{t("stagedCount", { n: staged.length })}</strong>
                       <button type="button" className="font-semibold text-[#bd252d]" onClick={() => setStaged([])}>
-                        Hapus semua
+                        {t("clearAll")}
                       </button>
                     </div>
                     <ul className="space-y-1.5">
@@ -480,12 +498,12 @@ export function ImportCenter() {
                             <span className="text-destructive shrink-0 text-[11px] font-semibold">{s.error}</span>
                           ) : (
                             <span className="shrink-0 text-[11px] font-semibold text-[#43835e]">
-                              <Check className="inline size-3.5" /> Siap
+                              <Check className="inline size-3.5" /> {t("ready")}
                             </span>
                           )}
                           <button
                             type="button"
-                            aria-label={`Hapus ${s.file.name} dari daftar`}
+                            aria-label={t("removeStaged", { name: s.file.name })}
                             className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5"
                             onClick={() => setStaged((old) => old.filter((x) => x.key !== s.key))}
                           >
@@ -498,7 +516,7 @@ export function ImportCenter() {
                 )}
 
                 {queue.length > 0 && (
-                  <ul className="mt-3 space-y-1.5" aria-label="Antrean upload">
+                  <ul className="mt-3 space-y-1.5" aria-label={t("queueLabel")}>
                     {queue.map((q) => {
                       const doc = q.docId ? docs?.find((d) => d.id === q.docId) : undefined;
                       return (
@@ -515,14 +533,14 @@ export function ImportCenter() {
                           {q.status === "error" && <span className="text-destructive font-semibold">{q.note}</span>}
                           {q.status === "done" && (
                             <>
-                              <span className="font-semibold text-[#43835e]">{q.note ?? "Terupload"}</span>
+                              <span className="font-semibold text-[#43835e]">{q.note ?? t("uploaded")}</span>
                               {doc && !doc.latest_job && (
                                 <>
                                   <Button size="sm" className="h-7" onClick={() => setProcessDoc(doc)}>
-                                    <Play /> Proses
+                                    <Play /> {t("process")}
                                   </Button>
                                   <Button size="sm" variant="ghost" className="h-7" onClick={() => setDeleteDoc(doc)}>
-                                    Batalkan
+                                    {t("cancelUpload")}
                                   </Button>
                                 </>
                               )}
@@ -536,64 +554,62 @@ export function ImportCenter() {
 
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <span className="text-muted-foreground text-[11.5px]">
-                    {folderId
-                      ? `Dokumen, gambar soal, dan soal yang disimpan masuk ke ${folderName ?? "folder ini"}.`
-                      : "Pilih folder tujuan dulu agar hasil import tersimpan rapi."}
+                    {folderId ? t("folderInto", { name: folderName ?? t("thisFolder") }) : t("folderFirst")}
                   </span>
                   <Button
                     onClick={() => void startImport()}
                     disabled={!folderId || uploading || !staged.some((s) => !s.error) || config?.upload_mode === "unavailable"}
                     className="rounded-[11px]"
                   >
-                    {uploading ? <Loader2 className="animate-spin" /> : <Upload />} Mulai Import
+                    {uploading ? <Loader2 className="animate-spin" /> : <Upload />} {t("start")}
                   </Button>
                 </div>
               </section>
 
-              <section className="yuki-glass min-w-0 p-4" aria-label="Sumber import">
-                <PanelTitle icon={FolderOpen}>Sumber Import</PanelTitle>
+              <section className="yuki-glass min-w-0 p-4" aria-label={t("sources")}>
+                <PanelTitle icon={FolderOpen}>{t("sources")}</PanelTitle>
                 <div className="space-y-2">
-                  <SourceButton icon={Laptop} title="Dari Perangkat (Upload File)" hint="Pilih file dari komputer atau HP" onClick={() => openPicker(false)} />
+                  <SourceButton icon={Laptop} title={t("src_device")} hint={t("src_device_h")} onClick={() => openPicker(false)} />
                   <SourceButton
                     icon={Images}
-                    title="Dari Media Library"
-                    hint="Buka dokumen yang sudah tersimpan, lalu pilih Proses"
+                    title={t("src_media")}
+                    hint={t("src_media_h")}
                     href={folderId ? `/media?folder=${folderId}` : "/media"}
                   />
                   <SourceButton
                     icon={ListChecks}
-                    title="Dari Question Bank"
-                    hint="Ambil kosakata & kanji dari soal tersimpan"
+                    title={t("src_qb")}
+                    hint={t("src_qb_h")}
                     href={folderId ? `/questions?folder=${folderId}` : "/questions"}
                   />
                   <SourceButton
                     icon={ScanText}
-                    title="Pindai Gambar (OCR)"
-                    hint={config && !config.ai_configured ? "Butuh AI aktif di server" : "JPG/PNG dibaca dengan AI"}
+                    title={t("src_ocr")}
+                    hint={config && !config.ai_configured ? t("needAi") : t("src_ocr_h")}
                     onClick={() => openPicker(true)}
                   />
                 </div>
               </section>
 
-              <section className="yuki-glass min-w-0 p-4" aria-label="Fitur ekstraksi">
-                <PanelTitle icon={Sparkles}>Fitur Ekstraksi</PanelTitle>
+              <section className="yuki-glass min-w-0 p-4" aria-label={t("features")}>
+                <PanelTitle icon={Sparkles}>{t("features")}</PanelTitle>
                 <FeatureToggles prefs={prefs} setPrefs={setPrefs} config={config} />
               </section>
             </div>
 
             <StatsRow summary={summary} loading={!summary && !loadError} />
 
-            <section className="yuki-glass p-4 sm:p-5" aria-label="Riwayat import">
+            <section className="yuki-glass p-4 sm:p-5" aria-label={t("recentLabel")}>
               <div className="mb-3 flex items-center justify-between gap-3">
                 <PanelTitle icon={Clock3} className="mb-0">
-                  Riwayat Import Terbaru
+                  {t("recent")}
                 </PanelTitle>
                 <button
                   type="button"
                   onClick={() => goTab("history")}
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/90 px-4 whitespace-nowrap py-1.5 text-[12.5px] font-bold text-[#bd252d] shadow-sm hover:bg-white dark:bg-white/10"
                 >
-                  Lihat Semua <ArrowRight className="size-4" />
+                  {t("seeAll")} <ArrowRight className="size-4" />
                 </button>
               </div>
               <HistoryTable docs={docs?.slice(0, 5) ?? null} loading={docs === null && !loadError} {...rowProps} />
@@ -602,17 +618,17 @@ export function ImportCenter() {
         )}
 
         {tab === "history" && (
-          <section className="yuki-glass p-4 sm:p-5" aria-label="Riwayat import lengkap">
+          <section className="yuki-glass p-4 sm:p-5" aria-label={t("fullLabel")}>
             <div className="mb-3 flex flex-wrap items-center gap-3">
               <PanelTitle icon={Clock3} className="mb-0">
-                Riwayat Import
+                {t("tab_history")}
               </PanelTitle>
-              {docs && <span className="text-muted-foreground text-xs">{docs.length} dokumen</span>}
+              {docs && <span className="text-muted-foreground text-xs">{t("docCount", { n: docs.length })}</span>}
               <div className="flex flex-1 flex-wrap items-center justify-end gap-3">
                 <div className="w-full sm:w-64">
                   <FolderSelect
                     value={folderId}
-                    emptyLabel="Semua folder"
+                    emptyLabel={t("allFolders")}
                     allowCreate={false}
                     onChange={(v, o) => {
                       setFolderId(v);
@@ -648,18 +664,15 @@ export function ImportCenter() {
       <Dialog open={!!deleteDoc} onOpenChange={(o) => !o && setDeleteDoc(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Hapus dokumen?</DialogTitle>
-            <DialogDescription>
-              File &quot;{deleteDoc?.original_filename}&quot; dan kandidat soal yang belum disimpan akan dihapus. Soal yang sudah masuk
-              Question Bank tidak ikut terhapus.
-            </DialogDescription>
+            <DialogTitle>{t("delTitle")}</DialogTitle>
+            <DialogDescription>{t("delBody", { name: deleteDoc?.original_filename ?? "" })}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteDoc(null)}>
-              Batal
+              {t("cancel")}
             </Button>
             <Button variant="destructive" onClick={() => void confirmDelete()}>
-              <Trash2 /> Hapus
+              <Trash2 /> {t("delete")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -746,57 +759,46 @@ function FeatureRow({ title, hint, control }: { title: string; hint: string; con
 }
 
 function AutoMark() {
+  const { t } = useImpT();
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#bd252d]" title="Selalu aktif">
+    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#bd252d]" title={t("always")} aria-label={t("always")}>
       <Check className="size-4" />
     </span>
   );
 }
 
 function FeatureToggles({ prefs, setPrefs, config }: { prefs: Prefs; setPrefs: (p: Partial<Prefs>) => void; config: ImportConfig | null }) {
+  const { t } = useImpT();
   const ai = !!config?.ai_configured;
   return (
     <div className="divide-border/60 divide-y">
       <FeatureRow
-        title="Ekstrak soal latihan/ujian"
-        hint="Soal dideteksi lalu kamu review sebelum masuk Question Bank."
-        control={<Switch checked={prefs.questions} onChange={(v) => setPrefs({ questions: v })} label="Ekstrak soal latihan/ujian" />}
+        title={t("f_q")}
+        hint={t("f_q_h")}
+        control={<Switch checked={prefs.questions} onChange={(v) => setPrefs({ questions: v })} label={t("f_q")} />}
       />
+      <FeatureRow title={t("f_v")} hint={t("f_v_h")} control={<AutoMark />} />
+      <FeatureRow title={t("f_k")} hint={t("f_k_h")} control={<AutoMark />} />
       <FeatureRow
-        title="Ambil kosakata & arti"
-        hint="Dari penjelasan AI tiap soal. Simpan kata pilihanmu ke Kosakata & Kanji."
-        control={<AutoMark />}
+        title={t("f_g")}
+        hint={ai ? t("f_g_h") : t("needAi")}
+        control={<Switch checked={prefs.grammar && ai} onChange={(v) => setPrefs({ grammar: v })} label={t("f_g")} disabled={!ai} />}
       />
-      <FeatureRow
-        title="Deteksi kanji & bacaan"
-        hint="Kanji di tiap soal ditampilkan saat review dan bisa disimpan."
-        control={<AutoMark />}
-      />
-      <FeatureRow
-        title="Identifikasi grammar"
-        hint={ai ? "Pola grammar masuk antrean review Grammar Library." : "Butuh AI aktif di server."}
-        control={
-          <Switch checked={prefs.grammar && ai} onChange={(v) => setPrefs({ grammar: v })} label="Identifikasi grammar" disabled={!ai} />
-        }
-      />
-      <FeatureRow
-        title="Simpan ke library terkait"
-        hint="Hasil yang kamu setujui otomatis masuk Question Bank / Grammar Library di folder yang sama."
-        control={<AutoMark />}
-      />
+      <FeatureRow title={t("f_s")} hint={t("f_s_h")} control={<AutoMark />} />
     </div>
   );
 }
 
 function StatsRow({ summary, loading }: { summary: ImportSummary | null; loading: boolean }) {
+  const { t, num } = useImpT();
   const items = [
-    { label: "Total Dokumen", value: summary?.total_documents, week: summary?.documents_week, unit: "minggu ini", icon: <FileText className="size-6" />, tone: "text-[#bd252d]" },
-    { label: "Soal Diekstrak", value: summary?.questions_extracted, week: summary?.questions_week, unit: "soal", icon: <ListChecks className="size-6" />, tone: "text-[#bd252d]" },
-    { label: "Kosakata Ditambahkan", value: summary?.vocabulary_added, week: summary?.vocabulary_week, unit: "kata", icon: <span className="font-serif-jp text-[24px] leading-none">あ</span>, tone: "text-[#bd252d]" },
-    { label: "Kanji Ditambahkan", value: summary?.kanji_added, week: summary?.kanji_week, unit: "kanji", icon: <span className="font-serif-jp text-[24px] leading-none">漢</span>, tone: "text-[#bd252d]" },
+    { label: t("s_docs"), value: summary?.total_documents, week: summary?.documents_week, unit: "", icon: <FileText className="size-6" />, tone: "text-[#bd252d]" },
+    { label: t("s_q"), value: summary?.questions_extracted, week: summary?.questions_week, unit: t("u_q"), icon: <ListChecks className="size-6" />, tone: "text-[#bd252d]" },
+    { label: t("s_v"), value: summary?.vocabulary_added, week: summary?.vocabulary_week, unit: t("u_v"), icon: <span className="font-serif-jp text-[24px] leading-none">あ</span>, tone: "text-[#bd252d]" },
+    { label: t("s_k"), value: summary?.kanji_added, week: summary?.kanji_week, unit: t("u_k"), icon: <span className="font-serif-jp text-[24px] leading-none">漢</span>, tone: "text-[#bd252d]" },
   ];
   return (
-    <div className="my-4 grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4" aria-label="Statistik import" data-testid="import-stats">
+    <div className="my-4 grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4" aria-label={t("statsLabel")} data-testid="import-stats">
       {items.map((it) => (
         <article key={it.label} className="yuki-glass flex min-h-[92px] items-center gap-3 p-3 sm:min-h-[104px] sm:gap-4 sm:p-4">
           <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl bg-white/85 shadow-sm sm:size-14 dark:bg-white/10", it.tone)}>
@@ -808,9 +810,9 @@ function StatsRow({ summary, loading }: { summary: ImportSummary | null; loading
               <Skeleton className="mt-1 h-7 w-16" />
             ) : (
               <>
-                <p className="text-[22px] leading-tight font-bold sm:text-[28px]">{nf.format(it.value)}</p>
+                <p className="text-[22px] leading-tight font-bold sm:text-[28px]">{num(it.value)}</p>
                 <p className={cn("text-[10.5px] font-semibold sm:text-[12px]", it.week ? "text-[#3f8a5a]" : "text-muted-foreground")}>
-                  + {nf.format(it.week ?? 0)} {it.unit === "minggu ini" ? "minggu ini" : `${it.unit} minggu ini`}
+                  {it.unit ? t("weekUnit", { n: num(it.week ?? 0), unit: it.unit }) : t("week", { n: num(it.week ?? 0) })}
                 </p>
               </>
             )}
@@ -822,21 +824,25 @@ function StatsRow({ summary, loading }: { summary: ImportSummary | null; loading
 }
 
 function StatusPill({ doc }: { doc: ImportDocument }) {
+  const { t } = useImpT();
   const job = doc.latest_job;
-  let label = "Belum diproses";
+  let done = false;
+  let label = t("st_none");
   let cls = "bg-[#f3ebe8] text-[#7a6d70] dark:bg-white/10 dark:text-[#cbbdb9]";
   if (job) {
     if (ACTIVE_STATUSES.includes(job.status)) {
       label = `${JOB_STATUS_LABEL[job.status]} ${job.progress_pct}%`;
       cls = "bg-[#fdf1dc] text-[#9a6a1d]";
     } else if (job.status === "awaiting_review") {
-      label = job.pending > 0 ? "Perlu review" : "Selesai";
+      done = job.pending === 0;
+      label = job.pending > 0 ? t("st_review") : t("st_done");
       cls = job.pending > 0 ? "bg-[#fdf1dc] text-[#9a6a1d]" : "bg-[#e7f3e8] text-[#357049]";
     } else if (job.status === "completed") {
-      label = "Selesai";
+      done = true;
+      label = t("st_done");
       cls = "bg-[#e7f3e8] text-[#357049]";
     } else if (job.status === "failed") {
-      label = "Gagal";
+      label = t("st_failed");
       cls = "bg-[#fbe3e3] text-[#b3262f]";
     } else {
       label = JOB_STATUS_LABEL[job.status];
@@ -844,7 +850,7 @@ function StatusPill({ doc }: { doc: ImportDocument }) {
   }
   return (
     <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap", cls)}>
-      {label === "Selesai" && <Check className="size-3.5" />}
+      {done && <Check className="size-3.5" />}
       {label}
     </span>
   );
@@ -860,6 +866,7 @@ type RowProps = {
 };
 
 function HistoryTable({ docs, loading, full = false, ...p }: RowProps & { docs: ImportDocument[] | null; loading: boolean; full?: boolean }) {
+  const { t } = useImpT();
   if (loading) {
     return (
       <div className="space-y-2">
@@ -872,14 +879,14 @@ function HistoryTable({ docs, loading, full = false, ...p }: RowProps & { docs: 
     return (
       <div className="yuki-soft rounded-[14px] px-4 py-8 text-center">
         <FileText className="mx-auto mb-2 size-7 text-[#bd252d]" />
-        <p className="font-semibold">Belum ada dokumen</p>
-        <p className="text-muted-foreground text-[12.5px]">Upload dokumen belajar pertamamu di tab Import Dokumen.</p>
+        <p className="font-semibold">{t("emptyDocs")}</p>
+        <p className="text-muted-foreground text-[12.5px]">{t("emptyDocsHint")}</p>
       </div>
     );
   }
   return (
     <>
-    <ul className="space-y-2 md:hidden" aria-label="Daftar dokumen">
+    <ul className="space-y-2 md:hidden" aria-label={t("listLabel")}>
       {docs.map((d) => (
         <HistoryCard key={d.id} doc={d} full={full} {...p} />
       ))}
@@ -888,13 +895,13 @@ function HistoryTable({ docs, loading, full = false, ...p }: RowProps & { docs: 
       <table className={cn("w-full border-collapse text-left text-[12.5px]", full ? "min-w-[1020px]" : "min-w-[860px]")}>
         <thead>
           <tr className="text-muted-foreground bg-[#f6e8e1]/60 text-[11.5px] dark:bg-white/5">
-            <th className="rounded-l-[9px] px-3 py-2.5 font-semibold">Nama Dokumen</th>
-            <th className="px-3 py-2.5 font-semibold">Tipe</th>
-            <th className="px-3 py-2.5 font-semibold">Hasil Ekstraksi</th>
-            {full && <th className="px-3 py-2.5 font-semibold">Folder</th>}
-            <th className="px-3 py-2.5 font-semibold">Tanggal Import</th>
-            <th className="px-3 py-2.5 font-semibold">Status</th>
-            <th className="rounded-r-[9px] px-3 py-2.5 font-semibold">Aksi</th>
+            <th className="rounded-l-[9px] px-3 py-2.5 font-semibold">{t("th_name")}</th>
+            <th className="px-3 py-2.5 font-semibold">{t("th_type")}</th>
+            <th className="px-3 py-2.5 font-semibold">{t("th_result")}</th>
+            {full && <th className="px-3 py-2.5 font-semibold">{t("th_folder")}</th>}
+            <th className="px-3 py-2.5 font-semibold">{t("th_date")}</th>
+            <th className="px-3 py-2.5 font-semibold">{t("th_status")}</th>
+            <th className="rounded-r-[9px] px-3 py-2.5 font-semibold">{t("th_action")}</th>
           </tr>
         </thead>
         <tbody>
@@ -909,6 +916,7 @@ function HistoryTable({ docs, loading, full = false, ...p }: RowProps & { docs: 
 }
 
 function HistoryCard({ doc, full, folders, onMove, onProcess, onDelete, onOpenJob }: RowProps & { doc: ImportDocument; full: boolean }) {
+  const { t, date } = useImpT();
   const job = doc.latest_job;
   const usable = job && job.status !== "cancelled" && job.status !== "failed";
   const active = job && ACTIVE_STATUSES.includes(job.status);
@@ -921,30 +929,30 @@ function HistoryCard({ doc, full, folders, onMove, onProcess, onDelete, onOpenJo
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{doc.original_filename}</p>
           <p className="text-muted-foreground text-[11px]">
-            {extOf(doc.original_filename).toUpperCase()} · {formatBytes(doc.size_bytes)} · {fmtDate(doc.created_at)}
+            {extOf(doc.original_filename).toUpperCase()} · {formatBytes(doc.size_bytes)} · {date(doc.created_at)}
           </p>
         </div>
         <StatusPill doc={doc} />
       </div>
       <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-        <span>{job ? job.candidates : 0} soal</span>
+        <span>{t("nQ", { n: job ? job.candidates : 0 })}</span>
         <span>
-          <span className="font-serif-jp text-[#bd252d]">あ</span> {doc.vocabulary_added} kata
+          <span className="font-serif-jp text-[#bd252d]">あ</span> {t("nV", { n: doc.vocabulary_added })}
         </span>
         <span>
-          <span className="font-serif-jp text-[#bd252d]">漢</span> {doc.kanji_added} kanji
+          <span className="font-serif-jp text-[#bd252d]">漢</span> {t("nK", { n: doc.kanji_added })}
         </span>
-        {doc.questions_saved > 0 && <span className="text-muted-foreground">{doc.questions_saved} soal tersimpan</span>}
+        {doc.questions_saved > 0 && <span className="text-muted-foreground">{t("nSaved", { n: doc.questions_saved })}</span>}
       </p>
       {active && <Progress value={job.progress_pct} className="mt-2 h-1" />}
       {full && (
         <NativeSelect
-          aria-label={`Folder ${doc.original_filename} (HP)`}
+          aria-label={t("folderOfMobile", { name: doc.original_filename })}
           className="mt-2 w-full"
           value={doc.folder_id ?? ""}
           onChange={(e) => onMove(doc, e.target.value)}
         >
-          <option value="">Tanpa folder</option>
+          <option value="">{t("noFolder")}</option>
           {folders.map((f) => (
             <option key={f.id} value={f.id}>
               {f.path}
@@ -953,23 +961,23 @@ function HistoryCard({ doc, full, folders, onMove, onProcess, onDelete, onOpenJo
         </NativeSelect>
       )}
       <div className="mt-2 flex items-center gap-0.5">
-        <IconAction label={`Preview ${doc.original_filename}`} href={`/api/v1/imports/documents/${doc.id}/file`}>
+        <IconAction label={t("preview", { name: doc.original_filename })} href={`/api/v1/imports/documents/${doc.id}/file`}>
           <Eye />
         </IconAction>
-        <IconAction label={`Download ${doc.original_filename}`} href={`/api/v1/imports/documents/${doc.id}/file?download=true`} download>
+        <IconAction label={t("download", { name: doc.original_filename })} href={`/api/v1/imports/documents/${doc.id}/file?download=true`} download>
           <Download />
         </IconAction>
-        <IconAction label={`Hapus ${doc.original_filename}`} onClick={() => onDelete(doc)}>
+        <IconAction label={t("del", { name: doc.original_filename })} onClick={() => onDelete(doc)}>
           <Trash2 />
         </IconAction>
         <span className="flex-1" />
         {usable ? (
           <Button size="sm" variant="outline" className="h-8 rounded-full px-3" onClick={() => onOpenJob(job.id)}>
-            {active ? "Lanjutkan" : job.pending > 0 ? "Review soal" : "Lihat hasil"}
+            {active ? t("continue") : job.pending > 0 ? t("reviewQ") : t("seeResult")}
           </Button>
         ) : (
           <Button size="sm" className="h-8 rounded-full px-3" onClick={() => onProcess(doc)}>
-            <Play /> {job ? "Proses ulang" : "Proses"}
+            <Play /> {job ? t("reprocess") : t("process")}
           </Button>
         )}
       </div>
@@ -978,6 +986,7 @@ function HistoryCard({ doc, full, folders, onMove, onProcess, onDelete, onOpenJo
 }
 
 function HistoryRow({ doc, full, folders, onMove, onProcess, onDelete, onOpenJob }: RowProps & { doc: ImportDocument; full: boolean }) {
+  const { t, date } = useImpT();
   const job = doc.latest_job;
   const usable = job && job.status !== "cancelled" && job.status !== "failed";
   const active = job && ACTIVE_STATUSES.includes(job.status);
@@ -993,8 +1002,8 @@ function HistoryRow({ doc, full, folders, onMove, onProcess, onDelete, onOpenJob
             <span className="block max-w-[260px] truncate font-semibold">{doc.original_filename}</span>
             <span className="text-muted-foreground text-[11px]">
               {formatBytes(doc.size_bytes)}
-              {doc.page_count ? ` · ${doc.page_count} hal` : ""}
-              {doc.questions_saved > 0 && ` · ${doc.questions_saved} soal tersimpan`}
+              {doc.page_count ? ` · ${t("pages", { n: doc.page_count })}` : ""}
+              {doc.questions_saved > 0 && ` · ${t("nSaved", { n: doc.questions_saved })}`}
             </span>
           </span>
         </div>
@@ -1002,26 +1011,26 @@ function HistoryRow({ doc, full, folders, onMove, onProcess, onDelete, onOpenJob
       <td className="px-3 py-2.5">{ext}</td>
       <td className="px-3 py-2.5">
         <span className="flex items-center gap-3 whitespace-nowrap">
-          <span className="inline-flex items-center gap-1" title="Soal yang terdeteksi dari dokumen">
-            <FileText className="text-muted-foreground size-3.5" /> {job ? job.candidates : 0} soal
+          <span className="inline-flex items-center gap-1" title={t("t_q")}>
+            <FileText className="text-muted-foreground size-3.5" /> {t("nQ", { n: job ? job.candidates : 0 })}
           </span>
-          <span className="inline-flex items-center gap-1" title="Kosakata yang kamu simpan dari dokumen ini">
-            <span className="font-serif-jp text-[#bd252d]">あ</span> {doc.vocabulary_added} kata
+          <span className="inline-flex items-center gap-1" title={t("t_v")}>
+            <span className="font-serif-jp text-[#bd252d]">あ</span> {t("nV", { n: doc.vocabulary_added })}
           </span>
-          <span className="inline-flex items-center gap-1" title="Kanji yang kamu simpan dari dokumen ini">
-            <span className="font-serif-jp text-[#bd252d]">漢</span> {doc.kanji_added} kanji
+          <span className="inline-flex items-center gap-1" title={t("t_k")}>
+            <span className="font-serif-jp text-[#bd252d]">漢</span> {t("nK", { n: doc.kanji_added })}
           </span>
         </span>
       </td>
       {full && (
         <td className="px-3 py-2.5">
           <NativeSelect
-            aria-label={`Folder ${doc.original_filename}`}
+            aria-label={t("folderOf", { name: doc.original_filename })}
             className="w-44"
             value={doc.folder_id ?? ""}
             onChange={(e) => onMove(doc, e.target.value)}
           >
-            <option value="">Tanpa folder</option>
+            <option value="">{t("noFolder")}</option>
             {folders.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.path}
@@ -1030,7 +1039,7 @@ function HistoryRow({ doc, full, folders, onMove, onProcess, onDelete, onOpenJob
           </NativeSelect>
         </td>
       )}
-      <td className="px-3 py-2.5 whitespace-nowrap">{fmtDate(doc.created_at)}</td>
+      <td className="px-3 py-2.5 whitespace-nowrap">{date(doc.created_at)}</td>
       <td className="px-3 py-2.5">
         <StatusPill doc={doc} />
         {active && <Progress value={job.progress_pct} className="mt-1 h-1 w-24" />}
@@ -1038,22 +1047,22 @@ function HistoryRow({ doc, full, folders, onMove, onProcess, onDelete, onOpenJob
       </td>
       <td className="px-3 py-2.5">
         <div className="flex items-center gap-0.5">
-          <IconAction label={`Preview ${doc.original_filename}`} href={`/api/v1/imports/documents/${doc.id}/file`}>
+          <IconAction label={t("preview", { name: doc.original_filename })} href={`/api/v1/imports/documents/${doc.id}/file`}>
             <Eye />
           </IconAction>
-          <IconAction label={`Download ${doc.original_filename}`} href={`/api/v1/imports/documents/${doc.id}/file?download=true`} download>
+          <IconAction label={t("download", { name: doc.original_filename })} href={`/api/v1/imports/documents/${doc.id}/file?download=true`} download>
             <Download />
           </IconAction>
-          <IconAction label={`Hapus ${doc.original_filename}`} onClick={() => onDelete(doc)}>
+          <IconAction label={t("del", { name: doc.original_filename })} onClick={() => onDelete(doc)}>
             <Trash2 />
           </IconAction>
           {usable ? (
             <Button size="sm" variant="outline" className="ml-1 h-7 rounded-full px-3 text-[11.5px]" onClick={() => onOpenJob(job.id)}>
-              {active ? "Lanjutkan" : job.pending > 0 ? "Review soal" : "Lihat hasil"}
+              {active ? t("continue") : job.pending > 0 ? t("reviewQ") : t("seeResult")}
             </Button>
           ) : (
             <Button size="sm" className="ml-1 h-7 rounded-full px-3 text-[11.5px]" onClick={() => onProcess(doc)}>
-              <Play /> {job ? "Proses ulang" : "Proses"}
+              <Play /> {job ? t("reprocess") : t("process")}
             </Button>
           )}
         </div>
@@ -1099,20 +1108,19 @@ function ResultsPanel({
   loading: boolean;
   onOpenJob: (id: string) => void;
 }) {
+  const { t, date } = useImpT();
   const withResults = (docs ?? []).filter((d) => d.latest_job || grammarByDoc.has(d.id) || d.vocabulary_added || d.kanji_added);
   return (
-    <section className="yuki-glass p-4 sm:p-5" aria-label="Hasil ekstraksi">
-      <PanelTitle icon={Layers3}>Hasil Ekstraksi</PanelTitle>
-      <p className="text-muted-foreground -mt-1 mb-4 text-[12.5px]">
-        Angka di bawah berasal dari proses terakhir tiap dokumen. Kosakata dan kanji dihitung dari kartu yang kamu simpan dari soal dokumen itu.
-      </p>
+    <section className="yuki-glass p-4 sm:p-5" aria-label={t("tab_results")}>
+      <PanelTitle icon={Layers3}>{t("tab_results")}</PanelTitle>
+      <p className="text-muted-foreground -mt-1 mb-4 text-[12.5px]">{t("resultsNote")}</p>
       {loading ? (
         <Skeleton className="h-24 w-full" />
       ) : withResults.length === 0 ? (
         <div className="yuki-soft rounded-[14px] px-4 py-8 text-center">
           <Layers3 className="mx-auto mb-2 size-7 text-[#bd252d]" />
-          <p className="font-semibold">Belum ada hasil ekstraksi</p>
-          <p className="text-muted-foreground text-[12.5px]">Proses dokumen dari tab Import Dokumen untuk melihat hasilnya di sini.</p>
+          <p className="font-semibold">{t("emptyResults")}</p>
+          <p className="text-muted-foreground text-[12.5px]">{t("emptyResultsHint")}</p>
         </div>
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
@@ -1128,37 +1136,37 @@ function ResultsPanel({
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{d.original_filename}</p>
                     <p className="text-muted-foreground text-[11px]">
-                      {d.folder_name ?? "Tanpa folder"} · {fmtDate(d.created_at)}
+                      {d.folder_name ?? t("noFolder")} · {date(d.created_at)}
                     </p>
                   </div>
                   <StatusPill doc={d} />
                 </div>
                 <dl className="grid grid-cols-3 gap-2 text-center sm:grid-cols-6">
-                  <Metric label="Soal" value={job?.candidates ?? 0} />
-                  <Metric label="Disimpan" value={job?.approved ?? 0} />
-                  <Metric label="Ditolak" value={job?.rejected ?? 0} />
-                  <Metric label="Belum" value={job?.pending ?? 0} />
-                  <Metric label="Kata" value={d.vocabulary_added} />
-                  <Metric label="Kanji" value={d.kanji_added} />
+                  <Metric label={t("m_q")} value={job?.candidates ?? 0} />
+                  <Metric label={t("m_saved")} value={job?.approved ?? 0} />
+                  <Metric label={t("m_rej")} value={job?.rejected ?? 0} />
+                  <Metric label={t("m_pending")} value={job?.pending ?? 0} />
+                  <Metric label={t("m_v")} value={d.vocabulary_added} />
+                  <Metric label={t("m_k")} value={d.kanji_added} />
                 </dl>
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px]">
                   {job && job.status !== "cancelled" && job.status !== "failed" && (
                     <Button size="sm" variant="outline" className="h-7 rounded-full" onClick={() => onOpenJob(job.id)}>
-                      Lihat hasil soal
+                      {t("seeQResult")}
                     </Button>
                   )}
                   {g ? (
                     <Button size="sm" variant="outline" className="h-7 rounded-full" asChild>
                       <Link href={`/grammar/import/${g.id}`}>
-                        Grammar: {g.extracted} pola · {g.pending} belum direview
+                        {t("grammarJob", { n: g.extracted, p: g.pending })}
                       </Link>
                     </Button>
                   ) : (
-                    <span className="text-muted-foreground">Grammar belum diproses</span>
+                    <span className="text-muted-foreground">{t("grammarNone")}</span>
                   )}
                   {job?.engine && (
                     <span className="text-muted-foreground ml-auto inline-flex items-center gap-1">
-                      {job.engine === "rule" ? "Tanpa AI" : (
+                      {job.engine === "rule" ? t("noAi") : (
                         <>
                           <Sparkles className="size-3.5" /> AI
                         </>
@@ -1176,61 +1184,63 @@ function ResultsPanel({
 }
 
 function Metric({ label, value }: { label: string; value: number }) {
+  const { num } = useImpT();
   return (
     <div className="rounded-[10px] bg-white/70 px-1 py-1.5 dark:bg-white/5">
-      <dd className="text-[16px] font-bold">{nf.format(value)}</dd>
+      <dd className="text-[16px] font-bold">{num(value)}</dd>
       <dt className="text-muted-foreground text-[10.5px]">{label}</dt>
     </div>
   );
 }
 
 function SettingsPanel({ prefs, setPrefs, config }: { prefs: Prefs; setPrefs: (p: Partial<Prefs>) => void; config: ImportConfig | null }) {
+  const { t } = useImpT();
   const ai = !!config?.ai_configured;
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <section className="yuki-glass p-4 sm:p-5" aria-label="Pengaturan ekstraksi">
-        <PanelTitle icon={Settings2}>Pengaturan Ekstraksi</PanelTitle>
-        <p className="text-muted-foreground -mt-1 mb-3 text-[12.5px]">Disimpan di browser ini dan dipakai sebagai pilihan awal saat memproses dokumen.</p>
+      <section className="yuki-glass p-4 sm:p-5" aria-label={t("settingsLabel")}>
+        <PanelTitle icon={Settings2}>{t("settingsTitle")}</PanelTitle>
+        <p className="text-muted-foreground -mt-1 mb-3 text-[12.5px]">{t("settingsNote")}</p>
         <div className="mb-3 space-y-1">
           <label htmlFor="default-folder" className="text-[13px] font-semibold">
-            Folder tujuan bawaan
+            {t("defFolder")}
           </label>
-          <FolderSelect id="default-folder" value={prefs.folder} emptyLabel="Tidak ada (pilih setiap kali)" allowCreate={false} onChange={(v) => setPrefs({ folder: v })} />
+          <FolderSelect id="default-folder" value={prefs.folder} emptyLabel={t("defFolderNone")} allowCreate={false} onChange={(v) => setPrefs({ folder: v })} />
         </div>
         <div className="divide-border/60 divide-y">
           <FeatureRow
-            title="Pakai AI untuk mendeteksi soal"
-            hint={ai ? `Model ${config?.ai_model ?? "AI"}. Bisa membaca scan dan tata letak yang tidak rapi.` : "AI belum aktif di server, deteksi memakai pola teks."}
-            control={<Switch checked={prefs.useAi && ai} onChange={(v) => setPrefs({ useAi: v })} label="Pakai AI" disabled={!ai} />}
+            title={t("useAi")}
+            hint={ai ? t("useAiOn", { model: config?.ai_model ?? "AI" }) : t("useAiOff")}
+            control={<Switch checked={prefs.useAi && ai} onChange={(v) => setPrefs({ useAi: v })} label={t("useAiShort")} disabled={!ai} />}
           />
           <FeatureRow
-            title="Mode gambar (choukai, ilustrasi, grafik)"
-            hint="Setiap halaman dibaca sebagai gambar dan gambar soal dipotong otomatis. Lebih lambat."
-            control={<Switch checked={prefs.vision && ai} onChange={(v) => setPrefs({ vision: v })} label="Mode gambar" disabled={!ai} />}
+            title={t("vision")}
+            hint={t("visionHint")}
+            control={<Switch checked={prefs.vision && ai} onChange={(v) => setPrefs({ vision: v })} label={t("visionShort")} disabled={!ai} />}
           />
         </div>
         <div className="mt-2">
           <FeatureToggles prefs={prefs} setPrefs={setPrefs} config={config} />
         </div>
       </section>
-      <section className="yuki-glass p-4 sm:p-5" aria-label="Status sistem import">
-        <PanelTitle icon={ShieldAlert}>Status &amp; Batasan</PanelTitle>
+      <section className="yuki-glass p-4 sm:p-5" aria-label={t("statusLabel")}>
+        <PanelTitle icon={ShieldAlert}>{t("statusTitle")}</PanelTitle>
         <ul className="space-y-2 text-[13px]">
           <li className="yuki-soft rounded-[12px] px-3 py-2">
-            <span className="font-semibold">AI: </span>
-            {config ? (ai ? `aktif (${config.ai_model ?? config.ai_provider})` : "belum aktif. Dokumen berteks tetap bisa diproses tanpa AI, scan/foto dilewati.") : "memuat..."}
+            <span className="font-semibold">{t("aiLine")}</span>
+            {config ? (ai ? t("aiOn", { model: config.ai_model ?? config.ai_provider ?? "AI" }) : t("aiOff")) : t("loading")}
           </li>
           <li className="yuki-soft rounded-[12px] px-3 py-2">
-            <span className="font-semibold">Batas file: </span>
-            {config?.max_upload_mb ?? 25} MB per file, {config?.max_pages ?? 60} halaman per dokumen
+            <span className="font-semibold">{t("limitLine")}</span>
+            {t("limitVal", { mb: config?.max_upload_mb ?? 25, pages: config?.max_pages ?? 60 })}
           </li>
           <li className="yuki-soft rounded-[12px] px-3 py-2">
-            <span className="font-semibold">Format: </span>
+            <span className="font-semibold">{t("formatLine")}</span>
             {(config?.accepted_extensions ?? Object.keys(MIME_BY_EXT)).map((e) => e.toUpperCase()).join(", ")}
           </li>
           <li className="yuki-soft rounded-[12px] px-3 py-2">
-            <span className="font-semibold">Penyimpanan: </span>
-            {config ? (config.upload_mode === "unavailable" ? "belum terhubung" : config.upload_mode === "blob" ? "Vercel Blob (privat)" : "server") : "memuat..."}
+            <span className="font-semibold">{t("storageLine")}</span>
+            {config ? (config.upload_mode === "unavailable" ? t("st_unavail") : config.upload_mode === "blob" ? t("st_blob") : t("st_server")) : t("loading")}
           </li>
           {config?.ai_data_notice && <li className="text-muted-foreground px-1 text-[12px]">{config.ai_data_notice}</li>}
         </ul>
