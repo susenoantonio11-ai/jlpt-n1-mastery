@@ -47,7 +47,7 @@ try {
   }
 
   await page.goto(`${B}/dashboard`, { waitUntil: "networkidle" });
-  await page.click("button[aria-label='Menu akun']");
+  await page.click("button[aria-label='Menu akun']:visible");
   await page.click("text=Keluar");
   await page.waitForURL("**/login", { timeout: 15_000 });
   ok("logout", page.url().includes("/login"));

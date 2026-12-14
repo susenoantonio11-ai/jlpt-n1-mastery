@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Brand } from "./brand";
 import { MomijiLineArt } from "./momiji-line-art";
 import { SidebarNav } from "./sidebar-nav";
-import { UserMenu } from "./user-menu";
+import { SidebarProfile, UserMenu } from "./user-menu";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { status, error, reload } = useAuth();
@@ -21,6 +21,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <CollectProvider>
     <div className="flex min-h-svh">
       <aside className="manabi-sidebar sticky top-0 isolate hidden h-svh shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r lg:flex">
+        <SidebarProfile />
         <Brand />
         <Suspense fallback={null}>
           <SidebarNav />
@@ -42,6 +43,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <SheetTitle>Navigasi</SheetTitle>
                 <SheetDescription>Menu utama aplikasi</SheetDescription>
               </SheetHeader>
+              <SidebarProfile />
               <Brand />
               <Suspense fallback={null}>
                 <SidebarNav onNavigate={() => setOpen(false)} />
@@ -52,7 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex-1" />
           <div className="manabi-topbar-pill flex items-center gap-1 rounded-full">
             <ThemeToggle />
-            <UserMenu />
+            <UserMenu className="lg:hidden" />
           </div>
         </header>
 

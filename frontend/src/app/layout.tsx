@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter, Noto_Sans_JP, Noto_Serif_JP } from "next/font/google";
 import { ThemeProvider } from "@/components/common/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
@@ -19,6 +19,16 @@ export const metadata: Metadata = {
   applicationName: SITE_NAME,
   title: { default: "MANABI 学び | Japanese Learning Platform", template: "%s · MANABI 学び" },
   description: DESCRIPTION,
+  // Identitas MANABI (simbol momiji 学び). Semua aset ada di public/brand/, kecuali /favicon.ico
+  // (src/app/favicon.ico) yang wajib di root agar browser lama dan Google menemukannya.
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+      { url: "/brand/favicon.svg", type: "image/svg+xml" },
+      { url: "/brand/favicon-96x96.png", type: "image/png", sizes: "96x96" },
+    ],
+    apple: [{ url: "/brand/apple-touch-icon.png", sizes: "180x180" }],
+  },
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
@@ -26,9 +36,17 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
     url: "/",
     locale: "id_ID",
+    images: [{ url: "/brand/og-image.jpg", width: 1200, height: 630, alt: "MANABI, 学び続ける、成長する" }],
   },
-  twitter: { card: "summary_large_image", title: "MANABI 学び", description: DESCRIPTION },
+  twitter: {
+    card: "summary_large_image",
+    title: "MANABI 学び",
+    description: DESCRIPTION,
+    images: ["/brand/og-image.jpg"],
+  },
 };
+
+export const viewport: Viewport = { themeColor: "#C9232B" };
 
 // Data terstruktur WebSite: dipakai Google untuk menentukan "nama situs" di hasil pencarian.
 const websiteJsonLd = {
@@ -37,6 +55,7 @@ const websiteJsonLd = {
   name: SITE_NAME,
   alternateName: ["MANABI 学び", "Manabi"],
   url: `${SITE_URL}/`,
+  image: `${SITE_URL}/brand/icon-512.png`,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
