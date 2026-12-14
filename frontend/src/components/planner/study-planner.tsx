@@ -592,7 +592,7 @@ function ProgressTab({ p }: { p: Planner }) {
         <CardContent className="grid gap-3 sm:grid-cols-3">
           <Pref label={tx("plan.waktu_belajar_dari_sesi_selesai")} value={fmtMinutes(s.minutes_done)} />
           <Pref label={tx("plan.minggu_ini_selesai_rencana")} value={`${fmtMinutes(s.week_minutes_done)} / ${fmtMinutes(s.week_minutes_planned)}`} />
-          <Pref label={tx("plan.streak_terpanjang")} value={`${s.streak_longest} hari`} />
+          <Pref label={tx("plan.streak_terpanjang")} value={tx("plan.nDays", { n: s.streak_longest })} />
         </CardContent>
       </Card>
     </div>

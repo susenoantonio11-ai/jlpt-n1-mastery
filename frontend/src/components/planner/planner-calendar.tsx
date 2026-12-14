@@ -1,5 +1,6 @@
 "use client";
 
+import { localizeTitle } from "@/lib/i18n/server-text";
 import Link from "next/link";
 import { CheckCircle2, ChevronLeft, ChevronRight, Circle, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -140,7 +141,7 @@ export function WeekGrid({ items, start, today, compact = false }: { items: Plan
                 return (
                   <div
                     key={it.id}
-                    title={`${it.title} ${hhmm(it.start_at)}–${hhmm(it.end_at)}`}
+                    title={`${localizeTitle(it.title)} ${hhmm(it.start_at)}–${hhmm(it.end_at)}`}
                     className={cn("absolute inset-x-1 overflow-hidden rounded-lg border px-1.5 py-1 text-[11px] leading-tight shadow-sm", st.chip, it.done && "opacity-60")}
                     style={{ top: (s / 60) * hourPx + 1, height: Math.max(22, (it.minutes / 60) * hourPx - 2) }}
                   >
@@ -255,14 +256,14 @@ export function AgendaList({
             <button
               type="button"
               onClick={() => onToggle(it)}
-              aria-label={it.manual_done ? tx("plan.batalkan_centang_title", { title: it.title }) : tx("plan.tandai_selesai_title", { title: it.title })}
+              aria-label={it.manual_done ? tx("plan.batalkan_centang_title", { title: localizeTitle(it.title) }) : tx("plan.tandai_selesai_title", { title: localizeTitle(it.title) })}
               disabled={it.done && !it.manual_done}
               className="shrink-0 disabled:cursor-default"
             >
               {it.done ? <CheckCircle2 className="size-6 text-emerald-600" /> : <Circle className="text-muted-foreground size-6" />}
             </button>
             <div className="min-w-0 flex-1">
-              <p className={cn("truncate text-sm font-semibold", it.done && "text-muted-foreground line-through")}>{it.title}</p>
+              <p className={cn("truncate text-sm font-semibold", it.done && "text-muted-foreground line-through")}>{localizeTitle(it.title)}</p>
               <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs tabular-nums">
                 <span>
                   {hhmm(it.start_at)}–{hhmm(it.end_at)} ({it.minutes} {tx("plan.menit")}
@@ -277,7 +278,7 @@ export function AgendaList({
             </div>
             {!it.done && it.scheduled_for <= today && (
               <Button asChild size="sm" className={cn("h-8 rounded-full px-3", active ? "vk-red border-transparent text-white" : "")} variant={active ? "default" : "outline"}>
-                <Link href={it.href} aria-label={tx("plan.mulai_title", { title: it.title })}>
+                <Link href={it.href} aria-label={tx("plan.mulai_title", { title: localizeTitle(it.title) })}>
                   <Play className="size-3.5" /> {tx("plan.mulai")}
                 </Link>
               </Button>

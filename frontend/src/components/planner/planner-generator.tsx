@@ -1,5 +1,6 @@
 "use client";
 
+import { localizeTitle } from "@/lib/i18n/server-text";
 import { useState } from "react";
 import { toast } from "sonner";
 import { CalendarCheck, Info, Loader2, RefreshCw, Sparkles } from "lucide-react";
@@ -292,7 +293,7 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
                           .map((i, n) => (
                             <li key={n} className="flex items-center gap-2 text-xs tabular-nums">
                               <span className={cn("size-2 rounded-full", kindStyle(i.kind).dot)} />
-                              {hhmm(i.start_at)}–{hhmm(i.end_at)} · {i.title}
+                              {hhmm(i.start_at)}–{hhmm(i.end_at)} · {localizeTitle(i.title)}
                             </li>
                           ))}
                       </ul>

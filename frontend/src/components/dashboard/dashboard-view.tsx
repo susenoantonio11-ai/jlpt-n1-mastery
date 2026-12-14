@@ -1,5 +1,6 @@
 "use client";
 
+import { localizeReason, localizeTitle } from "@/lib/i18n/server-text";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
@@ -353,7 +354,7 @@ export function DashboardView() {
                       {r.stem_excerpt}
                     </p>
                     <p className="text-muted-foreground mt-1 text-xs">
-                      {r.reason}
+                      {localizeReason(r.reason)}
                     </p>
                   </li>
                 ))}
@@ -405,7 +406,7 @@ export function DashboardView() {
                       </span>
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm leading-snug">{s.title}</p>
+                      <p className="text-sm leading-snug">{localizeTitle(s.title)}</p>
                       <p className="text-muted-foreground text-xs">
                         {planKindName(s.kind, locale)}
                       </p>

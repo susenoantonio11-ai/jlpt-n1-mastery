@@ -1519,7 +1519,8 @@
       "user": "You",
       "question": "From a question"
     },
-    "statusToast": "Status: {s}"
+    "statusToast": "Status: {s}",
+    "inDays": "in {n} days"
   },
   "cards3": {
     "tekan_jelaskan_dengan_ai_lalu": ", press \"Explain with AI\", then press \"Save all\" in the vocabulary and kanji section.",
@@ -2583,7 +2584,8 @@
     "batalkan_centang_title": "Untick ${it.title}",
     "tandai_selesai_title": "Mark ${it.title} as done",
     "mulai_title": "Start ${it.title}",
-    "rangeLine": "{from} to {to} · {n} sessions"
+    "rangeLine": "{from} to {to} · {n} sessions",
+    "nDays": "{n} days"
   },
   "collect": {
     "selectedFrom": "Selected from {src}"
@@ -2943,6 +2945,31 @@
       "pass": "Pass (estimate)",
       "fail": "Fail (estimate)",
       "undetermined": "Cannot be determined yet"
+    }
+  },
+  "srv": {
+    "t": {
+      "kanji": "Kanji practice 漢字",
+      "vocabulary": "Vocabulary practice 語彙",
+      "grammar": "Grammar practice 文法",
+      "reading": "Reading practice 読解",
+      "listening": "Listening practice 聴解",
+      "srs": "SRS review (due questions)",
+      "mockFull": "Full mock exam",
+      "mockMini": "Mini mock exam",
+      "learning": "Study practice",
+      "exam": "Exam mode practice",
+      "review": "Weak question review",
+      "random": "Random practice",
+      "bookmark": "Bookmark practice",
+      "recommended": "(recommended)"
+    },
+    "r": {
+      "patternAcc": "Your {p} accuracy is {pct}% over {n} attempts",
+      "catGap": "Accuracy {pct}% over {n} answers, while {best} is {bestPct}%.",
+      "trend": "Last 7 days {c1}/{a1}, previous 7 days {c0}/{a0}.",
+      "srsDelay": "Delaying SM-2 reviews makes the next interval less effective.",
+      "patternShort": "{p} {pct}% over {n} attempts"
     }
   }
 }

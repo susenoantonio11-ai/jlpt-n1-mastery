@@ -1,5 +1,6 @@
 "use client";
 
+import { localizeReason } from "@/lib/i18n/server-text";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, XAxis, YAxis } from "recharts";
@@ -631,7 +632,7 @@ function AnalysisCard({ a, t, locale, catLabel, nf, nf1 }: { a: Analytics; t: Tf
                 {a.insights.map((i) => (
                   <li key={i.kind} lang="id">
                     <p className="font-medium">{i.text}</p>
-                    <p className="text-[11px] text-[var(--an-muted)]">{t("analytics.evidence", { e: i.evidence })}</p>
+                    <p className="text-[11px] text-[var(--an-muted)]">{t("analytics.evidence", { e: localizeReason(i.evidence) })}</p>
                   </li>
                 ))}
               </ul>

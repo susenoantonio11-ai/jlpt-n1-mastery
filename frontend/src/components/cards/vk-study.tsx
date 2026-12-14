@@ -322,7 +322,7 @@ export function StudyCenter() {
                     {GRADE_LABEL[r.grade] ?? r.grade}
                   </span>
                   <span className="text-muted-foreground w-24 text-right text-xs">
-                    lagi {r.interval_after} hari
+                    {tx("cards2.inDays", { n: r.interval_after })}
                   </span>
                 </li>
               ))}

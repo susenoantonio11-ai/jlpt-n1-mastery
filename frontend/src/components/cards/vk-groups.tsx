@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { z } from "zod";
 import { VK_LEVELS } from "./vk-dashboard";
 import { tNow, useI18n, type I18nKey, type TVars } from "@/lib/i18n/auth-i18n";
-import { localizeGroupTitle } from "@/lib/i18n/server-text";
+import { localizeAttribution, localizeGroupTitle } from "@/lib/i18n/server-text";
 
 const groupSchema = z.object({
   kind: z.enum(["vocabulary", "kanji"]),
@@ -222,7 +222,7 @@ function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | n
             })}
           </ul>
           <p className="text-muted-foreground mt-3 text-[11px]">
-            {current.source} {tx("cards.item_yang_sudah_ada_di")}
+            {localizeAttribution(current.source)} {tx("cards.item_yang_sudah_ada_di")}
           </p>
         </>
       )}

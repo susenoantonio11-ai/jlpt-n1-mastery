@@ -1519,7 +1519,8 @@
       "user": "Kamu",
       "question": "Dari soal"
     },
-    "statusToast": "Status: {s}"
+    "statusToast": "Status: {s}",
+    "inDays": "lagi {n} hari"
   },
   "cards3": {
     "tekan_jelaskan_dengan_ai_lalu": ", tekan \"Jelaskan dengan AI\", lalu tekan \"Simpan semua\" di bagian kosakata dan kanji.",
@@ -2583,7 +2584,8 @@
     "batalkan_centang_title": "Batalkan centang {title}",
     "tandai_selesai_title": "Tandai selesai {title}",
     "mulai_title": "Mulai {title}",
-    "rangeLine": "{from} sampai {to} · {n} sesi"
+    "rangeLine": "{from} sampai {to} · {n} sesi",
+    "nDays": "{n} hari"
   },
   "collect": {
     "selectedFrom": "Diseleksi dari {src}"
@@ -2943,6 +2945,31 @@
       "pass": "Lulus (estimasi)",
       "fail": "Tidak lulus (estimasi)",
       "undetermined": "Belum bisa ditentukan"
+    }
+  },
+  "srv": {
+    "t": {
+      "kanji": "Latihan kanji 漢字",
+      "vocabulary": "Latihan kosakata 語彙",
+      "grammar": "Latihan tata bahasa 文法",
+      "reading": "Latihan membaca 読解",
+      "listening": "Latihan mendengar 聴解",
+      "srs": "Review SRS (soal jatuh tempo)",
+      "mockFull": "Mock exam penuh",
+      "mockMini": "Mock exam mini",
+      "learning": "Latihan belajar",
+      "exam": "Latihan mode ujian",
+      "review": "Review soal lemah",
+      "random": "Latihan acak",
+      "bookmark": "Latihan bookmark",
+      "recommended": "(rekomendasi)"
+    },
+    "r": {
+      "patternAcc": "Akurasi {p} kamu {pct}% dari {n} percobaan",
+      "catGap": "Akurasi {pct}% dari {n} jawaban, sedangkan {best} {bestPct}%.",
+      "trend": "7 hari terakhir {c1}/{a1}, 7 hari sebelumnya {c0}/{a0}.",
+      "srsDelay": "Menunda review SM-2 membuat interval berikutnya kurang efektif.",
+      "patternShort": "{p} {pct}% dari {n} percobaan"
     }
   }
 }

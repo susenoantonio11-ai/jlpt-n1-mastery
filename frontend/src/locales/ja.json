@@ -1519,7 +1519,8 @@
       "user": "あなた",
       "question": "問題から"
     },
-    "statusToast": "ステータス: {s}"
+    "statusToast": "ステータス: {s}",
+    "inDays": "{n} 日後"
   },
   "cards3": {
     "tekan_jelaskan_dengan_ai_lalu": "で問題を開き、「AIで解説」を押してから、語彙と漢字の欄で「すべて保存」を押してください。",
@@ -2583,7 +2584,8 @@
     "batalkan_centang_title": "${it.title} のチェックを外す",
     "tandai_selesai_title": "${it.title} を完了にする",
     "mulai_title": "${it.title} を開始",
-    "rangeLine": "{from} 〜 {to} · {n} セッション"
+    "rangeLine": "{from} 〜 {to} · {n} セッション",
+    "nDays": "{n} 日"
   },
   "collect": {
     "selectedFrom": "{src} から選択"
@@ -2943,6 +2945,31 @@
       "pass": "合格(推定)",
       "fail": "不合格(推定)",
       "undetermined": "まだ判定できません"
+    }
+  },
+  "srv": {
+    "t": {
+      "kanji": "漢字の練習",
+      "vocabulary": "語彙の練習",
+      "grammar": "文法の練習",
+      "reading": "読解の練習",
+      "listening": "聴解の練習",
+      "srs": "SRS復習(期限の問題)",
+      "mockFull": "模擬試験(フル)",
+      "mockMini": "模擬試験(ミニ)",
+      "learning": "学習モード練習",
+      "exam": "試験モード練習",
+      "review": "苦手問題の復習",
+      "random": "ランダム練習",
+      "bookmark": "ブックマーク練習",
+      "recommended": "(おすすめ)"
+    },
+    "r": {
+      "patternAcc": "{p} の正答率は {n} 回中 {pct}%",
+      "catGap": "{n} 回答中の正答率 {pct}%、一方 {best} は {bestPct}%。",
+      "trend": "直近7日 {c1}/{a1}、その前の7日 {c0}/{a0}。",
+      "srsDelay": "SM-2 の復習を先延ばしにすると、次の間隔の効果が下がります。",
+      "patternShort": "{p} {n} 回中 {pct}%"
     }
   }
 }
