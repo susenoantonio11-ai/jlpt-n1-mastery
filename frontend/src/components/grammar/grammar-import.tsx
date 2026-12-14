@@ -18,6 +18,7 @@ import { grammarJobSchema, HISTORY_LABEL, HISTORY_TONE, type GrammarJob } from "
 import { formatBytes, importConfigSchema, type ImportConfig } from "@/lib/import-schemas";
 import { extOf } from "@/lib/upload-types";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 type Item = {
   key: string;
@@ -36,6 +37,7 @@ export function HistoryBadge({ s }: { s: string }) {
 
 /** Upload banyak dokumen grammar sekaligus: validasi, progres upload, proses AI, lalu tautan review. */
 export function GrammarImportUploader({ onJobDone }: { onJobDone?: (job: GrammarJob) => void }) {
+  const { t: tx } = useI18n();
   const [config, setConfig] = useState<ImportConfig | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [consent, setConsent] = useState(false);
@@ -59,9 +61,9 @@ export function GrammarImportUploader({ onJobDone }: { onJobDone?: (job: Grammar
       const key = `${f.name}-${f.size}-${f.lastModified}`;
       if (items.some((x) => x.key === key)) continue;
       let error: string | undefined;
-      if (allowed.length && !allowed.includes(ext)) error = `Format .${ext || "?"} tidak didukung`;
-      else if (f.size > max) error = `Lebih dari ${config?.max_upload_mb ?? 25} MB`;
-      else if (f.size === 0) error = "File kosong";
+      if (allowed.length && !allowed.includes(ext)) error = tx("gi.format_ext_tidak_didukung", { ext: ext || "?" });
+      else if (f.size > max) error = tx("gi.lebih_dari_mb_mb", { mb: config?.max_upload_mb ?? 25 });
+      else if (f.size === 0) error = tx("gi.file_kosong");
       next.push({ key, file: f, status: error ? "error" : "waiting", pct: 0, error });
     }
     setItems((xs) => [...xs, ...next]);
@@ -85,7 +87,7 @@ export function GrammarImportUploader({ onJobDone }: { onJobDone?: (job: Grammar
     if (!config) return;
     const aiOn = config.ai_configured;
     if (aiOn && !consent) {
-      toast.error("Centang persetujuan pengiriman isi dokumen ke layanan AI dulu");
+      toast.error(tx("gi.centang_persetujuan_pengiriman_isi_dokum"));
       return;
     }
     setRunning(true);
@@ -103,10 +105,10 @@ export function GrammarImportUploader({ onJobDone }: { onJobDone?: (job: Grammar
           method: "POST",
           body: { document_id: doc.id, ai_consent: consent, vision },
         });
-        if (job.reused) toast.message(`${it.file.name} sudah pernah diimport. Membuka hasil sebelumnya, isinya tidak dimasukkan dua kali.`);
+        if (job.reused) toast.message(tx("gi.name_sudah_pernah_diimport_membuka", { name: it.file.name }));
         await runJob(it.key, job);
       } catch (e) {
-        patch(it.key, { status: "error", error: e instanceof Error ? e.message : "Gagal" });
+        patch(it.key, { status: "error", error: e instanceof Error ? e.message : tx("gi.gagal") });
       }
     }
     setRunning(false);
@@ -136,9 +138,9 @@ export function GrammarImportUploader({ onJobDone }: { onJobDone?: (job: Grammar
         )}
       >
         <UploadCloud className="text-muted-foreground size-8" />
-        <p className="font-medium">Tarik dan lepas file di sini, atau klik untuk memilih</p>
+        <p className="font-medium">{tx("gi.tarik_dan_lepas_file_di")}</p>
         <p className="text-muted-foreground text-xs">
-          PDF, DOCX, XLSX, PPTX, TXT, JPG, PNG (bisa banyak file). Maksimal {config?.max_upload_mb ?? 25} MB per file. Scan/foto dibaca dengan OCR AI.
+          {tx("gi.pdf_docx_xlsx_pptx_txt")} {config?.max_upload_mb ?? 25} {tx("gi.mb_per_file_scan_foto")}
         </p>
         <input
           ref={input}
@@ -162,9 +164,9 @@ export function GrammarImportUploader({ onJobDone }: { onJobDone?: (job: Grammar
                 <FileUp className="size-4 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{it.file.name}</span>
                 <span className="text-muted-foreground text-xs">{formatBytes(it.file.size)}</span>
-                {it.job ? <HistoryBadge s={it.job.history_status} /> : <Badge variant="outline">{{ waiting: "Siap", uploading: "Upload", processing: "Memproses", done: "Selesai", error: "Gagal" }[it.status]}</Badge>}
+                {it.job ? <HistoryBadge s={it.job.history_status} /> : <Badge variant="outline">{{ waiting: tx("gi.siap"), uploading: tx("gi.upload"), processing: tx("gi.memproses"), done: tx("gi.selesai"), error: tx("gi.gagal") }[it.status]}</Badge>}
                 {!running && it.status !== "processing" && it.status !== "uploading" && (
-                  <Button size="icon" variant="ghost" className="size-6" aria-label="Buang" onClick={() => setItems((xs) => xs.filter((x) => x.key !== it.key))}>
+                  <Button size="icon" variant="ghost" className="size-6" aria-label={tx("gi.buang")} onClick={() => setItems((xs) => xs.filter((x) => x.key !== it.key))}>
                     <X />
                   </Button>
                 )}
@@ -172,14 +174,14 @@ export function GrammarImportUploader({ onJobDone }: { onJobDone?: (job: Grammar
               {(it.status === "uploading" || it.status === "processing") && <Progress value={it.pct} className="mt-2 h-1.5" />}
               {it.status === "processing" && it.job && (
                 <p className="text-muted-foreground mt-1 text-xs">
-                  Bagian {it.job.done_units}/{it.job.total_units} · {it.job.extracted} pola terdeteksi
+                  {tx("gi.bagian")} {it.job.done_units}/{it.job.total_units} · {it.job.extracted} {tx("gi.pola_terdeteksi")}
                 </p>
               )}
               {it.error && <p className="text-destructive mt-1 text-xs">{it.error}</p>}
               {it.job && it.job.history_status !== "processing" && (
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                   <span>
-                    {it.job.extracted} pola terdeteksi, {it.job.pending} menunggu review
+                    {it.job.extracted} {tx("gi.pola_terdeteksi2")} {it.job.pending} {tx("gi.menunggu_review")}
                   </span>
                   {it.job.warnings.map((w, i) => (
                     <span key={i} className="text-amber-700">
@@ -188,7 +190,7 @@ export function GrammarImportUploader({ onJobDone }: { onJobDone?: (job: Grammar
                   ))}
                   <Button asChild size="sm" variant="link" className="h-auto p-0">
                     <Link href={`/grammar/import/${it.job.id}`} data-testid="open-review">
-                      Buka review
+                      {tx("gi.buka_review")}
                     </Link>
                   </Button>
                 </div>
@@ -203,22 +205,22 @@ export function GrammarImportUploader({ onJobDone }: { onJobDone?: (job: Grammar
           <label className="flex items-start gap-2">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1" data-testid="grammar-consent" />
             <span>
-              Saya setuju isi dokumen dikirim ke layanan AI ({config.ai_provider}) untuk mendeteksi pola grammar. Saya berhak memakai materi ini.
+              {tx("gi.saya_setuju_isi_dokumen_dikirim")}{config.ai_provider}{tx("gi.untuk_mendeteksi_pola_grammar_saya")}
               {config.ai_data_notice && <span className="text-muted-foreground block text-xs">{config.ai_data_notice}</span>}
             </span>
           </label>
           <div className="flex items-center gap-2">
             <Switch id="g-vision" checked={vision} onCheckedChange={setVision} />
             <Label htmlFor="g-vision" className="text-sm font-normal">
-              Baca semua halaman PDF sebagai gambar (untuk scan yang teksnya rusak)
+              {tx("gi.baca_semua_halaman_pdf_sebagai")}
             </Label>
           </div>
         </div>
       ) : (
-        config && <p className="text-muted-foreground text-xs">AI belum aktif: hanya baris yang diawali ～ yang dikenali sebagai pola, dan scan tidak bisa dibaca.</p>
+        config && <p className="text-muted-foreground text-xs">{tx("gi.ai_belum_aktif_hanya_baris")}</p>
       )}
       <Button onClick={() => void start()} disabled={running || waiting === 0 || !config || config.upload_mode === "unavailable"} data-testid="grammar-start-import">
-        {running ? <Loader2 className="animate-spin" /> : <UploadCloud />} Upload dan proses {waiting > 0 ? `(${waiting})` : ""}
+        {running ? <Loader2 className="animate-spin" /> : <UploadCloud />} {tx("gi.upload_dan_proses")} {waiting > 0 ? `(${waiting})` : ""}
       </Button>
     </div>
   );
@@ -226,6 +228,7 @@ export function GrammarImportUploader({ onJobDone }: { onJobDone?: (job: Grammar
 
 /** Riwayat import grammar: status, jumlah terdeteksi/diimport/ditolak, error, buka lagi hasilnya. */
 export function GrammarImportHistory({ refreshKey = 0 }: { refreshKey?: number }) {
+  const { t: tx } = useI18n();
   const [jobs, setJobs] = useState<GrammarJob[] | null>(null);
   const load = useCallback(() => {
     api("/grammar/imports/jobs", z.array(grammarJobSchema))
@@ -236,22 +239,22 @@ export function GrammarImportHistory({ refreshKey = 0 }: { refreshKey?: number }
     load();
   }, [load, refreshKey]);
 
-  if (jobs === null) return <p className="text-muted-foreground text-sm">Memuat riwayat...</p>;
-  if (!jobs.length) return <p className="text-muted-foreground text-sm">Belum ada dokumen grammar yang diimport.</p>;
+  if (jobs === null) return <p className="text-muted-foreground text-sm">{tx("gi.memuat_riwayat")}</p>;
+  if (!jobs.length) return <p className="text-muted-foreground text-sm">{tx("gi.belum_ada_dokumen_grammar_yang")}</p>;
   return (
     <Card className="py-0">
       <CardContent className="overflow-x-auto px-0">
         <Table data-testid="grammar-history">
           <TableHeader>
             <TableRow>
-              <TableHead>Dokumen</TableHead>
-              <TableHead>Tanggal</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Terdeteksi</TableHead>
-              <TableHead className="text-right">Disetujui</TableHead>
-              <TableHead className="text-right">Diimport baru</TableHead>
-              <TableHead className="text-right">Ditolak</TableHead>
-              <TableHead>Error</TableHead>
+              <TableHead>{tx("gi.dokumen")}</TableHead>
+              <TableHead>{tx("gi.tanggal")}</TableHead>
+              <TableHead>{tx("gi.status")}</TableHead>
+              <TableHead className="text-right">{tx("gi.terdeteksi")}</TableHead>
+              <TableHead className="text-right">{tx("gi.disetujui")}</TableHead>
+              <TableHead className="text-right">{tx("gi.diimport_baru")}</TableHead>
+              <TableHead className="text-right">{tx("gi.ditolak")}</TableHead>
+              <TableHead>{tx("gi.error")}</TableHead>
               <TableHead />
             </TableRow>
           </TableHeader>
@@ -268,11 +271,11 @@ export function GrammarImportHistory({ refreshKey = 0 }: { refreshKey?: number }
                 <TableCell className="text-right">{j.imported}</TableCell>
                 <TableCell className="text-right">{j.rejected}</TableCell>
                 <TableCell className="text-destructive max-w-48 truncate text-xs" title={j.errors.join("\n")}>
-                  {j.errors.length ? `${j.errors.length} error` : "-"}
+                  {j.errors.length ? tx("gi.length_error", { length: j.errors.length }) : "-"}
                 </TableCell>
                 <TableCell>
                   <Button asChild size="sm" variant="outline">
-                    <Link href={`/grammar/import/${j.id}`}>{j.history_status === "processing" ? <RotateCw /> : null}Buka</Link>
+                    <Link href={`/grammar/import/${j.id}`}>{j.history_status === "processing" ? <RotateCw /> : null}{tx("gi.buka")}</Link>
                   </Button>
                 </TableCell>
               </TableRow>

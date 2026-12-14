@@ -14,6 +14,7 @@ import {
   type TranscriptVocab,
 } from "@/lib/media-schemas";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 type TranscriptData = {
   id: string;
@@ -47,6 +48,7 @@ export function LiveTranscript({
   hidden?: boolean;
   onUpdated?: (a: MediaAsset) => void;
 }) {
+  const { t: tx } = useI18n();
   const [mode, setMode] = useState<"live" | "note">("live");
   const [now, setNow] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -84,13 +86,13 @@ export function LiveTranscript({
     try {
       const a = await transcribeAudio(asset.id, overwrite);
       setNeedOverwrite(false);
-      toast.success("Transkrip selesai. Cek ulang bagian yang meragukan.");
+      toast.success(tx("media2.transkrip_selesai_cek_ulang_bagian"));
       onUpdated?.(a);
     } catch (e) {
       if (e instanceof ApiError && e.code === "transcript_exists") {
         setNeedOverwrite(true);
       } else {
-        toast.error(e instanceof Error ? e.message : "Transkripsi gagal");
+        toast.error(e instanceof Error ? e.message : tx("media2.transkripsi_gagal"));
       }
     } finally {
       setBusy(false);
@@ -116,10 +118,10 @@ export function LiveTranscript({
       });
       setSaved((s) => new Set([...s, ...cards.map((c) => c.term)]));
       toast.success(
-        `${out.created} kartu baru, ${out.updated} diperbarui di Kosakata & Kanji`,
+        tx("media2.created_kartu_baru_updated_diperbarui", { created: out.created, updated: out.updated }),
       );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan kartu");
+      toast.error(e instanceof Error ? e.message : tx("media2.gagal_menyimpan_kartu"));
     }
   }
 
@@ -135,14 +137,14 @@ export function LiveTranscript({
   return (
     <div className="space-y-2 rounded-md border p-3" data-testid="live-transcript">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm font-medium">Transkrip</p>
+        <p className="text-sm font-medium">{tx("media2.transkrip")}</p>
         {hasText &&
           (isAi ? (
             <Badge variant="outline" className="border-amber-400 text-amber-700">
-              Dibuat AI, perlu dicek
+              {tx("media2.dibuat_ai_perlu_dicek")}
             </Badge>
           ) : (
-            <Badge variant="secondary">Ditulis user</Badge>
+            <Badge variant="secondary">{tx("media2.ditulis_user")}</Badge>
           ))}
         <div className="ml-auto flex flex-wrap gap-1">
           {hasText && !hidden && (
@@ -152,16 +154,16 @@ export function LiveTranscript({
                 variant={mode === "live" ? "secondary" : "ghost"}
                 onClick={() => setMode("live")}
                 disabled={segs.length === 0}
-                title={segs.length === 0 ? "Skrip tanpa timestamp" : undefined}
+                title={segs.length === 0 ? tx("media2.skrip_tanpa_timestamp") : undefined}
               >
-                <Radio /> Live
+                <Radio /> {tx("media2.live")}
               </Button>
               <Button
                 size="sm"
                 variant={mode === "note" ? "secondary" : "ghost"}
                 onClick={() => setMode("note")}
               >
-                <NotebookText /> Catatan
+                <NotebookText /> {tx("media2.catatan")}
               </Button>
             </>
           )}
@@ -174,36 +176,32 @@ export function LiveTranscript({
             >
               {busy ? <Loader2 className="animate-spin" /> : <Sparkles />}
               {needOverwrite
-                ? "Timpa skrip saya dengan AI"
+                ? tx("media2.timpa_skrip_saya_dengan_ai")
                 : hasText
-                  ? "Transkripsi ulang (AI)"
-                  : "Transkripsi AI"}
+                  ? tx("media2.transkripsi_ulang_ai")
+                  : tx("media2.transkripsi_ai")}
             </Button>
           )}
         </div>
       </div>
       {busy && (
         <p className="text-muted-foreground text-xs">
-          Mengirim audio ke AI. Audio 1 menit biasanya selesai dalam 10 sampai
-          40 detik. Audio panjang bisa sampai beberapa menit.
+          {tx("media2.mengirim_audio_ke_ai_audio")}
         </p>
       )}
       {needOverwrite && (
         <p className="text-xs text-amber-700">
-          Audio ini sudah punya skrip yang kamu tulis. Tekan tombol lagi bila
-          ingin menggantinya dengan transkrip AI.
+          {tx("media2.audio_ini_sudah_punya_skrip")}
         </p>
       )}
       {!hasText && !busy && (
         <p className="text-muted-foreground text-xs">
-          Belum ada transkrip. Transkripsi AI memakai kuota Gemini gratis
-          (jumlah permintaan per hari terbatas), jadi pakai seperlunya,
-          sebaiknya per soal atau per mondai.
+          {tx("media2.belum_ada_transkrip_transkripsi_ai")}
         </p>
       )}
       {hidden && hasText && (
         <p className="text-muted-foreground text-xs">
-          Transkrip disembunyikan sampai kamu menjawab.
+          {tx("media2.transkrip_disembunyikan_sampai_kamu_menj")}
         </p>
       )}
 
@@ -251,11 +249,11 @@ export function LiveTranscript({
       {!hidden && vocab.length > 0 && (
         <details open={mode === "note"} className="pt-1">
           <summary className="cursor-pointer text-sm font-medium">
-            Kosakata dari audio ({vocab.length})
+            {tx("media2.kosakata_dari_audio")}{vocab.length})
           </summary>
           <div className="mt-2 space-y-1">
             <Button size="sm" variant="outline" onClick={() => void saveVocab(vocab)}>
-              <BookmarkPlus /> Simpan semua ke kartu
+              <BookmarkPlus /> {tx("media2.simpan_semua_ke_kartu")}
             </Button>
             <ul className="divide-y text-sm">
               {vocab.map((v) => (
@@ -272,7 +270,7 @@ export function LiveTranscript({
                   <Button
                     size="icon-sm"
                     variant="ghost"
-                    aria-label={`Simpan ${v.word} ke kartu`}
+                    aria-label={tx("media2.simpan_word_ke_kartu", { word: v.word })}
                     disabled={saved.has(v.word)}
                     onClick={() => void saveVocab([v])}
                   >

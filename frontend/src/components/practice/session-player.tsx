@@ -1,5 +1,6 @@
 "use client";
 
+import { localizeTitle } from "@/lib/i18n/server-text";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -53,8 +54,10 @@ import {
 } from "@/lib/practice-schemas";
 import type { Category } from "@/lib/schemas";
 import { AudioPlayer, MediaImage } from "@/components/media/audio-player";
+import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
 
 export function SessionPlayer() {
+  const { t: tx } = useI18n();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuth();
@@ -89,7 +92,7 @@ export function SessionPlayer() {
         setIdx(first >= 0 && r.status === "in_progress" ? first : 0);
       })
       .catch((e) =>
-        setError(e instanceof Error ? e.message : "Gagal memuat sesi"),
+        setError(e instanceof Error ? e.message : tNow("ses.gagal_memuat_sesi")),
       );
   }, [id, apply, router]);
 
@@ -109,7 +112,7 @@ export function SessionPlayer() {
       setIdx(0);
       window.scrollTo({ top: 0 });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal mengumpulkan");
+      toast.error(e instanceof Error ? e.message : tNow("ses.gagal_mengumpulkan"));
     } finally {
       setBusy(false);
     }
@@ -122,7 +125,7 @@ export function SessionPlayer() {
     if (remaining <= 0) {
       if (!autoSubmitted.current) {
         autoSubmitted.current = true;
-        toast.warning("Waktu habis. Jawaban dikumpulkan.");
+        toast.warning(tNow("ses.waktu_habis_jawaban_dikumpulkan"));
         void submit();
       }
       return;
@@ -156,7 +159,7 @@ export function SessionPlayer() {
       apply(next);
       shownAt.current = nowMs();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan jawaban");
+      toast.error(e instanceof Error ? e.message : tx("ses.gagal_menyimpan_jawaban"));
       api(`/practice/sessions/${id}`, sessionSchema)
         .then(apply)
         .catch(() => undefined);
@@ -174,7 +177,7 @@ export function SessionPlayer() {
         }),
       );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal");
+      toast.error(e instanceof Error ? e.message : tx("ses.gagal"));
     }
   }
 
@@ -186,7 +189,7 @@ export function SessionPlayer() {
   if (error)
     return (
       <Alert variant="destructive">
-        <AlertTitle>Sesi tidak bisa dibuka</AlertTitle>
+        <AlertTitle>{tx("ses.sesi_tidak_bisa_dibuka")}</AlertTitle>
         <AlertDescription>{error}</AlertDescription>
       </Alert>
     );
@@ -198,8 +201,8 @@ export function SessionPlayer() {
   return (
     <>
       <PageHeader
-        title={s.title}
-        description={`${s.total_questions} soal · ${s.instant_feedback ? "umpan balik langsung" : "hasil setelah dikumpulkan"}`}
+        title={localizeTitle(s.title)}
+        description={tx("ses.total_questions_soal_instant_feedback", { total_questions: s.total_questions, instant_feedback_umpan_balik_langsung_hasil_setelah_dikumpulkan: s.instant_feedback ? "umpan balik langsung" : "hasil setelah dikumpulkan" })}
         actions={
           <div className="flex items-center gap-2">
             {remaining !== null && inProgress && (
@@ -212,7 +215,7 @@ export function SessionPlayer() {
               </Badge>
             )}
             <Button variant="outline" asChild>
-              <Link href={backHref}>Keluar</Link>
+              <Link href={backHref}>{tx("ses.keluar")}</Link>
             </Button>
           </div>
         }
@@ -225,7 +228,7 @@ export function SessionPlayer() {
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-muted-foreground text-sm">
-                Soal {idx + 1}/{s.items.length}
+                {tx("ses.soal")} {idx + 1}/{s.items.length}
               </span>
               <CategoryBadge category={item.category} />
               {item.section && s.mode === "mock" && (
@@ -240,7 +243,7 @@ export function SessionPlayer() {
                   onCheckedChange={setFurigana}
                 />
                 <Label htmlFor="pfuri" className="text-xs">
-                  Furigana
+                  {tx("ses.furigana")}
                 </Label>
               </div>
               {!s.instant_feedback && inProgress && (
@@ -249,7 +252,7 @@ export function SessionPlayer() {
                   variant={item.marked ? "default" : "outline"}
                   onClick={() => void toggleMark(item)}
                 >
-                  <Flag /> {item.marked ? "Ditandai" : "Tandai"}
+                  <Flag /> {item.marked ? tx("ses.ditandai") : tx("ses.tandai")}
                 </Button>
               )}
             </div>
@@ -307,13 +310,13 @@ export function SessionPlayer() {
                       {isCorrect && (
                         <CheckCircle2
                           className="size-5 text-emerald-600"
-                          aria-label="Benar"
+                          aria-label={tx("ses.benar")}
                         />
                       )}
                       {isWrong && (
                         <XCircle
                           className="size-5 text-red-600"
-                          aria-label="Salah"
+                          aria-label={tx("ses.salah")}
                         />
                       )}
                     </button>
@@ -327,12 +330,12 @@ export function SessionPlayer() {
                 <div className="flex flex-wrap items-center gap-2">
                   {item.answer?.selected_option_id ? (
                     item.answer.is_correct ? (
-                      <Badge className="bg-emerald-600">Benar</Badge>
+                      <Badge className="bg-emerald-600">{tx("ses.benar")}</Badge>
                     ) : (
-                      <Badge variant="destructive">Salah</Badge>
+                      <Badge variant="destructive">{tx("ses.salah")}</Badge>
                     )
                   ) : (
-                    <Badge variant="secondary">Tidak dijawab</Badge>
+                    <Badge variant="secondary">{tx("ses.tidak_dijawab")}</Badge>
                   )}
                   {item.answer_origin && (
                     <AnswerOriginBadge origin={item.answer_origin} />
@@ -340,8 +343,7 @@ export function SessionPlayer() {
                 </div>
                 {item.answer_origin === "ai_suggested" && (
                   <p className="text-xs text-violet-700 dark:text-violet-400">
-                    Kunci soal ini masih saran AI dan belum diverifikasi. Hasil
-                    benar/salah bisa keliru.
+                    {tx("ses.kunci_soal_ini_masih_saran")}
                   </p>
                 )}
                 {item.translation_id && (
@@ -352,7 +354,7 @@ export function SessionPlayer() {
                 )}
                 {item.transcript_ja && (
                   <details>
-                    <summary className="cursor-pointer">Skrip audio</summary>
+                    <summary className="cursor-pointer">{tx("ses.skrip_audio")}</summary>
                     <p lang="ja" className="mt-1 whitespace-pre-wrap">
                       {item.transcript_ja}
                     </p>
@@ -363,7 +365,7 @@ export function SessionPlayer() {
                   href={`/questions/${item.question_id}`}
                   target="_blank"
                 >
-                  Buka pembahasan lengkap {item.code}
+                  {tx("ses.buka_pembahasan_lengkap")} {item.code}
                 </Link>
               </div>
             )}
@@ -374,7 +376,7 @@ export function SessionPlayer() {
                 disabled={idx === 0}
                 onClick={() => setIdx((i) => i - 1)}
               >
-                <ChevronLeft /> Sebelumnya
+                <ChevronLeft /> {tx("ses.sebelumnya")}
               </Button>
               {idx < s.items.length - 1 ? (
                 <Button
@@ -383,12 +385,12 @@ export function SessionPlayer() {
                   }
                   onClick={() => setIdx((i) => i + 1)}
                 >
-                  Berikutnya <ChevronRight />
+                  {tx("ses.berikutnya")} <ChevronRight />
                 </Button>
               ) : (
                 inProgress && (
                   <Button onClick={() => setConfirm(true)}>
-                    <Send /> Kumpulkan
+                    <Send /> {tx("ses.kumpulkan")}
                   </Button>
                 )
               )}
@@ -400,7 +402,7 @@ export function SessionPlayer() {
         <Card className="h-fit">
           <CardHeader>
             <CardTitle className="text-sm">
-              {answered}/{s.items.length} dijawab
+              {answered}/{s.items.length} {tx("ses.dijawab")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -408,7 +410,7 @@ export function SessionPlayer() {
             <div
               className="grid grid-cols-6 gap-1.5"
               role="list"
-              aria-label="Navigasi soal"
+              aria-label={tx("ses.navigasi_soal")}
             >
               {s.items.map((x, i) => {
                 const done = !!x.answer?.selected_option_id;
@@ -425,7 +427,7 @@ export function SessionPlayer() {
                     type="button"
                     role="listitem"
                     onClick={() => setIdx(i)}
-                    aria-label={`Soal ${i + 1}${x.marked ? ", ditandai" : ""}`}
+                    aria-label={tx("ses.soal_i_1_marked_ditandai", { i_1: i + 1, marked_ditandai: x.marked ? ", ditandai" : "" })}
                     className={`relative h-8 rounded text-xs font-medium ${tone} ${i === idx ? "ring-ring ring-2 ring-offset-1" : ""}`}
                   >
                     {i + 1}
@@ -443,7 +445,7 @@ export function SessionPlayer() {
                 onClick={() => setConfirm(true)}
                 disabled={busy}
               >
-                <Send /> Kumpulkan
+                <Send /> {tx("ses.kumpulkan")}
               </Button>
             )}
           </CardContent>
@@ -453,21 +455,21 @@ export function SessionPlayer() {
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Kumpulkan jawaban?</DialogTitle>
+            <DialogTitle>{tx("ses.kumpulkan_jawaban")}</DialogTitle>
             <DialogDescription>
               {answered < s.items.length
-                ? `${s.items.length - answered} soal belum dijawab dan akan dihitung salah.`
-                : "Semua soal sudah dijawab."}{" "}
+                ? tx("ses.length_answered_soal_belum_dijawab", { length_answered: s.items.length - answered })
+                : tx("ses.semua_soal_sudah_dijawab")}{" "}
               {s.items.some((x) => x.marked) &&
-                "Masih ada soal yang kamu tandai."}
+                tx("ses.masih_ada_soal_yang_kamu")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirm(false)}>
-              Kembali
+              {tx("ses.kembali")}
             </Button>
             <Button onClick={() => void submit()} disabled={busy}>
-              {busy && <Loader2 className="animate-spin" />} Kumpulkan
+              {busy && <Loader2 className="animate-spin" />} {tx("ses.kumpulkan")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -477,6 +479,7 @@ export function SessionPlayer() {
 }
 
 export function QuestionBody({ item }: { item: SessionItem }) {
+  const { t: tx } = useI18n();
   const f = item.furigana;
   const stem = tokenArrayFrom(f?.tokens);
   const prompt = tokenArrayFrom(f?.prompt);
@@ -489,7 +492,7 @@ export function QuestionBody({ item }: { item: SessionItem }) {
         <AudioPlayer key={item.audio_asset_id} assetId={item.audio_asset_id} />
       )}
       {item.image_asset_id && (
-        <MediaImage assetId={item.image_asset_id} alt="Gambar soal" />
+        <MediaImage assetId={item.image_asset_id} alt={tx("ses.gambar_soal")} />
       )}
       {item.prompt_ja &&
         (prompt ? (
@@ -534,6 +537,7 @@ function ResultSummary({
   s: PracticeSession;
   onRetry: () => void;
 }) {
+  const { t: tx } = useI18n();
   const pct = s.total_questions
     ? Math.round(((s.correct_count ?? 0) / s.total_questions) * 100)
     : 0;
@@ -544,11 +548,11 @@ function ResultSummary({
       <CardHeader>
         <CardTitle>
           {s.status === "expired"
-            ? "Waktu habis. "
+            ? tx("ses.waktu_habis")
             : s.status === "abandoned"
-              ? "Sesi dihentikan. "
+              ? tx("ses.sesi_dihentikan")
               : ""}
-          Skor {s.correct_count ?? 0}/{s.total_questions} ({pct}%)
+          {tx("ses.skor")} {s.correct_count ?? 0}/{s.total_questions} ({pct}%)
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
@@ -560,7 +564,7 @@ function ResultSummary({
                   {CATEGORY_LABEL[b.category as Category]?.id ?? b.category}
                 </p>
                 <p className="text-muted-foreground">
-                  {b.correct}/{b.total} benar
+                  {b.correct}/{b.total} {tx("ses.benar2")}
                 </p>
                 <Progress
                   value={b.total ? (b.correct / b.total) * 100 : 0}
@@ -573,7 +577,7 @@ function ResultSummary({
         {est && (
           <div className="space-y-2 rounded-md border p-3">
             <p className="font-medium">
-              Estimasi skala JLPT (0 sampai {est.max_per_section} per bagian)
+              {tx("ses.scaleTitle", { max: est.max_per_section })}
             </p>
             <ul className="space-y-1">
               {est.sections.map((x) => (
@@ -582,20 +586,18 @@ function ResultSummary({
                   {est.max_per_section}{" "}
                   {x.meets_sectional_19 ? (
                     <Badge variant="secondary">
-                      di atas batas bagian {est.official_sectional_min}
+                      {tx("ses.aboveMin", { n: est.official_sectional_min })}
                     </Badge>
                   ) : (
                     <Badge variant="destructive">
-                      di bawah batas bagian {est.official_sectional_min}
+                      {tx("ses.belowMin", { n: est.official_sectional_min })}
                     </Badge>
                   )}
                 </li>
               ))}
             </ul>
             <p className="text-muted-foreground text-xs">
-              {est.disclaimer} Batas lulus resmi N1: total{" "}
-              {est.official_pass_total}/180 dan minimal{" "}
-              {est.official_sectional_min} per bagian.
+              {est.disclaimer} {tx("ses.passRule", { total: est.official_pass_total, min: est.official_sectional_min })}
             </p>
           </div>
         )}
@@ -603,16 +605,15 @@ function ResultSummary({
           <Alert>
             <AlertTriangle />
             <AlertDescription>
-              Beberapa soal memakai kunci saran AI yang belum diverifikasi, jadi
-              skor ini bisa meleset.
+              {tx("ses.beberapa_soal_memakai_kunci_saran")}
             </AlertDescription>
           </Alert>
         )}
         <p className="text-muted-foreground">
-          Telusuri tiap soal di bawah untuk melihat kunci dan penjelasan.
+          {tx("ses.telusuri_tiap_soal_di_bawah")}
         </p>
         <Button variant="outline" onClick={onRetry}>
-          Mulai sesi baru
+          {tx("ses.mulai_sesi_baru")}
         </Button>
       </CardContent>
     </Card>

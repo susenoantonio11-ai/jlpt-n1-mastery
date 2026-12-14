@@ -75,36 +75,37 @@ export function BrushLine({ className }: { className?: string }) {
 /* ---------- Statistik ---------- */
 
 export function VkStats({ stats }: { stats: CardStats | null }) {
+  const { t: tx } = useI18n();
   const items: { label: string; value?: number; icon: ReactNode; sub?: ReactNode }[] = [
     {
-      label: "Kosakata Tersimpan",
+      label: tx("cards.kosakata_tersimpan"),
       value: stats?.vocabulary,
       icon: <BookOpen className="size-6" strokeWidth={1.8} />,
-      sub: stats && <span className="text-emerald-700 dark:text-emerald-400">+{nf.format(stats.vocabulary_week)} minggu ini</span>,
+      sub: stats && <span className="text-emerald-700 dark:text-emerald-400">+{nf.format(stats.vocabulary_week)} {tx("cards.minggu_ini")}</span>,
     },
     {
-      label: "Kanji Tersimpan",
+      label: tx("cards.kanji_tersimpan"),
       value: stats?.kanji,
       icon: <span className="font-serif-jp text-2xl font-semibold">漢</span>,
-      sub: stats && <span className="text-emerald-700 dark:text-emerald-400">+{nf.format(stats.kanji_week)} minggu ini</span>,
+      sub: stats && <span className="text-emerald-700 dark:text-emerald-400">+{nf.format(stats.kanji_week)} {tx("cards.minggu_ini")}</span>,
     },
     {
-      label: "Jatuh Tempo",
+      label: tx("cards.jatuh_tempo"),
       value: stats?.due_now,
       icon: <Target className="size-6" strokeWidth={1.8} />,
       sub: stats && (
-        <span className="text-[#a3172a] dark:text-[#ffb3b9]">+{nf.format(stats.due_next_24h)} kartu dalam 24 jam</span>
+        <span className="text-[#a3172a] dark:text-[#ffb3b9]">+{nf.format(stats.due_next_24h)} {tx("cards.kartu_dalam_24_jam")}</span>
       ),
     },
     {
-      label: "Belum Pernah Dihafal",
+      label: tx("cards.belum_pernah_dihafal"),
       value: stats?.new,
       icon: <Zap className="size-6" strokeWidth={1.8} />,
-      sub: stats && <span className="text-muted-foreground">{nf.format(stats.reviewed_today)} diulang hari ini</span>,
+      sub: stats && <span className="text-muted-foreground">{nf.format(stats.reviewed_today)} {tx("cards.diulang_hari_ini")}</span>,
     },
   ];
   return (
-    <section aria-label="Statistik hafalan" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="vk-stats">
+    <section aria-label={tx("cards.statistik_hafalan")} className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="vk-stats">
       {items.map((it) => (
         <article key={it.label} className="bg-card flex items-center gap-3 rounded-2xl border p-3.5 sm:gap-4 sm:p-5">
           <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/85 text-[#bd252d] shadow-sm sm:size-12 dark:bg-white/10 dark:text-[#ff8f99]">
@@ -126,9 +127,10 @@ export function VkStats({ stats }: { stats: CardStats | null }) {
 /* ---------- Filter level ---------- */
 
 export function LevelPills({ level, onChange }: { level: number | null; onChange: (l: number | null) => void }) {
+  const { t: tx } = useI18n();
   const opts: (number | null)[] = [null, ...VK_LEVELS];
   return (
-    <div role="radiogroup" aria-label="Filter level JLPT" className="flex gap-2 overflow-x-auto pb-1 lg:pb-0">
+    <div role="radiogroup" aria-label={tx("cards.filter_level_jlpt")} className="flex gap-2 overflow-x-auto pb-1 lg:pb-0">
       {opts.map((l) => {
         const on = level === l;
         return (
@@ -145,7 +147,7 @@ export function LevelPills({ level, onChange }: { level: number | null; onChange
             )}
           >
             {l === null && <BookOpenText className="size-4" />}
-            {l === null ? "Semua" : `N${l}`}
+            {l === null ? tx("cards.semua") : `N${l}`}
           </button>
         );
       })}
@@ -170,6 +172,7 @@ function Panel({
   children: ReactNode;
   testid: string;
 }) {
+  const { t: tx } = useI18n();
   return (
     <section className="bg-card flex flex-col rounded-3xl border p-4 sm:p-5" data-testid={testid}>
       <div className="mb-4 flex items-start gap-3">
@@ -185,7 +188,7 @@ function Panel({
           onClick={onAll}
           className="flex shrink-0 items-center gap-1.5 rounded-full border bg-white/90 px-3.5 py-2 text-xs font-semibold text-[#a3172a] shadow-sm hover:bg-white sm:text-sm dark:bg-white/10 dark:text-[#ffb3b9]"
         >
-          Lihat Semua <ArrowRight className="size-4" />
+          {tx("cards.lihat_semua")} <ArrowRight className="size-4" />
         </button>
       </div>
       <div className="flex-1 rounded-2xl border bg-white/70 p-4 dark:bg-white/5">{children}</div>
@@ -194,11 +197,12 @@ function Panel({
 }
 
 function LevelTag({ level, estimated }: { level: number | null; estimated: boolean }) {
+  const { t: tx } = useI18n();
   if (!level) return null;
   return (
     <span
       className="rounded-lg bg-[#f9dcd7] px-2.5 py-1 text-xs font-bold text-[#bd252d] dark:bg-[#bd252d]/25 dark:text-[#ffb3b9]"
-      title={estimated ? "Level perkiraan (JLPT tidak merilis daftar resmi sejak 2010)" : "Level yang kamu tetapkan"}
+      title={estimated ? tx("cards.level_perkiraan_jlpt_tidak_merilis") : tx("cards.level_yang_kamu_tetapkan")}
     >
       N{level}
     </span>
@@ -264,29 +268,30 @@ export function FeaturedVocab({
   version: number;
   onAll: () => void;
 }) {
+  const { t: tx } = useI18n();
   const state = useLatest(`/vocab/my?${query("limit=1&sort=recent", level, q)}`, version, loadWord);
   const w = state?.value ?? null;
   return (
     <Panel
       icon="あ"
-      title="Kosakata (語彙)"
-      desc="Kosakata terbaru di koleksimu dengan arti, contoh kalimat, dan pelafalan."
+      title={tx("cards.kosakata")}
+      desc={tx("cards.kosakata_terbaru_di_koleksimu_dengan")}
       onAll={onAll}
       testid="vk-vocab-panel"
     >
       {state === null ? (
         <Skeleton className="h-28" />
       ) : state.error ? (
-        <p className="text-muted-foreground text-sm">Gagal memuat kosakata.</p>
+        <p className="text-muted-foreground text-sm">{tx("cards.gagal_memuat_kosakata")}</p>
       ) : !w ? (
-        <EmptyHint level={level} q={q} kind="kosakata" href="/library/vocabulary" cta="Buka Master Kotoba" />
+        <EmptyHint level={level} q={q} kind="vocabulary" href="/library/vocabulary" cta={tx("cards.buka_master_kotoba")} />
       ) : (
         <div className="flex gap-3 sm:gap-4">
           <button
             type="button"
             onClick={() => speakJa(w.term)}
-            aria-label={`Dengarkan ${w.term}`}
-            title="Dengarkan (suara sintetis browser, bukan rekaman)"
+            aria-label={tx("cards.dengarkan_term", { term: w.term })}
+            title={tx("cards.dengarkan_suara_sintetis_browser_bukan")}
             className="grid size-11 shrink-0 place-items-center rounded-full border bg-white text-[#30202a] shadow-sm hover:text-[#bd252d] dark:bg-white/10 dark:text-white"
           >
             <Volume2 className="size-5" />
@@ -331,7 +336,7 @@ export function FeaturedVocab({
                   )}
                 </>
               ) : (
-                <p className="text-muted-foreground text-sm">Belum ada contoh kalimat untuk kata ini.</p>
+                <p className="text-muted-foreground text-sm">{tx("cards.belum_ada_contoh_kalimat_untuk")}</p>
               )}
             </div>
           </div>
@@ -353,23 +358,24 @@ export function FeaturedKanji({
   version: number;
   onAll: () => void;
 }) {
+  const { t: tx } = useI18n();
   const state = useLatest(`/cards?${query("kind=kanji&limit=1", level, q)}`, version, loadKanji);
   const k = state?.value ?? null;
   const meaning = k?.meaning_id || k?.meanings_en.slice(0, 3).join(", ");
   return (
     <Panel
       icon="漢"
-      title="Kanji (漢字)"
-      desc="Kanji terbaru di koleksimu dengan bacaan, arti, dan jumlah coretan."
+      title={tx("cards.kanji")}
+      desc={tx("cards.kanji_terbaru_di_koleksimu_dengan")}
       onAll={onAll}
       testid="vk-kanji-panel"
     >
       {state === null ? (
         <Skeleton className="h-28" />
       ) : state.error ? (
-        <p className="text-muted-foreground text-sm">Gagal memuat kanji.</p>
+        <p className="text-muted-foreground text-sm">{tx("cards.gagal_memuat_kanji")}</p>
       ) : !k ? (
-        <EmptyHint level={level} q={q} kind="kanji" href="/library/kanji" cta="Buka Kanji Library" />
+        <EmptyHint level={level} q={q} kind="kanji" href="/library/kanji" cta={tx("cards.buka_kanji_library")} />
       ) : (
         <div className="grid grid-cols-[auto_1fr] items-center gap-4 sm:grid-cols-[auto_1fr_auto]">
           <div className="flex flex-col items-center gap-2 px-2">
@@ -390,18 +396,18 @@ export function FeaturedKanji({
             <dd lang="ja">{k.onyomi.join("、") || "-"}</dd>
             <dt lang="ja" className="text-muted-foreground">訓読み</dt>
             <dd lang="ja">{k.kunyomi.map(kun).join("、") || "-"}</dd>
-            <dt className="text-muted-foreground">Arti</dt>
+            <dt className="text-muted-foreground">{tx("cards.arti")}</dt>
             <dd className="min-w-0">{meaning || "-"}</dd>
           </dl>
           <Link
             href={`/cards/kanji/${encodeURIComponent(k.character)}`}
             className="col-span-2 flex items-center justify-center gap-3 rounded-xl border bg-white/85 p-3 text-sm hover:border-[#bd252d]/50 sm:col-span-1 sm:flex-col sm:gap-1 sm:px-5 dark:bg-white/5"
-            title="Buka detail kanji"
+            title={tx("cards.buka_detail_kanji")}
           >
             <span aria-hidden lang="ja" className="font-serif-jp text-4xl text-[#30202a]/25 sm:text-6xl dark:text-white/25">
               {k.character}
             </span>
-            <span className="font-medium text-[#a3172a] dark:text-[#ffb3b9]">Detail kanji</span>
+            <span className="font-medium text-[#a3172a] dark:text-[#ffb3b9]">{tx("cards.detail_kanji")}</span>
           </Link>
         </div>
       )}
@@ -415,13 +421,19 @@ function kun(r: string) {
   return i < 0 ? r : `${r.slice(0, i)}(${r.slice(i + 1)})`;
 }
 
-function EmptyHint({ level, q, kind, href, cta }: { level: number | null; q: string; kind: string; href: string; cta: string }) {
+function EmptyHint({ level, q, kind, href, cta }: { level: number | null; q: string; kind: "vocabulary" | "kanji"; href: string; cta: string }) {
+  const { t: tx } = useI18n();
+  const kindWord = tx(`cards.kindWord.${kind}`);
   return (
     <div className="text-muted-foreground flex h-full flex-col items-start justify-center gap-2 text-sm">
       <p>
         {q || level
-          ? `Belum ada ${kind} di koleksimu yang cocok${level ? ` dengan N${level}` : ""}${q ? ` dan "${q}"` : ""}.`
-          : `Koleksi ${kind} masih kosong.`}
+          ? tx("cards.emptyMatch", {
+              kind: kindWord,
+              lvl: level ? tx("cards.emptyMatchLevel", { level }) : "",
+              q: q ? tx("cards.emptyMatchQ", { q }) : "",
+            })
+          : tx("cards.emptyAll", { kind: kindWord })}
       </p>
       <Link href={href} className="font-semibold text-[#a3172a] underline-offset-4 hover:underline dark:text-[#ffb3b9]">
         {cta}
@@ -445,6 +457,7 @@ export function VkShortcuts({
   dueNow: number;
   toReview: number;
 }) {
+  const { t: tx } = useI18n();
   const tile =
     "flex items-center gap-3 rounded-2xl border bg-white/85 p-3.5 text-left lg:gap-2.5 lg:p-3 xl:gap-3 xl:p-4 transition-colors hover:border-[#bd252d]/45 focus-visible:ring-2 focus-visible:ring-[#bd252d]/40 focus-visible:outline-none sm:p-4 dark:bg-white/5";
   const icon = "size-7 shrink-0 text-[#bd252d] dark:text-[#ff8f99]";
@@ -455,26 +468,26 @@ export function VkShortcuts({
     </span>
   );
   return (
-    <nav aria-label="Pintasan belajar" className="bg-card grid grid-cols-1 gap-3 rounded-3xl border p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-5">
+    <nav aria-label={tx("cards.pintasan_belajar")} className="bg-card grid grid-cols-1 gap-3 rounded-3xl border p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-5">
       <button type="button" className={tile} onClick={onFlashcard} data-testid="vk-flashcard">
         <Layers className={icon} strokeWidth={1.7} />
-        {body("Flashcard", toReview ? `${toReview} kartu siap` : "Hafalan kartu")}
+        {body(tx("cards.flashcard"), toReview ? tx("cards.toreview_kartu_siap", { toReview }) : tx("cards.hafalan_kartu"))}
       </button>
       <Link href="/practice" className={tile}>
         <ListChecks className={icon} strokeWidth={1.7} />
-        {body("Latihan", "Latihan soal")}
+        {body(tx("cards.latihan"), tx("cards.latihan_soal"))}
       </Link>
       <button type="button" className={tile} onClick={onSpaced} data-testid="vk-spaced">
         <Repeat className={icon} strokeWidth={1.7} />
-        {body("Spaced Repetition", dueNow ? `${dueNow} jatuh tempo` : "Ulangi sesuai jadwal")}
+        {body(tx("cards.spaced_repetition"), dueNow ? tx("cards.duenow_jatuh_tempo", { dueNow }) : tx("cards.ulangi_sesuai_jadwal"))}
       </button>
       <Link href="/cards/study" className={tile} data-testid="vk-study-link">
         <BarChart3 className={icon} strokeWidth={1.7} />
-        {body("Statistik Hafalan", "Pantau progres")}
+        {body(tx("cards.statistik_hafalan2"), tx("cards.pantau_progres"))}
       </Link>
       <button type="button" className={tile} onClick={onCollection}>
         <Bookmark className={icon} strokeWidth={1.7} />
-        {body("Koleksi Saya", "Kata & kanji tersimpan")}
+        {body(tx("cards.koleksi_saya"), tx("cards.kata_kanji_tersimpan"))}
       </button>
     </nav>
   );

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { localizedList, localizedMap } from "./i18n/runtime";
 
 /** Skema API Kanji Library per level JLPT (/kanji-library). Level 1-5 = N1-N5, 0 = di luar daftar Waller. */
 
@@ -7,12 +8,7 @@ export const levelLabel = (l: number | null) => (l === null || l === 0 ? "Di lua
 
 export const kanjiStatusSchema = z.enum(["not_started", "learning", "mastered", "review"]);
 export type KanjiStatus = z.infer<typeof kanjiStatusSchema>;
-export const STATUS_LABEL: Record<KanjiStatus, string> = {
-  not_started: "Belum dipelajari",
-  learning: "Sedang dipelajari",
-  mastered: "Sudah dikuasai",
-  review: "Perlu diulang",
-};
+export const STATUS_LABEL: Record<KanjiStatus, string> = localizedMap("kj.kstatus", kanjiStatusSchema.options);
 export const STATUS_ORDER: KanjiStatus[] = ["not_started", "learning", "mastered", "review"];
 
 const origin = z.enum(["source", "ai_generated", "user", "analyzer"]);
@@ -140,12 +136,12 @@ export type KanjiQuiz = z.infer<typeof quizSchema>;
 export const studyListSchema = z.object({ items: z.array(kanjiFullSchema), total_due: z.number() });
 
 export type Grade = "again" | "hard" | "good" | "easy";
-export const GRADES: { g: Grade; label: string }[] = [
-  { g: "again", label: "Lupa" },
-  { g: "hard", label: "Sulit" },
-  { g: "good", label: "Ingat" },
-  { g: "easy", label: "Mudah" },
-];
+export const GRADES: { g: Grade; label: string }[] = localizedList("enum.grade", "g", [
+  { g: "again" as Grade },
+  { g: "hard" as Grade },
+  { g: "good" as Grade },
+  { g: "easy" as Grade },
+]);
 
 /** Event global supaya statistik bawah ikut diperbarui setelah status, bookmark, atau review berubah. */
 export const KANJI_CHANGED_EVENT = "manabi:kanji-changed";

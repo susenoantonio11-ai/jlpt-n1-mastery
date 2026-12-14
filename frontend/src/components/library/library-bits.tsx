@@ -5,9 +5,11 @@ import { Badge } from "@/components/ui/badge";
 import { ORIGIN_LABEL } from "@/lib/library-schemas";
 import type { z } from "zod";
 import type { libQuestionSchema } from "@/lib/library-schemas";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 export function OriginTag({ origin }: { origin: string | null }) {
-  if (!origin) return <Badge variant="outline">Belum ada info</Badge>;
+  const { t: tx } = useI18n();
+  if (!origin) return <Badge variant="outline">{tx("kj.belum_ada_info")}</Badge>;
   return (
     <Badge
       variant={origin === "user" ? "secondary" : "outline"}
@@ -19,7 +21,8 @@ export function OriginTag({ origin }: { origin: string | null }) {
 }
 
 export function QuestionLinks({ items }: { items: z.infer<typeof libQuestionSchema>[] }) {
-  if (!items.length) return <p className="text-muted-foreground text-sm">Belum muncul di soal.</p>;
+  const { t: tx } = useI18n();
+  if (!items.length) return <p className="text-muted-foreground text-sm">{tx("kj.belum_muncul_di_soal")}</p>;
   return (
     <ul className="divide-y rounded-md border text-sm">
       {items.map((q) => (

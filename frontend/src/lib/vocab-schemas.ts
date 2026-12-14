@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { activeIntl, tNowRaw } from "./i18n/runtime";
 
 export const LEVELS = [5, 4, 3, 2, 1] as const;
 export const VOCAB_CHANGED_EVENT = "vocab:changed";
@@ -136,10 +137,10 @@ export const STATUS_TONE: Record<string, string> = {
 };
 
 export function setLabel(s: { number: number; title?: string | null }) {
-  return `Vocabulary Set ${String(s.number).padStart(2, "0")}${s.title ? ` · ${s.title}` : ""}`;
+  return `${tNowRaw("kt.setLabel", { n: String(s.number).padStart(2, "0") })}${s.title ? ` · ${s.title}` : ""}`;
 }
 
 export function fmtDate(iso: string | null | undefined) {
-  if (!iso) return "Belum pernah";
-  return new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+  if (!iso) return tNowRaw("kt.never");
+  return new Date(iso).toLocaleDateString(activeIntl(), { day: "numeric", month: "short", year: "numeric" });
 }

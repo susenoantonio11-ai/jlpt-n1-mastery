@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { localizedMap } from "./i18n/runtime";
 
 export const cardKindSchema = z.enum(["vocabulary", "kanji"]);
 export type CardKind = z.infer<typeof cardKindSchema>;
@@ -67,10 +68,7 @@ export type CardInput = {
   from_ai?: boolean;
 };
 
-export const CARD_KIND_LABEL: Record<CardKind, string> = {
-  vocabulary: "Kosakata",
-  kanji: "Kanji",
-};
+export const CARD_KIND_LABEL: Record<CardKind, string> = localizedMap("enum.cardKind", ["vocabulary", "kanji"]);
 
 export const srsKindStatsSchema = z.object({
   kind: cardKindSchema,

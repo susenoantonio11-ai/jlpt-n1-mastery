@@ -48,6 +48,7 @@ import {
 import { CATEGORY_LABEL } from "@/lib/labels";
 import { DIFFICULTY_LABEL, QUESTION_TYPES } from "@/lib/question-schemas";
 import { CATEGORIES } from "@/lib/schemas";
+import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
 
 type Filter = "pending" | "approved" | "rejected" | "all";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -66,7 +67,7 @@ function useJobRunner(jobId: string) {
       setJob(j);
       return j;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal memuat proses");
+      setError(e instanceof Error ? e.message : tNow("imx.gagal_memuat_proses"));
       return null;
     }
   }, [jobId]);
@@ -86,7 +87,7 @@ function useJobRunner(jobId: string) {
           // Timeout jaringan atau function: hasil unit sebelumnya sudah tersimpan, cukup coba lagi
           failures += 1;
           if (failures >= 4) {
-            setError(e instanceof Error ? e.message : "Koneksi terputus");
+            setError(e instanceof Error ? e.message : tNow("imx.koneksi_terputus"));
             break;
           }
           await sleep(3000 * failures);
@@ -113,6 +114,7 @@ function useJobRunner(jobId: string) {
 }
 
 export function JobReview() {
+  const { t: tx } = useI18n();
   const { id } = useParams<{ id: string }>();
   const runner = useJobRunner(id);
   const { job, load, run } = runner;
@@ -140,7 +142,7 @@ export function JobReview() {
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- muat kandidat setelah proses selesai
-    if (reviewable) void loadCandidates().catch((e) => toast.error(e instanceof Error ? e.message : "Gagal memuat kandidat"));
+    if (reviewable) void loadCandidates().catch((e) => toast.error(e instanceof Error ? e.message : tNow("imx.gagal_memuat_kandidat")));
   }, [reviewable, loadCandidates]);
 
   const visible = useMemo(
@@ -163,12 +165,12 @@ export function JobReview() {
     try {
       const tagList = tags.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 10);
       const r = await api("/imports/candidates/approve", approveOutSchema, { method: "POST", body: { ids, tags: tagList } });
-      if (r.approved) toast.success(`${r.approved} soal disimpan ke Question Bank`);
-      r.skipped.forEach((s) => toast.warning(`Dilewati: ${s.reason}`));
+      if (r.approved) toast.success(tx("imx.approved_soal_disimpan_ke_question", { approved: r.approved }));
+      r.skipped.forEach((s) => toast.warning(tx("imx.dilewati_reason", { reason: s.reason })));
       setSelected(new Set());
       await Promise.all([loadCandidates(), load()]);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      toast.error(e instanceof Error ? e.message : tx("imx.gagal_menyimpan"));
     } finally {
       setBusy(false);
     }
@@ -182,7 +184,7 @@ export function JobReview() {
       setSelected(new Set());
       await Promise.all([loadCandidates(), load()]);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menolak");
+      toast.error(e instanceof Error ? e.message : tx("imx.gagal_menolak"));
     } finally {
       setBusy(false);
     }
@@ -193,14 +195,14 @@ export function JobReview() {
     try {
       runner.setJob(await api(`/imports/jobs/${id}/cancel`, jobSchema, { method: "POST" }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal membatalkan");
+      toast.error(e instanceof Error ? e.message : tx("imx.gagal_membatalkan"));
     }
   }
 
   if (!job) {
     return runner.error ? (
       <Alert variant="destructive">
-        <AlertTitle>Tidak bisa membuka proses import</AlertTitle>
+        <AlertTitle>{tx("imx.tidak_bisa_membuka_proses_import")}</AlertTitle>
         <AlertDescription>{runner.error}</AlertDescription>
       </Alert>
     ) : (
@@ -215,7 +217,7 @@ export function JobReview() {
   return (
     <CollectZone source={{ module: "import", documentId: job.document_id, label: job.document_filename }}>
       <PageHeader
-        title="Review hasil import"
+        title={tx("imx.review_hasil_import")}
         description={
           <span className="inline-flex items-center gap-1">
             <FileText className="size-4" /> {job.document_filename}
@@ -224,7 +226,7 @@ export function JobReview() {
         actions={
           <Button variant="outline" asChild>
             <Link href="/import">
-              <ArrowLeft /> Semua dokumen
+              <ArrowLeft /> {tx("imx.semua_dokumen")}
             </Link>
           </Button>
         }
@@ -235,15 +237,15 @@ export function JobReview() {
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={job.status === "failed" ? "destructive" : "secondary"}>{JOB_STATUS_LABEL[job.status]}</Badge>
             {job.engine === "rule" ? (
-              <Badge variant="outline">Detektor pola teks (tanpa AI)</Badge>
+              <Badge variant="outline">{tx("imx.detektor_pola_teks_tanpa_ai")}</Badge>
             ) : (
               <Badge variant="outline">
                 <Sparkles /> {job.llm_provider} {job.llm_model}
               </Badge>
             )}
             <span className="text-muted-foreground text-sm">
-              {job.done_units}/{job.total_units} bagian diproses · {job.candidates} kandidat soal
-              {job.answer_key_found > 0 && ` · ${job.answer_key_found} kunci jawaban terbaca dari daftar kunci`}
+              {tx("imx.progressLine", { done: job.done_units, total: job.total_units, n: job.candidates })}
+              {job.answer_key_found > 0 && tx("imx.keysRead", { n: job.answer_key_found })}
             </span>
           </div>
           {active && (
@@ -255,23 +257,23 @@ export function JobReview() {
                     <Loader2 className="size-4 animate-spin" />
                     {runner.waitLeft > 1 ? (
                       <span>
-                        Batas pemakaian AI tercapai, lanjut otomatis dalam {runner.waitLeft} detik
+                        {tx("imx.rateWait", { n: runner.waitLeft })}
                         {job.error_message ? ` (${job.error_message})` : ""}.
                       </span>
                     ) : (
-                      <span>Memproses... Biarkan halaman ini terbuka. Proses bisa dilanjutkan nanti bila tertutup.</span>
+                      <span>{tx("imx.memproses_biarkan_halaman_ini_terbuka")}</span>
                     )}
                     <Button size="sm" variant="outline" onClick={runner.stop}>
-                      <Pause /> Jeda
+                      <Pause /> {tx("imx.jeda")}
                     </Button>
                   </>
                 ) : (
                   <Button size="sm" onClick={() => void run()}>
-                    <Play /> Lanjutkan
+                    <Play /> {tx("imx.lanjutkan")}
                   </Button>
                 )}
                 <Button size="sm" variant="ghost" onClick={() => void cancel()}>
-                  <X /> Batalkan
+                  <X /> {tx("imx.batalkan")}
                 </Button>
               </div>
             </>
@@ -280,7 +282,7 @@ export function JobReview() {
           {job.status === "failed" && job.error_message && (
             <Alert variant="destructive">
               <AlertTriangle />
-              <AlertTitle>Proses gagal</AlertTitle>
+              <AlertTitle>{tx("imx.proses_gagal")}</AlertTitle>
               <AlertDescription>{job.error_message}</AlertDescription>
             </Alert>
           )}
@@ -293,13 +295,13 @@ export function JobReview() {
           )}
           {job.units.some((u) => u.status === "failed" || u.status === "skipped") && (
             <details className="text-sm">
-              <summary className="cursor-pointer">Bagian yang dilewati atau gagal</summary>
+              <summary className="cursor-pointer">{tx("imx.bagian_yang_dilewati_atau_gagal")}</summary>
               <ul className="mt-2 space-y-1">
                 {job.units
                   .filter((u) => u.status === "failed" || u.status === "skipped")
                   .map((u) => (
                     <li key={u.index}>
-                      Halaman {u.pages.join(", ") || "-"}: {u.error ?? u.status}
+                      {tx("imx.halaman")} {u.pages.join(", ") || "-"}: {u.error ?? u.status}
                     </li>
                   ))}
               </ul>
@@ -310,10 +312,9 @@ export function JobReview() {
 
       {!active && job.candidates === 0 && job.status !== "failed" && (
         <Alert>
-          <AlertTitle>Tidak ada soal terdeteksi</AlertTitle>
+          <AlertTitle>{tx("imx.tidak_ada_soal_terdeteksi")}</AlertTitle>
           <AlertDescription>
-            Dokumen ini tidak memuat pola soal pilihan ganda yang bisa dikenali. Coba proses dengan AI, atau tambahkan soal
-            secara manual di Question Bank.
+            {tx("imx.dokumen_ini_tidak_memuat_pola")}
           </AlertDescription>
         </Alert>
       )}
@@ -321,16 +322,18 @@ export function JobReview() {
       {reviewable && (
         <>
           <Alert className="mb-3" data-testid="save-guide">
-            <AlertTitle>Simpan soal ke Question Bank</AlertTitle>
+            <AlertTitle>{tx("imx.simpan_soal_ke_question_bank")}</AlertTitle>
             <AlertDescription>
               <ol className="list-decimal space-y-0.5 pl-4">
-                <li>Periksa tiap soal, perbaiki teks atau kunci lewat tombol Edit bila perlu.</li>
-                <li>Centang soal yang benar (atau &quot;Pilih semua&quot;), lalu klik <b>Simpan ke Question Bank</b>.</li>
-                <li>Soal tersimpan langsung bisa dipakai di Practice Center, Mock Exam, dan pembahasan AI.</li>
+                <li>{tx("imx.periksa_tiap_soal_perbaiki_teks")}</li>
+                <li>
+                  {tx("imx.step2")} <b>{tx("imx.saveToQb")}</b>.
+                </li>
+                <li>{tx("imx.soal_tersimpan_langsung_bisa_dipakai")}</li>
               </ol>
               {counts.approved > 0 && (
                 <Button asChild size="sm" className="mt-2">
-                  <Link href={`/questions?source_document_id=${job.document_id}`}>Lihat {counts.approved} soal tersimpan di Question Bank</Link>
+                  <Link href={`/questions?source_document_id=${job.document_id}`}>{tx("imx.viewSaved", { n: counts.approved })}</Link>
                 </Button>
               )}
             </AlertDescription>
@@ -338,7 +341,7 @@ export function JobReview() {
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {(["pending", "approved", "rejected", "all"] as Filter[]).map((f) => (
               <Button key={f} size="sm" variant={filter === f ? "default" : "outline"} onClick={() => setFilter(f)}>
-                {{ pending: "Belum direview", approved: "Disimpan", rejected: "Ditolak", all: "Semua" }[f]} ({counts[f]})
+                {{ pending: tx("imx.belum_direview"), approved: tx("imx.disimpan"), rejected: tx("imx.ditolak"), all: tx("imx.semua") }[f]} ({counts[f]})
               </Button>
             ))}
           </div>
@@ -352,20 +355,20 @@ export function JobReview() {
                     checked={allSelected}
                     onChange={(e) => setSelected(e.target.checked ? new Set(selectable.map((c) => c.id)) : new Set())}
                   />
-                  Pilih semua ({selected.size} dipilih)
+                  {tx("imx.selectAll", { n: selected.size })}
                 </label>
                 <div className="flex-1 space-y-1">
                   <Label htmlFor="tags" className="text-xs">
-                    Tag untuk soal yang disimpan (opsional, pisahkan dengan koma)
+                    {tx("imx.tag_untuk_soal_yang_disimpan")}
                   </Label>
-                  <Input id="tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="mis. latihan-bab-3, buku-A" />
+                  <Input id="tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder={tx("imx.mis_latihan_bab_3_buku")} />
                 </div>
                 <div className="flex gap-2">
                   <Button disabled={!selected.size || busy} onClick={() => void approve([...selected])}>
-                    <Check /> Simpan ke Question Bank ({selected.size})
+                    <Check /> {tx("imx.saveN", { n: selected.size })}
                   </Button>
                   <Button variant="outline" disabled={!selected.size || busy} onClick={() => void reject([...selected])}>
-                    <X /> Tolak terpilih
+                    <X /> {tx("imx.tolak_terpilih")}
                   </Button>
                 </div>
               </CardContent>
@@ -376,7 +379,7 @@ export function JobReview() {
             <Skeleton className="h-64 w-full" />
           ) : visible.length === 0 ? (
             <p className="text-muted-foreground py-8 text-center text-sm">
-              {filter === "pending" ? "Semua kandidat sudah direview." : "Tidak ada kandidat di sini."}
+              {filter === "pending" ? tx("imx.semua_kandidat_sudah_direview") : tx("imx.tidak_ada_kandidat_di_sini")}
             </p>
           ) : (
             <div className="space-y-3">
@@ -408,6 +411,7 @@ export function JobReview() {
 }
 
 function Highlight({ text, spans }: { text: string; spans: string[] }) {
+  const { t: tx } = useI18n();
   const parts = useMemo(() => {
     const valid = spans.filter((s) => s && text.includes(s));
     if (!valid.length) return [text];
@@ -418,7 +422,7 @@ function Highlight({ text, spans }: { text: string; spans: string[] }) {
     <>
       {parts.map((p, i) =>
         i % 2 === 1 ? (
-          <mark key={i} className="rounded bg-amber-200/70 px-0.5 dark:bg-amber-500/30" title="Bagian ini kurang yakin terbaca">
+          <mark key={i} className="rounded bg-amber-200/70 px-0.5 dark:bg-amber-500/30" title={tx("imx.bagian_ini_kurang_yakin_terbaca")}>
             {p}
           </mark>
         ) : (
@@ -430,12 +434,13 @@ function Highlight({ text, spans }: { text: string; spans: string[] }) {
 }
 
 function ConfidenceMeter({ value }: { value: number | null }) {
+  const { t: tx } = useI18n();
   if (value === null) return null;
   const pct = Math.round(value * 100);
   const tone = value >= 0.8 ? "bg-emerald-500" : value >= 0.5 ? "bg-amber-500" : "bg-red-500";
-  const label = value >= 0.8 ? "Yakin" : value >= 0.5 ? "Cukup yakin" : "Kurang yakin";
+  const label = value >= 0.8 ? tx("imx.yakin") : value >= 0.5 ? tx("imx.cukup_yakin") : tx("imx.kurang_yakin");
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs" title={`Keyakinan deteksi ${pct}%`}>
+    <span className="inline-flex items-center gap-1.5 text-xs" title={tx("imx.keyakinan_deteksi_pct", { pct })}>
       <span className="bg-muted h-1.5 w-14 overflow-hidden rounded-full">
         <span className={`block h-full ${tone}`} style={{ width: `${pct}%` }} />
       </span>
@@ -461,6 +466,7 @@ function CandidateCard({
   onReject: () => void;
   onSaved: (c: Candidate) => void;
 }) {
+  const { t: tx } = useI18n();
   const [editing, setEditing] = useState(false);
   const [showSource, setShowSource] = useState(false);
   const d = cand.data;
@@ -473,27 +479,27 @@ function CandidateCard({
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {pending && d && (
-            <input type="checkbox" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label="Pilih kandidat" />
+            <input type="checkbox" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={tx("imx.pilih_kandidat")} />
           )}
           <span className="font-medium">
             {cand.section ? `${cand.section} · ` : ""}No. {cand.number ?? cand.sequence_no}
           </span>
-          {cand.page && <span className="text-muted-foreground">hal. {cand.page}</span>}
+          {cand.page && <span className="text-muted-foreground">{tx("imx.pageN", { n: cand.page })}</span>}
           {d && <CategoryBadge category={d.category} />}
           <ConfidenceMeter value={cand.confidence} />
-          {cand.edited && <Badge variant="outline">Diedit</Badge>}
-          {cand.review_status === "approved" && <Badge>Disimpan</Badge>}
-          {cand.review_status === "rejected" && <Badge variant="secondary">Ditolak</Badge>}
+          {cand.edited && <Badge variant="outline">{tx("imx.diedit")}</Badge>}
+          {cand.review_status === "approved" && <Badge>{tx("imx.disimpan")}</Badge>}
+          {cand.review_status === "rejected" && <Badge variant="secondary">{tx("imx.ditolak")}</Badge>}
         </div>
 
         {cand.duplicate_question_id && pending && (
           <Alert>
             <Copy />
-            <AlertTitle>Kemungkinan duplikat</AlertTitle>
+            <AlertTitle>{tx("imx.kemungkinan_duplikat")}</AlertTitle>
             <AlertDescription>
-              Soal yang sama persis sudah ada.{" "}
+              {tx("imx.soal_yang_sama_persis_sudah")}{" "}
               <Link className="underline" href={`/questions/${cand.duplicate_question_id}`} target="_blank">
-                Lihat soal
+                {tx("imx.lihat_soal")}
               </Link>
             </AlertDescription>
           </Alert>
@@ -502,7 +508,7 @@ function CandidateCard({
         {!d ? (
           <Alert variant="destructive">
             <AlertTriangle />
-            <AlertTitle>Struktur belum lengkap</AlertTitle>
+            <AlertTitle>{tx("imx.struktur_belum_lengkap")}</AlertTitle>
             <AlertDescription>{cand.invalid_reason}</AlertDescription>
           </Alert>
         ) : editing ? (
@@ -561,18 +567,18 @@ function CandidateCard({
               )}
               {cand.answer_evidence && cand.answer_source === "document" && (
                 <span className="text-muted-foreground text-xs" lang="ja">
-                  Bukti: {cand.answer_evidence}
+                  {tx("imx.bukti")} {cand.answer_evidence}
                 </span>
               )}
             </div>
             {aiSuggested && (
               <p className="text-xs text-violet-700 dark:text-violet-400">
-                Jawaban ini tebakan AI, bukan dari dokumen. Bila disimpan tanpa dikonfirmasi, soal ditandai perlu verifikasi.
+                {tx("imx.jawaban_ini_tebakan_ai_bukan")}
               </p>
             )}
             {d.explanation && (
               <p className="text-muted-foreground text-sm whitespace-pre-wrap">
-                <span className="font-medium">Penjelasan dari dokumen:</span> {d.explanation}
+                <span className="font-medium">{tx("imx.penjelasan_dari_dokumen")}</span> {d.explanation}
               </p>
             )}
             <FigurePreview cand={cand} data={d} />
@@ -583,25 +589,25 @@ function CandidateCard({
           {pending && d && !editing && (
             <>
               <Button size="sm" disabled={busy} onClick={onApprove}>
-                <Check /> Simpan
+                <Check /> {tx("imx.simpan")}
               </Button>
               <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                <Pencil /> Edit
+                <Pencil /> {tx("imx.edit")}
               </Button>
             </>
           )}
           {pending && !editing && (
             <Button size="sm" variant="ghost" disabled={busy} onClick={onReject}>
-              <X /> Tolak
+              <X /> {tx("imx.tolak")}
             </Button>
           )}
           {cand.question_id && (
             <Button size="sm" variant="outline" asChild>
-              <Link href={`/questions/${cand.question_id}`}>Buka di Question Bank</Link>
+              <Link href={`/questions/${cand.question_id}`}>{tx("imx.buka_di_question_bank")}</Link>
             </Button>
           )}
           <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setShowSource((s) => !s)}>
-            {showSource ? <ChevronUp /> : <ChevronDown />} Teks asli
+            {showSource ? <ChevronUp /> : <ChevronDown />} {tx("imx.teks_asli")}
           </Button>
         </div>
         {showSource && (
@@ -621,26 +627,27 @@ function hasFigure(cand: Candidate): boolean {
 
 /** Pratinjau potongan gambar soal (dipotong dari halaman dokumen) dan penjelasan isinya. */
 function FigurePreview({ cand, data }: { cand: Candidate; data: CandidateData }) {
+  const { t: tx } = useI18n();
   const [failed, setFailed] = useState(false);
   const show = hasFigure(cand);
   if (!show && !data.figure_description) return null;
   return (
     <div className="space-y-2 rounded-md border border-dashed p-3" data-testid="figure-preview">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-medium">Gambar soal</span>
+        <span className="font-medium">{tx("imx.gambar_soal")}</span>
         <Badge variant="outline" className="border-amber-400 text-amber-700">
-          Lokasi dan penjelasan dari AI, perlu dicek
+          {tx("imx.lokasi_dan_penjelasan_dari_ai")}
         </Badge>
-        {show && data.include_figure === false && <Badge variant="secondary">Tidak disimpan</Badge>}
+        {show && data.include_figure === false && <Badge variant="secondary">{tx("imx.tidak_disimpan")}</Badge>}
       </div>
       {show &&
         (failed ? (
-          <p className="text-muted-foreground text-xs">Pratinjau gambar gagal dibuat dari halaman ini.</p>
+          <p className="text-muted-foreground text-xs">{tx("imx.pratinjau_gambar_gagal_dibuat_dari")}</p>
         ) : (
           // eslint-disable-next-line @next/next/no-img-element -- PNG dinamis dari API, bukan aset statis
           <img
             src={`/api/v1/imports/candidates/${cand.id}/figure`}
-            alt={`Gambar soal no. ${cand.number ?? cand.sequence_no}`}
+            alt={tx("imx.gambar_soal_no_sequence_no", { sequence_no: cand.number ?? cand.sequence_no })}
             loading="lazy"
             className="max-h-72 rounded border bg-white object-contain"
             onError={() => setFailed(true)}
@@ -662,6 +669,7 @@ function CandidateEditor({
   onCancel: () => void;
   onSaved: (c: Candidate) => void;
 }) {
+  const { t: tx } = useI18n();
   const [f, setF] = useState<CandidateData>(data);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -669,9 +677,9 @@ function CandidateEditor({
 
   async function save() {
     const opts = f.options.map((o) => o.trim());
-    if (!f.stem_ja.trim()) return setErr("Teks soal wajib diisi");
-    if (opts.some((o) => !o)) return setErr("Pilihan jawaban tidak boleh kosong");
-    if (new Set(opts).size !== opts.length) return setErr("Pilihan jawaban tidak boleh ada yang sama");
+    if (!f.stem_ja.trim()) return setErr(tx("imx.teks_soal_wajib_diisi"));
+    if (opts.some((o) => !o)) return setErr(tx("imx.pilihan_jawaban_tidak_boleh_kosong"));
+    if (new Set(opts).size !== opts.length) return setErr(tx("imx.pilihan_jawaban_tidak_boleh_ada"));
     setSaving(true);
     setErr(null);
     try {
@@ -685,9 +693,9 @@ function CandidateEditor({
         answer_confirmed: f.correct_position !== null && f.answer_confirmed,
       };
       onSaved(await api(`/imports/candidates/${cand.id}`, candidateSchema, { method: "PATCH", body }));
-      toast.success("Perubahan disimpan");
+      toast.success(tx("imx.perubahan_disimpan"));
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Gagal menyimpan");
+      setErr(e instanceof Error ? e.message : tx("imx.gagal_menyimpan"));
     } finally {
       setSaving(false);
     }
@@ -697,7 +705,7 @@ function CandidateEditor({
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1">
-          <Label>Kategori</Label>
+          <Label>{tx("imx.kategori")}</Label>
           <NativeSelect value={f.category} onChange={(e) => set("category", e.target.value as CandidateData["category"])}>
             {CATEGORIES.map((c) => (
               <option key={c} value={c}>
@@ -707,9 +715,9 @@ function CandidateEditor({
           </NativeSelect>
         </div>
         <div className="space-y-1">
-          <Label>Tipe soal</Label>
+          <Label>{tx("imx.tipe_soal")}</Label>
           <NativeSelect value={f.question_type ?? ""} onChange={(e) => set("question_type", e.target.value || null)}>
-            <option value="">Tidak ditentukan</option>
+            <option value="">{tx("imx.tidak_ditentukan")}</option>
             {QUESTION_TYPES.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}
@@ -718,7 +726,7 @@ function CandidateEditor({
           </NativeSelect>
         </div>
         <div className="space-y-1">
-          <Label>Kesulitan</Label>
+          <Label>{tx("imx.kesulitan")}</Label>
           <NativeSelect value={f.difficulty} onChange={(e) => set("difficulty", Number(e.target.value))}>
             {[1, 2, 3, 4, 5].map((n) => (
               <option key={n} value={n}>
@@ -729,25 +737,25 @@ function CandidateEditor({
         </div>
       </div>
       <div className="space-y-1">
-        <Label>Instruksi (問題文)</Label>
+        <Label>{tx("imx.instruksi")}</Label>
         <Input lang="ja" value={f.prompt_ja ?? ""} onChange={(e) => set("prompt_ja", e.target.value)} />
       </div>
       <div className="space-y-1">
-        <Label>Bacaan (opsional)</Label>
+        <Label>{tx("imx.bacaan_opsional")}</Label>
         <Textarea lang="ja" rows={3} value={f.passage_ja ?? ""} onChange={(e) => set("passage_ja", e.target.value)} />
       </div>
       <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
         <div className="space-y-1">
-          <Label>Teks soal</Label>
+          <Label>{tx("imx.teks_soal")}</Label>
           <Textarea lang="ja" rows={2} value={f.stem_ja} onChange={(e) => set("stem_ja", e.target.value)} />
         </div>
         <div className="space-y-1">
-          <Label>Kata yang digarisbawahi</Label>
+          <Label>{tx("imx.kata_yang_digarisbawahi")}</Label>
           <Input lang="ja" value={f.target_text ?? ""} onChange={(e) => set("target_text", e.target.value)} />
         </div>
       </div>
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Pilihan jawaban (pilih bulatan untuk kunci)</legend>
+        <legend className="text-sm font-medium">{tx("imx.pilihan_jawaban_pilih_bulatan_untuk")}</legend>
         {f.options.map((o, i) => (
           <div key={i} className="flex items-center gap-2">
             <input
@@ -755,7 +763,7 @@ function CandidateEditor({
               name={`ans-${cand.id}`}
               checked={f.correct_position === i + 1}
               onChange={() => setF((x) => ({ ...x, correct_position: i + 1 }))}
-              aria-label={`Jadikan pilihan ${i + 1} kunci jawaban`}
+              aria-label={tx("imx.jadikan_pilihan_i_1_kunci", { i_1: i + 1 })}
             />
             <span className="text-muted-foreground w-4 text-sm">{i + 1}.</span>
             <Input
@@ -768,7 +776,7 @@ function CandidateEditor({
         <div className="flex flex-wrap gap-2">
           {f.options.length < 6 && (
             <Button size="sm" variant="outline" type="button" onClick={() => set("options", [...f.options, ""])}>
-              Tambah pilihan
+              {tx("imx.tambah_pilihan")}
             </Button>
           )}
           {f.options.length > 2 && (
@@ -784,11 +792,11 @@ function CandidateEditor({
                 }))
               }
             >
-              Hapus pilihan terakhir
+              {tx("imx.hapus_pilihan_terakhir")}
             </Button>
           )}
           <Button size="sm" variant="ghost" type="button" onClick={() => setF((x) => ({ ...x, correct_position: null, answer_confirmed: false }))}>
-            Kosongkan kunci
+            {tx("imx.kosongkan_kunci")}
           </Button>
         </div>
       </fieldset>
@@ -801,11 +809,11 @@ function CandidateEditor({
           onChange={(e) => set("answer_confirmed", e.target.checked)}
         />
         <span>
-          Saya sudah memeriksa kunci jawaban ini (soal akan ditandai &quot;Kunci diverifikasi user&quot;).
+          {tx("imx.saya_sudah_memeriksa_kunci_jawaban")}
         </span>
       </label>
       <div className="space-y-1">
-        <Label>Penjelasan (opsional)</Label>
+        <Label>{tx("imx.penjelasan_opsional")}</Label>
         <Textarea rows={2} value={f.explanation ?? ""} onChange={(e) => set("explanation", e.target.value)} />
       </div>
       {(hasFigure(cand) || f.figure_description) && (
@@ -817,28 +825,28 @@ function CandidateEditor({
                 checked={f.include_figure !== false}
                 onChange={(e) => set("include_figure", e.target.checked)}
               />
-              Simpan potongan gambar soal ke folder dan tempel ke soal
+              {tx("imx.simpan_potongan_gambar_soal_ke")}
             </label>
           )}
-          <Label>Penjelasan gambar</Label>
+          <Label>{tx("imx.penjelasan_gambar")}</Label>
           <Textarea
             rows={3}
             value={f.figure_description ?? ""}
             onChange={(e) => set("figure_description", e.target.value)}
-            placeholder="Isi gambar, misalnya: empat pilihan berupa gambar ruang rapat, lobi, kantin, perpustakaan"
+            placeholder={tx("imx.isi_gambar_misalnya_empat_pilihan")}
           />
           <p className="text-muted-foreground text-xs">
-            Dibuat AI dari halaman dokumen. Bila kamu ubah, penjelasan disimpan sebagai tulisan kamu (terverifikasi).
+            {tx("imx.dibuat_ai_dari_halaman_dokumen")}
           </p>
         </div>
       )}
       {err && <p className="text-destructive text-sm">{err}</p>}
       <div className="flex gap-2">
         <Button size="sm" onClick={() => void save()} disabled={saving}>
-          {saving && <Loader2 className="animate-spin" />} Simpan perubahan
+          {saving && <Loader2 className="animate-spin" />} {tx("imx.simpan_perubahan")}
         </Button>
         <Button size="sm" variant="outline" onClick={onCancel}>
-          Batal
+          {tx("imx.batal")}
         </Button>
       </div>
     </div>

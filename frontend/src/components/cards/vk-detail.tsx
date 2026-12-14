@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { localizeAttribution } from "@/lib/i18n/server-text";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -18,6 +19,8 @@ import { speakJa } from "@/lib/speech";
 import { cn } from "@/lib/utils";
 import { detailSchema, type VocabDetail } from "@/lib/vocab-schemas";
 import type { z } from "zod";
+import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
+import { localizedMap } from "@/lib/i18n/runtime";
 
 const STATUSES = ["new", "learning", "familiar", "mastered"] as const;
 type Status = (typeof STATUSES)[number];
@@ -31,12 +34,13 @@ const kun = (r: string) => {
 /* ---------- potongan bersama ---------- */
 
 function Back() {
+  const { t: tx } = useI18n();
   return (
     <Link
       href="/cards"
       className="vk-hero-shadow inline-flex items-center gap-1.5 text-sm font-semibold text-[#a3172a] hover:underline dark:text-[#ffb3b9]"
     >
-      <ArrowLeft className="size-4" /> Kosakata &amp; Kanji
+      <ArrowLeft className="size-4" /> {tx("cards2.kosakata_kanji")}
     </Link>
   );
 }
@@ -74,9 +78,10 @@ function LevelTag({ level, title }: { level: number | null | undefined; title: s
 }
 
 function AiBadge() {
+  const { t: tx } = useI18n();
   return (
-    <span className="rounded border border-amber-400 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-300" title="Dibuat AI, perlu dicek">
-      AI, perlu dicek
+    <span className="rounded border border-amber-400 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-300" title={tx("cards2.dibuat_ai_perlu_dicek")}>
+      {tx("cards2.ai_perlu_dicek")}
     </span>
   );
 }
@@ -95,13 +100,14 @@ function CollectionControls({
   onPatch: (b: { bookmarked?: boolean; status?: Status }) => Promise<void>;
   onSave: () => Promise<void>;
 }) {
+  const { t: tx } = useI18n();
   const [busy, setBusy] = useState(false);
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
     try {
       await f();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      toast.error(e instanceof Error ? e.message : tx("cards2.gagal_menyimpan"));
     } finally {
       setBusy(false);
     }
@@ -109,7 +115,7 @@ function CollectionControls({
   if (!inCollection)
     return (
       <Button onClick={() => void run(onSave)} disabled={busy} data-testid="vk-save">
-        {busy ? <Loader2 className="animate-spin" /> : <Star />} Simpan ke koleksi
+        {busy ? <Loader2 className="animate-spin" /> : <Star />} {tx("cards2.simpan_ke_koleksi")}
       </Button>
     );
   return (
@@ -123,12 +129,12 @@ function CollectionControls({
         data-testid="vk-bookmark"
       >
         {bookmarked ? <BookmarkCheck className="fill-[#bd252d] text-[#bd252d]" /> : <Bookmark />}
-        {bookmarked ? "Di-bookmark" : "Bookmark"}
+        {bookmarked ? tx("cards2.di_bookmark") : tx("cards2.bookmark")}
       </Button>
       <label className="flex items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Status</span>
+        <span className="text-muted-foreground">{tx("cards2.status")}</span>
         <select
-          aria-label="Status hafalan"
+          aria-label={tx("cards2.status_hafalan")}
           value={status}
           disabled={busy}
           onChange={(e) => void run(() => onPatch({ status: e.target.value as Status }))}
@@ -155,7 +161,7 @@ function useDetail<T>(path: string | null, schema: z.ZodType<T>) {
       setData(await api(path, schema));
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal memuat");
+      setError(e instanceof Error ? e.message : tNow("cards2.loadFail"));
     }
   }, [path, schema]);
   useEffect(() => {
@@ -173,14 +179,15 @@ async function quickSave(text: string, kind: "kanji" | "vocabulary") {
     method: "POST",
     body: { text, kind, context: { selected_text: text, source_module: "library", source_label: "Kosakata & Kanji" } },
   });
-  if (out.status === "saved") toast.success(out.notice, { description: `${out.card.term} tersimpan di koleksimu.` });
-  else toast.info(out.notice, { description: `${out.card.term} sudah ada di koleksimu.` });
+  if (out.status === "saved") toast.success(out.notice, { description: tNow("cards2.savedToCollection", { term: out.card.term }) });
+  else toast.info(out.notice, { description: tNow("cards2.alreadyInCollection", { term: out.card.term }) });
   window.dispatchEvent(new CustomEvent(COLLECT_SAVED_EVENT, { detail: { card: out.card } }));
 }
 
 /* ---------- Detail kanji ---------- */
 
 export function KanjiDetailPage() {
+  const { t: tx } = useI18n();
   const ch = decodeURIComponent(String(useParams<{ char: string }>().char ?? ""));
   const { data: k, setData, error } = useDetail<KanjiDetail>(`/library/kanji/${encodeURIComponent(ch)}`, kanjiDetailSchema);
   const [explaining, setExplaining] = useState(false);
@@ -206,9 +213,9 @@ export function KanjiDetailPage() {
     setExplaining(true);
     try {
       setData(await api(`/library/kanji/${encodeURIComponent(ch)}/explain`, kanjiDetailSchema, { method: "POST" }));
-      toast.success("Penjelasan AI dibuat. Cek ulang bagian yang meragukan.");
+      toast.success(tx("cards2.penjelasan_ai_dibuat_cek_ulang"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal membuat penjelasan");
+      toast.error(e instanceof Error ? e.message : tx("cards2.gagal_membuat_penjelasan"));
     } finally {
       setExplaining(false);
     }
@@ -218,7 +225,7 @@ export function KanjiDetailPage() {
     if (!card) return;
     const c = await api(`/cards/${card.id}`, cardSchema, { method: "PATCH", body: b });
     setData({ ...k!, collection: k!.collection ? { ...k!.collection, card: c } : null });
-    toast.success(b.status ? `Status: ${STATUS_LABEL[b.status]}` : c.bookmarked ? "Di-bookmark" : "Bookmark dihapus");
+    toast.success(b.status ? tx("cards2.statusToast", { s: STATUS_LABEL[b.status] ?? b.status }) : c.bookmarked ? tx("cards2.di_bookmark") : tx("cards2.bookmark_dihapus"));
   }
 
   return (
@@ -235,30 +242,30 @@ export function KanjiDetailPage() {
                 {k.strokes}画
               </span>
             ) : null}
-            <LevelTag level={k.jlpt} title="Level perkiraan (JLPT tidak merilis daftar kanji resmi sejak 2010)" />
+            <LevelTag level={k.jlpt} title={tx("cards2.level_perkiraan_jlpt_tidak_merilis")} />
           </div>
         </div>
         <dl className="min-w-0">
-          <Row label="音読み Onyomi" ja>
+          <Row label={tx("cards2.onyomi")} ja>
             <span lang="ja">{k.onyomi.join("、") || "-"}</span>
           </Row>
-          <Row label="訓読み Kunyomi" ja>
+          <Row label={tx("cards2.kunyomi")} ja>
             <span lang="ja">{k.kunyomi.map(kun).join("、") || "-"}</span>
           </Row>
           <Row label="ひらがな" ja>
             <span lang="ja">{hira.join("、") || "-"}</span>
           </Row>
-          <Row label="Arti (ID)">
+          <Row label={tx("cards2.arti_id")}>
             {meaningId ? (
               <span className="inline-flex flex-wrap items-center gap-2">
                 {meaningId} {meaningIdIsAi && <AiBadge />}
               </span>
             ) : (
-              <span className="text-muted-foreground">Belum ada arti Indonesia</span>
+              <span className="text-muted-foreground">{tx("cards2.belum_ada_arti_indonesia")}</span>
             )}
           </Row>
-          <Row label="Meaning (EN)">{k.meanings_en.join(", ") || k.meaning_en || "-"}</Row>
-          <Row label="Radikal">
+          <Row label={tx("cards2.meaning_en")}>{k.meanings_en.join(", ") || k.meaning_en || "-"}</Row>
+          <Row label={tx("cards2.radikal")}>
             {k.radical ? (
               <span>
                 <span lang="ja" className="font-serif-jp mr-1.5 text-lg">
@@ -270,7 +277,7 @@ export function KanjiDetailPage() {
               "-"
             )}
           </Row>
-          {k.grade ? <Row label="Kelas (Jepang)">{k.grade <= 6 ? `SD kelas ${k.grade}` : "Jōyō SMP/SMA"}</Row> : null}
+          {k.grade ? <Row label={tx("cards2.kelas_jepang")}>{k.grade <= 6 ? tx("cards2.sd_kelas_grade", { grade: k.grade }) : tx("cards2.j_y_smp_sma")}</Row> : null}
         </dl>
         <div className="flex flex-col gap-3 lg:w-56">
           <CollectionControls
@@ -286,7 +293,7 @@ export function KanjiDetailPage() {
       <Section
         title={
           <span className="inline-flex items-center gap-2">
-            <PenLine className="size-4" /> Urutan coretan <span lang="ja">筆順</span>
+            <PenLine className="size-4" /> {tx("cards2.urutan_coretan")} <span lang="ja">筆順</span>
           </span>
         }
         testid="vk-stroke-section"
@@ -295,9 +302,9 @@ export function KanjiDetailPage() {
       </Section>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Section title="Contoh kosakata" testid="vk-kanji-words">
+        <Section title={tx("cards2.contoh_kosakata")} testid="vk-kanji-words">
           {k.common_words.length === 0 && k.vocabulary.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Belum ada contoh kosakata di referensi.</p>
+            <p className="text-muted-foreground text-sm">{tx("cards2.belum_ada_contoh_kosakata_di")}</p>
           ) : (
             <ul className="divide-y">
               {k.common_words.map((w) => (
@@ -318,7 +325,7 @@ export function KanjiDetailPage() {
                       <rt>{v.reading}</rt>
                     </ruby>
                     <span className="min-w-0 flex-1">{v.meaning_id || "-"}</span>
-                    <span className="text-muted-foreground text-[11px]">dari soalmu</span>
+                    <span className="text-muted-foreground text-[11px]">{tx("cards2.dari_soalmu")}</span>
                   </li>
                 ))}
             </ul>
@@ -326,17 +333,17 @@ export function KanjiDetailPage() {
         </Section>
 
         <Section
-          title="Contoh kalimat"
+          title={tx("cards2.contoh_kalimat")}
           testid="vk-kanji-sentences"
           aside={
             <Button size="sm" variant="outline" className="bg-card" disabled={explaining} onClick={() => void explain()}>
-              {explaining ? <Loader2 className="animate-spin" /> : <Sparkles />} {note ? "Buat ulang (AI)" : "Buat dengan AI"}
+              {explaining ? <Loader2 className="animate-spin" /> : <Sparkles />} {note ? tx("cards2.buat_ulang_ai") : tx("cards2.buat_dengan_ai")}
             </Button>
           }
         >
           {!note?.examples.length && contexts.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              Belum ada contoh kalimat. Tekan &quot;Buat dengan AI&quot; (memakai kuota AI) atau simpan kanji ini dari soal.
+              {tx("cards2.belum_ada_contoh_kalimat_tekan")}
             </p>
           ) : (
             <ul className="space-y-3">
@@ -351,7 +358,7 @@ export function KanjiDetailPage() {
                     </p>
                   )}
                   {c.translation_id && <p className="mt-1 text-sm">{c.translation_id}</p>}
-                  <p className="text-muted-foreground mt-1 text-[11px]">Dari {SOURCE_LABEL[c.source_module] ?? c.source_module}</p>
+                  <p className="text-muted-foreground mt-1 text-[11px]">{tx("cards2.dari")} {SOURCE_LABEL[c.source_module] ?? c.source_module}</p>
                 </li>
               ))}
               {note?.examples.map((ex, i) => (
@@ -371,7 +378,7 @@ export function KanjiDetailPage() {
           )}
         </Section>
       </div>
-      <p className="vk-hero-shadow text-muted-foreground text-[11px]">{k.attribution}</p>
+      <p className="vk-hero-shadow text-muted-foreground text-[11px]">{localizeAttribution(k.attribution)}</p>
     </div>
   );
 }
@@ -380,12 +387,11 @@ export function KanjiDetailPage() {
 
 const EX_SOURCE: Record<string, string> = {
   tatoeba: "Tatoeba (CC BY 2.0 FR)",
-  ai: "AI, perlu dicek",
-  user: "Kamu",
-  question: "Dari soal",
+  ...localizedMap("cards2.exSource", ["ai", "user", "question"]),
 };
 
 export function WordDetailPage() {
+  const { t: tx } = useI18n();
   const id = String(useParams<{ id: string }>().id ?? "");
   const { data: w, setData, error } = useDetail<VocabDetail>(`/vocab/my/${encodeURIComponent(id)}`, detailSchema);
 
@@ -401,7 +407,7 @@ export function WordDetailPage() {
   async function patch(b: { bookmarked?: boolean; status?: Status }) {
     const out = await api(`/vocab/my/${encodeURIComponent(id)}`, detailSchema, { method: "PATCH", body: b });
     setData(out);
-    toast.success(b.status ? `Status: ${STATUS_LABEL[b.status]}` : out.bookmarked ? "Di-bookmark" : "Bookmark dihapus");
+    toast.success(b.status ? tx("cards2.statusToast", { s: STATUS_LABEL[b.status] ?? b.status }) : out.bookmarked ? tx("cards2.di_bookmark") : tx("cards2.bookmark_dihapus"));
   }
 
   const kanji = [...new Set([...w.term].filter((c) => KANJI.test(c)))];
@@ -418,15 +424,15 @@ export function WordDetailPage() {
             <button
               type="button"
               onClick={() => speakJa(w.reading || w.term)}
-              aria-label={`Dengarkan ${w.term}`}
-              title="Dengarkan (suara sintetis browser, bukan rekaman)"
+              aria-label={tx("cards2.dengarkan_term", { term: w.term })}
+              title={tx("cards2.dengarkan_suara_sintetis_browser_bukan")}
               className="grid size-10 place-items-center rounded-full border bg-white shadow-sm hover:text-[#bd252d] dark:bg-white/10"
             >
               <Volume2 className="size-5" />
             </button>
             <LevelTag
               level={w.jlpt_level}
-              title={w.level_source === "user" ? "Level yang kamu tetapkan" : "Level perkiraan (daftar Waller, bukan daftar resmi JLPT)"}
+              title={w.level_source === "user" ? tx("cards2.level_yang_kamu_tetapkan") : tx("cards2.level_perkiraan_daftar_waller_bukan")}
             />
           </div>
         </div>
@@ -434,23 +440,23 @@ export function WordDetailPage() {
           <Row label="ひらがな" ja>
             <span lang="ja">{w.reading || "-"}</span>
           </Row>
-          <Row label="Romaji">{w.romaji || "-"}</Row>
-          <Row label="Arti (ID)">
+          <Row label={tx("cards2.romaji")}>{w.romaji || "-"}</Row>
+          <Row label={tx("cards2.arti_id")}>
             {w.meaning_id ? (
               <span className="inline-flex flex-wrap items-center gap-2">
                 {w.meaning_id} {w.meaning_id_origin === "ai_generated" && <AiBadge />}
               </span>
             ) : (
-              <span className="text-muted-foreground">Belum ada arti Indonesia</span>
+              <span className="text-muted-foreground">{tx("cards2.belum_ada_arti_indonesia")}</span>
             )}
           </Row>
-          <Row label="Meaning (EN)">{w.meanings_en.join("; ") || "-"}</Row>
-          <Row label="Kategori">{w.category_label || w.pos.join(", ") || "-"}</Row>
-          {w.set_number ? <Row label="Kelompok">Kosakata {w.set_number}</Row> : null}
+          <Row label={tx("cards2.meaning_en")}>{w.meanings_en.join("; ") || "-"}</Row>
+          <Row label={tx("cards2.kategori")}>{w.category_label || w.pos.join(", ") || "-"}</Row>
+          {w.set_number ? <Row label={tx("cards2.kelompok")}>{tx("cards2.kosakata")} {w.set_number}</Row> : null}
           {w.srs?.due_at && (
-            <Row label="Review berikutnya">
-              {new Date(w.srs.due_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })} (interval{" "}
-              {w.srs.interval_days} hari)
+            <Row label={tx("cards2.review_berikutnya")}>
+              {new Date(w.srs.due_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })} {tx("cards2.interval")}{" "}
+              {w.srs.interval_days} {tx("cards2.hari")}
             </Row>
           )}
         </dl>
@@ -464,7 +470,7 @@ export function WordDetailPage() {
           />
           {kanji.length > 0 && (
             <div className="rounded-2xl border bg-white/70 p-3 dark:bg-white/5">
-              <p className="text-muted-foreground mb-2 text-xs">Kanji di kata ini</p>
+              <p className="text-muted-foreground mb-2 text-xs">{tx("cards2.kanji_di_kata_ini")}</p>
               <div className="flex flex-wrap gap-2">
                 {kanji.map((c) => (
                   <Link
@@ -483,9 +489,9 @@ export function WordDetailPage() {
       </section>
 
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <Section title="Contoh kalimat" testid="vk-word-examples">
+        <Section title={tx("cards2.contoh_kalimat")} testid="vk-word-examples">
           {w.examples.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Belum ada contoh kalimat untuk kata ini.</p>
+            <p className="text-muted-foreground text-sm">{tx("cards2.belum_ada_contoh_kalimat_untuk")}</p>
           ) : (
             <ul className="space-y-3">
               {w.examples.map((ex, i) => (
@@ -504,17 +510,17 @@ export function WordDetailPage() {
                   )}
                   {ex.en && <p className="text-muted-foreground text-sm">{ex.en}</p>}
                   <p className="text-muted-foreground mt-1 text-[11px]">
-                    Sumber: {EX_SOURCE[ex.source] ?? ex.source}
-                    {ex.tokens.length ? " · furigana otomatis, bisa keliru" : ""}
+                    {tx("cards2.sumber")} {EX_SOURCE[ex.source] ?? ex.source}
+                    {ex.tokens.length ? tx("cards2.furigana_otomatis_bisa_keliru") : ""}
                   </p>
                 </li>
               ))}
             </ul>
           )}
         </Section>
-        <Section title="Soal terkait">
+        <Section title={tx("cards2.soal_terkait")}>
           {w.questions.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Kata ini belum ditemukan di soalmu.</p>
+            <p className="text-muted-foreground text-sm">{tx("cards2.kata_ini_belum_ditemukan_di")}</p>
           ) : (
             <ul className="space-y-2">
               {w.questions.map((q) => (
@@ -527,10 +533,10 @@ export function WordDetailPage() {
               ))}
             </ul>
           )}
-          {w.note && <p className="mt-3 text-sm italic">Catatan: {w.note}</p>}
+          {w.note && <p className="mt-3 text-sm italic">{tx("cards2.catatan")} {w.note}</p>}
         </Section>
       </div>
-      <p className={cn("vk-hero-shadow text-muted-foreground text-[11px]")}>{w.attribution}</p>
+      <p className={cn("vk-hero-shadow text-muted-foreground text-[11px]")}>{localizeAttribution(w.attribution)}</p>
     </div>
   );
 }

@@ -20,7 +20,9 @@ import {
   type KanjiQuiz,
 } from "@/lib/kanji-library-schemas";
 import { cn } from "@/lib/utils";
+import { localizedList } from "@/lib/i18n/runtime";
 import { AiBadge, StatusPill } from "./kanji-detail-panel";
+import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
 
 export type PracticeMode = "flashcard" | "quiz" | "writing";
 
@@ -72,7 +74,7 @@ function useStudyList(level: number, source: string, reloadKey: number) {
       .then((r) => alive && setState({ items: r.items, due: r.total_due }))
       .catch((e) => {
         if (!alive) return;
-        toast.error(e instanceof Error ? e.message : "Gagal memuat kartu");
+        toast.error(e instanceof Error ? e.message : tNow("kj.gagal_memuat_kartu"));
         setState({ items: [], due: 0 });
       });
     return () => {
@@ -94,15 +96,11 @@ function GradeButtons({ onGrade, disabled }: { onGrade: (g: Grade) => void; disa
   );
 }
 
-const SOURCES = [
-  { v: "due", label: "Jatuh tempo" },
-  { v: "new", label: "Belum dipelajari" },
-  { v: "bookmark", label: "Bookmark" },
-  { v: "all", label: "Semua" },
-] as const;
+const SOURCES = localizedList("kanji.src", "v", [{ v: "due" }, { v: "new" }, { v: "bookmark" }, { v: "all" }] as const);
 type Source = (typeof SOURCES)[number]["v"];
 
 function Flashcards({ level }: { level: number }) {
+  const { t: tx } = useI18n();
   const [source, setSource] = useState<Source>("due");
   const [reload, setReload] = useState(0);
   const list = useStudyList(level, source, reload);
@@ -124,12 +122,12 @@ function Flashcards({ level }: { level: number }) {
     setBusy(true);
     try {
       const r = await sendReview(k.character, g, "flashcard");
-      if (r.auto_mastered) toast.success(`「${k.character}」 sekarang Sudah dikuasai`);
+      if (r.auto_mastered) toast.success(tx("kj.character_sekarang_sudah_dikuasai", { character: k.character }));
       setDone((d) => d + 1);
       setI((x) => x + 1);
       setFlipped(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan nilai");
+      toast.error(e instanceof Error ? e.message : tx("kj.gagal_menyimpan_nilai"));
     } finally {
       setBusy(false);
     }
@@ -139,8 +137,8 @@ function Flashcards({ level }: { level: number }) {
   return (
     <div className="space-y-4" data-testid="flashcards">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Pills label="Sumber kartu" value={source} options={[...SOURCES]} onChange={setSource} />
-        {list && <span className="text-muted-foreground text-xs">{list.due} kartu jatuh tempo di {levelLabel(level)}</span>}
+        <Pills label={tx("kj.sumber_kartu")} value={source} options={[...SOURCES]} onChange={setSource} />
+        {list && <span className="text-muted-foreground text-xs">{list.due} {tx("kj.kartu_jatuh_tempo_di")} {levelLabel(level)}</span>}
       </div>
       {!list ? (
         <Skeleton className="h-72 w-full rounded-3xl" />
@@ -148,19 +146,19 @@ function Flashcards({ level }: { level: number }) {
         done > 0 ? (
           <div className="space-y-3 text-center">
             <p className="text-sm" data-testid="flashcard-done">
-              Selesai, {done} kartu sudah dinilai.
+              {tx("kj.selesai")} {done} {tx("kj.kartu_sudah_dinilai")}
             </p>
             <Button variant="outline" onClick={() => setReload((r) => r + 1)}>
-              <RotateCcw className="size-4" /> Muat kartu lagi
+              <RotateCcw className="size-4" /> {tx("kj.muat_kartu_lagi")}
             </Button>
           </div>
         ) : (
-          <Empty text={source === "due" ? "Tidak ada kartu jatuh tempo. Pilih “Belum dipelajari” untuk mulai kanji baru." : "Tidak ada kanji untuk sumber ini."} />
+          <Empty text={source === "due" ? tx("kj.tidak_ada_kartu_jatuh_tempo") : tx("kj.tidak_ada_kanji_untuk_sumber")} />
         )
       ) : (
         <div className="mx-auto max-w-xl space-y-3">
           <p className="text-muted-foreground text-center text-xs">
-            Kartu {i + 1} dari {list.items.length}
+            {tx("kj.kartu")} {tx("common.xOfY", { x: i + 1, y: list.items.length })}
           </p>
           <button
             type="button"
@@ -189,7 +187,7 @@ function Flashcards({ level }: { level: number }) {
               </div>
             ) : (
               <span className="text-muted-foreground mt-2 inline-flex items-center gap-1 text-xs">
-                <Eye className="size-3" /> Ketuk untuk melihat arti dan bacaan
+                <Eye className="size-3" /> {tx("kj.ketuk_untuk_melihat_arti_dan")}
               </span>
             )}
           </button>
@@ -201,6 +199,7 @@ function Flashcards({ level }: { level: number }) {
 }
 
 function Quiz({ level, initialSource }: { level: number; initialSource?: "wrong" }) {
+  const { t: tx } = useI18n();
   const [mode, setMode] = useState<"meaning" | "reading">("meaning");
   const [source, setSource] = useState<"all" | "wrong" | "bookmark" | "studied">(initialSource ?? "all");
   const [quiz, setQuiz] = useState<KanjiQuiz | null>(null);
@@ -216,7 +215,7 @@ function Quiz({ level, initialSource }: { level: number; initialSource?: "wrong"
     api(`/kanji-library/quiz?level=${level}&mode=${mode}&source=${source}&n=10`, quizSchema)
       .then(setQuiz)
       .catch((e) => {
-        toast.error(e instanceof Error ? e.message : "Gagal memuat kuis");
+        toast.error(e instanceof Error ? e.message : tNow("kj.gagal_memuat_kuis"));
         setQuiz({ questions: [], pool: 0 });
       });
   }, [level, mode, source]);
@@ -233,37 +232,37 @@ function Quiz({ level, initialSource }: { level: number; initialSource?: "wrong"
     const ok = idx === q.answer_index;
     setScore((s) => (ok ? { ...s, right: s.right + 1 } : { ...s, wrong: [...s.wrong, q.character] }));
     // Jawaban salah = "Lupa" (kanji masuk Perlu diulang), benar = "Ingat"
-    sendReview(q.character, ok ? "good" : "again", q.mode).catch(() => toast.error("Nilai kuis gagal disimpan"));
+    sendReview(q.character, ok ? "good" : "again", q.mode).catch(() => toast.error(tx("kj.nilai_kuis_gagal_disimpan")));
   };
 
   return (
     <div className="space-y-4" data-testid="quiz">
       <div className="flex flex-wrap items-center gap-3">
         <Pills
-          label="Jenis kuis"
+          label={tx("kj.jenis_kuis")}
           value={mode}
           onChange={setMode}
           options={[
-            { v: "meaning", label: "Tebak arti" },
-            { v: "reading", label: "Tebak bacaan" },
+            { v: "meaning", label: tx("kanji.quizType.meaning") },
+            { v: "reading", label: tx("kanji.quizType.reading") },
           ]}
         />
         <Pills
-          label="Sumber soal"
+          label={tx("kj.sumber_soal")}
           value={source}
           onChange={setSource}
           options={[
-            { v: "all", label: "Semua" },
-            { v: "studied", label: "Sudah dipelajari" },
-            { v: "wrong", label: "Perlu diulang" },
-            { v: "bookmark", label: "Bookmark" },
+            { v: "all", label: tx("kanji.quizSrc.all") },
+            { v: "studied", label: tx("kanji.quizSrc.studied") },
+            { v: "wrong", label: tx("kanji.quizSrc.wrong") },
+            { v: "bookmark", label: tx("kanji.quizSrc.bookmark") },
           ]}
         />
       </div>
       {!quiz ? (
         <Skeleton className="h-72 w-full rounded-3xl" />
       ) : quiz.questions.length === 0 ? (
-        <Empty text={source === "wrong" ? "Belum ada kanji yang perlu diulang. Bagus!" : "Belum ada kanji yang cocok untuk kuis ini."} />
+        <Empty text={source === "wrong" ? tx("kj.belum_ada_kanji_yang_perlu") : tx("kj.belum_ada_kanji_yang_cocok")} />
       ) : !q ? (
         <div className="bg-card mx-auto max-w-xl space-y-3 rounded-3xl border p-6 text-center" data-testid="quiz-result">
           <p className="text-2xl font-bold">
@@ -271,7 +270,7 @@ function Quiz({ level, initialSource }: { level: number; initialSource?: "wrong"
           </p>
           {score.wrong.length > 0 && (
             <p className="text-sm">
-              Perlu diulang:{" "}
+              {tx("kj.perlu_diulang")}{" "}
               <span lang="ja" className="font-serif-jp text-lg">
                 {score.wrong.join(" ")}
               </span>
@@ -279,11 +278,11 @@ function Quiz({ level, initialSource }: { level: number; initialSource?: "wrong"
           )}
           <div className="flex justify-center gap-2">
             <Button variant="outline" onClick={load}>
-              <RotateCcw className="size-4" /> Kuis baru
+              <RotateCcw className="size-4" /> {tx("kj.kuis_baru")}
             </Button>
             {score.wrong.length > 0 && (
               <Button className="vk-red border-transparent text-white" onClick={() => setSource("wrong")} data-testid="quiz-review-wrong">
-                Ulangi yang salah
+                {tx("kj.ulangi_yang_salah")}
               </Button>
             )}
           </div>
@@ -292,9 +291,9 @@ function Quiz({ level, initialSource }: { level: number; initialSource?: "wrong"
         <div className="bg-card mx-auto max-w-xl space-y-4 rounded-3xl border p-5 sm:p-6" data-testid="quiz-question">
           <div className="text-muted-foreground flex justify-between text-xs">
             <span>
-              Soal {i + 1} / {quiz.questions.length}
+              {tx("kj.soal")} {i + 1} / {quiz.questions.length}
             </span>
-            <span>Benar {score.right}</span>
+            <span>{tx("kj.benar")} {score.right}</span>
           </div>
           <div className="text-center">
             <p lang="ja" className="font-serif-jp text-7xl">
@@ -341,18 +340,19 @@ function Quiz({ level, initialSource }: { level: number; initialSource?: "wrong"
                   setPicked(null);
                 }}
               >
-                Lanjut
+                {tx("kj.lanjut")}
               </Button>
             </div>
           )}
         </div>
       )}
-      {quiz && <p className="text-muted-foreground text-center text-[11px]">Pengecoh diambil dari kanji lain di level yang sama. Jawaban salah membuat kanji berstatus Perlu diulang.</p>}
+      {quiz && <p className="text-muted-foreground text-center text-[11px]">{tx("kj.pengecoh_diambil_dari_kanji_lain")}</p>}
     </div>
   );
 }
 
 function Writing({ level }: { level: number }) {
+  const { t: tx } = useI18n();
   const [source, setSource] = useState<Source>("all");
   const [reload, setReload] = useState(0);
   const list = useStudyList(level, source, reload);
@@ -375,7 +375,7 @@ function Writing({ level }: { level: number }) {
       setI((x) => x + 1);
       setReveal(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan nilai");
+      toast.error(e instanceof Error ? e.message : tx("kj.gagal_menyimpan_nilai"));
     } finally {
       setBusy(false);
     }
@@ -383,20 +383,20 @@ function Writing({ level }: { level: number }) {
 
   return (
     <div className="space-y-4" data-testid="writing">
-      <Pills label="Sumber kanji" value={source} options={[...SOURCES]} onChange={setSource} />
+      <Pills label={tx("kj.sumber_kanji")} value={source} options={[...SOURCES]} onChange={setSource} />
       {!list ? (
         <Skeleton className="h-72 w-full rounded-3xl" />
       ) : !k ? (
         <div className="space-y-3 text-center">
-          <Empty text="Tidak ada kanji lagi untuk sumber ini." />
+          <Empty text={tx("kj.tidak_ada_kanji_lagi_untuk")} />
           <Button variant="outline" onClick={() => setReload((r) => r + 1)}>
-            <RotateCcw className="size-4" /> Muat ulang
+            <RotateCcw className="size-4" /> {tx("kj.muat_ulang")}
           </Button>
         </div>
       ) : (
         <div className="bg-card mx-auto max-w-xl space-y-3 rounded-3xl border p-5">
           <p className="text-muted-foreground text-xs">
-            Kanji {i + 1} dari {list.items.length}. Tulis kanji dengan arti dan bacaan ini, lalu cocokkan dengan urutan goresannya.
+            {tx("kj.kanji")} {tx("common.xOfY", { x: i + 1, y: list.items.length })}{tx("kj.tulis_kanji_dengan_arti_dan")}
           </p>
           <div className="rounded-2xl bg-white/80 p-3 text-center dark:bg-white/5">
             <p className="text-lg font-semibold" data-testid="writing-prompt">
@@ -409,12 +409,12 @@ function Writing({ level }: { level: number }) {
           {reveal ? (
             <>
               <StrokeOrder char={k.character} />
-              <p className="text-center text-sm">Seberapa tepat tulisanmu?</p>
+              <p className="text-center text-sm">{tx("kj.seberapa_tepat_tulisanmu")}</p>
               <GradeButtons onGrade={grade} disabled={busy} />
             </>
           ) : (
             <Button className="vk-red w-full border-transparent text-white" onClick={() => setReveal(true)} data-testid="writing-reveal">
-              <PenLine className="size-4" /> Lihat kanji dan latihan goresan
+              <PenLine className="size-4" /> {tx("kj.lihat_kanji_dan_latihan_goresan")}
             </Button>
           )}
         </div>
@@ -423,11 +423,11 @@ function Writing({ level }: { level: number }) {
   );
 }
 
-export const PRACTICE_TABS: { key: PracticeMode; label: string; icon: typeof Layers }[] = [
-  { key: "flashcard", label: "Flashcard", icon: Layers },
-  { key: "quiz", label: "Kuis", icon: Target },
-  { key: "writing", label: "Latihan menulis", icon: PenLine },
-];
+export const PRACTICE_TABS: { key: PracticeMode; label: string; icon: typeof Layers }[] = localizedList("kanji.view", "key", [
+  { key: "flashcard" as PracticeMode, icon: Layers },
+  { key: "quiz" as PracticeMode, icon: Target },
+  { key: "writing" as PracticeMode, icon: PenLine },
+]);
 
 export function KanjiPractice({ mode, level, quizSource }: { mode: PracticeMode; level: number; quizSource?: "wrong" }) {
   if (mode === "quiz") return <Quiz key={`${level}-${quizSource}`} level={level} initialSource={quizSource} />;

@@ -53,6 +53,7 @@ import {
 import { FlashcardReview } from "./flashcard-review";
 import { VkGroups } from "./vk-groups";
 import { FeaturedKanji, FeaturedVocab, LevelPills, VkHero, VkOrnaments, VkShortcuts, VkStats } from "./vk-dashboard";
+import { tNow, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 
 const PAGE = 50;
 
@@ -90,14 +91,15 @@ export function CardDetails({ card }: { card: StudyCard }) {
 }
 
 export function OriginBadge({ origin }: { origin: string }) {
+  const { t: tx } = useI18n();
   if (origin !== "ai_generated") return null;
   return (
     <Badge
       variant="outline"
       className="border-violet-300 text-violet-700 dark:text-violet-300"
-      title="Dibuat AI dari pembahasan soal. Cek arti dan bacaannya, lalu tandai sudah dicek."
+      title={tx("cards.dibuat_ai_dari_pembahasan_soal")}
     >
-      Dari AI, perlu dicek
+      {tx("cards.dari_ai_perlu_dicek")}
     </Badge>
   );
 }
@@ -119,6 +121,7 @@ const EMPTY: Draft = {
 };
 
 export function StudyCards() {
+  const { t: tx } = useI18n();
   const params = useSearchParams();
   const [kind, setKind] = useState<"" | CardKind>("");
   const [level, setLevel] = useState<number | null>(null);
@@ -161,7 +164,7 @@ export function StudyCards() {
         setStats(st);
         if (!append) setVersion((v) => v + 1);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Gagal memuat kartu");
+        toast.error(e instanceof Error ? e.message : tNow("cards.gagal_memuat_kartu"));
         setItems((prev) => prev ?? []);
       }
     },
@@ -187,7 +190,7 @@ export function StudyCards() {
             verified: true,
           },
         });
-        toast.success("Kartu diperbarui dan ditandai sudah dicek");
+        toast.success(tx("cards.kartu_diperbarui_dan_ditandai_sudah"));
       } else {
         await api("/cards", cardSchema, {
           method: "POST",
@@ -199,12 +202,12 @@ export function StudyCards() {
             note: draft.note || null,
           },
         });
-        toast.success("Kartu disimpan");
+        toast.success(tx("cards.kartu_disimpan"));
       }
       setDraft(null);
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      toast.error(e instanceof Error ? e.message : tx("cards.gagal_menyimpan"));
     } finally {
       setBusy(false);
     }
@@ -222,23 +225,23 @@ export function StudyCards() {
           null,
       );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal");
+      toast.error(e instanceof Error ? e.message : tx("cards.gagal"));
     }
   }
 
   async function remove(c: StudyCard) {
     if (
       !window.confirm(
-        `Hapus kartu ${c.term}? Riwayat hafalannya ikut terhapus.`,
+        tx("cards.hapus_kartu_term_riwayat_hafalannya", { term: c.term }),
       )
     )
       return;
     try {
       await api(`/cards/${c.id}`, null, { method: "DELETE" });
-      toast.success("Kartu dihapus");
+      toast.success(tx("cards.kartu_dihapus"));
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menghapus");
+      toast.error(e instanceof Error ? e.message : tx("cards.gagal_menghapus"));
     }
   }
 
@@ -277,32 +280,32 @@ export function StudyCards() {
           <LevelPills level={level} onChange={setLevel} />
           <div className="flex flex-1 gap-2">
             <label className="relative flex-1">
-              <span className="sr-only">Cari kata, bacaan, arti, atau kanji</span>
+              <span className="sr-only">{tx("cards.cari_kata_bacaan_arti_atau")}</span>
               <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2" />
               <Input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Cari kata, bacaan, arti, atau kanji..."
+                placeholder={tx("cards.cari_kata_bacaan_arti_atau2")}
                 className="bg-card h-11 rounded-full pl-10 shadow-sm"
                 data-testid="vk-search"
               />
             </label>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" className="bg-card size-11 rounded-xl" aria-label="Filter dan aksi">
+                <Button variant="outline" size="icon" className="bg-card size-11 rounded-xl" aria-label={tx("cards.filter_dan_aksi")}>
                   <SlidersHorizontal />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuLabel>Jenis kartu</DropdownMenuLabel>
+                <DropdownMenuLabel>{tx("cards.jenis_kartu")}</DropdownMenuLabel>
                 <DropdownMenuRadioGroup value={kind} onValueChange={(v) => setKind(v as "" | CardKind)}>
-                  <DropdownMenuRadioItem value="">Semua jenis</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="vocabulary">Kosakata</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="kanji">Kanji</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="">{tx("cards.semua_jenis")}</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="vocabulary">{tx("cards.kosakata")}</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="kanji">{tx("cards.kanji")}</DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => setDraft({ ...EMPTY })}>
-                  <BookmarkPlus /> Tambah kartu
+                  <BookmarkPlus /> {tx("cards.tambah_kartu")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -317,9 +320,9 @@ export function StudyCards() {
         <VkShortcuts
           toReview={toReview}
           dueNow={stats?.due_now ?? 0}
-          onFlashcard={() => (toReview ? setReviewing("all") : toast.message("Belum ada kartu untuk dihafal."))}
+          onFlashcard={() => (toReview ? setReviewing("all") : toast.message(tx("cards.belum_ada_kartu_untuk_dihafal")))}
           onSpaced={() =>
-            stats?.due_now ? setReviewing("due") : toast.message("Belum ada kartu yang jatuh tempo. Coba lagi nanti.")
+            stats?.due_now ? setReviewing("due") : toast.message(tx("cards.belum_ada_kartu_yang_jatuh"))
           }
           onCollection={() => showAll("")}
         />
@@ -335,11 +338,11 @@ export function StudyCards() {
         <section id="koleksi" className="bg-card scroll-mt-20 rounded-3xl border p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-bold text-[#a3172a] dark:text-[#ffb3b9]">Koleksi Saya</h2>
+              <h2 className="text-lg font-bold text-[#a3172a] dark:text-[#ffb3b9]">{tx("cards.koleksi_saya")}</h2>
               <p className="text-muted-foreground text-xs sm:text-sm">
-                {items === null ? "Memuat..." : `${total} kartu`}
-                {favorite ? " · Favorit" : ""}
-                {kind ? ` · ${CARD_KIND_LABEL[kind]}` : ""}
+                {items === null ? tx("cards.memuat") : tx("cards.total_kartu", { total })}
+                {favorite ? tx("cards.favorit") : ""}
+                {kind ? ` · ${tx(`cards.kind.${kind}` as I18nKey)}` : ""}
                 {level ? ` · N${level}` : ""}
                 {query ? ` · "${query}"` : ""}
               </p>
@@ -347,24 +350,24 @@ export function StudyCards() {
             <NativeSelect
               value={favorite ? "favorite" : "all"}
               onChange={(e) => setFavorite(e.target.value === "favorite")}
-              aria-label="Sumber kartu"
+              aria-label={tx("cards.sumber_kartu")}
               className="bg-card w-40"
             >
-              <option value="all">Semua sumber</option>
-              <option value="favorite">Favorit (dari soal)</option>
+              <option value="all">{tx("cards.semua_sumber")}</option>
+              <option value="favorite">{tx("cards.favorit_dari_soal")}</option>
             </NativeSelect>
             <NativeSelect
               value={kind}
               onChange={(e) => setKind(e.target.value as "" | CardKind)}
-              aria-label="Jenis kartu"
+              aria-label={tx("cards.jenis_kartu")}
               className="bg-card w-36"
             >
-              <option value="">Semua jenis</option>
-              <option value="vocabulary">Kosakata</option>
-              <option value="kanji">Kanji</option>
+              <option value="">{tx("cards.semua_jenis")}</option>
+              <option value="vocabulary">{tx("cards.kosakata")}</option>
+              <option value="kanji">{tx("cards.kanji")}</option>
             </NativeSelect>
             <Button variant="outline" className="bg-card" onClick={() => setDraft({ ...EMPTY })}>
-              <BookmarkPlus /> Tambah
+              <BookmarkPlus /> {tx("cards.tambah")}
             </Button>
             <Button onClick={() => setReviewing("all")} disabled={toReview === 0} data-testid="start-review">
               <Layers /> Hafalkan ({toReview})
@@ -380,14 +383,14 @@ export function StudyCards() {
           ) : items.length === 0 ? (
             <p className="text-muted-foreground py-8 text-center text-sm">
               {query || kind || level || favorite ? (
-                "Tidak ada kartu yang cocok."
+                tx("cards.tidak_ada_kartu_yang_cocok")
               ) : (
                 <>
-                  Belum ada kartu. Buka soal di{" "}
+                  {tx("cards.belum_ada_kartu_buka_soal")}{" "}
                   <Link href="/questions" className="underline">
-                    Question Bank
+                    {tx("cards.question_bank")}
                   </Link>
-                  , tekan &quot;Jelaskan dengan AI&quot;, lalu tekan &quot;Simpan semua&quot; di bagian kosakata dan kanji.
+                  {tx("cards3.tekan_jelaskan_dengan_ai_lalu")}
                 </>
               )}
             </p>
@@ -417,7 +420,7 @@ export function StudyCards() {
                           <Badge
                             variant="outline"
                             className="border-[#f1c4bd] text-[#bd252d] dark:text-[#ffb3b9]"
-                            title={c.jlpt_level_estimated ? "Level perkiraan, bukan daftar resmi JLPT" : undefined}
+                            title={c.jlpt_level_estimated ? tx("cards.level_perkiraan_bukan_daftar_resmi") : undefined}
                           >
                             N{c.jlpt_level}
                           </Badge>
@@ -427,23 +430,23 @@ export function StudyCards() {
                       <p className="break-words">
                         {c.meaning_id ||
                           (typeof c.details.meaning_en === "string" && c.details.meaning_en ? (
-                            <span title="Arti Inggris dari kamus. Arti Indonesia belum diisi.">{c.details.meaning_en}</span>
+                            <span title={tx("cards.arti_inggris_dari_kamus_arti")}>{c.details.meaning_en}</span>
                           ) : (
-                            <span className="text-muted-foreground">Arti belum diisi</span>
+                            <span className="text-muted-foreground">{tx("cards.arti_belum_diisi")}</span>
                           ))}
                       </p>
                       <CardDetails card={c} />
-                      {c.note && <p className="text-xs italic">Catatan: {c.note}</p>}
+                      {c.note && <p className="text-xs italic">{tx("cards.catatan")} {c.note}</p>}
                       <div className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
                         {c.srs?.due_at && (
                           <span>
-                            Review{" "}
+                            {tx("cards.review")}{" "}
                             {new Date(c.srs.due_at).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}
                           </span>
                         )}
                         {c.source_question_id && (
                           <Link href={`/questions/${c.source_question_id}`} className="underline">
-                            Lihat soal asal
+                            {tx("cards.lihat_soal_asal")}
                           </Link>
                         )}
                       </div>
@@ -455,8 +458,8 @@ export function StudyCards() {
                           variant="ghost"
                           className="size-8"
                           onClick={() => void verify(c)}
-                          aria-label={`Tandai ${c.term} sudah dicek`}
-                          title="Tandai sudah dicek"
+                          aria-label={tx("cards.tandai_term_sudah_dicek", { term: c.term })}
+                          title={tx("cards.tandai_sudah_dicek")}
                         >
                           <CheckCircle2 />
                         </Button>
@@ -465,7 +468,7 @@ export function StudyCards() {
                         size="icon"
                         variant="ghost"
                         className="size-8"
-                        aria-label={`Ubah ${c.term}`}
+                        aria-label={tx("cards.ubah_term", { term: c.term })}
                         onClick={() =>
                           setDraft({
                             id: c.id,
@@ -483,7 +486,7 @@ export function StudyCards() {
                         size="icon"
                         variant="ghost"
                         className="size-8"
-                        aria-label={`Hapus ${c.term}`}
+                        aria-label={tx("cards.hapus_term", { term: c.term })}
                         onClick={() => void remove(c)}
                       >
                         <Trash2 />
@@ -495,7 +498,7 @@ export function StudyCards() {
               {items.length < total && (
                 <div className="mt-4 text-center">
                   <Button variant="outline" className="bg-card" onClick={() => void load(true, items.length)}>
-                    Muat lagi
+                    {tx("cards.muat_lagi")}
                   </Button>
                 </div>
               )}
@@ -508,12 +511,12 @@ export function StudyCards() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {draft?.id ? `Ubah kartu ${draft.term}` : "Tambah kartu"}
+              {draft?.id ? tx("cards.ubah_kartu_term", { term: draft.term }) : tx("cards.tambah_kartu")}
             </DialogTitle>
             <DialogDescription>
               {draft?.id
-                ? "Menyimpan perubahan juga menandai kartu sudah kamu cek."
-                : "Kartu yang kamu ketik sendiri tidak ditandai sebagai buatan AI."}
+                ? tx("cards.menyimpan_perubahan_juga_menandai_kartu")
+                : tx("cards.kartu_yang_kamu_ketik_sendiri")}
             </DialogDescription>
           </DialogHeader>
           {draft && (
@@ -521,7 +524,7 @@ export function StudyCards() {
               {!draft.id && (
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <Label htmlFor="card-kind">Jenis</Label>
+                    <Label htmlFor="card-kind">{tx("cards.jenis")}</Label>
                     <NativeSelect
                       id="card-kind"
                       value={draft.kind}
@@ -529,13 +532,13 @@ export function StudyCards() {
                         setDraft({ ...draft, kind: e.target.value as CardKind })
                       }
                     >
-                      <option value="vocabulary">Kosakata</option>
-                      <option value="kanji">Kanji</option>
+                      <option value="vocabulary">{tx("cards.kosakata")}</option>
+                      <option value="kanji">{tx("cards.kanji")}</option>
                     </NativeSelect>
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="card-term">
-                      {draft.kind === "kanji" ? "Kanji" : "Kata"}
+                      {draft.kind === "kanji" ? tx("cards.kanji") : tx("cards.kata")}
                     </Label>
                     <Input
                       id="card-term"
@@ -550,7 +553,7 @@ export function StudyCards() {
                 </div>
               )}
               <div className="space-y-1">
-                <Label htmlFor="card-reading">Bacaan</Label>
+                <Label htmlFor="card-reading">{tx("cards.bacaan")}</Label>
                 <Input
                   id="card-reading"
                   lang="ja"
@@ -562,7 +565,7 @@ export function StudyCards() {
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="card-meaning">Arti</Label>
+                <Label htmlFor="card-meaning">{tx("cards.arti")}</Label>
                 <Input
                   id="card-meaning"
                   value={draft.meaning_id}
@@ -572,7 +575,7 @@ export function StudyCards() {
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="card-note">Catatan (opsional)</Label>
+                <Label htmlFor="card-note">{tx("cards.catatan_opsional")}</Label>
                 <Textarea
                   id="card-note"
                   value={draft.note}
@@ -584,7 +587,7 @@ export function StudyCards() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDraft(null)}>
-              Batal
+              {tx("cards.batal")}
             </Button>
             <Button
               onClick={() => void submit()}
@@ -592,7 +595,7 @@ export function StudyCards() {
                 busy || !draft?.term.trim() || !draft?.meaning_id.trim()
               }
             >
-              {busy && <Loader2 className="animate-spin" />} Simpan
+              {busy && <Loader2 className="animate-spin" />} {tx("cards.simpan")}
             </Button>
           </DialogFooter>
         </DialogContent>

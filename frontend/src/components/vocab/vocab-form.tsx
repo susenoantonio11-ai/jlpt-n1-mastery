@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/lib/api";
 import { POS_OPTIONS } from "@/lib/collect-schemas";
 import { detailSchema, emitVocabChanged, LEVELS, setLabel, setListSchema, type VocabDetail, type VocabSet } from "@/lib/vocab-schemas";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 type Form = {
   term: string;
@@ -60,6 +61,7 @@ export function VocabFormDialog({
   onClose: () => void;
   onSaved: (d: VocabDetail) => void;
 }) {
+  const { t: tx } = useI18n();
   const [f, setF] = useState<Form>(EMPTY);
   const [sets, setSets] = useState<VocabSet[]>([]);
   const [saving, setSaving] = useState(false);
@@ -86,7 +88,7 @@ export function VocabFormDialog({
 
   async function save() {
     if (!f.term.trim()) {
-      toast.error("Kosakata (kanji/kana) wajib diisi.");
+      toast.error(tx("kt.kosakata_kanji_kana_wajib_diisi"));
       return;
     }
     setSaving(true);
@@ -121,12 +123,12 @@ export function VocabFormDialog({
           },
         });
       }
-      toast.success(editing ? "Perubahan disimpan" : "Kosakata ditambahkan ke My Vocabulary");
+      toast.success(editing ? tx("kt.perubahan_disimpan") : tx("kt.kosakata_ditambahkan_ke_my_vocabulary"));
       emitVocabChanged();
       onSaved(out);
     } catch (e) {
-      if (e instanceof ApiError && e.code === "duplicate") toast.error("Kosakata ini sudah ada di koleksi kamu.");
-      else toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      if (e instanceof ApiError && e.code === "duplicate") toast.error(tx("kt.kosakata_ini_sudah_ada_di"));
+      else toast.error(e instanceof Error ? e.message : tx("kt.gagal_menyimpan"));
     } finally {
       setSaving(false);
     }
@@ -136,30 +138,30 @@ export function VocabFormDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="vocab-form">
         <DialogHeader>
-          <DialogTitle>{editing ? `Edit ${editing.term}` : "Tambah kosakata"}</DialogTitle>
+          <DialogTitle>{editing ? tx("kt.edit_term", { term: editing.term }) : tx("kt.tambah_kosakata")}</DialogTitle>
           <DialogDescription>
             {fromDb
-              ? "Kata ini ada di database JLPT. Arti Inggris dan contoh dari kamus tetap, yang kamu isi di sini menjadi versi pribadimu."
-              : "Kosongkan bacaan untuk diisi otomatis dari analisis morfologi. Level yang kamu pilih ditandai sebagai pilihan sendiri."}
+              ? tx("kt.kata_ini_ada_di_database")
+              : tx("kt.kosongkan_bacaan_untuk_diisi_otomatis")}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
-            <Label htmlFor="vf-term">Kanji / kosakata *</Label>
+            <Label htmlFor="vf-term">{tx("kt.kanji_kosakata")}</Label>
             <Input id="vf-term" lang="ja" value={f.term} onChange={set("term")} disabled={!!editing} placeholder="躊躇" />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="vf-reading">Hiragana</Label>
+            <Label htmlFor="vf-reading">{tx("kt.hiragana")}</Label>
             <Input id="vf-reading" lang="ja" value={f.reading} onChange={set("reading")} placeholder="ちゅうちょ" />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="vf-romaji">Romaji (opsional)</Label>
+            <Label htmlFor="vf-romaji">{tx("kt.romaji_opsional")}</Label>
             <Input id="vf-romaji" value={f.romaji} onChange={set("romaji")} placeholder="chuucho" />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="vf-cat">Kategori</Label>
+            <Label htmlFor="vf-cat">{tx("kt.kategori")}</Label>
             <NativeSelect id="vf-cat" value={f.category} onChange={set("category")} className="w-full">
-              <option value="">Pilih kategori</option>
+              <option value="">{tx("kt.pilih_kategori")}</option>
               {POS_OPTIONS.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
@@ -168,17 +170,17 @@ export function VocabFormDialog({
             </NativeSelect>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="vf-mid">Arti Indonesia</Label>
-            <Input id="vf-mid" value={f.meaning_id} onChange={set("meaning_id")} placeholder="keraguan, ragu-ragu" />
+            <Label htmlFor="vf-mid">{tx("kt.arti_indonesia")}</Label>
+            <Input id="vf-mid" value={f.meaning_id} onChange={set("meaning_id")} placeholder={tx("kt.keraguan_ragu_ragu")} />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="vf-men">Meaning (English)</Label>
+            <Label htmlFor="vf-men">{tx("kt.meaning_english")}</Label>
             <Input id="vf-men" value={f.meaning_en} onChange={set("meaning_en")} disabled={fromDb} placeholder="hesitation" />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="vf-level">Level JLPT</Label>
+            <Label htmlFor="vf-level">{tx("kt.level_jlpt")}</Label>
             <NativeSelect id="vf-level" value={f.jlpt_level} onChange={(e) => setF((p) => ({ ...p, jlpt_level: e.target.value, set_id: "" }))} className="w-full">
-              <option value="">Tanpa level</option>
+              <option value="">{tx("kt.tanpa_level")}</option>
               {LEVELS.map((n) => (
                 <option key={n} value={n}>
                   N{n}
@@ -187,9 +189,9 @@ export function VocabFormDialog({
             </NativeSelect>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="vf-set">Set pribadi</Label>
+            <Label htmlFor="vf-set">{tx("kt.set_pribadi")}</Label>
             <NativeSelect id="vf-set" value={f.set_id} onChange={set("set_id")} className="w-full" disabled={!f.jlpt_level}>
-              <option value="">Otomatis (set yang masih kosong)</option>
+              <option value="">{tx("kt.otomatis_set_yang_masih_kosong")}</option>
               {sets.map((s) => (
                 <option key={s.id} value={s.id}>
                   {setLabel(s)} ({s.word_count}/100)
@@ -199,18 +201,18 @@ export function VocabFormDialog({
           </div>
         </div>
         <fieldset className="space-y-2 rounded-lg border p-3">
-          <legend className="px-1 text-sm font-medium">Contoh kalimat pribadi (opsional)</legend>
-          <Textarea lang="ja" rows={2} value={f.ex_ja} onChange={set("ex_ja")} placeholder="彼は返事をするのを躊躇した。" aria-label="Contoh kalimat Jepang" />
-          <Input lang="ja" value={f.ex_reading} onChange={set("ex_reading")} placeholder="Hiragana kalimat (kosongkan untuk otomatis)" aria-label="Hiragana contoh" />
-          <Input value={f.ex_id} onChange={set("ex_id")} placeholder="Terjemahan Indonesia" aria-label="Terjemahan Indonesia contoh" />
-          <Input value={f.ex_en} onChange={set("ex_en")} placeholder="English translation" aria-label="Terjemahan Inggris contoh" />
+          <legend className="px-1 text-sm font-medium">{tx("kt.contoh_kalimat_pribadi_opsional")}</legend>
+          <Textarea lang="ja" rows={2} value={f.ex_ja} onChange={set("ex_ja")} placeholder="彼は返事をするのを躊躇した。" aria-label={tx("kt.contoh_kalimat_jepang")} />
+          <Input lang="ja" value={f.ex_reading} onChange={set("ex_reading")} placeholder={tx("kt.hiragana_kalimat_kosongkan_untuk_otomati")} aria-label={tx("kt.hiragana_contoh")} />
+          <Input value={f.ex_id} onChange={set("ex_id")} placeholder={tx("kt.terjemahan_indonesia")} aria-label={tx("kt.terjemahan_indonesia_contoh")} />
+          <Input value={f.ex_en} onChange={set("ex_en")} placeholder={tx("kt.english_translation")} aria-label={tx("kt.terjemahan_inggris_contoh")} />
         </fieldset>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Batal
+            {tx("kt.batal")}
           </Button>
           <Button onClick={save} disabled={saving} data-testid="save-word">
-            {saving ? "Menyimpan…" : "Simpan"}
+            {saving ? tx("kt.menyimpan") : tx("kt.simpan")}
           </Button>
         </DialogFooter>
       </DialogContent>

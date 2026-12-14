@@ -20,10 +20,12 @@ import { CollectZone } from "@/components/collect/collect-provider";
 import { CollectionPanel, RecentCollected } from "@/components/collect/collection-panel";
 import { COLLECT_SAVED_EVENT, POS_OPTIONS, STATUS_LABEL } from "@/lib/collect-schemas";
 import { OriginTag, QuestionLinks } from "./library-bits";
+import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
 
 const PAGE = 60;
 
 export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) {
+  const { t: tx } = useI18n();
   const [items, setItems] = useState<VocabEntry[] | null>(null);
   const [total, setTotal] = useState(0);
   const [q, setQ] = useState("");
@@ -65,7 +67,7 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
           setTotal(r.total);
           setError(null);
         })
-        .catch((e) => setError(e instanceof Error ? e.message : "Gagal memuat"));
+        .catch((e) => setError(e instanceof Error ? e.message : tNow("kd.gagal_memuat")));
     }, 250);
     return () => clearTimeout(t);
   }, [q, saved, page, status, pos, jlpt, sort, reload]);
@@ -74,7 +76,7 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
     try {
       setOpen(await api(`/library/vocabulary/detail?word=${encodeURIComponent(word)}`, vocabDetailSchema));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal memuat");
+      toast.error(e instanceof Error ? e.message : tNow("kd.gagal_memuat"));
     }
   }
 
@@ -94,9 +96,9 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
       const mark = (x: VocabEntry) => (x.word === v.word ? { ...x, card_id: c.id } : x);
       setItems((xs) => xs?.map(mark) ?? xs);
       setOpen((o) => (o ? { ...o, ...mark(o) } : o));
-      toast.success(`${v.word} disimpan ke kartu hafalan`);
+      toast.success(tx("kd.word_disimpan_ke_kartu_hafalan", { word: v.word }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      toast.error(e instanceof Error ? e.message : tx("kd.gagal_menyimpan"));
     }
   }
 
@@ -104,12 +106,12 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
     <>
       {!embedded && (
       <PageHeader
-        title="Kosakata Library"
-        description="Semua kosakata yang muncul di pembahasan soal dan transkrip audio kamu, lengkap dengan soal tempat kata itu muncul."
+        title={tx("kd.kosakata_library")}
+        description={tx("kd.semua_kosakata_yang_muncul_di")}
         actions={
           <Button variant="outline" asChild>
             <Link href="/cards">
-              <Languages /> Kartu hafalan
+              <Languages /> {tx("kd.kartu_hafalan")}
             </Link>
           </Button>
         }
@@ -125,9 +127,9 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
               setQ(e.target.value);
               setPage(0);
             }}
-            placeholder="Cari kata, bacaan, atau arti"
+            placeholder={tx("kd.cari_kata_bacaan_atau_arti")}
             className="pl-9"
-            aria-label="Cari kosakata"
+            aria-label={tx("kd.cari_kosakata")}
           />
         </div>
         <NativeSelect
@@ -137,42 +139,41 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
             setPage(0);
           }}
           className="sm:w-52"
-          aria-label="Status kartu"
+          aria-label={tx("kd.status_kartu")}
         >
-          <option value="">Semua kosakata</option>
-          <option value="false">Belum jadi kartu</option>
-          <option value="true">Sudah jadi kartu</option>
+          <option value="">{tx("kd.semua_kosakata")}</option>
+          <option value="false">{tx("kd.belum_jadi_kartu")}</option>
+          <option value="true">{tx("kd.sudah_jadi_kartu")}</option>
         </NativeSelect>
       </div>
       <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <NativeSelect value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} aria-label="Status belajar" data-testid="vocab-status-filter">
-          <option value="">Semua status</option>
+        <NativeSelect value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} aria-label={tx("kd.status_belajar")} data-testid="vocab-status-filter">
+          <option value="">{tx("kd.semua_status")}</option>
           {Object.entries(STATUS_LABEL).map(([v, l]) => (
             <option key={v} value={v}>{l}</option>
           ))}
         </NativeSelect>
-        <NativeSelect value={pos} onChange={(e) => { setPos(e.target.value); setPage(0); }} aria-label="Kelas kata">
-          <option value="">Semua kelas kata</option>
-          <option value="verb">Semua verba</option>
-          <option value="adjective">Semua adjektiva</option>
+        <NativeSelect value={pos} onChange={(e) => { setPos(e.target.value); setPage(0); }} aria-label={tx("kd.kelas_kata")}>
+          <option value="">{tx("kd.semua_kelas_kata")}</option>
+          <option value="verb">{tx("kd.semua_verba")}</option>
+          <option value="adjective">{tx("kd.semua_adjektiva")}</option>
           {POS_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
         </NativeSelect>
-        <NativeSelect value={jlpt} onChange={(e) => { setJlpt(e.target.value); setPage(0); }} aria-label="Level JLPT">
-          <option value="">Semua level</option>
+        <NativeSelect value={jlpt} onChange={(e) => { setJlpt(e.target.value); setPage(0); }} aria-label={tx("kd.level_jlpt")}>
+          <option value="">{tx("kd.semua_level")}</option>
           {[1, 2, 3, 4, 5].map((n) => (
-            <option key={n} value={n}>N{n} (perkiraan)</option>
+            <option key={n} value={n}>N{n} {tx("kd.perkiraan")}</option>
           ))}
         </NativeSelect>
-        <NativeSelect value={sort} onChange={(e) => { setSort(e.target.value); setPage(0); }} aria-label="Urutan">
-          <option value="frequent">Paling sering muncul</option>
-          <option value="recent">Baru dikoleksi</option>
+        <NativeSelect value={sort} onChange={(e) => { setSort(e.target.value); setPage(0); }} aria-label={tx("kd.urutan")}>
+          <option value="frequent">{tx("kd.paling_sering_muncul")}</option>
+          <option value="recent">{tx("kd.baru_dikoleksi")}</option>
         </NativeSelect>
       </div>
       <p className="text-muted-foreground mb-3 text-xs">
-        Isi dari AI (pembahasan soal atau transkrip) ditandai &quot;Dari AI, perlu dicek&quot;. Kartu yang sudah kamu cek di menu
-        kartu hafalan ditandai &quot;Dicek user&quot;.
+        {tx("kd.isi_dari_ai_pembahasan_soal")}
       </p>
       {error && <p className="text-destructive mb-3 text-sm">{error}</p>}
       {items === null ? (
@@ -183,9 +184,9 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
             <EmptyMedia variant="icon">
               <Languages />
             </EmptyMedia>
-            <EmptyTitle>Belum ada kosakata</EmptyTitle>
+            <EmptyTitle>{tx("kd.belum_ada_kosakata")}</EmptyTitle>
             <EmptyDescription>
-              Kosakata terkumpul otomatis setelah kamu membuat pembahasan AI di soal atau transkrip AI di audio.
+              {tx("kd.kosakata_terkumpul_otomatis_setelah_kamu")}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -205,7 +206,7 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
                       </span>
                     )}
                   </span>
-                  <span className="block truncate text-sm">{v.meaning_id || "Arti belum ada"}</span>
+                  <span className="block truncate text-sm">{v.meaning_id || tx("kd.arti_belum_ada")}</span>
                 </button>
                 {v.status && (
                   <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
@@ -214,15 +215,15 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
                 )}
                 <span className="text-muted-foreground hidden shrink-0 text-xs sm:block">
                   {v.jlpt ? `N${v.jlpt} · ` : ""}
-                  {v.question_count} soal
-                  {v.audio_count ? ` · ${v.audio_count} audio` : ""}
+                  {v.question_count} {tx("kd.soal")}
+                  {v.audio_count ? tx("kd.audio_count_audio", { audio_count: v.audio_count }) : ""}
                 </span>
                 <OriginTag origin={v.origin} />
                 <Button
                   size="icon-sm"
                   variant="ghost"
                   disabled={!!v.card_id}
-                  aria-label={v.card_id ? `${v.word} sudah jadi kartu` : `Simpan ${v.word} ke kartu`}
+                  aria-label={v.card_id ? tx("kd.word_sudah_jadi_kartu", { word: v.word }) : tx("kd.simpan_word_ke_kartu", { word: v.word })}
                   onClick={() => void save(v)}
                 >
                   {v.card_id ? <BookmarkCheck className="text-primary" /> : <BookmarkPlus />}
@@ -234,10 +235,10 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
             <span className="text-muted-foreground">{total} kosakata</span>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-                Sebelumnya
+                {tx("kd.sebelumnya")}
               </Button>
               <Button size="sm" variant="outline" disabled={(page + 1) * PAGE >= total} onClick={() => setPage((p) => p + 1)}>
-                Berikutnya
+                {tx("kd.berikutnya")}
               </Button>
             </div>
           </div>
@@ -252,16 +253,16 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
                 <DialogTitle lang="ja" className="text-2xl">
                   {open.word} <span className="text-muted-foreground text-base">{open.reading}</span>
                 </DialogTitle>
-                <DialogDescription>{open.meaning_id || "Arti belum ada"}</DialogDescription>
+                <DialogDescription>{open.meaning_id || tx("kd.arti_belum_ada")}</DialogDescription>
               </DialogHeader>
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <OriginTag origin={open.origin} />
                   {open.card_id ? (
-                    <Badge variant="secondary">Sudah jadi kartu</Badge>
+                    <Badge variant="secondary">{tx("kd.sudah_jadi_kartu")}</Badge>
                   ) : (
                     <Button size="sm" onClick={() => void save(open)}>
-                      <BookmarkPlus /> Simpan ke kartu
+                      <BookmarkPlus /> {tx("kd.simpan_ke_kartu")}
                     </Button>
                   )}
                 </div>
@@ -270,7 +271,7 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
                     {open.pos_label}
                     {open.pos_label && open.meanings_en.length > 0 && " · "}
                     {open.meanings_en.slice(0, 3).join(" / ")}
-                    {open.jlpt ? ` · JLPT N${open.jlpt} (perkiraan)` : ""}
+                    {open.jlpt ? tx("kd.jlpt_n_jlpt_perkiraan", { jlpt: open.jlpt }) : ""}
                   </p>
                 )}
                 {open.note_id && <p className="text-sm">{open.note_id}</p>}
@@ -280,12 +281,12 @@ export function VocabularyLibrary({ embedded = false }: { embedded?: boolean }) 
                   </CollectZone>
                 )}
                 <div className="space-y-1">
-                  <p className="text-sm font-medium">Muncul di soal ({open.question_count})</p>
+                  <p className="text-sm font-medium">{tx("kd.muncul_di_soal")}{open.question_count})</p>
                   <QuestionLinks items={open.questions} />
                 </div>
                 {open.audios.length > 0 && (
                   <div className="space-y-1">
-                    <p className="text-sm font-medium">Muncul di audio</p>
+                    <p className="text-sm font-medium">{tx("kd.muncul_di_audio")}</p>
                     <ul className="space-y-1 text-sm">
                       {open.audios.map((a) => (
                         <li key={a.id} className="flex items-center gap-2">

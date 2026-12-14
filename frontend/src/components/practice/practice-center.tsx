@@ -1,5 +1,6 @@
 "use client";
 
+import { localizeTitle } from "@/lib/i18n/server-text";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -657,7 +658,7 @@ function HistoryRow({ s, t, locale }: { s: SessionBrief; t: Tf; locale: string }
       >
         <Icon className="size-4 shrink-0 text-[var(--pc-muted)]" aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-[var(--pc-title)]">{s.title}</span>
+          <span className="block truncate text-sm font-semibold text-[var(--pc-title)]">{localizeTitle(s.title)}</span>
           <span className="block truncate text-xs text-[var(--pc-muted)]">
             {modeLabel} · {date} · {t("practice.historyQuestions", { a: s.answered, b: s.total_questions })}
           </span>

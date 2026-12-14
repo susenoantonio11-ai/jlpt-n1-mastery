@@ -32,7 +32,6 @@ import { api } from "@/lib/api";
 import { CATEGORY_LABEL } from "@/lib/labels";
 import {
   ANSWER_ORIGIN_LABEL,
-  DIFFICULTY_LABEL,
   facetsSchema,
   questionListSchema,
   VERIFICATION_LABEL,
@@ -43,6 +42,8 @@ import { CATEGORIES } from "@/lib/schemas";
 import { SECTION_INFO, type Section } from "@/lib/question-schemas";
 import { UNFILED } from "./folder-browser";
 import { AnswerOriginBadge, CategoryBadge, DifficultyDots, VerificationBadge } from "./badges";
+import { useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
+import { useEnumLabels } from "@/lib/i18n/enum-labels";
 
 const PAGE_SIZE = 20;
 const FILTER_KEYS = ["category", "grammar_id", "difficulty", "source_document_id", "folder_id", "tag", "bookmarked", "verification", "answer_origin", "ownership", "unanswered"] as const;
@@ -57,6 +58,8 @@ const SORTS: Record<string, string> = {
 };
 
 export function QuestionList() {
+  const { t: tx, locale } = useI18n();
+  const L = useEnumLabels();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -106,7 +109,7 @@ export function QuestionList() {
     try {
       setData(await api(`/questions?${query}`, questionListSchema));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal memuat soal");
+      setError(e instanceof Error ? e.message : "");
     } finally {
       setLoading(false);
     }
@@ -135,7 +138,7 @@ export function QuestionList() {
     try {
       await api(`/questions/${item.id}/bookmark`, null, { method: on ? "PUT" : "DELETE" });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan bookmark");
+      toast.error(e instanceof Error ? e.message : tx("ql.gagal_menyimpan_bookmark"));
       setData((d) => d && { ...d, items: d.items.map((x) => (x.id === item.id ? { ...x, is_bookmarked: !on } : x)) });
     }
   }
@@ -147,25 +150,25 @@ export function QuestionList() {
       <ScopeHeader folder={folderScope} section={section} nc={ncScope} facets={facets} />
       <PageHeader
         title={
-          section ? `${SECTION_INFO[section].ja} (${SECTION_INFO[section].name})` : ncScope ? "Perlu diklasifikasikan" : folderScope ? "Semua soal di folder" : "Semua soal"
+          section ? `${SECTION_INFO[section].ja} (${SECTION_INFO[section].name})` : ncScope ? tx("ql.perlu_diklasifikasikan") : folderScope ? tx("ql.semua_soal_di_folder") : tx("ql.semua_soal")
         }
         description={
           section
-            ? SECTION_INFO[section].sub
+            ? tx(`common.sectionSub.${section}` as I18nKey)
             : ncScope
-              ? "Kategori soal ini dari AI dengan keyakinan rendah. Buka soalnya, periksa kategori, lalu simpan."
-              : "Semua soal kamu dan soal contoh sistem. Cari, saring, bookmark, lalu latihan."
+              ? tx("ql.kategori_soal_ini_dari_ai")
+              : tx("ql.semua_soal_kamu_dan_soal")
         }
         actions={
           <>
             <Button variant="outline" asChild>
               <Link href="/import">
-                <FileUp /> Import dokumen
+                <FileUp /> {tx("ql.import_dokumen")}
               </Link>
             </Button>
             <Button asChild>
               <Link href="/questions/new">
-                <Plus /> Soal baru
+                <Plus /> {tx("ql.soal_baru")}
               </Link>
             </Button>
           </>
@@ -178,38 +181,38 @@ export function QuestionList() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari teks Jepang, terjemahan, pola grammar, atau ID soal (Q-000123)"
+            placeholder={tx("ql.cari_teks_jepang_terjemahan_pola")}
             className="pl-9"
-            aria-label="Cari soal"
+            aria-label={tx("ql.cari_soal")}
             maxLength={100}
           />
         </div>
         <div className="flex gap-2">
-          <NativeSelect value={sort} onChange={(e) => setParams({ sort: e.target.value === "newest" ? null : e.target.value })} aria-label="Urutkan" className="sm:w-44">
-            {Object.entries(SORTS).map(([v, l]) => (
+          <NativeSelect value={sort} onChange={(e) => setParams({ sort: e.target.value === "newest" ? null : e.target.value })} aria-label={tx("ql.urutkan")} className="sm:w-44">
+            {Object.keys(SORTS).map((v) => (
               <option key={v} value={v}>
-                {l}
+                {tx(`ql.sort.${v}` as I18nKey)}
               </option>
             ))}
           </NativeSelect>
           <Button variant={showFilters || activeFilters.length ? "secondary" : "outline"} onClick={() => setShowFilters((s) => !s)}>
-            <Filter /> Filter{activeFilters.length ? ` (${activeFilters.length})` : ""}
+            <Filter /> {tx("ql.filter")}{activeFilters.length ? ` (${activeFilters.length})` : ""}
           </Button>
         </div>
       </div>
 
       <div className={`mb-4 flex flex-wrap gap-1.5 ${section && section !== "mojigoi" ? "hidden" : ""}`}>
         <Button size="sm" variant={params.get("category") ? "ghost" : "secondary"} onClick={() => setParams({ category: null })}>
-          Semua
+          {tx("ql.semua")}
         </Button>
         {(section === "mojigoi" ? (["kanji", "vocabulary"] as const) : CATEGORIES).map((c) => (
           <Button key={c} size="sm" variant={params.get("category") === c ? "secondary" : "ghost"} onClick={() => setParams({ category: c })}>
             <span lang="ja">{CATEGORY_LABEL[c].ja}</span>
-            <span className="hidden sm:inline">{CATEGORY_LABEL[c].id}</span>
+            {locale !== "ja" && <span className="hidden sm:inline">{L.category(c)}</span>}
           </Button>
         ))}
         <Button size="sm" variant={params.get("bookmarked") ? "secondary" : "ghost"} onClick={() => setParams({ bookmarked: params.get("bookmarked") ? null : "true" })}>
-          <BookmarkCheck /> Bookmark
+          <BookmarkCheck /> {tx("ql.bookmark")}
         </Button>
       </div>
 
@@ -219,26 +222,26 @@ export function QuestionList() {
         <div className="mb-3 flex flex-wrap items-center gap-1.5 text-sm">
           {activeFilters.map((k) => (
             <Badge key={k} variant="outline" className="gap-1">
-              {filterLabel(k, params.get(k)!, facets)}
-              <button aria-label="Hapus filter" onClick={() => setParams({ [k]: null })}>
+              {filterLabel(k, params.get(k)!, facets, tx, L)}
+              <button aria-label={tx("ql.hapus_filter")} onClick={() => setParams({ [k]: null })}>
                 <X className="size-3" />
               </button>
             </Badge>
           ))}
           <Button size="xs" variant="link" onClick={() => setParams(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])))}>
-            Hapus semua filter
+            {tx("ql.hapus_semua_filter")}
           </Button>
         </div>
       )}
 
-      {error && (
+      {error !== null && (
         <Alert variant="destructive" className="mb-4">
           <AlertCircle />
-          <AlertTitle>Gagal memuat soal</AlertTitle>
+          <AlertTitle>{tx("ql.gagal_memuat_soal")}</AlertTitle>
           <AlertDescription>
             {error}
             <Button size="sm" variant="outline" className="mt-2" onClick={() => void load()}>
-              Coba lagi
+              {tx("ql.coba_lagi")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -258,27 +261,27 @@ export function QuestionList() {
             </EmptyMedia>
             <EmptyTitle>
               {activeFilters.length || params.get("q")
-                ? "Tidak ada soal yang cocok"
+                ? tx("ql.tidak_ada_soal_yang_cocok")
                 : section
-                  ? `Belum ada soal ${SECTION_INFO[section].ja} di sini`
+                  ? tx("ql.belum_ada_soal_ja_di", { ja: SECTION_INFO[section].ja })
                   : params.size
-                    ? "Belum ada soal di sini"
-                    : "Bank soal masih kosong"}
+                    ? tx("ql.belum_ada_soal_di_sini")
+                    : tx("ql.bank_soal_masih_kosong")}
             </EmptyTitle>
             <EmptyDescription>
-              {params.size ? "Coba ubah kata kunci atau hapus beberapa filter." : "Tambahkan soal secara manual atau import dari dokumen PDF, Word, PowerPoint, atau foto."}
+              {params.size ? tx("ql.coba_ubah_kata_kunci_atau") : tx("ql.tambahkan_soal_secara_manual_atau")}
             </EmptyDescription>
           </EmptyHeader>
           {!params.size && (
             <EmptyContent className="flex-row justify-center">
               <Button asChild>
                 <Link href="/questions/new">
-                  <Plus /> Soal baru
+                  <Plus /> {tx("ql.soal_baru")}
                 </Link>
               </Button>
               <Button variant="outline" asChild>
                 <Link href="/import">
-                  <FileUp /> Import dokumen
+                  <FileUp /> {tx("ql.import_dokumen")}
                 </Link>
               </Button>
             </EmptyContent>
@@ -288,7 +291,7 @@ export function QuestionList() {
         data && (
           <>
             <p className="text-muted-foreground mb-2 text-sm" aria-live="polite">
-              {data.total} soal{loading ? " · memuat…" : ""}
+              {data.total} {tx("ql.soal")}{loading ? tx("ql.memuat") : ""}
             </p>
             <ul className={`space-y-2 ${loading ? "opacity-60" : ""}`}>
               {data.items.map((q) => (
@@ -298,13 +301,13 @@ export function QuestionList() {
             {totalPages > 1 && (
               <div className="mt-4 flex items-center justify-center gap-2">
                 <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) }, false)}>
-                  <ChevronLeft /> Sebelumnya
+                  <ChevronLeft /> {tx("ql.sebelumnya")}
                 </Button>
                 <span className="text-muted-foreground text-sm">
                   {page} / {totalPages}
                 </span>
                 <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setParams({ page: String(page + 1) }, false)}>
-                  Berikutnya <ChevronRight />
+                  {tx("ql.berikutnya")} <ChevronRight />
                 </Button>
               </div>
             )}
@@ -316,6 +319,7 @@ export function QuestionList() {
 }
 
 function QuestionRow({ q, onBookmark }: { q: QuestionListItem; onBookmark: () => void }) {
+  const { t: tx } = useI18n();
   const acc = q.attempts ? Math.round((q.correct * 100) / q.attempts) : null;
   return (
     <li>
@@ -326,10 +330,10 @@ function QuestionRow({ q, onBookmark }: { q: QuestionListItem; onBookmark: () =>
               <span className="text-muted-foreground font-mono">{q.code}</span>
               <CategoryBadge category={q.category} />
               <DifficultyDots value={q.difficulty} />
-              {!q.is_own && <Badge variant="outline">Contoh sistem</Badge>}
+              {!q.is_own && <Badge variant="outline">{tx("ql.contoh_sistem")}</Badge>}
               {q.verification_status !== "verified" && <VerificationBadge status={q.verification_status} />}
               {(q.answer_origin === "ai_suggested" || q.answer_origin === "unknown") && <AnswerOriginBadge origin={q.answer_origin} />}
-              {q.needs_classification && <Badge variant="outline" className="border-[#d69e2e]/60 text-[#9a6412]">Perlu diklasifikasikan</Badge>}
+              {q.needs_classification && <Badge variant="outline" className="border-[#d69e2e]/60 text-[#9a6412]">{tx("ql.perlu_diklasifikasikan")}</Badge>}
             </div>
             <Link href={`/questions/${q.id}`} className="block rounded-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               <p lang="ja" className="line-clamp-2 text-base">
@@ -351,17 +355,17 @@ function QuestionRow({ q, onBookmark }: { q: QuestionListItem; onBookmark: () =>
               {q.source_document && <span className="text-muted-foreground truncate">📄 {q.source_document.filename}</span>}
               {q.has_note && (
                 <span className="text-muted-foreground inline-flex items-center gap-1">
-                  <NotebookPen className="size-3" /> catatan
+                  <NotebookPen className="size-3" /> {tx("ql.catatan")}
                 </span>
               )}
               {acc !== null && (
                 <span className="text-muted-foreground">
-                  · {q.attempts}x dicoba, akurasi {acc}%
+                  · {q.attempts}{tx("ql.x_dicoba_akurasi")} {acc}%
                 </span>
               )}
             </div>
           </div>
-          <Button variant="ghost" size="icon-sm" onClick={onBookmark} aria-label={q.is_bookmarked ? "Hapus bookmark" : "Bookmark"} aria-pressed={q.is_bookmarked} className="shrink-0">
+          <Button variant="ghost" size="icon-sm" onClick={onBookmark} aria-label={q.is_bookmarked ? tx("ql.hapus_bookmark") : tx("ql.bookmark")} aria-pressed={q.is_bookmarked} className="shrink-0">
             {q.is_bookmarked ? <BookmarkCheck className="text-primary" /> : <Bookmark />}
           </Button>
         </CardContent>
@@ -379,11 +383,13 @@ function FilterPanel({
   params: URLSearchParams | ReturnType<typeof useSearchParams>;
   setParams: (p: Record<string, string | null>) => void;
 }) {
+  const { t: tx } = useI18n();
+  const L = useEnumLabels();
   const sel = (key: string, label: string, options: [string, string][]) => (
     <div className="space-y-1">
       <Label className="text-xs">{label}</Label>
       <NativeSelect value={params.get(key) ?? ""} onChange={(e) => setParams({ [key]: e.target.value || null })}>
-        <option value="">Semua</option>
+        <option value="">{tx("ql.semua")}</option>
         {options.map(([v, l]) => (
           <option key={v} value={v}>
             {l}
@@ -395,58 +401,65 @@ function FilterPanel({
   return (
     <Card className="mb-4 py-4">
       <CardContent className="grid gap-3 px-4 sm:grid-cols-2 lg:grid-cols-4">
-        {sel("grammar_id", "Pola grammar", (facets?.grammar ?? []).map((g) => [g.id, `${g.pattern} (N${g.jlpt_level})`]))}
-        {sel("difficulty", "Kesulitan", [1, 2, 3, 4, 5].map((d) => [String(d), `${d}. ${DIFFICULTY_LABEL[d]}`]))}
-        {sel("folder_id", "Folder", (facets?.folders ?? []).map((f) => [f.id, `${f.name} (${f.question_count})`]))}
-        {sel("source_document_id", "Dokumen sumber", (facets?.documents ?? []).map((d) => [d.id, d.filename]))}
-        {sel("tag", "Tag", (facets?.tags ?? []).map((t) => [t.name, `#${t.name} (${t.question_count})`]))}
-        {sel("verification", "Status verifikasi", Object.entries(VERIFICATION_LABEL))}
-        {sel("answer_origin", "Asal kunci jawaban", Object.entries(ANSWER_ORIGIN_LABEL))}
-        {sel("ownership", "Pemilik", [
-          ["own", "Soal saya"],
-          ["system", "Contoh sistem"],
+        {sel("grammar_id", tx("ql.pola_grammar"), (facets?.grammar ?? []).map((g) => [g.id, `${g.pattern} (N${g.jlpt_level})`]))}
+        {sel("difficulty", tx("ql.kesulitan"), [1, 2, 3, 4, 5].map((d) => [String(d), `${d}. ${L.difficulty(d)}`]))}
+        {sel("folder_id", tx("ql.folder"), (facets?.folders ?? []).map((f) => [f.id, `${f.name} (${f.question_count})`]))}
+        {sel("source_document_id", tx("ql.dokumen_sumber"), (facets?.documents ?? []).map((d) => [d.id, d.filename]))}
+        {sel("tag", tx("ql.tag"), (facets?.tags ?? []).map((t) => [t.name, `#${t.name} (${t.question_count})`]))}
+        {sel("verification", tx("ql.status_verifikasi"), Object.keys(VERIFICATION_LABEL).map((v) => [v, L.verification(v)]))}
+        {sel("answer_origin", tx("ql.asal_kunci_jawaban"), Object.keys(ANSWER_ORIGIN_LABEL).map((v) => [v, L.answerOrigin(v)]))}
+        {sel("ownership", tx("ql.pemilik"), [
+          ["own", tx("ql.soal_saya")],
+          ["system", tx("ql.contoh_sistem")],
         ])}
-        {sel("unanswered", "Riwayat", [["true", "Belum pernah dijawab"]])}
+        {sel("unanswered", tx("ql.riwayat"), [["true", tx("ql.belum_pernah_dijawab")]])}
       </CardContent>
     </Card>
   );
 }
 
-function filterLabel(key: string, value: string, facets: Facets | null): string {
+function filterLabel(
+  key: string,
+  value: string,
+  facets: Facets | null,
+  tx: (k: I18nKey, v?: Record<string, string | number>) => string,
+  L: ReturnType<typeof useEnumLabels>,
+): string {
   switch (key) {
     case "category":
-      return CATEGORY_LABEL[value as keyof typeof CATEGORY_LABEL]?.id ?? value;
+      return value in CATEGORY_LABEL ? L.category(value as keyof typeof CATEGORY_LABEL) : value;
     case "grammar_id":
-      return facets?.grammar.find((g) => g.id === value)?.pattern ?? "Grammar";
+      return facets?.grammar.find((g) => g.id === value)?.pattern ?? tx("ql.grammar");
     case "difficulty":
-      return `Kesulitan ${value}`;
+      return tx("ql.difficultyN", { value });
     case "folder_id":
-      return `📁 ${facets?.folders.find((f) => f.id === value)?.name ?? "Folder"}`;
+      return `📁 ${facets?.folders.find((f) => f.id === value)?.name ?? tx("ql.folder")}`;
     case "source_document_id":
-      return facets?.documents.find((d) => d.id === value)?.filename ?? "Dokumen";
+      return facets?.documents.find((d) => d.id === value)?.filename ?? tx("ql.document");
     case "tag":
       return `#${value}`;
     case "bookmarked":
-      return "Bookmark";
+      return tx("ql.bookmark");
     case "verification":
-      return VERIFICATION_LABEL[value as keyof typeof VERIFICATION_LABEL] ?? value;
+      return value in VERIFICATION_LABEL ? L.verification(value) : value;
     case "answer_origin":
-      return ANSWER_ORIGIN_LABEL[value as keyof typeof ANSWER_ORIGIN_LABEL] ?? value;
+      return value in ANSWER_ORIGIN_LABEL ? L.answerOrigin(value) : value;
     case "ownership":
-      return value === "own" ? "Soal saya" : "Contoh sistem";
+      return value === "own" ? tx("ql.soal_saya") : tx("ql.contoh_sistem");
     case "unanswered":
-      return "Belum dijawab";
+      return tx("ql.unanswered");
     default:
       return value;
   }
 }
 
 function ScopeHeader({ folder, section, nc, facets }: { folder: string | null; section: Section | null; nc: boolean; facets: Facets | null }) {
-  const folderName = folder === UNFILED ? "Belum dikelompokkan" : folder ? (facets?.folders.find((f) => f.id === folder)?.name ?? "Folder") : null;
+  const { t: tx } = useI18n();
+  const folderName = folder === UNFILED ? tx("ql.belum_dikelompokkan") : folder ? (facets?.folders.find((f) => f.id === folder)?.name ?? tx("ql.folder")) : null;
   return (
-    <nav aria-label="Breadcrumb" className="bg-card mb-3 inline-flex max-w-full flex-wrap items-center gap-1 rounded-full border px-3 py-1 text-sm">
+    <nav aria-label={tx("ql.breadcrumb")} className="bg-card mb-3 inline-flex max-w-full flex-wrap items-center gap-1 rounded-full border px-3 py-1 text-sm">
       <Link href="/questions" className="text-primary font-medium hover:underline">
-        Question Bank
+        {tx("ql.question_bank")}
       </Link>
       {folderName && (
         <>
@@ -458,7 +471,7 @@ function ScopeHeader({ folder, section, nc, facets }: { folder: string | null; s
       )}
       <ChevronRight className="text-muted-foreground size-3.5" aria-hidden />
       <span aria-current="page" className="font-medium">
-        {section ? <span lang="ja">{SECTION_INFO[section].ja}</span> : nc ? "Perlu diklasifikasikan" : "Semua soal"}
+        {section ? <span lang="ja">{SECTION_INFO[section].ja}</span> : nc ? tx("ql.perlu_diklasifikasikan") : tx("ql.semua_soal")}
       </span>
     </nav>
   );

@@ -15,6 +15,7 @@ import {
 } from "@/lib/vocab-schemas";
 import { VocabularyLibrary } from "@/components/library/vocabulary-library";
 import { WordTable } from "./vocab-jlpt";
+import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
 
 const PAGE = 50;
 
@@ -29,6 +30,7 @@ export function MyVocabulary({
   onOpen: (w: VocabWord) => void;
   onAdd: (level?: number) => void;
 }) {
+  const { t: tx } = useI18n();
   const [view, setView] = useState<"collection" | "found">(startFound ? "found" : "collection");
   const [q, setQ] = useState(initialQ);
   const [level, setLevel] = useState("");
@@ -80,7 +82,7 @@ export function MyVocabulary({
           setWords(r.items);
           setTotal(r.total);
         })
-        .catch((e) => toast.error(e instanceof Error ? e.message : "Gagal memuat"));
+        .catch((e) => toast.error(e instanceof Error ? e.message : tNow("kt.gagal_memuat")));
     }, 200);
     return () => clearTimeout(t);
   }, [q, level, setId, source, status, category, bookmarked, sort, page, tick]);
@@ -94,40 +96,40 @@ export function MyVocabulary({
     try {
       const res = await fetch("/api/v1/vocab/my/import", { method: "POST", body: fd, credentials: "same-origin" });
       const body = await res.json();
-      if (!res.ok) throw new ApiError(res.status, body?.error?.code ?? "error", body?.error?.message ?? "Gagal impor");
+      if (!res.ok) throw new ApiError(res.status, body?.error?.code ?? "error", body?.error?.message ?? tx("kt.gagal_impor"));
       const r = importSchema.parse(body);
-      toast.success(`Impor selesai: ${r.created} ditambahkan, ${r.duplicates} duplikat dilewati${r.errors.length ? `, ${r.errors.length} baris bermasalah` : ""}.`);
+      toast.success(tNow("kt.importDone", { created: r.created, duplicates: r.duplicates, errors: r.errors.length ? tNow("kt.importErrors", { n: r.errors.length }) : "" }));
       r.errors.slice(0, 3).forEach((m) => toast.message(m));
       emitVocabChanged();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal impor CSV");
+      toast.error(e instanceof Error ? e.message : tx("kt.gagal_impor_csv"));
     }
   }
 
   async function newSet() {
     if (!level || level === "0") {
-      toast.message("Pilih level dulu, lalu buat set baru.");
+      toast.message(tx("kt.pilih_level_dulu_lalu_buat"));
       return;
     }
-    const title = window.prompt("Nama set (opsional)") ?? "";
+    const title = window.prompt(tx("kt.nama_set_opsional")) ?? "";
     try {
       const s = await api("/vocab/sets", setSchema, { method: "POST", body: { level: Number(level), title: title || null } });
-      toast.success(`${setLabel(s)} dibuat`);
+      toast.success(tx("kt.setlabel_dibuat", { setLabel: setLabel(s) }));
       reload();
       setSetId(s.id);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal membuat set");
+      toast.error(e instanceof Error ? e.message : tx("kt.gagal_membuat_set"));
     }
   }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="bg-muted inline-flex rounded-lg p-1" role="tablist" aria-label="Tampilan koleksi">
+        <div className="bg-muted inline-flex rounded-lg p-1" role="tablist" aria-label={tx("kt.tampilan_koleksi")}>
           {(
             [
-              ["collection", "Koleksi saya"],
-              ["found", "Ditemukan di soal & audio"],
+              ["collection", tx("kt.koleksi_saya")],
+              ["found", tx("kt.ditemukan_di_soal_audio")],
             ] as const
           ).map(([k, label]) => (
             <button
@@ -145,10 +147,10 @@ export function MyVocabulary({
         {view === "collection" && (
           <div className="ml-auto flex flex-wrap gap-2">
             <Button onClick={() => onAdd(level && level !== "0" ? Number(level) : undefined)} data-testid="add-word">
-              <Plus className="size-4" /> Tambah kosakata
+              <Plus className="size-4" /> {tx("kt.tambah_kosakata")}
             </Button>
             <Button variant="outline" onClick={() => fileRef.current?.click()} data-testid="import-csv">
-              <Upload className="size-4" /> Import CSV
+              <Upload className="size-4" /> {tx("kt.import_csv")}
             </Button>
             <input
               ref={fileRef}
@@ -164,7 +166,7 @@ export function MyVocabulary({
             />
             <Button variant="outline" asChild>
               <a href="/api/v1/vocab/my/export.csv" download data-testid="export-csv">
-                <Download className="size-4" /> Export CSV
+                <Download className="size-4" /> {tx("kt.export_csv")}
               </a>
             </Button>
           </div>
@@ -176,51 +178,51 @@ export function MyVocabulary({
       ) : (
         <>
           <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-7">
-            <Input className="sm:col-span-3 lg:col-span-2" placeholder="Cari kanji, hiragana, romaji, arti…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari koleksi" data-testid="my-search" />
-            <NativeSelect value={level} onChange={(e) => setLevel(e.target.value)} aria-label="Filter level" className="w-full">
-              <option value="">Semua level</option>
+            <Input className="sm:col-span-3 lg:col-span-2" placeholder={tx("kt.cari_kanji_hiragana_romaji_arti")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tx("kt.cari_koleksi")} data-testid="my-search" />
+            <NativeSelect value={level} onChange={(e) => setLevel(e.target.value)} aria-label={tx("kt.filter_level")} className="w-full">
+              <option value="">{tx("kt.semua_level")}</option>
               {LEVELS.map((n) => (
                 <option key={n} value={n}>
                   N{n}
                 </option>
               ))}
-              <option value="0">Tanpa level</option>
+              <option value="0">{tx("kt.tanpa_level")}</option>
             </NativeSelect>
-            <NativeSelect value={source} onChange={(e) => setSource(e.target.value)} aria-label="Filter sumber" className="w-full" data-testid="filter-source">
-              <option value="">Manual + Otomatis</option>
-              <option value="manual">Manual</option>
-              <option value="automatic">Otomatis</option>
+            <NativeSelect value={source} onChange={(e) => setSource(e.target.value)} aria-label={tx("kt.filter_sumber")} className="w-full" data-testid="filter-source">
+              <option value="">{tx("kt.manual_otomatis")}</option>
+              <option value="manual">{tx("kt.manual")}</option>
+              <option value="automatic">{tx("kt.otomatis")}</option>
             </NativeSelect>
-            <NativeSelect value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter status" className="w-full">
-              <option value="">Semua status</option>
-              <option value="new">Baru</option>
-              <option value="learning">Sedang dipelajari</option>
-              <option value="familiar">Sudah familiar</option>
-              <option value="mastered">Dikuasai</option>
+            <NativeSelect value={status} onChange={(e) => setStatus(e.target.value)} aria-label={tx("kt.filter_status")} className="w-full">
+              <option value="">{tx("kt.semua_status")}</option>
+              <option value="new">{tx("kt.baru")}</option>
+              <option value="learning">{tx("kt.sedang_dipelajari")}</option>
+              <option value="familiar">{tx("kt.sudah_familiar")}</option>
+              <option value="mastered">{tx("kt.dikuasai")}</option>
             </NativeSelect>
-            <NativeSelect value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filter kategori" className="w-full">
-              <option value="">Semua kategori</option>
+            <NativeSelect value={category} onChange={(e) => setCategory(e.target.value)} aria-label={tx("kt.filter_kategori")} className="w-full">
+              <option value="">{tx("kt.semua_kategori")}</option>
               {POS_OPTIONS.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
                 </option>
               ))}
             </NativeSelect>
-            <NativeSelect value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Urutkan" className="w-full">
-              <option value="recent">Terbaru</option>
-              <option value="term">Bacaan (あ-ん)</option>
-              <option value="level">Level</option>
+            <NativeSelect value={sort} onChange={(e) => setSort(e.target.value)} aria-label={tx("kt.urutkan")} className="w-full">
+              <option value="recent">{tx("kt.terbaru")}</option>
+              <option value="term">{tx("kt.bacaan")}</option>
+              <option value="level">{tx("kt.level")}</option>
             </NativeSelect>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={bookmarked} onChange={(e) => setBookmarked(e.target.checked)} /> Hanya bookmark
+              <input type="checkbox" checked={bookmarked} onChange={(e) => setBookmarked(e.target.checked)} /> {tx("kt.hanya_bookmark")}
             </label>
             {level && level !== "0" && (
               <>
-                <span className="text-muted-foreground ml-2">Set pribadi N{level}:</span>
+                <span className="text-muted-foreground ml-2">{tx("kt.set_pribadi_n")}{level}:</span>
                 <button type="button" onClick={() => setSetId("")} className={cn("rounded-full border px-2.5 py-0.5", !setId && "border-blue-500 bg-blue-50 dark:bg-blue-950")}>
-                  Semua
+                  {tx("kt.semua")}
                 </button>
                 {sets.map((s) => (
                   <button
@@ -234,18 +236,18 @@ export function MyVocabulary({
                   </button>
                 ))}
                 <Button size="sm" variant="ghost" onClick={newSet}>
-                  <FolderPlus className="size-4" /> Set baru
+                  <FolderPlus className="size-4" /> {tx("kt.set_baru")}
                 </Button>
               </>
             )}
           </div>
           <section className="bg-card rounded-2xl border p-4 shadow-xs">
             <p className="text-muted-foreground mb-2 text-sm" data-testid="my-total">
-              {total} kosakata di koleksi
+              {total} {tx("kt.kosakata_di_koleksi")}
             </p>
             {words && words.length === 0 && total === 0 && !q ? (
               <p className="text-muted-foreground py-8 text-center text-sm">
-                Koleksi masih kosong. Simpan kata dari tab JLPT Vocabulary, sorot kata di Bank Soal lalu pilih Simpan ke Kosakata, atau tambah manual.
+                {tx("kt.koleksi_masih_kosong_simpan_kata")}
               </p>
             ) : (
               <WordTable words={words} onOpen={onOpen} onChanged={reload} showLevel />
@@ -253,13 +255,13 @@ export function MyVocabulary({
             {total > PAGE && (
               <div className="mt-3 flex items-center justify-end gap-2 text-sm">
                 <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-                  Sebelumnya
+                  {tx("kt.sebelumnya")}
                 </Button>
                 <span>
                   {page + 1} / {Math.ceil(total / PAGE)}
                 </span>
                 <Button size="sm" variant="outline" disabled={(page + 1) * PAGE >= total} onClick={() => setPage((p) => p + 1)}>
-                  Berikutnya
+                  {tx("kt.berikutnya")}
                 </Button>
               </div>
             )}

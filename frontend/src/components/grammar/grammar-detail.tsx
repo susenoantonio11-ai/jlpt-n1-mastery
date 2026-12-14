@@ -37,11 +37,14 @@ import {
 } from "@/lib/grammar-schemas";
 import { speakJa } from "@/lib/speech";
 import { cn } from "@/lib/utils";
+import { localizedMap } from "@/lib/i18n/runtime";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
-const REL_LABEL: Record<string, string> = { similar: "Mirip", confusable: "Sering tertukar", contrast: "Kebalikan", variant: "Varian" };
+const REL_LABEL: Record<string, string> = localizedMap("enum.rel", ["similar", "confusable", "contrast", "variant"]);
 
 export function LevelBadge({ level, className }: { level: number; className?: string }) {
-  return <span className={cn("rounded-md px-2 py-0.5 text-xs font-bold", LEVEL_TONE[level]?.badge, className)}>JLPT N{level}</span>;
+  const { t: tx } = useI18n();
+  return <span className={cn("rounded-md px-2 py-0.5 text-xs font-bold", LEVEL_TONE[level]?.badge, className)}>{tx("gr.jlpt_n")}{level}</span>;
 }
 
 export function OriginBadge({ origin }: { origin?: string }) {
@@ -61,13 +64,14 @@ export function OriginBadge({ origin }: { origin?: string }) {
 }
 
 export function LevelInfo({ g }: { g: Pick<GrammarDetail, "level_source" | "level_confidence" | "level_needs_review"> }) {
+  const { t: tx } = useI18n();
   return (
     <span className="text-muted-foreground inline-flex flex-wrap items-center gap-1 text-xs">
-      Level: {LEVEL_SOURCE_LABEL[g.level_source]}
-      {g.level_confidence != null && g.level_source === "ai" && ` (keyakinan ${Math.round(g.level_confidence * 100)}%)`}
+      {tx("gr.level")} {LEVEL_SOURCE_LABEL[g.level_source]}
+      {g.level_confidence != null && g.level_source === "ai" && tx("gr.keyakinan_pct", { pct: Math.round(g.level_confidence * 100) })}
       {g.level_needs_review && (
         <Badge variant="outline" className="border-amber-400 text-amber-700" data-testid="needs-review">
-          <AlertTriangle className="size-3" /> Needs Review
+          <AlertTriangle className="size-3" /> {tx("gr.needs_review")}
         </Badge>
       )}
     </span>
@@ -75,6 +79,7 @@ export function LevelInfo({ g }: { g: Pick<GrammarDetail, "level_source" | "leve
 }
 
 function ExampleBox({ ex, n }: { ex: GrammarExample; n: number }) {
+  const { t: tx } = useI18n();
   return (
     <div className="space-y-1 rounded-2xl border border-[#f1d6cb] bg-[#fff7f0]/80 p-3 dark:border-white/10 dark:bg-white/5" data-testid="grammar-example">
       <div className="flex items-start gap-2">
@@ -93,7 +98,7 @@ function ExampleBox({ ex, n }: { ex: GrammarExample; n: number }) {
             </p>
           )}
         </div>
-        <Button size="icon" variant="ghost" className="size-8 shrink-0" onClick={() => speakJa(ex.ja)} aria-label="Dengarkan">
+        <Button size="icon" variant="ghost" className="size-8 shrink-0" onClick={() => speakJa(ex.ja)} aria-label={tx("gr.dengarkan")}>
           <Volume2 />
         </Button>
       </div>
@@ -102,9 +107,9 @@ function ExampleBox({ ex, n }: { ex: GrammarExample; n: number }) {
       <div className="flex flex-wrap gap-1">
         <OriginBadge origin={ex.origin} />
         {ex.translation_origin && ex.translation_origin !== ex.origin && (
-          <span className="text-muted-foreground text-[10px]">terjemahan: {FIELD_ORIGIN_LABEL[ex.translation_origin]}</span>
+          <span className="text-muted-foreground text-[10px]">{tx("gr.translationOrigin")} {FIELD_ORIGIN_LABEL[ex.translation_origin]}</span>
         )}
-        {ex.personal && <Badge variant="secondary" className="text-[10px]">Contoh pribadi</Badge>}
+        {ex.personal && <Badge variant="secondary" className="text-[10px]">{tx("gr.contoh_pribadi")}</Badge>}
       </div>
     </div>
   );
@@ -152,10 +157,11 @@ export function GrammarDetailPanel({
   onEdit: () => void;
   onDeleted: () => void;
 }) {
+  const { t: tx } = useI18n();
   const [note, setNote] = useState(g.state.note ?? "");
   const [busy, setBusy] = useState(false);
   const fo = g.field_origin;
-  const tips = [g.exam_tips, g.common_mistakes && `Hindari: ${g.common_mistakes}`, g.nuance && `Nuansa: ${g.nuance}`].filter(Boolean) as string[];
+  const tips = [g.exam_tips, g.common_mistakes && tx("gr.hindari_common_mistakes", { common_mistakes: g.common_mistakes }), g.nuance && tx("gr.nuansa_nuance", { nuance: g.nuance })].filter(Boolean) as string[];
 
   async function setState(body: Record<string, unknown>, msg?: string) {
     setBusy(true);
@@ -165,21 +171,21 @@ export function GrammarDetailPanel({
       emitGrammarChanged();
       if (msg) toast.success(msg);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      toast.error(e instanceof Error ? e.message : tx("gr.gagal_menyimpan"));
     } finally {
       setBusy(false);
     }
   }
 
   async function remove() {
-    if (!window.confirm(`Hapus ${g.pattern} dari library kamu?`)) return;
+    if (!window.confirm(tx("gr.hapus_pattern_dari_library_kamu", { pattern: g.pattern }))) return;
     try {
       await api(`/grammar/${g.id}`, null, { method: "DELETE" });
-      toast.success("Pola dihapus");
+      toast.success(tx("gr.pola_dihapus"));
       emitGrammarChanged();
       onDeleted();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menghapus");
+      toast.error(e instanceof Error ? e.message : tx("gr.gagal_menghapus"));
     }
   }
 
@@ -191,22 +197,22 @@ export function GrammarDetailPanel({
             <div className="flex flex-wrap items-center gap-2">
               <LevelBadge level={g.jlpt_level} />
               {g.category && <Badge variant="outline">{g.category}</Badge>}
-              {g.owned ? <Badge variant="secondary">Milikku</Badge> : <Badge variant="outline">Contoh aplikasi</Badge>}
+              {g.owned ? <Badge variant="secondary">{tx("gr.milikku")}</Badge> : <Badge variant="outline">{tx("gr.contoh_aplikasi")}</Badge>}
               <div className="ml-auto flex flex-wrap gap-2">
                 <Button
                   size="sm"
                   variant={g.state.favorite ? "default" : "outline"}
                   disabled={busy}
-                  onClick={() => void setState({ favorite: !g.state.favorite }, g.state.favorite ? "Dihapus dari favorit" : "Disimpan ke favorit")}
+                  onClick={() => void setState({ favorite: !g.state.favorite }, g.state.favorite ? tx("gr.dihapus_dari_favorit") : tx("gr.disimpan_ke_favorit"))}
                   data-testid="grammar-favorite"
                 >
                   <Star className={cn(g.state.favorite && "fill-current")} />
-                  {g.state.favorite ? "Favorit" : "Simpan ke Favorit"}
+                  {g.state.favorite ? tx("gr.favorit") : tx("gr.simpan_ke_favorit")}
                 </Button>
                 <NativeSelect
                   value={g.state.status}
-                  onChange={(e) => void setState({ status: e.target.value as GrammarStatus, studied: true }, "Status belajar diperbarui")}
-                  aria-label="Status belajar"
+                  onChange={(e) => void setState({ status: e.target.value as GrammarStatus, studied: true }, tx("gr.status_belajar_diperbarui"))}
+                  aria-label={tx("gr.status_belajar")}
                   className="h-8 w-44"
                   data-testid="grammar-status"
                 >
@@ -219,9 +225,9 @@ export function GrammarDetailPanel({
                 {g.editable && (
                   <>
                     <Button size="sm" variant="outline" onClick={onEdit} data-testid="grammar-edit">
-                      <Pencil /> Edit
+                      <Pencil /> {tx("gr.edit")}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => void remove()} aria-label="Hapus">
+                    <Button size="sm" variant="ghost" onClick={() => void remove()} aria-label={tx("gr.hapus")}>
                       <Trash2 />
                     </Button>
                   </>
@@ -238,7 +244,7 @@ export function GrammarDetailPanel({
                   {g.romaji && <span className="ml-2 italic">{g.romaji}</span>}
                 </p>
               </div>
-              <Button size="icon" variant="ghost" onClick={() => speakJa(g.reading || g.pattern)} aria-label="Dengarkan pola">
+              <Button size="icon" variant="ghost" onClick={() => speakJa(g.reading || g.pattern)} aria-label={tx("gr.dengarkan_pola")}>
                 <Volume2 />
               </Button>
             </div>
@@ -246,7 +252,7 @@ export function GrammarDetailPanel({
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-2xl bg-[#fdeceb] p-3 dark:bg-rose-950/30">
                 <div className="flex items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
-                  Arti (Indonesia) <OriginBadge origin={fo.meaning_id} />
+                  {tx("gr.arti_indonesia")} <OriginBadge origin={fo.meaning_id} />
                 </div>
                 <p className="mt-1 font-medium" data-testid="meaning-id">
                   {g.meaning_id || "—"}
@@ -254,7 +260,7 @@ export function GrammarDetailPanel({
               </div>
               <div className="rounded-2xl bg-[#fff7f0] p-3 dark:bg-indigo-950/30">
                 <div className="flex items-center gap-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                  Meaning (English) <OriginBadge origin={fo.meaning_en} />
+                  {tx("gr.meaning_english")} <OriginBadge origin={fo.meaning_en} />
                 </div>
                 <p className="mt-1 font-medium" data-testid="meaning-en">
                   {g.meaning_en || "—"}
@@ -263,33 +269,33 @@ export function GrammarDetailPanel({
             </div>
             <Tabs defaultValue="explain" className="pt-1">
               <TabsList className="w-full justify-start overflow-x-auto">
-                <TabsTrigger value="explain">Penjelasan Lengkap</TabsTrigger>
-                <TabsTrigger value="examples">Contoh Kalimat ({g.examples.length})</TabsTrigger>
-                <TabsTrigger value="related">Related Grammar</TabsTrigger>
-                <TabsTrigger value="tips">Tips & Trik</TabsTrigger>
+                <TabsTrigger value="explain">{tx("gr.penjelasan_lengkap")}</TabsTrigger>
+                <TabsTrigger value="examples">{tx("gr.contoh_kalimat")}{g.examples.length})</TabsTrigger>
+                <TabsTrigger value="related">{tx("gr.related_grammar")}</TabsTrigger>
+                <TabsTrigger value="tips">{tx("gr.tips_trik")}</TabsTrigger>
               </TabsList>
               <TabsContent value="explain" className="space-y-3">
-                <Acc title="1. Makna dan Penggunaan" open>
+                <Acc title={tx("gr.1_makna_dan_penggunaan")} open>
                   <Field value={g.explanation_id} origin={fo.explanation_id} />
-                  <Field label="English" value={g.explanation_en} origin={fo.explanation_en} />
-                  <Field label="Kondisi pemakaian" value={g.usage_notes} origin={fo.usage_notes} />
+                  <Field label={tx("gr.english")} value={g.explanation_en} origin={fo.explanation_en} />
+                  <Field label={tx("gr.kondisi_pemakaian")} value={g.usage_notes} origin={fo.usage_notes} />
                   {g.examples[0] && (
                     <div className="space-y-1">
-                      <span className="text-muted-foreground text-xs font-medium">Contoh Kalimat</span>
+                      <span className="text-muted-foreground text-xs font-medium">{tx("gr.contoh_kalimat2")}</span>
                       <ExampleBox ex={g.examples[0]} n={1} />
                     </div>
                   )}
-                  {!g.explanation_id && !g.usage_notes && !g.examples.length && <p className="text-muted-foreground">Belum ada penjelasan.</p>}
+                  {!g.explanation_id && !g.usage_notes && !g.examples.length && <p className="text-muted-foreground">{tx("gr.belum_ada_penjelasan")}</p>}
                 </Acc>
-                <Acc title="2. Pola Bentuk">
-                  <Field label="Rumus" value={g.formation} origin={fo.formation} ja />
-                  <Field label="Jenis kata yang disambung" value={g.connections} origin={fo.connections} />
+                <Acc title={tx("gr.2_pola_bentuk")}>
+                  <Field label={tx("gr.rumus")} value={g.formation} origin={fo.formation} ja />
+                  <Field label={tx("gr.jenis_kata_yang_disambung")} value={g.connections} origin={fo.connections} />
                 </Acc>
-                <Acc title="3. Tingkat Formalitas">
+                <Acc title={tx("gr.3_tingkat_formalitas")}>
                   <Field value={g.formality} origin={fo.formality} />
-                  <Field label="Nuansa" value={g.nuance} origin={fo.nuance} />
+                  <Field label={tx("gr.nuansa")} value={g.nuance} origin={fo.nuance} />
                 </Acc>
-                <Acc title="4. Perbedaan dengan Pola Lain">
+                <Acc title={tx("gr.4_perbedaan_dengan_pola_lain")}>
                   {g.similar.length ? (
                     <ul className="space-y-2">
                       {g.similar.map((s, i) => (
@@ -302,14 +308,14 @@ export function GrammarDetailPanel({
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-muted-foreground">Belum ada perbandingan.</p>
+                    <p className="text-muted-foreground">{tx("gr.belum_ada_perbandingan")}</p>
                   )}
                   <OriginBadge origin={fo.similar} />
                 </Acc>
               </TabsContent>
               <TabsContent value="examples" className="space-y-2">
-                {g.examples.length ? g.examples.map((ex, i) => <ExampleBox key={i} ex={ex} n={i + 1} />) : <p className="text-muted-foreground text-sm">Belum ada contoh.</p>}
-                <p className="text-muted-foreground text-xs">Furigana dan bacaan hiragana dibuat dari analisis morfologi (SudachiPy), bisa keliru untuk kanji dengan banyak bacaan.</p>
+                {g.examples.length ? g.examples.map((ex, i) => <ExampleBox key={i} ex={ex} n={i + 1} />) : <p className="text-muted-foreground text-sm">{tx("gr.belum_ada_contoh")}</p>}
+                <p className="text-muted-foreground text-xs">{tx("gr.furigana_dan_bacaan_hiragana_dibuat")}</p>
               </TabsContent>
               <TabsContent value="related" className="space-y-2">
                 {g.related.length ? (
@@ -327,13 +333,13 @@ export function GrammarDetailPanel({
                           </span>
                         )}
                         {r.jlpt_level && <span className="text-muted-foreground ml-2 text-xs">N{r.jlpt_level}</span>}
-                        {!r.id && <span className="text-muted-foreground ml-2 text-xs">(belum ada di library)</span>}
+                        {!r.id && <span className="text-muted-foreground ml-2 text-xs">{tx("gr.belum_ada_di_library")}</span>}
                         <p className="text-muted-foreground">{r.note_id ?? r.meaning_id}</p>
                       </div>
                     </div>
                   ))
                 ) : (
-                  <p className="text-muted-foreground text-sm">Belum ada pola terkait.</p>
+                  <p className="text-muted-foreground text-sm">{tx("gr.belum_ada_pola_terkait")}</p>
                 )}
               </TabsContent>
               <TabsContent value="tips" className="space-y-2">
@@ -344,7 +350,7 @@ export function GrammarDetailPanel({
                     </p>
                   ))
                 ) : (
-                  <p className="text-muted-foreground text-sm">Belum ada tips.</p>
+                  <p className="text-muted-foreground text-sm">{tx("gr.belum_ada_tips")}</p>
                 )}
                 <OriginBadge origin={fo.exam_tips} />
               </TabsContent>
@@ -356,16 +362,16 @@ export function GrammarDetailPanel({
         <Card className="py-4">
           <CardContent className="space-y-3 px-4 text-sm">
             <h3 className="flex items-center gap-2 font-semibold">
-              <FileText className="size-4" /> Sumber
+              <FileText className="size-4" /> {tx("gr.sumber")}
             </h3>
             {g.sources.length ? (
               <ul className="space-y-2" data-testid="grammar-sources">
                 {g.sources.map((s, i) => (
                   <li key={i} className="rounded-md border p-2">
                     <span className="font-medium">{s.filename}</span>
-                    {s.page && <span className="text-muted-foreground"> · hal. {s.page}</span>}
+                    {s.page && <span className="text-muted-foreground"> {tx("gr.hal")} {s.page}</span>}
                     {s.section && <span className="text-muted-foreground"> · {s.section}</span>}
-                    {s.personal && <Badge variant="secondary" className="ml-2 text-[10px]">Pribadi</Badge>}
+                    {s.personal && <Badge variant="secondary" className="ml-2 text-[10px]">{tx("gr.pribadi")}</Badge>}
                     {s.excerpt && (
                       <p lang="ja" className="text-muted-foreground mt-1 line-clamp-3 text-xs whitespace-pre-wrap">
                         {s.excerpt}
@@ -376,15 +382,15 @@ export function GrammarDetailPanel({
               </ul>
             ) : (
               <p className="text-muted-foreground">
-                {g.owned ? "Ditambahkan manual, tanpa dokumen sumber." : "Contoh bawaan aplikasi (ditulis orisinal, belum diverifikasi ahli)."}
+                {g.owned ? tx("gr.ditambahkan_manual_tanpa_dokumen_sumber") : tx("gr.contoh_bawaan_aplikasi_ditulis_orisinal")}
               </p>
             )}
             <h3 className="flex items-center gap-2 pt-2 font-semibold">
-              <BookOpen className="size-4" /> Catatan pribadi
+              <BookOpen className="size-4" /> {tx("gr.catatan_pribadi")}
             </h3>
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Tulis catatanmu tentang pola ini" rows={3} data-testid="grammar-note" />
-            <Button size="sm" variant="outline" disabled={busy || note === (g.state.note ?? "")} onClick={() => void setState({ note }, "Catatan disimpan")}>
-              Simpan catatan
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={tx("gr.tulis_catatanmu_tentang_pola_ini")} rows={3} data-testid="grammar-note" />
+            <Button size="sm" variant="outline" disabled={busy || note === (g.state.note ?? "")} onClick={() => void setState({ note }, tx("gr.catatan_disimpan"))}>
+              {tx("gr.simpan_catatan")}
             </Button>
           </CardContent>
         </Card>
@@ -394,13 +400,13 @@ export function GrammarDetailPanel({
         <Card className="py-4">
           <CardContent className="space-y-2 px-4">
             <h3 className="flex items-center gap-2 font-semibold">
-              <Lightbulb className="size-4 text-amber-500" /> Tips Belajar
+              <Lightbulb className="size-4 text-amber-500" /> {tx("gr.tips_belajar")}
             </h3>
             {[
-              g.formation && `Hafalkan rumusnya: ${g.formation}`,
-              g.examples.length > 0 && "Baca contoh kalimat dengan suara lalu tutup terjemahannya.",
-              g.similar[0] && `Bandingkan dengan ${g.similar[0].pattern}.`,
-              "Tandai status Dikuasai bila sudah bisa membuat kalimat sendiri.",
+              g.formation && tx("gr.hafalkan_rumusnya_formation", { formation: g.formation }),
+              g.examples.length > 0 && tx("gr.baca_contoh_kalimat_dengan_suara"),
+              g.similar[0] && tx("gr.bandingkan_dengan_pattern", { pattern: g.similar[0].pattern }),
+              tx("gr.tandai_status_dikuasai_bila_sudah"),
             ]
               .filter(Boolean)
               .map((t, i) => (
@@ -413,7 +419,7 @@ export function GrammarDetailPanel({
         <Card className="py-4">
           <CardContent className="space-y-2 px-4">
             <h3 className="flex items-center gap-2 font-semibold">
-              <Link2 className="size-4" /> Terkait dengan
+              <Link2 className="size-4" /> {tx("gr.terkait_dengan")}
             </h3>
             {g.related.filter((r) => r.id).length ? (
               g.related
@@ -427,13 +433,13 @@ export function GrammarDetailPanel({
                   </button>
                 ))
             ) : (
-              <p className="text-muted-foreground text-sm">Belum ada.</p>
+              <p className="text-muted-foreground text-sm">{tx("gr.belum_ada")}</p>
             )}
           </CardContent>
         </Card>
         {g.question_count > 0 && (
           <Button asChild size="sm" className="w-full">
-            <Link href={`/questions?grammar_id=${g.id}`}>Lihat {g.question_count} soal latihan</Link>
+            <Link href={`/questions?grammar_id=${g.id}`}>{tx("gr.lihat")} {g.question_count} {tx("gr.soal_latihan")}</Link>
           </Button>
         )}
       </div>

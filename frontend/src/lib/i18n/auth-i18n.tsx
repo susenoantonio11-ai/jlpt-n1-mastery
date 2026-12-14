@@ -1,9 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import en from "@/locales/en.json";
-import id from "@/locales/id.json";
-import ja from "@/locales/ja.json";
+import { DICTS, interpolate, lookup, setActiveLocale, tNowRaw, type Dict, type TVars } from "./runtime";
 
 /**
  * i18n kecil MANABI (login/register dan Analytics). Sumber teks satu-satunya adalah file locale
@@ -23,36 +21,27 @@ export const AUTH_LOCALE_LABELS: Record<AuthLocale, string> = {
   ja: "日本語",
 };
 
-type Dict = typeof id;
-const DICTS: Record<AuthLocale, Dict> = { id, en, ja };
 
 type Leaves<T, P extends string = ""> = {
   [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`>;
 }[keyof T & string];
 export type AuthKey = Leaves<Dict>;
 
-function lookup(dict: Dict, key: string): string | undefined {
-  let cur: unknown = dict;
-  for (const part of key.split(".")) {
-    if (cur && typeof cur === "object" && part in cur) cur = (cur as Record<string, unknown>)[part];
-    else return undefined;
-  }
-  return typeof cur === "string" ? cur : undefined;
-}
 
 function isLocale(v: unknown): v is AuthLocale {
   return typeof v === "string" && (AUTH_LOCALES as readonly string[]).includes(v);
 }
 
 /** Nilai untuk placeholder {nama} di dalam teks locale. */
-export type TVars = Record<string, string | number>;
+export type { TVars };
 type Ctx = { locale: AuthLocale; setLocale: (l: AuthLocale) => void; t: (key: AuthKey, vars?: TVars) => string };
 
-function interpolate(text: string, vars?: TVars): string {
-  if (!vars) return text;
-  return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
-}
 const AuthI18nContext = createContext<Ctx | null>(null);
+
+/** Bahasa aktif terakhir, untuk teks di callback async (toast, pesan error) tanpa jadi dependency hook. */
+export function tNow(key: AuthKey, vars?: TVars): string {
+  return tNowRaw(key, vars);
+}
 
 /**
  * Satu sumber bahasa untuk seluruh aplikasi. Provider dipasang sekali di AppShell dan di layout auth.
@@ -81,6 +70,9 @@ function RootI18nProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // <html lang> mengikuti bahasa aktif. Saat keluar dari halaman auth, kembalikan ke nilai semula.
+  // Bahasa aktif untuk label konstanta dan callback: diset saat render supaya render ini sudah memakainya.
+  setActiveLocale(locale);
+
   useEffect(() => {
     const root = document.documentElement;
     const previous = root.lang;

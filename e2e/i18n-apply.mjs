@@ -16,6 +16,8 @@ const EXPECT = {
   id: { nav: ["Dashboard", "Kosakata & Kanji", "Settings"], dash: ["Aktivitas mingguan"], settings: "Settings",
     heads: { "/cards": "Kosakata & Kanji", "/questions": "Question Bank" } },
 };
+// Kata UI Indonesia yang tidak boleh muncul lagi di en/ja (konten data seperti arti kata tidak dicek).
+const ID_WORDS = ["Belum", "Gagal", "Semua", "Cari", "Tambah", "Simpan", "Hapus", "Pilih", "Tampilkan", "Sebelumnya", "Berikutnya", "Memuat", "soal", "Kosakata", "dikuasai", "Dikuasai", "Mulai", "Latihan", "terbaru", "Urutkan"];
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const p = await ctx.newPage();
@@ -52,6 +54,12 @@ for (const loc of ["en", "ja", "id"]) {
     await h.waitFor({ timeout: 20000 }).catch(() => {});
     const txt = (await h.innerText().catch(() => "")).trim();
     check(`${loc}: ${route} judul "${head}"`, txt.includes(head), `got "${txt}"`);
+    if (loc !== "id") {
+      await p.waitForTimeout(1500);
+      const body = await p.locator("main").innerText();
+      const leaks = ID_WORDS.filter((w) => new RegExp(`\\b${w}\\b`).test(body));
+      check(`${loc}: ${route} isi tanpa teks Indonesia UI`, leaks.length === 0, leaks.join(", "));
+    }
     if (SHOTS && loc !== "id") await p.screenshot({ path: `${OUT}/i18n-${route.replaceAll("/", "_")}-${loc}.png` });
   }
 }

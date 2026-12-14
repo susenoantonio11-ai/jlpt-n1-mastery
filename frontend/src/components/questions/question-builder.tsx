@@ -9,45 +9,48 @@ import { api } from "@/lib/api";
 import { questionDetailSchema, type QuestionDetail } from "@/lib/question-schemas";
 import { AIAssistant } from "./ai-assistant";
 import { QuestionForm } from "./question-form";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 export function QuestionBuilder({ edit = false }: { edit?: boolean }) {
   return edit ? <EditLoader /> : <NewQuestion />;
 }
 
 function NewQuestion() {
+  const { t: tx } = useI18n();
   return (
     <>
-      <PageHeader title="Manual Question Builder" description="Buat soal sendiri. Kunci jawaban yang kamu isi dicatat sebagai diverifikasi user." />
+      <PageHeader title={tx("qb2.manual_question_builder")} description={tx("qb2.buat_soal_sendiri_kunci_jawaban")} />
       <QuestionForm aiSlot={(f, set) => <AIAssistant f={f} set={set} />} />
     </>
   );
 }
 
 function EditLoader() {
+  const { t: tx } = useI18n();
   const { id } = useParams<{ id: string }>();
   const [q, setQ] = useState<QuestionDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     api(`/questions/${id}`, questionDetailSchema)
       .then(setQ)
-      .catch((e) => setErr(e instanceof Error ? e.message : "Gagal memuat"));
+      .catch((e) => setErr(e instanceof Error ? e.message : ""));
   }, [id]);
-  if (err)
+  if (err !== null)
     return (
       <Alert variant="destructive">
-        <AlertDescription>{err}</AlertDescription>
+        <AlertDescription>{err || tx("qb2.gagal_memuat")}</AlertDescription>
       </Alert>
     );
   if (!q) return <Skeleton className="h-96 w-full" />;
   if (!q.is_own)
     return (
       <Alert>
-        <AlertDescription>Soal contoh sistem tidak bisa diedit. Duplikat dulu dari halaman detail.</AlertDescription>
+        <AlertDescription>{tx("qb2.soal_contoh_sistem_tidak_bisa")}</AlertDescription>
       </Alert>
     );
   return (
     <>
-      <PageHeader title={`Edit ${q.code}`} description="Setiap simpan membuat revisi baru di riwayat soal." />
+      <PageHeader title={tx("qb2.edit_code", { code: q.code })} description={tx("qb2.setiap_simpan_membuat_revisi_baru")} />
       <QuestionForm initial={q} aiSlot={(f, set) => <AIAssistant f={f} set={set} />} />
     </>
   );

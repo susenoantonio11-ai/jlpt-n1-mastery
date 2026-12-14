@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { localizedMap } from "@/lib/i18n/runtime";
 import { answerOriginSchema } from "./question-schemas";
 import { categorySchema } from "./schemas";
 
@@ -17,17 +18,7 @@ export const jobStatusSchema = z.enum(JOB_STATUSES);
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 export const ACTIVE_STATUSES: JobStatus[] = ["queued", "extracting", "detecting", "structuring", "enriching"];
 
-export const JOB_STATUS_LABEL: Record<JobStatus, string> = {
-  queued: "Antre",
-  extracting: "Membaca dokumen",
-  detecting: "Mendeteksi soal",
-  structuring: "Menyusun soal",
-  enriching: "Melengkapi soal",
-  awaiting_review: "Menunggu review",
-  completed: "Selesai",
-  failed: "Gagal",
-  cancelled: "Dibatalkan",
-};
+export const JOB_STATUS_LABEL: Record<JobStatus, string> = localizedMap("imx.status", JOB_STATUSES);
 
 export const importConfigSchema = z.object({
   upload_mode: z.enum(["direct", "blob", "unavailable"]),

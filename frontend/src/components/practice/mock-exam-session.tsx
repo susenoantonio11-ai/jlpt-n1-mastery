@@ -57,11 +57,13 @@ import {
 import type { Category } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 import { QuestionBody } from "./session-player";
+import { tNow, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 
 const TICK_MS = 15_000;
 type Save = "idle" | "saving" | "saved" | "error";
 
 export function MockExamSession() {
+  const { t: tx } = useI18n();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [s, setS] = useState<PracticeSession | null>(null);
@@ -118,7 +120,7 @@ export function MockExamSession() {
         );
       } catch (e) {
         if (alive)
-          setError(e instanceof Error ? e.message : "Gagal memuat ujian");
+          setError(e instanceof Error ? e.message : tNow("ses.gagal_memuat_ujian"));
       }
     })();
     return () => {
@@ -143,9 +145,9 @@ export function MockExamSession() {
         // Bagian berganti atau ujian selesai karena waktu habis: muat ulang semua
         if (t.status !== "in_progress" || t.current !== sectionIdx) {
           if (t.status !== "in_progress")
-            toast.warning("Waktu habis. Ujian dikumpulkan otomatis.");
+            toast.warning(tNow("ses.waktu_habis_ujian_dikumpulkan_otomatis"));
           else
-            toast.info("Waktu bagian ini habis. Lanjut ke bagian berikutnya.");
+            toast.info(tNow("ses.waktu_bagian_ini_habis_lanjut"));
           const r = await reload();
           const cur = r.timer?.sections[r.timer.current]?.key;
           setIdx(
@@ -252,7 +254,7 @@ export function MockExamSession() {
       shownAt.current = performance.now();
     } catch (e) {
       setSave("error");
-      toast.error(e instanceof Error ? e.message : "Jawaban gagal disimpan");
+      toast.error(e instanceof Error ? e.message : tx("ses.jawaban_gagal_disimpan"));
       reload().catch(() => undefined);
     }
   }
@@ -266,7 +268,7 @@ export function MockExamSession() {
         }),
       );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menandai soal");
+      toast.error(e instanceof Error ? e.message : tx("ses.gagal_menandai_soal"));
     }
   }
 
@@ -291,7 +293,7 @@ export function MockExamSession() {
       );
       window.scrollTo({ top: 0 });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal pindah bagian");
+      toast.error(e instanceof Error ? e.message : tx("ses.gagal_pindah_bagian"));
     } finally {
       setBusy(false);
     }
@@ -309,7 +311,7 @@ export function MockExamSession() {
       setIdx(0);
       window.scrollTo({ top: 0 });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyelesaikan ujian");
+      toast.error(e instanceof Error ? e.message : tx("ses.gagal_menyelesaikan_ujian"));
     } finally {
       setBusy(false);
     }
@@ -320,11 +322,11 @@ export function MockExamSession() {
       <div className="manabi-glass manabi-omatsuri manabi-samurai relative">
         <SceneBackdrop theme="samurai" />
         <Alert variant="destructive" className="bg-card max-w-xl">
-          <AlertTitle>Ujian tidak bisa dibuka</AlertTitle>
+          <AlertTitle>{tx("ses.ujian_tidak_bisa_dibuka")}</AlertTitle>
           <AlertDescription className="space-y-2">
             <p>{error}</p>
             <Button size="sm" variant="outline" asChild>
-              <Link href="/mock-exam">Kembali ke Mock Examination</Link>
+              <Link href="/mock-exam">{tx("ses.kembali_ke_mock_examination")}</Link>
             </Button>
           </AlertDescription>
         </Alert>
@@ -359,13 +361,13 @@ export function MockExamSession() {
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3 bg-card rounded-3xl border px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <p className="text-muted-foreground text-xs">
-              Mock Examination <span lang="ja">模擬試験</span> · JLPT N{level}
+              {tx("ses.mockLabel")} <span lang="ja">模擬試験</span> · JLPT N{level}
             </p>
             <h1
               className="truncate text-lg font-bold text-[#a3172a] sm:text-2xl dark:text-[#ffb3b9]"
               lang="ja"
             >
-              {inProgress ? sec.title : "Hasil Ujian"}
+              {inProgress ? sec.title : tx("ses.hasil_ujian")}
             </h1>
           </div>
           <div className="flex items-center gap-2">
@@ -379,7 +381,7 @@ export function MockExamSession() {
                       ? "vk-red text-white"
                       : "border bg-white/90 text-[#30202a] dark:bg-white/10 dark:text-white",
                   )}
-                  aria-label="Sisa waktu bagian ini"
+                  aria-label={tx("ses.sisa_waktu_bagian_ini")}
                   data-testid="section-timer"
                 >
                   <Clock className="size-4" aria-hidden />{" "}
@@ -394,14 +396,14 @@ export function MockExamSession() {
               className="rounded-full"
             >
               <Link href="/mock-exam">
-                <LogOut /> {inProgress ? "Keluar (tersimpan)" : "Kembali"}
+                <LogOut /> {inProgress ? tx("ses.keluar_tersimpan") : tx("ses.kembali")}
               </Link>
             </Button>
           </div>
         </header>
 
         {/* Langkah bagian */}
-        <ol className="mb-4 flex flex-wrap gap-2" aria-label="Bagian ujian">
+        <ol className="mb-4 flex flex-wrap gap-2" aria-label={tx("ses.bagian_ujian")}>
           {timer.sections.map((x, i) => (
             <li
               key={x.key}
@@ -421,8 +423,8 @@ export function MockExamSession() {
               </span>
               <span className="text-muted-foreground tabular-nums">
                 {x.status === "done"
-                  ? `selesai · ${Math.round(x.used_s / 60)}/${Math.round(x.limit_s / 60)} mnt`
-                  : `${Math.round(x.limit_s / 60)} mnt`}
+                  ? tx("ses.selesai_used_s_60_limit", { used_s_60: Math.round(x.used_s / 60), limit_s_60: Math.round(x.limit_s / 60) })
+                  : tx("ses.limit_s_60_mnt", { limit_s_60: Math.round(x.limit_s / 60) })}
               </span>
             </li>
           ))}
@@ -448,12 +450,12 @@ export function MockExamSession() {
 
             <aside
               className="bg-card h-fit space-y-3 rounded-2xl border p-4 lg:sticky lg:top-20"
-              aria-label="Navigasi soal"
+              aria-label={tx("ses.navigasi_soal")}
             >
               <p className="text-sm font-semibold">
                 {inProgress
-                  ? `${answeredInSection}/${sectionItems.length} dijawab di bagian ini`
-                  : `${s.answered}/${s.total_questions} dijawab`}
+                  ? tx("ses.answeredinsection_length_dijawab_di_bagi", { answeredInSection, length: sectionItems.length })
+                  : tx("ses.answered_total_questions_dijawab", { answered: s.answered, total_questions: s.total_questions })}
               </p>
               <Progress
                 value={
@@ -480,7 +482,7 @@ export function MockExamSession() {
                       type="button"
                       role="listitem"
                       onClick={() => setIdx(i)}
-                      aria-label={`Soal ${n + 1}${done ? ", sudah dijawab" : ""}${it.marked ? ", ditandai" : ""}`}
+                      aria-label={tx("ses.soal_n_1_done_sudah", { n_1: n + 1, done_sudah_dijawab: done ? ", sudah dijawab" : "", marked_ditandai: it.marked ? ", ditandai" : "" })}
                       aria-current={i === idx}
                       className={cn(
                         "relative aspect-square rounded-md text-xs font-semibold tabular-nums",
@@ -502,14 +504,14 @@ export function MockExamSession() {
               </div>
               <div className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
                 <span className="flex items-center gap-1">
-                  <span className="bg-primary size-2.5 rounded-sm" /> Dijawab
+                  <span className="bg-primary size-2.5 rounded-sm" /> {tx("ses.dijawab2")}
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="size-2.5 rounded-sm border" /> Belum
+                  <span className="size-2.5 rounded-sm border" /> {tx("ses.belum")}
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="size-2.5 rounded-full bg-amber-500" />{" "}
-                  Ditandai
+                  {tx("ses.ditandai")}
                 </span>
               </div>
               {inProgress && (
@@ -521,7 +523,7 @@ export function MockExamSession() {
                       onClick={() => setConfirm("section")}
                       disabled={busy}
                     >
-                      <SkipForward /> Selesai bagian ini
+                      <SkipForward /> {tx("ses.selesai_bagian_ini")}
                     </Button>
                   )}
                   <Button
@@ -529,11 +531,10 @@ export function MockExamSession() {
                     onClick={() => setConfirm("finish")}
                     disabled={busy}
                   >
-                    <Send /> Selesaikan ujian
+                    <Send /> {tx("ses.selesaikan_ujian")}
                   </Button>
                   <p className="text-muted-foreground text-[11px]">
-                    Jawaban tersimpan setiap kali dipilih. Bila keluar, timer
-                    berhenti dan ujian bisa dilanjutkan.
+                    {tx("ses.jawaban_tersimpan_setiap_kali_dipilih")}
                   </p>
                 </div>
               )}
@@ -550,18 +551,18 @@ export function MockExamSession() {
           <DialogHeader>
             <DialogTitle>
               {confirm === "section"
-                ? "Selesaikan bagian ini?"
-                : "Selesaikan ujian sekarang?"}
+                ? tx("ses.selesaikan_bagian_ini")
+                : tx("ses.selesaikan_ujian_sekarang")}
             </DialogTitle>
             <DialogDescription>
               {confirm === "section"
-                ? `${sectionItems.length - answeredInSection} soal di bagian ini belum dijawab. Setelah pindah, bagian ini tidak bisa dibuka lagi (seperti ujian asli).`
-                : `${unansweredTotal} soal belum dijawab${isLastSection ? "" : ", termasuk bagian yang belum dikerjakan"}. Jawaban akan dikoreksi dengan kunci tersimpan dan ujian tidak bisa dilanjutkan.`}
+                ? tx("ses.length_answeredinsection_soal_di_bagian", { length_answeredInSection: sectionItems.length - answeredInSection })
+                : tx("ses.unansweredtotal_soal_belum_dijawab_islas", { unansweredTotal, isLastSection_termasuk_bagian_yang_belum_dikerjakan: isLastSection ? "" : ", termasuk bagian yang belum dikerjakan" })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirm(null)}>
-              Batal
+              {tx("ses.batal")}
             </Button>
             <Button
               onClick={() =>
@@ -571,8 +572,8 @@ export function MockExamSession() {
             >
               {busy && <Loader2 className="animate-spin" />}{" "}
               {confirm === "section"
-                ? "Lanjut ke bagian berikutnya"
-                : "Selesaikan ujian"}
+                ? tx("ses.lanjut_ke_bagian_berikutnya")
+                : tx("ses.selesaikan_ujian")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -582,6 +583,7 @@ export function MockExamSession() {
 }
 
 function SaveBadge({ state }: { state: Save }) {
+  const { t: tx } = useI18n();
   if (state === "idle") return null;
   return (
     <span
@@ -590,15 +592,15 @@ function SaveBadge({ state }: { state: Save }) {
     >
       {state === "saving" ? (
         <>
-          <Loader2 className="size-3.5 animate-spin" /> Menyimpan
+          <Loader2 className="size-3.5 animate-spin" /> {tx("ses.menyimpan")}
         </>
       ) : state === "saved" ? (
         <>
-          <Cloud className="size-3.5" /> Tersimpan
+          <Cloud className="size-3.5" /> {tx("ses.tersimpan")}
         </>
       ) : (
         <>
-          <CloudOff className="size-3.5" /> Gagal simpan
+          <CloudOff className="size-3.5" /> {tx("ses.gagal_simpan")}
         </>
       )}
     </span>
@@ -630,6 +632,7 @@ function QuestionCard({
   hasPrev: boolean;
   hasNext: boolean;
 }) {
+  const { t: tx } = useI18n();
   const { user } = useAuth();
   const [furigana, setFurigana] = useState(
     user?.settings?.show_furigana ?? true,
@@ -637,7 +640,7 @@ function QuestionCard({
   return (
     <section
       className="bg-card rounded-2xl border p-4 sm:p-6"
-      aria-label={`Soal ${number}`}
+      aria-label={tx("ses.soal_number", { number })}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -654,7 +657,7 @@ function QuestionCard({
               onCheckedChange={setFurigana}
             />
             <Label htmlFor="mfuri" className="text-xs">
-              Furigana
+              {tx("ses.furigana")}
             </Label>
           </div>
           {inProgress && (
@@ -664,7 +667,7 @@ function QuestionCard({
               onClick={onMark}
               aria-pressed={item.marked}
             >
-              <Flag /> {item.marked ? "Ditandai" : "Tandai"}
+              <Flag /> {item.marked ? tx("ses.ditandai") : tx("ses.tandai")}
             </Button>
           )}
         </div>
@@ -679,11 +682,11 @@ function QuestionCard({
         >
           {item.category === "listening" && !item.audio_asset_id && (
             <p className="text-sm text-amber-700">
-              Audio soal ini tidak tersedia.
+              {tx("ses.audio_soal_ini_tidak_tersedia")}
             </p>
           )}
           <QuestionBody item={item} />
-          <ol className="space-y-2" aria-label="Pilihan jawaban">
+          <ol className="space-y-2" aria-label={tx("ses.pilihan_jawaban")}>
             {item.options.map((o, i) => {
               const selected = item.answer?.selected_option_id === o.id;
               const isCorrect =
@@ -729,13 +732,13 @@ function QuestionCard({
                     {isCorrect && (
                       <CheckCircle2
                         className="size-5 text-emerald-600"
-                        aria-label="Kunci"
+                        aria-label={tx("ses.kunci")}
                       />
                     )}
                     {isWrong && (
                       <XCircle
                         className="size-5 text-red-600"
-                        aria-label="Salah"
+                        aria-label={tx("ses.salah")}
                       />
                     )}
                   </button>
@@ -747,13 +750,13 @@ function QuestionCard({
             <div className="bg-background/60 space-y-2 rounded-xl border p-3 text-sm">
               <p className="font-semibold">
                 {!item.answer?.selected_option_id
-                  ? "Tidak dijawab"
+                  ? tx("ses.tidak_dijawab")
                   : item.answer.is_correct
-                    ? "Benar"
-                    : "Salah"}
+                    ? tx("ses.benar")
+                    : tx("ses.salah")}
                 {item.answer_origin === "ai_suggested" && (
                   <span className="ml-2 text-xs font-normal text-violet-700">
-                    Kunci masih saran AI (belum diverifikasi)
+                    {tx("ses.kunci_masih_saran_ai_belum")}
                   </span>
                 )}
               </p>
@@ -765,7 +768,7 @@ function QuestionCard({
               )}
               {item.transcript_ja && (
                 <details>
-                  <summary className="cursor-pointer">Skrip audio</summary>
+                  <summary className="cursor-pointer">{tx("ses.skrip_audio")}</summary>
                   <p lang="ja" className="mt-1 whitespace-pre-wrap">
                     {item.transcript_ja}
                   </p>
@@ -776,27 +779,27 @@ function QuestionCard({
                 href={`/questions/${item.question_id}`}
                 target="_blank"
               >
-                Buka pembahasan lengkap {item.code}
+                {tx("ses.buka_pembahasan_lengkap")} {item.code}
               </Link>
             </div>
           )}
         </CollectZone>
         <div className="flex items-center justify-between gap-2">
           <Button variant="outline" disabled={!hasPrev} onClick={onPrev}>
-            <ChevronLeft /> Sebelumnya
+            <ChevronLeft /> {tx("ses.sebelumnya")}
           </Button>
           <Button
             variant={item.answer?.selected_option_id ? "default" : "outline"}
             disabled={!hasNext}
             onClick={onNext}
           >
-            Selanjutnya <ChevronRight />
+            {tx("ses.selanjutnya")} <ChevronRight />
           </Button>
         </div>
       </div>
       {s.status === "in_progress" && item.category === "listening" && (
         <p className="text-muted-foreground mt-3 text-xs">
-          Skrip audio baru terlihat setelah ujian selesai.
+          {tx("ses.skrip_audio_baru_terlihat_setelah")}
         </p>
       )}
     </section>
@@ -828,6 +831,7 @@ function MockResult({
   s: PracticeSession;
   onUpdate: (s: PracticeSession) => void;
 }) {
+  const { t: tx } = useI18n();
   const est = s.estimated_result as Estimate | null;
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -844,7 +848,7 @@ function MockResult({
         }),
       );
     } catch (e) {
-      setAiError(e instanceof Error ? e.message : "Analisis AI gagal");
+      setAiError(e instanceof Error ? e.message : tNow("ses.analisis_ai_gagal"));
     } finally {
       setAiBusy(false);
     }
@@ -866,9 +870,9 @@ function MockResult({
   if (s.status === "abandoned")
     return (
       <Alert className="bg-card mb-4">
-        <AlertTitle>Ujian ditinggalkan</AlertTitle>
+        <AlertTitle>{tx("ses.ujian_ditinggalkan")}</AlertTitle>
         <AlertDescription>
-          Tidak ada hasil penilaian untuk ujian ini.
+          {tx("ses.tidak_ada_hasil_penilaian_untuk")}
         </AlertDescription>
       </Alert>
     );
@@ -896,7 +900,7 @@ function MockResult({
           >
             {v.ja}
           </p>
-          <p className="mt-1 text-sm text-white/90">{v.id}</p>
+          <p className="mt-1 text-sm text-white/90">{tx(`ses.verdict.${est.verdict ?? "undetermined"}` as I18nKey)}</p>
           <p className="mt-3 text-3xl font-bold tabular-nums">
             {est.total_estimate}
             <span className="text-base font-medium text-white/80">
@@ -905,11 +909,11 @@ function MockResult({
             </span>
           </p>
           <p className="text-xs text-white/85">
-            Minimal lulus {est.pass_total}/180
+            {tx("ses.minimal_lulus")} {est.pass_total}/180
           </p>
         </div>
         <div className="min-w-0 space-y-3">
-          <h2 className="font-bold">Skor per bagian (estimasi)</h2>
+          <h2 className="font-bold">{tx("ses.skor_per_bagian_estimasi")}</h2>
           {est.sections.map((x) => {
             const pct =
               x.max && x.scaled_estimate !== null
@@ -924,21 +928,21 @@ function MockResult({
                   </span>
                   {x.tested ? (
                     <span className="tabular-nums">
-                      <b>{x.scaled_estimate}</b>/{x.max} · min {x.min} ·{" "}
+                      <b>{x.scaled_estimate}</b>/{x.max} · {tx("ses.minN", { n: x.min ?? "-" })} ·{" "}
                       <span
                         className={
                           x.meets_min ? "text-emerald-700" : "text-[#bd252d]"
                         }
                       >
-                        {x.meets_min ? "memenuhi" : "di bawah minimal"}
+                        {x.meets_min ? tx("ses.meets") : tx("ses.belowMinimum")}
                       </span>{" "}
                       <span className="text-muted-foreground">
-                        ({x.correct}/{x.total} benar)
+                        ({tx("ses.correctOf", { c: x.correct, t: x.total })})
                       </span>
                     </span>
                   ) : (
                     <span className="text-muted-foreground text-xs">
-                      tidak diujikan
+                      {tx("ses.notTested")}
                     </span>
                   )}
                 </div>
@@ -966,8 +970,7 @@ function MockResult({
           {!est.all_sections_tested && (
             <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-              Tidak semua bagian skor diujikan, jadi status lulus total tidak
-              bisa ditentukan (kecuali ada bagian di bawah minimal).
+              {tx("ses.tidak_semua_bagian_skor_diujikan")}
             </p>
           )}
           <p className="text-muted-foreground text-xs">{est.disclaimer}</p>
@@ -976,7 +979,7 @@ function MockResult({
 
       <div className="grid gap-4 md:grid-cols-2">
         <section className="bg-card rounded-2xl border p-4">
-          <h2 className="mb-2 font-bold">Per kategori</h2>
+          <h2 className="mb-2 font-bold">{tx("ses.per_kategori")}</h2>
           <ul className="space-y-1.5 text-sm">
             {cats.map((b) => {
               const pct = Math.round((b.correct / b.total) * 100);
@@ -986,7 +989,7 @@ function MockResult({
                     {CATEGORY_LABEL[b.category as Category]?.ja ?? b.category}{" "}
                     {b.category === est.weakest_category && (
                       <span className="text-[10px] font-bold text-[#bd252d]">
-                        terlemah
+                        {tx("ses.terlemah")}
                       </span>
                     )}
                   </span>
@@ -1001,7 +1004,7 @@ function MockResult({
           {!!est.recommendations?.length && (
             <>
               <h3 className="mt-4 mb-2 text-sm font-bold">
-                Rekomendasi latihan
+                {tx("ses.rekomendasi_latihan")}
               </h3>
               <ul className="space-y-2 text-sm">
                 {est.recommendations.map((r) => (
@@ -1016,7 +1019,7 @@ function MockResult({
                       {r.title}
                     </Link>
                     <p className="text-muted-foreground text-xs">
-                      {r.detail} (akurasi {r.accuracy_pct}%)
+                      {r.detail} ({tx("ses.accuracy", { pct: r.accuracy_pct })})
                     </p>
                   </li>
                 ))}
@@ -1031,7 +1034,7 @@ function MockResult({
           data-testid="ai-analysis"
         >
           <h2 className="mb-2 flex items-center gap-2 font-bold">
-            <Bot className="size-5" /> Analisis AI Agent
+            <Bot className="size-5" /> {tx("ses.analisis_ai_agent")}
           </h2>
           {est.ai ? (
             <div className="space-y-3 text-sm">
@@ -1039,7 +1042,7 @@ function MockResult({
               {!!est.ai.strengths.length && (
                 <div>
                   <p className="text-xs font-semibold text-emerald-700">
-                    Kekuatan
+                    {tx("ses.kekuatan")}
                   </p>
                   <ul className="list-disc pl-5">
                     {est.ai.strengths.map((x) => (
@@ -1051,7 +1054,7 @@ function MockResult({
               {!!est.ai.weaknesses.length && (
                 <div>
                   <p className="text-xs font-semibold text-[#bd252d]">
-                    Kelemahan
+                    {tx("ses.kelemahan")}
                   </p>
                   <ul className="list-disc pl-5">
                     {est.ai.weaknesses.map((x) => (
@@ -1062,7 +1065,7 @@ function MockResult({
               )}
               {!!est.ai.recommendations.length && (
                 <div>
-                  <p className="text-xs font-semibold">Rekomendasi AI</p>
+                  <p className="text-xs font-semibold">{tx("ses.rekomendasi_ai")}</p>
                   <ol className="list-decimal space-y-1 pl-5">
                     {est.ai.recommendations.map((r) => (
                       <li key={r.title}>
@@ -1073,32 +1076,30 @@ function MockResult({
                 </div>
               )}
               <p className="text-muted-foreground text-[11px]">
-                Ditulis AI ({est.ai.model}) dari hasil koreksi kunci tersimpan.
-                AI tidak mengubah skor maupun kunci.
+                {tx("ses.aiWritten", { model: est.ai.model ?? "AI" })}
               </p>
             </div>
           ) : aiBusy ? (
             <div className="text-muted-foreground flex items-center gap-2 text-sm">
-              <Loader2 className="size-4 animate-spin" /> AI sedang menganalisis
-              hasil...
+              <Loader2 className="size-4 animate-spin" /> {tx("ses.ai_sedang_menganalisis_hasil")}
             </div>
           ) : (
             <div className="space-y-2 text-sm">
               {aiError && <p className="text-destructive">{aiError}</p>}
               <p className="text-muted-foreground">
                 {wantAi
-                  ? "Analisis belum tersedia."
-                  : "Analisis AI dimatikan saat ujian dibuat."}
+                  ? tx("ses.analisis_belum_tersedia")
+                  : tx("ses.analisis_ai_dimatikan_saat_ujian")}
               </p>
               <Button size="sm" variant="outline" onClick={() => void runAi()}>
-                <RefreshCw /> {aiError ? "Coba lagi" : "Buat analisis AI"}
+                <RefreshCw /> {aiError ? tx("ses.coba_lagi") : tx("ses.buat_analisis_ai")}
               </Button>
             </div>
           )}
         </section>
       </div>
       <p className="text-muted-foreground text-xs">
-        Pembahasan per soal ada di bawah. Pilih nomor soal di panel kanan.
+        {tx("ses.pembahasan_per_soal_ada_di")}
       </p>
     </div>
   );

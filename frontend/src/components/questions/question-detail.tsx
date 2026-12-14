@@ -47,10 +47,12 @@ import { FuriganaText, StemText, tokenArrayFrom, tokensFrom } from "./japanese-t
 import { EnrichmentPanel } from "./enrichment-panel";
 import { AudioPlayer, MediaImage } from "@/components/media/audio-player";
 import { LiveTranscript } from "@/components/media/live-transcript";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 const dt = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 export function QuestionDetailView() {
+  const { t: tx } = useI18n();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuth();
@@ -67,7 +69,7 @@ export function QuestionDetailView() {
     try {
       setQ(await api(`/questions/${id}`, questionDetailSchema));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal memuat soal");
+      setError(e instanceof Error ? e.message : "");
     }
   }, [id]);
 
@@ -87,15 +89,15 @@ export function QuestionDetailView() {
       .catch(() => undefined);
   }, [needsFurigana, id]);
 
-  if (error)
+  if (error !== null)
     return (
       <Alert variant="destructive" className="max-w-xl">
         <AlertCircle />
-        <AlertTitle>Soal tidak bisa dibuka</AlertTitle>
+        <AlertTitle>{tx("qd.soal_tidak_bisa_dibuka")}</AlertTitle>
         <AlertDescription>
-          {error}
+          {error || tx("qd.gagal_memuat_soal")}
           <Button size="sm" variant="outline" className="mt-2" asChild>
-            <Link href="/questions">Kembali ke Question Bank</Link>
+            <Link href="/questions">{tx("qd.kembali_ke_question_bank")}</Link>
           </Button>
         </AlertDescription>
       </Alert>
@@ -116,10 +118,10 @@ export function QuestionDetailView() {
     setQ({ ...q!, is_bookmarked: on });
     try {
       await api(`/questions/${q!.id}/bookmark`, null, { method: on ? "PUT" : "DELETE" });
-      toast.success(on ? "Ditambahkan ke bookmark" : "Bookmark dihapus");
+      toast.success(on ? tx("qd.ditambahkan_ke_bookmark") : tx("qd.bookmark_dihapus"));
     } catch (e) {
       setQ({ ...q!, is_bookmarked: !on });
-      toast.error(e instanceof Error ? e.message : "Gagal");
+      toast.error(e instanceof Error ? e.message : tx("qd.gagal"));
     }
   }
 
@@ -127,10 +129,10 @@ export function QuestionDetailView() {
     setBusy(true);
     try {
       const d = await api(`/questions/${q!.id}/duplicate`, questionDetailSchema, { method: "POST" });
-      toast.success(`Duplikat dibuat: ${d.code}`);
+      toast.success(tx("qd.duplikat_dibuat_code", { code: d.code }));
       router.push(`/questions/${d.id}`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menduplikat");
+      toast.error(e instanceof Error ? e.message : tx("qd.gagal_menduplikat"));
     } finally {
       setBusy(false);
     }
@@ -140,10 +142,10 @@ export function QuestionDetailView() {
     setBusy(true);
     try {
       await api(`/questions/${q!.id}`, null, { method: "DELETE" });
-      toast.success(`Soal ${q!.code} dihapus`);
+      toast.success(tx("qd.soal_code_dihapus", { code: q!.code }));
       router.push("/questions");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menghapus");
+      toast.error(e instanceof Error ? e.message : tx("qd.gagal_menghapus"));
       setBusy(false);
     }
   }
@@ -152,9 +154,9 @@ export function QuestionDetailView() {
     setBusy(true);
     try {
       setQ(await api(`/questions/${q!.id}/verification`, questionDetailSchema, { method: "POST", body: { verification_status: status } }));
-      toast.success("Status verifikasi diperbarui");
+      toast.success(tx("qd.status_verifikasi_diperbarui"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal");
+      toast.error(e instanceof Error ? e.message : tx("qd.gagal"));
     } finally {
       setBusy(false);
     }
@@ -167,25 +169,25 @@ export function QuestionDetailView() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Button variant="ghost" size="sm" asChild>
           <Link href={q.folder ? `/questions?folder=${q.folder.id}` : "/questions"}>
-            <ArrowLeft /> Question Bank
+            <ArrowLeft /> {tx("qd.question_bank")}
           </Link>
         </Button>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => void toggleBookmark()} aria-pressed={q.is_bookmarked}>
-            {q.is_bookmarked ? <BookmarkCheck className="text-primary" /> : <Bookmark />} {q.is_bookmarked ? "Di-bookmark" : "Bookmark"}
+            {q.is_bookmarked ? <BookmarkCheck className="text-primary" /> : <Bookmark />} {q.is_bookmarked ? tx("qd.di_bookmark") : tx("qd.bookmark")}
           </Button>
           <Button variant="outline" size="sm" onClick={() => void duplicate()} disabled={busy}>
-            <Copy /> Duplikat
+            <Copy /> {tx("qd.duplikat")}
           </Button>
           {q.is_own && (
             <>
               <Button variant="outline" size="sm" asChild>
                 <Link href={`/questions/${q.id}/edit`}>
-                  <Pencil /> Edit
+                  <Pencil /> {tx("qd.edit")}
                 </Link>
               </Button>
               <Button variant="outline" size="sm" onClick={() => setConfirmDelete(true)}>
-                <Trash2 /> Hapus
+                <Trash2 /> {tx("qd.hapus")}
               </Button>
             </>
           )}
@@ -203,13 +205,13 @@ export function QuestionDetailView() {
                 <span className="text-muted-foreground font-mono">{q.code}</span>
                 <CategoryBadge category={q.category} />
                 <DifficultyDots value={q.difficulty} />
-                {!q.is_own && <Badge variant="outline">Contoh sistem</Badge>}
+                {!q.is_own && <Badge variant="outline">{tx("qd.contoh_sistem")}</Badge>}
               </div>
               <CardAction>
                 <div className="flex items-center gap-2">
                   <Switch id="furi" checked={showFurigana} onCheckedChange={setShowFurigana} />
                   <Label htmlFor="furi" className="text-xs">
-                    Furigana
+                    {tx("qd.furigana")}
                   </Label>
                 </div>
               </CardAction>
@@ -229,13 +231,13 @@ export function QuestionDetailView() {
               {imageDesc && (
                 <div className="rounded-md border p-3 text-sm" data-testid="image-description">
                   <div className="mb-1 flex flex-wrap items-center gap-2">
-                    <span className="font-medium">Penjelasan gambar</span>
+                    <span className="font-medium">{tx("qd.penjelasan_gambar")}</span>
                     {imageDesc.origin === "ai_generated" ? (
                       <Badge variant="outline" className="border-amber-400 text-amber-700">
-                        Dibuat AI, perlu dicek
+                        {tx("qd.dibuat_ai_perlu_dicek")}
                       </Badge>
                     ) : (
-                      <Badge variant="secondary">Ditulis user</Badge>
+                      <Badge variant="secondary">{tx("qd.ditulis_user")}</Badge>
                     )}
                   </div>
                   <p className="whitespace-pre-wrap">{String(imageDesc.content.text ?? "")}</p>
@@ -243,7 +245,7 @@ export function QuestionDetailView() {
               )}
               {q.category === "listening" && !q.audio && (
                 <p className="text-sm text-amber-700 dark:text-amber-400">
-                  Soal choukai ini belum punya audio, jadi belum bisa dikerjakan di Practice Center. Tempel audio lewat tombol Edit.
+                  {tx("qd.soal_choukai_ini_belum_punya")}
                 </p>
               )}
               {q.audio && (
@@ -286,7 +288,7 @@ export function QuestionDetailView() {
                   </p>
                 )}
                 {showFurigana && !stemTokens && !q.reading && (
-                  <p className="text-muted-foreground mt-1 text-xs">Menyiapkan furigana...</p>
+                  <p className="text-muted-foreground mt-1 text-xs">{tx("qd.menyiapkan_furigana")}</p>
                 )}
               </div>
 
@@ -299,47 +301,47 @@ export function QuestionDetailView() {
                       <span lang="ja" className="flex-1 text-base leading-loose">
                         {optionTokens[o.position - 1] ? <FuriganaText tokens={optionTokens[o.position - 1]!} inline /> : o.text_ja}
                       </span>
-                      {mark && <CheckCircle2 className="size-4 text-emerald-600" aria-label="Jawaban benar" />}
+                      {mark && <CheckCircle2 className="size-4 text-emerald-600" aria-label={tx("qd.jawaban_benar")} />}
                     </li>
                   );
                 })}
               </ol>
               </div>
               {furigana?.origin === "analyzer" && showFurigana && (
-                <p className="text-muted-foreground text-xs">Furigana dari analisis morfologi otomatis. Bacaan kata langka bisa keliru.</p>
+                <p className="text-muted-foreground text-xs">{tx("qd.furigana_dari_analisis_morfologi_otomati")}</p>
               )}
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="secondary" size="sm" onClick={() => setShowAnswer((s) => !s)}>
-                  {showAnswer ? <EyeOff /> : <Eye />} {showAnswer ? "Sembunyikan jawaban" : "Tampilkan jawaban"}
+                  {showAnswer ? <EyeOff /> : <Eye />} {showAnswer ? tx("qd.sembunyikan_jawaban") : tx("qd.tampilkan_jawaban")}
                 </Button>
                 <AnswerOriginBadge origin={q.answer_origin} />
               </div>
               {showAnswer && q.answer_origin === "ai_suggested" && (
                 <Alert>
                   <AlertCircle />
-                  <AlertTitle>AI Suggested Answer (Requires Verification)</AlertTitle>
-                  <AlertDescription>Kunci ini ditebak AI karena dokumen sumber tidak menyertakan kunci jawaban. Jangan dianggap kunci resmi sebelum kamu verifikasi.</AlertDescription>
+                  <AlertTitle>{tx("qd.ai_suggested_answer_requires_verificatio")}</AlertTitle>
+                  <AlertDescription>{tx("qd.kunci_ini_ditebak_ai_karena")}</AlertDescription>
                 </Alert>
               )}
               {showAnswer && !q.options.some((o) => o.is_correct) && (
-                <p className="text-sm text-amber-700 dark:text-amber-400">Soal ini belum punya kunci jawaban.</p>
+                <p className="text-sm text-amber-700 dark:text-amber-400">{tx("qd.soal_ini_belum_punya_kunci")}</p>
               )}
             </CardContent>
           </Card>
 
           <Tabs defaultValue="learn">
             <TabsList>
-              <TabsTrigger value="learn">Penjelasan</TabsTrigger>
+              <TabsTrigger value="learn">{tx("qd.penjelasan")}</TabsTrigger>
               <TabsTrigger value="notes">
                 <NotebookPen /> Catatan ({q.notes.length})
               </TabsTrigger>
               <TabsTrigger value="history">
-                <History /> Riwayat
+                <History /> {tx("qd.riwayat")}
               </TabsTrigger>
             </TabsList>
             <TabsContent value="learn" className="space-y-4">
-              <TextBlock title="Terjemahan Indonesia" text={q.translation_id} origin={q.explanations.find((e) => e.kind === "translation_id")?.origin} />
-              <TextBlock title="Penjelasan jawaban" text={q.explanation} origin={q.explanations.find((e) => e.kind === "correct_answer")?.origin} />
+              <TextBlock title={tx("qd.terjemahan_indonesia")} text={q.translation_id} origin={q.explanations.find((e) => e.kind === "translation_id")?.origin} />
+              <TextBlock title={tx("qd.penjelasan_jawaban")} text={q.explanation} origin={q.explanations.find((e) => e.kind === "correct_answer")?.origin} />
               <EnrichmentPanel question={q} onChanged={setQ} />
             </TabsContent>
             <TabsContent value="notes">
@@ -354,7 +356,7 @@ export function QuestionDetailView() {
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Status</CardTitle>
+              <CardTitle className="text-base">{tx("qd.status")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <VerificationBadge status={q.verification_status} />
@@ -362,50 +364,50 @@ export function QuestionDetailView() {
                 <div className="flex flex-wrap gap-2">
                   {q.verification_status !== "verified" && (
                     <Button size="sm" variant="outline" disabled={busy || !q.options.some((o) => o.is_correct)} onClick={() => void verify("verified")}>
-                      <BadgeCheck /> Tandai terverifikasi
+                      <BadgeCheck /> {tx("qd.tandai_terverifikasi")}
                     </Button>
                   )}
                   {q.verification_status !== "needs_review" && (
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => void verify("needs_review")}>
-                      Perlu ditinjau
+                      {tx("qd.perlu_ditinjau")}
                     </Button>
                   )}
                   {q.verification_status !== "rejected" && (
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => void verify("rejected")}>
-                      <XCircle /> Tolak
+                      <XCircle /> {tx("qd.tolak")}
                     </Button>
                   )}
                 </div>
               )}
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-                <dt className="text-muted-foreground">Sumber</dt>
+                <dt className="text-muted-foreground">{tx("qd.sumber")}</dt>
                 <dd>
                   {q.source_document ? (
                     <Link className="underline" href={`/questions?source_document_id=${q.source_document.id}`}>
                       {q.source_document.filename}
-                      {q.source_page ? `, hal. ${q.source_page}` : ""}
+                      {q.source_page ? tx("qd.hal_source_page", { source_page: q.source_page }) : ""}
                     </Link>
                   ) : q.source_type === "seed" ? (
-                    "Contoh sistem"
+                    tx("qd.contoh_sistem")
                   ) : (
-                    "Input manual"
+                    tx("qd.input_manual")
                   )}
                 </dd>
-                <dt className="text-muted-foreground">Dibuat</dt>
+                <dt className="text-muted-foreground">{tx("qd.dibuat")}</dt>
                 <dd>{dt.format(new Date(q.created_at))}</dd>
-                <dt className="text-muted-foreground">Diubah</dt>
+                <dt className="text-muted-foreground">{tx("qd.diubah")}</dt>
                 <dd>{dt.format(new Date(q.updated_at))}</dd>
-                <dt className="text-muted-foreground">Latihan</dt>
-                <dd>{q.attempts ? `${q.attempts}x, benar ${q.correct}x (${Math.round((q.correct * 100) / q.attempts)}%)` : "Belum pernah"}</dd>
+                <dt className="text-muted-foreground">{tx("qd.latihan")}</dt>
+                <dd>{q.attempts ? tx("qd.attempts_x_benar_correct_x", { attempts: q.attempts, correct: q.correct, pct: Math.round((q.correct * 100) / q.attempts) }) : tx("qd.belum_pernah")}</dd>
               </dl>
             </CardContent>
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Grammar dan tag</CardTitle>
+              <CardTitle className="text-base">{tx("qd.grammar_dan_tag")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
-              {q.grammar.length === 0 && <p className="text-muted-foreground">Belum ada pola grammar.</p>}
+              {q.grammar.length === 0 && <p className="text-muted-foreground">{tx("qd.belum_ada_pola_grammar")}</p>}
               {q.grammar.map((g) => (
                 <div key={g.id}>
                   <Link href={`/grammar?focus=${g.id}`} lang="ja" className="font-medium hover:underline">
@@ -430,15 +432,15 @@ export function QuestionDetailView() {
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Hapus soal {q.code}?</DialogTitle>
-            <DialogDescription>Soal hilang dari bank soal dan latihan. Riwayat jawabanmu tetap tersimpan untuk statistik.</DialogDescription>
+            <DialogTitle>{tx("qd.hapus_soal")} {q.code}?</DialogTitle>
+            <DialogDescription>{tx("qd.soal_hilang_dari_bank_soal")}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">Batal</Button>
+              <Button variant="outline">{tx("qd.batal")}</Button>
             </DialogClose>
             <Button variant="destructive" disabled={busy} onClick={() => void remove()}>
-              Hapus
+              {tx("qd.hapus")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -448,6 +450,7 @@ export function QuestionDetailView() {
 }
 
 function TextBlock({ title, text, origin }: { title: string; text: string | null; origin?: string }) {
+  const { t: tx } = useI18n();
   return (
     <Card>
       <CardHeader>
@@ -458,12 +461,13 @@ function TextBlock({ title, text, origin }: { title: string; text: string | null
           </CardAction>
         )}
       </CardHeader>
-      <CardContent>{text ? <p className="text-sm whitespace-pre-wrap">{text}</p> : <p className="text-muted-foreground text-sm">Belum diisi.</p>}</CardContent>
+      <CardContent>{text ? <p className="text-sm whitespace-pre-wrap">{text}</p> : <p className="text-muted-foreground text-sm">{tx("qd.belum_diisi")}</p>}</CardContent>
     </Card>
   );
 }
 
 function Notes({ q, onChange }: { q: QuestionDetail; onChange: (n: QuestionDetail["notes"]) => void }) {
+  const { t: tx } = useI18n();
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -476,7 +480,7 @@ function Notes({ q, onChange }: { q: QuestionDetail; onChange: (n: QuestionDetai
       onChange([n, ...q.notes]);
       setDraft("");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan catatan");
+      toast.error(e instanceof Error ? e.message : tx("qd.gagal_menyimpan_catatan"));
     } finally {
       setBusy(false);
     }
@@ -488,7 +492,7 @@ function Notes({ q, onChange }: { q: QuestionDetail; onChange: (n: QuestionDetai
       onChange(q.notes.map((x) => (x.id === n.id ? n : x)));
       setEditing(null);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal");
+      toast.error(e instanceof Error ? e.message : tx("qd.gagal"));
     }
   }
   async function del(id: string) {
@@ -496,20 +500,20 @@ function Notes({ q, onChange }: { q: QuestionDetail; onChange: (n: QuestionDetai
       await api(`/notes/${id}`, null, { method: "DELETE" });
       onChange(q.notes.filter((x) => x.id !== id));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal");
+      toast.error(e instanceof Error ? e.message : tx("qd.gagal"));
     }
   }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Catatan pribadi</CardTitle>
-        <CardDescription>Hanya kamu yang bisa melihat catatan ini.</CardDescription>
+        <CardTitle className="text-base">{tx("qd.catatan_pribadi")}</CardTitle>
+        <CardDescription>{tx("qd.hanya_kamu_yang_bisa_melihat")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} maxLength={5000} placeholder="Mis. pola ini sering tertukar dengan ～ものの" />
+        <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} maxLength={5000} placeholder={tx("qd.mis_pola_ini_sering_tertukar")} />
         <Button size="sm" onClick={() => void add()} disabled={busy || !draft.trim()}>
-          Simpan catatan
+          {tx("qd.simpan_catatan")}
         </Button>
         <ul className="space-y-2">
           {q.notes.map((n) => (
@@ -519,10 +523,10 @@ function Notes({ q, onChange }: { q: QuestionDetail; onChange: (n: QuestionDetai
                   <Textarea value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} rows={3} />
                   <div className="flex gap-2">
                     <Button size="xs" onClick={() => void save()}>
-                      Simpan
+                      {tx("qd.simpan")}
                     </Button>
                     <Button size="xs" variant="ghost" onClick={() => setEditing(null)}>
-                      Batal
+                      {tx("qd.batal")}
                     </Button>
                   </div>
                 </div>
@@ -532,10 +536,10 @@ function Notes({ q, onChange }: { q: QuestionDetail; onChange: (n: QuestionDetai
                   <div className="text-muted-foreground mt-1 flex items-center gap-2 text-xs">
                     {dt.format(new Date(n.updated_at))}
                     <Button size="xs" variant="ghost" onClick={() => setEditing({ id: n.id, body: n.body })}>
-                      Edit
+                      {tx("qd.edit")}
                     </Button>
                     <Button size="xs" variant="ghost" onClick={() => void del(n.id)}>
-                      Hapus
+                      {tx("qd.hapus")}
                     </Button>
                   </div>
                 </>
@@ -549,20 +553,21 @@ function Notes({ q, onChange }: { q: QuestionDetail; onChange: (n: QuestionDetai
 }
 
 function HistoryView({ id }: { id: string }) {
+  const { t: tx } = useI18n();
   const [h, setH] = useState<QuestionHistory | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     api(`/questions/${id}/history`, historySchema)
       .then(setH)
-      .catch((e) => setErr(e instanceof Error ? e.message : "Gagal"));
+      .catch((e) => setErr(e instanceof Error ? e.message : ""));
   }, [id]);
-  if (err) return <p className="text-destructive text-sm">{err}</p>;
+  if (err !== null) return <p className="text-destructive text-sm">{err || tx("qd.gagal")}</p>;
   if (!h) return <Skeleton className="h-40" />;
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <Section title="Riwayat jawabanmu">
+      <Section title={tx("qd.riwayat_jawabanmu")}>
         {h.attempts.length === 0 ? (
-          <p className="text-muted-foreground text-sm">Belum pernah dijawab.</p>
+          <p className="text-muted-foreground text-sm">{tx("qd.belum_pernah_dijawab")}</p>
         ) : (
           <ul className="space-y-1 text-sm">
             {h.attempts.map((a, i) => (
@@ -571,24 +576,24 @@ function HistoryView({ id }: { id: string }) {
                 <span>{dt.format(new Date(a.answered_at))}</span>
                 <span className="text-muted-foreground">
                   pilih {a.selected_position ?? "-"} · {MODE_LABEL[a.mode] ?? a.mode}
-                  {a.time_spent_ms ? ` · ${Math.round(a.time_spent_ms / 1000)} dtk` : ""}
+                  {a.time_spent_ms ? tx("qd.time_spent_ms_1000_dtk", { sec: Math.round(a.time_spent_ms / 1000) }) : ""}
                 </span>
               </li>
             ))}
           </ul>
         )}
       </Section>
-      <Section title="Riwayat revisi">
+      <Section title={tx("qd.riwayat_revisi")}>
         {h.revisions.length === 0 ? (
-          <p className="text-muted-foreground text-sm">Tidak ada revisi (soal contoh sistem).</p>
+          <p className="text-muted-foreground text-sm">{tx("qd.tidak_ada_revisi_soal_contoh")}</p>
         ) : (
           <ul className="space-y-2 text-sm">
             {h.revisions.map((r) => (
               <li key={r.revision_no}>
-                <span className="font-medium">Revisi {r.revision_no}</span> <span className="text-muted-foreground">{dt.format(new Date(r.created_at))}</span>
+                <span className="font-medium">{tx("qd.revisi")} {r.revision_no}</span> <span className="text-muted-foreground">{dt.format(new Date(r.created_at))}</span>
                 {r.change_note && <p className="text-muted-foreground">{r.change_note}</p>}
                 <details className="mt-1">
-                  <summary className="text-muted-foreground cursor-pointer text-xs">Lihat isi saat itu</summary>
+                  <summary className="text-muted-foreground cursor-pointer text-xs">{tx("qd.lihat_isi_saat_itu")}</summary>
                   <p lang="ja" className="mt-1 text-sm">
                     {String(r.snapshot.stem_ja ?? "")}
                   </p>

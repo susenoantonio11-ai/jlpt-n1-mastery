@@ -11,6 +11,8 @@ import { cardListSchema, type CardKind, type StudyCard } from "@/lib/card-schema
 import { cn } from "@/lib/utils";
 import { z } from "zod";
 import { VK_LEVELS } from "./vk-dashboard";
+import { tNow, useI18n, type I18nKey, type TVars } from "@/lib/i18n/auth-i18n";
+import { localizeAttribution, localizeGroupTitle } from "@/lib/i18n/server-text";
 
 const groupSchema = z.object({
   kind: z.enum(["vocabulary", "kanji"]),
@@ -27,13 +29,13 @@ const groupListSchema = z.object({ items: z.array(groupSchema), source: z.string
 const importOutSchema = z.object({ created: z.number(), existing: z.number() });
 
 /** Pesan hasil simpan: 保存済み untuk yang baru tersimpan, 言葉あり untuk yang sudah ada di koleksi. */
-export function importNotice(created: number, existing: number, unit: string) {
+export function importNotice(created: number, existing: number, unit: string, tx: (k: I18nKey, v?: TVars) => string) {
   if (created > 0) {
     toast.success("保存済み", {
-      description: `${created} ${unit} baru tersimpan.${existing ? ` ${existing} sudah ada (言葉あり), tidak disimpan dua kali.` : ""}`,
+      description: tx("cards.savedNew", { created, unit, existing: existing ? tx("cards.savedExisting", { existing }) : "" }),
     });
   } else {
-    toast.info("言葉あり", { description: `Semua ${unit} di kelompok ini sudah ada di koleksimu.` });
+    toast.info("言葉あり", { description: tx("cards.allExisting", { unit }) });
   }
 }
 
@@ -50,21 +52,22 @@ export function VkGroups({
   onChanged: () => void;
   onShowFavorites: () => void;
 }) {
+  const { t: tx } = useI18n();
   const [tab, setTab] = useState<"import" | "favorite">("import");
   return (
     <section className="bg-card rounded-3xl border p-4 sm:p-5" data-testid="vk-groups">
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-bold text-[#a3172a] dark:text-[#ffb3b9]">Kelompok Kosakata &amp; Kanji</h2>
+          <h2 className="text-lg font-bold text-[#a3172a] dark:text-[#ffb3b9]">{tx("cards.kelompok_kosakata_kanji")}</h2>
           <p className="text-muted-foreground text-xs sm:text-sm">
-            Pilih sumbernya: import kelompok 100 dari Master Kotoba dan Kanji Library, atau kumpulan Favorit dari soal.
+            {tx("cards.pilih_sumbernya_import_kelompok_100")}
           </p>
         </div>
-        <div role="tablist" aria-label="Sumber kelompok" className="flex gap-1 rounded-full border bg-white/80 p-1 dark:bg-white/5">
+        <div role="tablist" aria-label={tx("cards.sumber_kelompok")} className="flex gap-1 rounded-full border bg-white/80 p-1 dark:bg-white/5">
           {(
             [
-              ["import", "Import Library"],
-              ["favorite", `Favorit (${favoriteCount})`],
+              ["import", tx("cards.import_library")],
+              ["favorite", tx("cards.favorit_favoritecount", { favoriteCount })],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -93,6 +96,7 @@ export function VkGroups({
 }
 
 function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | null; onChanged: () => void; version: number }) {
+  const { t: tx } = useI18n();
   const [kind, setKind] = useState<CardKind>("vocabulary");
   const [own, setOwn] = useState<number>(5);
   const level = pageLevel ?? own;
@@ -107,7 +111,7 @@ function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | n
       .then((r) => live && setData({ key, items: r.items, source: r.source }))
       .catch((e) => {
         if (!live) return;
-        toast.error(e instanceof Error ? e.message : "Gagal memuat kelompok");
+        toast.error(e instanceof Error ? e.message : tNow("cards.gagal_memuat_kelompok"));
         setData({ key, items: [], source: "" });
       });
     return () => {
@@ -122,18 +126,18 @@ function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | n
         method: "POST",
         body: { kind, level, number: g.number },
       });
-      importNotice(r.created, r.existing, kind === "kanji" ? "kanji" : "kata");
+      importNotice(r.created, r.existing, tx(kind === "kanji" ? "cards.unit.kanji" : "cards.unit.word"), tx);
       setReload((x) => x + 1);
       onChanged();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal import");
+      toast.error(e instanceof Error ? e.message : tx("cards.gagal_import"));
     } finally {
       setBusy(null);
     }
   }
 
   const current = data && data.key === key ? data : null;
-  const unit = kind === "kanji" ? "kanji" : "kata";
+  const unit = tx(kind === "kanji" ? "cards.unit.kanji" : "cards.unit.word");
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -148,12 +152,12 @@ function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | n
               kind === k ? "border-[#bd252d] bg-[#fce9e4] text-[#a3172a] dark:bg-[#bd252d]/20 dark:text-[#ffb3b9]" : "bg-white/80 dark:bg-white/5",
             )}
           >
-            {k === "kanji" ? "Kanji Library 漢字" : "Master Kotoba 語彙"}
+            {k === "kanji" ? tx("cards.kanji_library") : tx("cards.master_kotoba")}
           </button>
         ))}
         {pageLevel === null ? (
           <select
-            aria-label="Level kelompok"
+            aria-label={tx("cards.level_kelompok")}
             value={own}
             onChange={(e) => setOwn(Number(e.target.value))}
             className="h-9 rounded-full border bg-white/80 px-3 text-sm dark:bg-white/5"
@@ -165,7 +169,7 @@ function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | n
             ))}
           </select>
         ) : (
-          <span className="text-muted-foreground text-sm">Level N{pageLevel} (ikut filter di atas)</span>
+          <span className="text-muted-foreground text-sm">{tx("cards.level_n")}{pageLevel} {tx("cards.ikut_filter_di_atas")}</span>
         )}
       </div>
       {current === null ? (
@@ -175,7 +179,7 @@ function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | n
           ))}
         </div>
       ) : current.items.length === 0 ? (
-        <p className="text-muted-foreground py-6 text-center text-sm">Belum ada kelompok untuk N{level}.</p>
+        <p className="text-muted-foreground py-6 text-center text-sm">{tx("cards.belum_ada_kelompok_untuk_n")}{level}.</p>
       ) : (
         <>
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="vk-group-list">
@@ -185,7 +189,7 @@ function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | n
               return (
                 <li key={g.number} className="flex flex-col gap-2 rounded-2xl border bg-white/80 p-3.5 dark:bg-white/5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-semibold">{g.title}</span>
+                    <span className="font-semibold">{localizeGroupTitle(g.title)}</span>
                     <span className="text-muted-foreground text-xs">
                       N{g.level} · {g.size} {unit}
                     </span>
@@ -200,17 +204,17 @@ function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | n
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-muted-foreground text-xs">
-                      {g.collected}/{g.size} di koleksi
+                      {g.collected}/{g.size} {tx("cards.di_koleksi")}
                     </span>
                     <Button
                       size="sm"
                       variant={full ? "outline" : "default"}
                       disabled={busy !== null}
                       onClick={() => void importGroup(g)}
-                      aria-label={`Import ${g.title} N${g.level}`}
+                      aria-label={tx("cards.import_title_n_level", { title: localizeGroupTitle(g.title), level: g.level })}
                     >
                       {busy === g.number ? <Loader2 className="animate-spin" /> : <Download />}
-                      {full ? "Lengkap" : "Import"}
+                      {full ? tx("cards.lengkap") : tx("cards.import")}
                     </Button>
                   </div>
                 </li>
@@ -218,7 +222,7 @@ function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | n
             })}
           </ul>
           <p className="text-muted-foreground mt-3 text-[11px]">
-            {current.source} Item yang sudah ada di koleksi dilewati (言葉あり).
+            {localizeAttribution(current.source)} {tx("cards.item_yang_sudah_ada_di")}
           </p>
         </>
       )}
@@ -227,6 +231,7 @@ function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | n
 }
 
 function Favorites({ count, version, onShowAll }: { count: number; version: number; onShowAll: () => void }) {
+  const { t: tx } = useI18n();
   const [items, setItems] = useState<{ v: number; list: StudyCard[] } | null>(null);
   useEffect(() => {
     let live = true;
@@ -242,14 +247,14 @@ function Favorites({ count, version, onShowAll }: { count: number; version: numb
     <div className="space-y-3" data-testid="vk-favorites">
       <p className="rounded-2xl border border-dashed bg-white/60 p-3 text-sm dark:bg-white/5">
         <Star className="mr-1 inline size-4 text-[#bd252d]" />
-        Saat latihan atau membuka soal di Question Bank, blok kata atau kanji yang belum kamu pahami lalu tekan{" "}
-        <b>Favorit</b>. Kalau belum ada di koleksi muncul <b lang="ja">保存済み</b>, kalau sudah ada muncul{" "}
+        {tx("cards.saat_latihan_atau_membuka_soal")}{" "}
+        <b>{tx("cards.favorit")}</b>{tx("cards.kalau_belum_ada_di_koleksi")} <b lang="ja">保存済み</b>{tx("cards.kalau_sudah_ada_muncul")}{" "}
         <b lang="ja">言葉あり</b>.
       </p>
       {list === null ? (
         <Skeleton className="h-16 rounded-2xl" />
       ) : list.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Belum ada Favorit.</p>
+        <p className="text-muted-foreground text-sm">{tx("cards.belum_ada_favorit")}</p>
       ) : (
         <>
           <ul className="flex flex-wrap gap-2">
@@ -268,7 +273,7 @@ function Favorites({ count, version, onShowAll }: { count: number; version: numb
             ))}
           </ul>
           <Button variant="outline" className="bg-card" onClick={onShowAll}>
-            Lihat semua Favorit ({count})
+            {tx("cards3.lihat_semua_favorit")}{count})
           </Button>
         </>
       )}

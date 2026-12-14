@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { localizeAttribution } from "@/lib/i18n/server-text";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Plus, Trash2 } from "lucide-react";
@@ -11,6 +12,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { detailSchema, emitVocabChanged, STATUS_LABEL, type VocabDetail } from "@/lib/vocab-schemas";
 import { AiTag, BookmarkButton, LevelBadge, SpeakButton, StatusBadge, Term } from "./vocab-bits";
+import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
 
 export type DetailTarget = { vocabulary_id?: string | null; card_id?: string | null } | null;
 
@@ -27,6 +29,7 @@ export function VocabDetailDialog({
   onClose: () => void;
   onEdit: (d: VocabDetail) => void;
 }) {
+  const { t: tx } = useI18n();
   const [d, setD] = useState<VocabDetail | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -36,7 +39,7 @@ export function VocabDetailDialog({
     if (!target) return;
     api(url(target), detailSchema)
       .then(setD)
-      .catch((e) => toast.error(e instanceof Error ? e.message : "Gagal memuat"));
+      .catch((e) => toast.error(e instanceof Error ? e.message : tNow("kt.gagal_memuat")));
   }, [target]);
 
   async function run(fn: () => Promise<VocabDetail | void>, ok?: string) {
@@ -47,7 +50,7 @@ export function VocabDetailDialog({
       emitVocabChanged();
       if (ok) toast.success(ok);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      toast.error(e instanceof Error ? e.message : tx("kt.gagal_menyimpan"));
     } finally {
       setBusy(false);
     }
@@ -65,8 +68,8 @@ export function VocabDetailDialog({
         {!d ? (
           <div className="space-y-3">
             <DialogHeader>
-              <DialogTitle>Memuat kosakata…</DialogTitle>
-              <DialogDescription className="sr-only">Detail kosakata</DialogDescription>
+              <DialogTitle>{tx("kt.memuat_kosakata")}</DialogTitle>
+              <DialogDescription className="sr-only">{tx("kt.detail_kosakata")}</DialogDescription>
             </DialogHeader>
             <Skeleton className="h-16 w-1/2" />
             <Skeleton className="h-32 w-full" />
@@ -85,7 +88,7 @@ export function VocabDetailDialog({
                   {d.category_label && <span className="text-muted-foreground">{d.category_label}</span>}
                   <span className="text-muted-foreground">·</span>
                   <span className="text-muted-foreground">
-                    {d.in_collection ? (d.source === "automatic" ? "Otomatis (database JLPT)" : "Manual") : "Database JLPT"}
+                    {d.in_collection ? (d.source === "automatic" ? tx("kt.otomatis_database_jlpt") : tx("kt.manual")) : tx("kt.database_jlpt")}
                   </span>
                   <StatusBadge status={d.status} />
                 </div>
@@ -94,19 +97,19 @@ export function VocabDetailDialog({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <section className="rounded-lg border p-3">
-                <h3 className="text-muted-foreground mb-1 text-xs font-semibold tracking-wide uppercase">Arti (Indonesia)</h3>
+                <h3 className="text-muted-foreground mb-1 text-xs font-semibold tracking-wide uppercase">{tx("kt.arti_indonesia_p")}</h3>
                 {d.meaning_id ? (
                   <p data-testid="meaning-id">
                     {d.meaning_id}
                     <AiTag origin={d.meaning_id_origin} />
                   </p>
                 ) : (
-                  <p className="text-muted-foreground text-sm">Belum ada. Lengkapi lewat tombol &quot;Lengkapi arti Indonesia&quot; di set, atau edit setelah disimpan.</p>
+                  <p className="text-muted-foreground text-sm">{tx("kt.belum_ada_lengkapi_lewat_tombol")}</p>
                 )}
-                {d.meaning_id_origin === "ai_generated" && <p className="mt-1 text-[11px] text-amber-700">Dibuat AI, perlu dicek.</p>}
+                {d.meaning_id_origin === "ai_generated" && <p className="mt-1 text-[11px] text-amber-700">{tx("kt.dibuat_ai_perlu_dicek")}</p>}
               </section>
               <section className="rounded-lg border p-3">
-                <h3 className="text-muted-foreground mb-1 text-xs font-semibold tracking-wide uppercase">Meaning (English)</h3>
+                <h3 className="text-muted-foreground mb-1 text-xs font-semibold tracking-wide uppercase">{tx("kt.meaning_english")}</h3>
                 {d.meanings_en.length ? (
                   <ol className="list-decimal space-y-0.5 pl-4 text-sm" data-testid="meaning-en">
                     {d.meanings_en.map((m) => (
@@ -120,8 +123,8 @@ export function VocabDetailDialog({
             </div>
 
             <section>
-              <h3 className="mb-2 text-sm font-semibold">Contoh kalimat</h3>
-              {d.examples.length === 0 && <p className="text-muted-foreground text-sm">Belum ada contoh kalimat.</p>}
+              <h3 className="mb-2 text-sm font-semibold">{tx("kt.contoh_kalimat")}</h3>
+              {d.examples.length === 0 && <p className="text-muted-foreground text-sm">{tx("kt.belum_ada_contoh_kalimat")}</p>}
               <ul className="space-y-2">
                 {d.examples.map((ex, i) => (
                   <li key={i} className="bg-muted/40 rounded-lg border p-3" data-testid="example">
@@ -129,16 +132,16 @@ export function VocabDetailDialog({
                       <p lang="ja" className="text-lg">
                         {ex.ja}
                       </p>
-                      <SpeakButton text={ex.ja} label="Dengarkan kalimat" />
+                      <SpeakButton text={ex.ja} label={tx("kt.dengarkan_kalimat")} />
                     </div>
                     {ex.reading && (
-                      <p lang="ja" className="text-sm text-sky-700 dark:text-sky-300" title="Bacaan otomatis, bisa keliru">
+                      <p lang="ja" className="text-sm text-sky-700 dark:text-sky-300" title={tx("kt.bacaan_otomatis_bisa_keliru")}>
                         {ex.reading}
                       </p>
                     )}
                     <p className="mt-1 text-sm">
                       <span className="text-muted-foreground mr-1 text-xs font-semibold">ID</span>
-                      {ex.id || <span className="text-muted-foreground">belum ada terjemahan</span>}
+                      {ex.id || <span className="text-muted-foreground">{tx("kt.belum_ada_terjemahan")}</span>}
                       <AiTag origin={ex.id_origin} />
                     </p>
                     {ex.en && (
@@ -149,12 +152,12 @@ export function VocabDetailDialog({
                     )}
                     <p className="text-muted-foreground mt-1 text-[11px]">
                       {ex.source === "tatoeba"
-                        ? `Tatoeba #${ex.source_ref?.split("_")[0] ?? ""} (CC BY 2.0 FR) · bacaan otomatis`
+                        ? `Tatoeba #${ex.source_ref?.split("_")[0] ?? ""} (CC BY 2.0 FR) · ${tx("kt.autoReading")}`
                         : ex.source === "question"
-                          ? "Dari soal yang kamu simpan"
+                          ? tx("kt.dari_soal_yang_kamu_simpan")
                           : ex.source === "ai"
-                            ? "Dibuat AI, perlu dicek"
-                            : "Ditulis sendiri"}
+                            ? tx("kt.dibuat_ai_perlu_dicek2")
+                            : tx("kt.ditulis_sendiri")}
                     </p>
                   </li>
                 ))}
@@ -163,7 +166,7 @@ export function VocabDetailDialog({
 
             {d.questions.length > 0 && (
               <section>
-                <h3 className="mb-2 text-sm font-semibold">Ditemukan di Bank Soal</h3>
+                <h3 className="mb-2 text-sm font-semibold">{tx("kt.ditemukan_di_bank_soal")}</h3>
                 <ul className="divide-y rounded-md border text-sm" data-testid="question-refs">
                   {d.questions.map((q) => (
                     <li key={q.id}>
@@ -179,7 +182,7 @@ export function VocabDetailDialog({
 
             {d.note && (
               <section className="rounded-md border p-3 text-sm">
-                <h3 className="mb-1 font-semibold">Catatan</h3>
+                <h3 className="mb-1 font-semibold">{tx("kt.catatan")}</h3>
                 <p className="whitespace-pre-wrap">{d.note}</p>
               </section>
             )}
@@ -190,9 +193,9 @@ export function VocabDetailDialog({
                   size="sm"
                   disabled={busy}
                   data-testid="collect"
-                  onClick={() => run(() => api(`/vocab/words/${d.vocabulary_id}/collect`, detailSchema, { method: "POST" }), "Ditambahkan ke My Vocabulary")}
+                  onClick={() => run(() => api(`/vocab/words/${d.vocabulary_id}/collect`, detailSchema, { method: "POST" }), tx("kt.ditambahkan_ke_my_vocabulary"))}
                 >
-                  <Plus className="size-4" /> Simpan ke koleksi
+                  <Plus className="size-4" /> {tx("kt.simpan_ke_koleksi")}
                 </Button>
               )}
               {(["new", "learning", "mastered"] as const).map((s) => (
@@ -205,14 +208,14 @@ export function VocabDetailDialog({
                   className={cn(d.status === s && s === "mastered" && "bg-emerald-600 hover:bg-emerald-700")}
                   onClick={() => setState({ status: s })}
                 >
-                  {s === "new" ? "Tandai Baru" : s === "learning" ? "Tandai Learning" : "Tandai Mastered"}
+                  {s === "new" ? tx("kt.tandai_baru") : s === "learning" ? tx("kt.tandai_learning") : tx("kt.tandai_mastered")}
                 </Button>
               ))}
               <BookmarkButton on={d.bookmarked} disabled={busy} onToggle={() => setState({ bookmarked: !d.bookmarked })} />
               {d.card_id && (
                 <div className="ml-auto flex gap-2">
                   <Button size="sm" variant="outline" onClick={() => onEdit(d)} data-testid="edit-word">
-                    <Pencil className="size-4" /> Edit
+                    <Pencil className="size-4" /> {tx("kt.edit")}
                   </Button>
                   <Button
                     size="sm"
@@ -220,20 +223,20 @@ export function VocabDetailDialog({
                     className="text-destructive"
                     disabled={busy}
                     onClick={() => {
-                      if (!window.confirm(`Hapus ${d.term} dari koleksi? Progres belajarnya ikut terhapus.`)) return;
+                      if (!window.confirm(tx("kt.hapus_term_dari_koleksi_progres", { term: d.term }))) return;
                       void run(async () => {
                         await api(`/vocab/my/${d.card_id}`, null, { method: "DELETE" });
                         onClose();
-                      }, "Dihapus dari koleksi");
+                      }, tx("kt.dihapus_dari_koleksi"));
                     }}
                   >
-                    <Trash2 className="size-4" /> Hapus
+                    <Trash2 className="size-4" /> {tx("kt.hapus")}
                   </Button>
                 </div>
               )}
             </div>
             <p className="text-muted-foreground text-[11px] leading-snug">
-              Status: {d.status ? STATUS_LABEL[d.status] : "belum dikoleksi"}. {d.attribution}
+              {tx("kt.statusLine", { status: d.status ? STATUS_LABEL[d.status] : tx("kt.belum_dikoleksi") })} {localizeAttribution(d.attribution)}
             </p>
           </>
         )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { localizeTitle } from "@/lib/i18n/server-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -290,7 +291,7 @@ function MockExamInner() {
             <Clock />
             <AlertTitle>{t("mock.inProgressTitle")}</AlertTitle>
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-              <span>{t("mock.inProgressBody", { title: inProgress.title, a: inProgress.answered, b: inProgress.total_questions })}</span>
+              <span>{t("mock.inProgressBody", { title: localizeTitle(inProgress.title), a: inProgress.answered, b: inProgress.total_questions })}</span>
               <Button size="sm" asChild>
                 <Link href={`/mock-exam/session/${inProgress.id}`}>{t("mock.continue")}</Link>
               </Button>
@@ -626,7 +627,7 @@ function MockExamInner() {
                       {plan.rows.map((r) => (
                         <tr key={r.key} className={cn("border-t border-black/5 dark:border-white/10", !r.chosen.length && "opacity-45")}>
                           <td className="px-2 py-2" lang="ja">
-                            <span className="text-[13px] leading-tight font-medium">{r.title}</span>
+                            <span className="text-[13px] leading-tight font-medium">{localizeTitle(r.title)}</span>
                           </td>
                           <td className={cn("py-2 text-right tabular-nums", r.got < r.target && "font-semibold text-[#b8743a] dark:text-amber-300")}>
                             {r.chosen.length ? `${r.got}/${r.target}` : "-"}

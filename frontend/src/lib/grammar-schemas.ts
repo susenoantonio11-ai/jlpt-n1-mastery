@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { localizedMap } from "./i18n/runtime";
 import { jobStatusSchema } from "./import-schemas";
 
 export const GRAMMAR_CHANGED_EVENT = "grammar:changed";
@@ -6,30 +7,13 @@ export const LEVELS = [5, 4, 3, 2, 1] as const;
 
 export const grammarStatusSchema = z.enum(["new", "learning", "familiar", "mastered"]);
 export type GrammarStatus = z.infer<typeof grammarStatusSchema>;
-export const STATUS_LABEL: Record<GrammarStatus, string> = {
-  new: "Baru",
-  learning: "Sedang dipelajari",
-  familiar: "Sudah familiar",
-  mastered: "Dikuasai",
-};
+export const STATUS_LABEL: Record<GrammarStatus, string> = localizedMap("enum.cardStatus", ["new", "learning", "familiar", "mastered"]);
 
 export const levelSourceSchema = z.enum(["seed", "library", "document", "ai", "user"]);
 export type LevelSource = z.infer<typeof levelSourceSchema>;
-export const LEVEL_SOURCE_LABEL: Record<LevelSource, string> = {
-  seed: "Perkiraan penyusun aplikasi",
-  library: "Mengikuti library",
-  document: "Disebut di dokumen",
-  ai: "Perkiraan AI",
-  user: "Ditetapkan olehmu",
-};
+export const LEVEL_SOURCE_LABEL: Record<LevelSource, string> = localizedMap("enum.levelSource", ["seed", "library", "document", "ai", "user"]);
 
-export const FIELD_ORIGIN_LABEL: Record<string, string> = {
-  source: "Dari dokumen",
-  ai_generated: "Dibuat AI, perlu dicek",
-  user: "Ditulis/diubah user",
-  analyzer: "Analisis morfologi",
-  mixed: "Campuran dokumen + AI",
-};
+export const FIELD_ORIGIN_LABEL: Record<string, string> = localizedMap("enum.fieldOrigin", ["source", "ai_generated", "user", "analyzer", "mixed"]);
 
 /** Warna per level, dipakai konsisten di tab, badge, dan kartu. */
 export const LEVEL_TONE: Record<number, { badge: string; tab: string; card: string; dot: string }> = {
@@ -205,13 +189,7 @@ export const assistSchema = z.object({
 export type AssistResult = z.infer<typeof assistSchema>;
 
 // ---------------------------------------------------------------- import
-export const HISTORY_LABEL: Record<string, string> = {
-  uploaded: "Uploaded",
-  processing: "Processing",
-  review_required: "Review Required",
-  completed: "Completed",
-  failed: "Failed",
-};
+export const HISTORY_LABEL: Record<string, string> = localizedMap("enum.history", ["uploaded", "processing", "review_required", "completed", "failed"]);
 export const HISTORY_TONE: Record<string, string> = {
   uploaded: "bg-slate-100 text-slate-700",
   processing: "bg-sky-100 text-sky-800",
@@ -249,18 +227,8 @@ export const grammarJobSchema = z.object({
 });
 export type GrammarJob = z.infer<typeof grammarJobSchema>;
 
-export const ACTION_LABEL: Record<string, string> = {
-  create: "Buat baru",
-  update: "Update milikku",
-  add_examples: "Tambah contoh",
-  add_source: "Tambah sumber",
-  skip: "Lewati",
-};
-export const DUP_LABEL: Record<string, string> = {
-  new: "Baru",
-  duplicate_own: "Sudah ada (milikmu)",
-  duplicate_system: "Sudah ada (contoh)",
-};
+export const ACTION_LABEL: Record<string, string> = localizedMap("enum.action", ["create", "update", "add_examples", "add_source", "skip"]);
+export const DUP_LABEL: Record<string, string> = localizedMap("enum.dup", ["new", "duplicate_own", "duplicate_system"]);
 
 export const candidateSchema = z.object({
   id: z.string(),

@@ -7,6 +7,7 @@ import { LEVEL_TONE } from "@/lib/grammar-schemas";
 import { speakJa } from "@/lib/speech";
 import { cn } from "@/lib/utils";
 import { STATUS_LABEL, STATUS_TONE } from "@/lib/vocab-schemas";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 /** Kanji besar + bacaan hiragana dengan warna berbeda, seperti mockup. */
 export function Term({ term, reading, size = "md" }: { term: string; reading: string; size?: "md" | "lg" | "xl" }) {
@@ -22,29 +23,34 @@ export function Term({ term, reading, size = "md" }: { term: string; reading: st
 }
 
 export function LevelBadge({ level, estimate = true }: { level: number | null; estimate?: boolean }) {
-  if (!level) return <Badge variant="outline">Tanpa level</Badge>;
+  const { t: tx } = useI18n();
+  if (!level) return <Badge variant="outline">{tx("kt.tanpa_level")}</Badge>;
   return (
-    <Badge className={cn("border-0", LEVEL_TONE[level]?.badge)} title={estimate ? "Level perkiraan (bukan daftar resmi JLPT)" : undefined}>
+    <Badge className={cn("border-0", LEVEL_TONE[level]?.badge)} title={estimate ? tx("kt.level_perkiraan_bukan_daftar_resmi") : undefined}>
       N{level}
     </Badge>
   );
 }
 
 export function StatusBadge({ status }: { status: string | null }) {
-  if (!status) return <span className="text-muted-foreground text-xs">Belum dikoleksi</span>;
+  const { t: tx } = useI18n();
+  if (!status) return <span className="text-muted-foreground text-xs">{tx("kt.belum_dikoleksi")}</span>;
   return <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", STATUS_TONE[status])}>{STATUS_LABEL[status]}</span>;
 }
 
 export function AiTag({ origin }: { origin: string | null | undefined }) {
+  const { t: tx } = useI18n();
   if (origin !== "ai_generated") return null;
   return (
-    <span className="ml-1 rounded border border-amber-400 px-1 text-[10px] font-medium text-amber-700 dark:text-amber-300" title="Dibuat AI, perlu dicek">
+    <span className="ml-1 rounded border border-amber-400 px-1 text-[10px] font-medium text-amber-700 dark:text-amber-300" title={tx("kt.dibuat_ai_perlu_dicek")}>
       AI
     </span>
   );
 }
 
-export function SpeakButton({ text, label = "Dengarkan" }: { text: string; label?: string }) {
+export function SpeakButton({ text, label }: { text: string; label?: string }) {
+  const { t: tx } = useI18n();
+  label ??= tx("kt.dengarkan");
   return (
     <Button type="button" variant="ghost" size="icon" aria-label={label} title={label} onClick={() => speakJa(text)}>
       <Volume2 className="size-4 text-blue-600" />
@@ -53,14 +59,15 @@ export function SpeakButton({ text, label = "Dengarkan" }: { text: string; label
 }
 
 export function BookmarkButton({ on, onToggle, disabled }: { on: boolean; onToggle: () => void; disabled?: boolean }) {
+  const { t: tx } = useI18n();
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon"
       aria-pressed={on}
-      aria-label={on ? "Hapus bookmark" : "Bookmark"}
-      title={on ? "Hapus bookmark" : "Bookmark"}
+      aria-label={on ? tx("kt.hapus_bookmark") : tx("kt.bookmark")}
+      title={on ? tx("kt.hapus_bookmark") : tx("kt.bookmark")}
       disabled={disabled}
       onClick={onToggle}
       data-testid="bookmark"
@@ -79,10 +86,11 @@ export function ProgressBar({ pct, className }: { pct: number; className?: strin
 }
 
 export function Ring({ pct }: { pct: number }) {
+  const { t: tx } = useI18n();
   const r = 34;
   const c = 2 * Math.PI * r;
   return (
-    <svg viewBox="0 0 80 80" className="size-20 shrink-0" role="img" aria-label={`Progress ${pct}%`}>
+    <svg viewBox="0 0 80 80" className="size-20 shrink-0" role="img" aria-label={tx("kt.progress_pct", { pct })}>
       <circle cx="40" cy="40" r={r} className="stroke-muted" strokeWidth="8" fill="none" />
       <circle
         cx="40"

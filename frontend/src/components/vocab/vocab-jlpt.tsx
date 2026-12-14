@@ -15,6 +15,7 @@ import {
   type VocabSet, type VocabWord,
 } from "@/lib/vocab-schemas";
 import { AiTag, BookmarkButton, ProgressBar, SpeakButton, StatusBadge, Term } from "./vocab-bits";
+import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
 
 export function SetList({
   sets,
@@ -27,6 +28,7 @@ export function SetList({
   onPick: (id: string) => void;
   title: string;
 }) {
+  const { t: tx } = useI18n();
   return (
     <section className="bg-card rounded-2xl border p-4 shadow-xs" data-testid="set-list">
       <h2 className="mb-3 text-lg font-semibold">{title}</h2>
@@ -37,7 +39,7 @@ export function SetList({
           ))}
         </div>
       ) : sets.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Belum ada set di level ini.</p>
+        <p className="text-muted-foreground text-sm">{tx("kt.belum_ada_set_di_level")}</p>
       ) : (
         <ul className="max-h-[640px] space-y-2 overflow-y-auto pr-1">
           {sets.map((s) => (
@@ -58,14 +60,14 @@ export function SetList({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{setLabel(s)}</span>
                   <span className="text-muted-foreground flex items-center gap-2 text-sm">
-                    <span className="shrink-0">{s.word_count} kosakata</span>
+                    <span className="shrink-0">{s.word_count} {tx("kt.kosakata")}</span>
                     <ProgressBar pct={s.progress_pct} className="w-full max-w-28" />
                     <span className="w-10 shrink-0 text-right text-xs" data-testid="set-pct">
                       {Math.round(s.progress_pct)}%
                     </span>
                   </span>
                   <span className="text-muted-foreground block text-[11px]">
-                    {s.mastered} dikuasai · {s.learning} dipelajari · aktivitas: {fmtDate(s.last_activity)}
+                    {s.mastered} {tx("kt.dikuasai")} {s.learning} {tx("kt.dipelajari_aktivitas")} {fmtDate(s.last_activity)}
                   </span>
                 </span>
                 <ChevronRight className="text-muted-foreground size-4 shrink-0" />
@@ -89,6 +91,7 @@ export function WordTable({
   onChanged: () => void;
   showLevel?: boolean;
 }) {
+  const { t: tx } = useI18n();
   async function toggleBookmark(w: VocabWord) {
     try {
       if (w.card_id) await api(`/vocab/my/${w.card_id}`, detailSchema, { method: "PATCH", body: { bookmarked: !w.bookmarked } });
@@ -96,7 +99,7 @@ export function WordTable({
       emitVocabChanged();
       onChanged();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      toast.error(e instanceof Error ? e.message : tx("kt.gagal_menyimpan"));
     }
   }
   if (!words)
@@ -107,18 +110,18 @@ export function WordTable({
         ))}
       </div>
     );
-  if (!words.length) return <p className="text-muted-foreground py-8 text-center text-sm">Tidak ada kosakata yang cocok.</p>;
+  if (!words.length) return <p className="text-muted-foreground py-8 text-center text-sm">{tx("kt.tidak_ada_kosakata_yang_cocok")}</p>;
   return (
     <div className="max-h-[640px] overflow-auto">
       <table className="w-full text-sm" data-testid="word-table">
         <thead className="bg-card sticky top-0 z-10">
           <tr className="bg-muted/60 text-left">
             <th className="rounded-l-lg px-3 py-2 font-semibold">No.</th>
-            <th className="px-3 py-2 font-semibold">Kosakata</th>
-            <th className="px-3 py-2 font-semibold">Arti (ID)</th>
-            <th className="hidden px-3 py-2 font-semibold md:table-cell">Meaning (EN)</th>
-            <th className="hidden px-3 py-2 font-semibold xl:table-cell">Status</th>
-            <th className="rounded-r-lg px-3 py-2" aria-label="Aksi" />
+            <th className="px-3 py-2 font-semibold">{tx("kt.kosakata2")}</th>
+            <th className="px-3 py-2 font-semibold">{tx("kt.arti_id")}</th>
+            <th className="hidden px-3 py-2 font-semibold md:table-cell">{tx("kt.meaning_en")}</th>
+            <th className="hidden px-3 py-2 font-semibold xl:table-cell">{tx("kt.status")}</th>
+            <th className="rounded-r-lg px-3 py-2" aria-label={tx("kt.aksi")} />
           </tr>
         </thead>
         <tbody>
@@ -137,7 +140,7 @@ export function WordTable({
                       <AiTag origin={w.meaning_id_origin} />
                     </>
                   ) : (
-                    <span className="text-muted-foreground text-xs">belum ada</span>
+                    <span className="text-muted-foreground text-xs">{tx("kt.belum_ada")}</span>
                   )}
                 </div>
               </td>
@@ -172,6 +175,7 @@ export function JlptVocabulary({
   onOpen: (w: VocabWord) => void;
   onStudy: (setId: string) => void;
 }) {
+  const { t: tx } = useI18n();
   const [sets, setSets] = useState<VocabSet[] | null>(null);
   const [words, setWords] = useState<VocabWord[] | null>(null);
   const [q, setQ] = useState("");
@@ -195,7 +199,7 @@ export function JlptVocabulary({
         setSets(r.items);
         if (r.items.length && !r.items.some((s) => s.id === setId)) onSet(r.items[0].id);
       })
-      .catch((e) => toast.error(e instanceof Error ? e.message : "Gagal memuat set"));
+      .catch((e) => toast.error(e instanceof Error ? e.message : tx("kt.gagal_memuat_set")));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setId hanya dipakai untuk memilih set awal
   }, [level, tick]);
 
@@ -209,7 +213,7 @@ export function JlptVocabulary({
       if (bookmarked) p.set("bookmarked", "true");
       api(`/vocab/sets/${setId}/words?${p}`, wordListSchema)
         .then((r) => setWords(r.items))
-        .catch((e) => toast.error(e instanceof Error ? e.message : "Gagal memuat kosakata"));
+        .catch((e) => toast.error(e instanceof Error ? e.message : tNow("kt.gagal_memuat_kosakata")));
     }, 200);
     return () => clearTimeout(t);
   }, [setId, q, status, category, bookmarked, tick]);
@@ -225,14 +229,14 @@ export function JlptVocabulary({
         const r = await api(`/vocab/sets/${setId}/translate`, translateSchema, { method: "POST" });
         reload();
         if (r.remaining === 0) {
-          toast.success("Arti Indonesia set ini sudah lengkap. Hasil AI ditandai dan perlu dicek.");
+          toast.success(tx("kt.arti_indonesia_set_ini_sudah"));
           break;
         }
         if (r.filled === 0) break;
       }
     } catch (e) {
-      if (e instanceof ApiError && e.code === "ai_not_configured") toast.error("Fitur AI belum aktif di server.");
-      else toast.error(e instanceof Error ? e.message : "Gagal menerjemahkan");
+      if (e instanceof ApiError && e.code === "ai_not_configured") toast.error(tx("kt.fitur_ai_belum_aktif_di"));
+      else toast.error(e instanceof Error ? e.message : tx("kt.gagal_menerjemahkan"));
     } finally {
       setTranslating(false);
     }
@@ -240,41 +244,41 @@ export function JlptVocabulary({
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(280px,360px)_1fr]">
-      <SetList sets={sets} selected={setId} onPick={(id) => onSet(id)} title={`JLPT N${level} – Vocabulary Set`} />
+      <SetList sets={sets} selected={setId} onPick={(id) => onSet(id)} title={tx("kt.jlpt_n_level_vocabulary_set", { level })} />
       <section className="bg-card min-w-0 rounded-2xl border p-4 shadow-xs" data-testid="set-panel">
         {current ? (
           <>
             <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-xl font-semibold" data-testid="set-title">
-                  {setLabel(current)} (JLPT N{level})
+                  {setLabel(current)} {tx("kt.jlpt_n")}{level})
                 </h2>
                 <p className="text-muted-foreground text-sm">
-                  {current.word_count} kosakata • Progress: {Math.round(current.progress_pct)}% ({current.mastered}/{current.word_count})
+                  {current.word_count} {tx("kt.kosakata_progress")} {Math.round(current.progress_pct)}% ({current.mastered}/{current.word_count})
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 {missingId > 0 && (
-                  <Button variant="outline" onClick={translate} disabled={translating} data-testid="translate-set" title="Memakai kuota AI. Hasil ditandai perlu dicek.">
-                    <Languages className="size-4" /> {translating ? "Melengkapi…" : `Lengkapi arti Indonesia (${missingId})`}
+                  <Button variant="outline" onClick={translate} disabled={translating} data-testid="translate-set" title={tx("kt.memakai_kuota_ai_hasil_ditandai")}>
+                    <Languages className="size-4" /> {translating ? tx("kt.melengkapi") : tx("kt.lengkapi_arti_indonesia_missingid", { missingId })}
                   </Button>
                 )}
                 <Button className="bg-blue-600 hover:bg-blue-700" onClick={() => onStudy(current.id)} data-testid="start-set">
-                  <Play className="size-4" /> Mulai Belajar
+                  <Play className="size-4" /> {tx("kt.mulai_belajar")}
                 </Button>
               </div>
             </div>
             <div className="mb-3 grid gap-2 sm:grid-cols-4">
-              <Input placeholder="Cari di set ini…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari di set" />
-              <NativeSelect value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter status" className="w-full">
-                <option value="">Semua status</option>
-                <option value="uncollected">Belum dikoleksi</option>
-                <option value="new">Baru</option>
-                <option value="learning">Sedang dipelajari</option>
-                <option value="mastered">Dikuasai</option>
+              <Input placeholder={tx("kt.cari_di_set_ini")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tx("kt.cari_di_set")} />
+              <NativeSelect value={status} onChange={(e) => setStatus(e.target.value)} aria-label={tx("kt.filter_status")} className="w-full">
+                <option value="">{tx("kt.semua_status")}</option>
+                <option value="uncollected">{tx("kt.belum_dikoleksi")}</option>
+                <option value="new">{tx("kt.baru")}</option>
+                <option value="learning">{tx("kt.sedang_dipelajari")}</option>
+                <option value="mastered">{tx("kt.dikuasai2")}</option>
               </NativeSelect>
-              <NativeSelect value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filter kategori" className="w-full">
-                <option value="">Semua kategori</option>
+              <NativeSelect value={category} onChange={(e) => setCategory(e.target.value)} aria-label={tx("kt.filter_kategori")} className="w-full">
+                <option value="">{tx("kt.semua_kategori")}</option>
                 {POS_OPTIONS.map((p) => (
                   <option key={p.value} value={p.value}>
                     {p.label}
@@ -282,7 +286,7 @@ export function JlptVocabulary({
                 ))}
               </NativeSelect>
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={bookmarked} onChange={(e) => setBookmarked(e.target.checked)} /> Hanya bookmark
+                <input type="checkbox" checked={bookmarked} onChange={(e) => setBookmarked(e.target.checked)} /> {tx("kt.hanya_bookmark")}
               </label>
             </div>
             <WordTable words={words} onOpen={onOpen} onChanged={reload} />

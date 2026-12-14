@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { localizeAttribution } from "@/lib/i18n/server-text";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { BookOpen, Bookmark, CheckCircle2, LayoutGrid, LineChart, Layers, Search, Star, TrendingUp } from "lucide-react";
@@ -20,17 +21,19 @@ import { JlptVocabulary } from "./vocab-jlpt";
 import { MyVocabulary } from "./vocab-mine";
 import { LearningProgress } from "./vocab-progress";
 import { VocabularyStudy } from "./vocab-study";
-import { useI18n } from "@/lib/i18n/auth-i18n";
+import { INTL_LOCALE, tNow, useI18n } from "@/lib/i18n/auth-i18n";
+import { localizedList } from "@/lib/i18n/runtime";
 
 type Tab = "jlpt" | "my" | "study" | "progress";
-const TABS: { key: Tab; label: string; icon: typeof LayoutGrid }[] = [
-  { key: "jlpt", label: "JLPT Vocabulary", icon: LayoutGrid },
-  { key: "my", label: "My Vocabulary", icon: Bookmark },
-  { key: "study", label: "Vocabulary Study", icon: Layers },
-  { key: "progress", label: "Learning Progress", icon: LineChart },
-];
+const TABS: { key: Tab; label: string; icon: typeof LayoutGrid }[] = localizedList("kt.tab", "key", [
+  { key: "jlpt" as Tab, icon: LayoutGrid },
+  { key: "my" as Tab, icon: Bookmark },
+  { key: "study" as Tab, icon: Layers },
+  { key: "progress" as Tab, icon: LineChart },
+]);
 
 function GlobalSearch({ onOpen }: { onOpen: (w: VocabWord) => void }) {
+  const { t: tx } = useI18n();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<VocabWord[]>([]);
   const [open, setOpen] = useState(false);
@@ -52,7 +55,7 @@ function GlobalSearch({ onOpen }: { onOpen: (w: VocabWord) => void }) {
       <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
       <Input
         className="h-11 rounded-full border-white/80 bg-white/90 pl-9 shadow-sm"
-        placeholder="Cari kosakata..."
+        placeholder={tx("kt.cari_kosakata")}
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
@@ -60,7 +63,7 @@ function GlobalSearch({ onOpen }: { onOpen: (w: VocabWord) => void }) {
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
-        aria-label="Cari kosakata di database JLPT"
+        aria-label={tx("kt.cari_kosakata_di_database_jlpt")}
         data-testid="global-search"
       />
       {open && hits.length > 0 && (
@@ -106,6 +109,7 @@ function Stat({ icon, label, value, note, progress, testid }: { icon: React.Reac
 }
 
 export function VocabLibrary() {
+  const { t: tx } = useI18n();
   const { t: tr, locale } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
@@ -145,7 +149,7 @@ export function VocabLibrary() {
   useEffect(() => {
     api("/vocab/overview", overviewSchema)
       .then(setOverview)
-      .catch((e) => toast.error(e instanceof Error ? e.message : "Gagal memuat ringkasan"));
+      .catch((e) => toast.error(e instanceof Error ? e.message : tNow("kt.gagal_memuat_ringkasan")));
   }, [tick]);
 
   useEffect(() => {
@@ -164,7 +168,7 @@ export function VocabLibrary() {
     setDetail(w.card_id && (tab === "my" || !w.vocabulary_id) ? { card_id: w.card_id } : { vocabulary_id: w.vocabulary_id });
 
   return (
-    <CollectZone source={{ module: "library", label: "Master Kotoba" }} className="manabi-glass manabi-omatsuri manabi-kotoba relative">
+    <CollectZone source={{ module: "library", label: tx("kt.master_kotoba") }} className="manabi-glass manabi-omatsuri manabi-kotoba relative">
       {/* Taman Nara musim semi. 40% atas pemandangan dibiarkan terbuka, konten mulai di bagian blur. */}
       <SceneBackdrop theme="nara-spring" />
       <VkOrnaments />
@@ -190,7 +194,7 @@ export function VocabLibrary() {
         <GlobalSearch onOpen={(w) => setDetail({ vocabulary_id: w.vocabulary_id })} />
       </header>
 
-      <div className="mb-5 grid grid-cols-2 gap-1 rounded-full border border-white/80 bg-[#fff9f4]/80 p-1 shadow-sm backdrop-blur max-md:rounded-3xl md:grid-cols-4 dark:border-white/10 dark:bg-[#24181c]/80" role="tablist" aria-label="Bagian Master Kotoba">
+      <div className="mb-5 grid grid-cols-2 gap-1 rounded-full border border-white/80 bg-[#fff9f4]/80 p-1 shadow-sm backdrop-blur max-md:rounded-3xl md:grid-cols-4 dark:border-white/10 dark:bg-[#24181c]/80" role="tablist" aria-label={tx("kt.bagian_master_kotoba")}>
         {TABS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
@@ -210,7 +214,7 @@ export function VocabLibrary() {
       </div>
 
       {(tab === "jlpt" || tab === "study") && (
-        <div className="mb-5 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:w-3/4" role="tablist" aria-label="Level JLPT" data-testid="level-tabs">
+        <div className="mb-5 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:w-3/4" role="tablist" aria-label={tx("kt.level_jlpt")} data-testid="level-tabs">
           {LEVELS.map((n) => {
             const s = overview?.levels.find((l) => l.level === n);
             return (
@@ -225,10 +229,10 @@ export function VocabLibrary() {
                   "rounded-2xl border-2 py-2.5 text-lg font-semibold shadow-xs transition-colors",
                   level === n ? "vk-red border-transparent text-white" : "bg-card border-transparent hover:border-[#f1d6cb]",
                 )}
-                title={s ? `${s.database_total} kata, ${s.sets} set, ${s.mastered} dikuasai` : undefined}
+                title={s ? tx("kt.database_total_kata_sets_set", { database_total: s.database_total, sets: s.sets, mastered: s.mastered }) : undefined}
               >
                 N{n}
-                {s && <span className={cn("block text-[11px] font-normal", level === n ? "text-white/85" : "text-muted-foreground")}>{s.database_total} kata</span>}
+                {s && <span className={cn("block text-[11px] font-normal", level === n ? "text-white/85" : "text-muted-foreground")}>{tx("kt.nWords", { n: s.database_total })}</span>}
               </button>
             );
           })}
@@ -249,15 +253,15 @@ export function VocabLibrary() {
       {tab === "progress" && <LearningProgress />}
 
       {/* 4 statistik dipindah ke bawah seperti Grammar Library. Semua angka dari /vocab/overview. */}
-      <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="stats" aria-label="Statistik Master Kotoba">
-        <Stat icon={<BookOpen className="size-6" />} label="Total Kosakata" testid="stat-total" value={overview?.database_total.toLocaleString("id-ID")} note={overview ? `${overview.collection_total.toLocaleString("id-ID")} di koleksi kamu` : undefined} />
-        <Stat icon={<CheckCircle2 className="size-6" />} label="Sudah Dikuasai" testid="stat-mastered" value={overview?.mastered.toLocaleString("id-ID")} note={overview ? `${overview.learning + overview.familiar} dipelajari · ${overview.new} baru` : undefined} />
-        <Stat icon={<TrendingUp className="size-6" />} label="Progress Belajar" testid="stat-progress" value={overview ? `${Math.round(overview.progress_pct)}%` : undefined} progress={overview?.progress_pct} note={overview ? `${overview.due_now} kartu jatuh tempo` : undefined} />
-        <Stat icon={<Star className="size-6" />} label="Favorit" testid="stat-favorite" value={overview?.bookmarked.toLocaleString("id-ID")} note="Kosakata yang kamu bookmark" />
+      <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="stats" aria-label={tx("kt.statistik_master_kotoba")}>
+        <Stat icon={<BookOpen className="size-6" />} label={tx("kt.total_kosakata")} testid="stat-total" value={overview?.database_total.toLocaleString(INTL_LOCALE[locale])} note={overview ? tx("kt.n_di_koleksi_kamu", { n: overview.collection_total.toLocaleString(INTL_LOCALE[locale]) }) : undefined} />
+        <Stat icon={<CheckCircle2 className="size-6" />} label={tx("kt.sudah_dikuasai")} testid="stat-mastered" value={overview?.mastered.toLocaleString(INTL_LOCALE[locale])} note={overview ? tx("kt.learning_dipelajari_n_baru", { learning: overview.learning + overview.familiar, n: overview.new }) : undefined} />
+        <Stat icon={<TrendingUp className="size-6" />} label={tx("kt.progress_belajar")} testid="stat-progress" value={overview ? `${Math.round(overview.progress_pct)}%` : undefined} progress={overview?.progress_pct} note={overview ? tx("kt.due_now_kartu_jatuh_tempo", { due_now: overview.due_now }) : undefined} />
+        <Stat icon={<Star className="size-6" />} label={tx("kt.favorit")} testid="stat-favorite" value={overview?.bookmarked.toLocaleString(INTL_LOCALE[locale])} note={tx("kt.kosakata_yang_kamu_bookmark")} />
       </section>
 
       <p className="text-muted-foreground mt-6 text-[11px] leading-snug" data-testid="attribution">
-        {overview?.attribution}
+        {localizeAttribution(overview?.attribution)}
       </p>
 
       <VocabDetailDialog

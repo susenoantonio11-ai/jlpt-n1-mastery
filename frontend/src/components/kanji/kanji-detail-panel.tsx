@@ -20,26 +20,20 @@ import {
 } from "@/lib/kanji-library-schemas";
 import { speakJa } from "@/lib/speech";
 import { cn } from "@/lib/utils";
+import { localizedMap } from "@/lib/i18n/runtime";
+import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
 
-const CATEGORY_LABEL: Record<string, string> = { jouyou: "Jōyō", jinmeiyou: "Jinmeiyō", other: "Lainnya" };
-const ISSUE_LABEL: Record<string, string> = {
-  stroke_count_variant: "Jumlah goresan punya varian di KANJIDIC2",
-  stroke_mismatch_kanjialive: "Jumlah goresan berbeda dengan Kanji alive",
-  no_kanjivg: "Belum ada data urutan goresan KanjiVG",
-  kanjivg_incomplete: "Data KanjiVG tidak sama dengan jumlah goresan KANJIDIC2",
-  no_example_word: "Belum ada contoh kata dari JMdict",
-  no_example_sentence: "Belum ada contoh kalimat Tatoeba",
-  no_frequency: "Tidak ada data frekuensi surat kabar",
-  level_shift_vs_old_jlpt: "Level berbeda dengan JLPT lama (sebelum 2010)",
-};
+const CATEGORY_LABEL: Record<string, string> = localizedMap("kanji.cat", ["jouyou", "jinmeiyou", "other"]);
+const ISSUE_LABEL: Record<string, string> = localizedMap("kanji.issue", ["stroke_count_variant", "stroke_mismatch_kanjialive", "no_kanjivg", "kanjivg_incomplete", "no_example_word", "no_example_sentence", "no_frequency", "level_shift_vs_old_jlpt"]);
 
 export function AiBadge() {
+  const { t: tx } = useI18n();
   return (
     <span
       className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
-      title="Diterjemahkan AI dari arti Inggris KANJIDIC2, perlu dicek"
+      title={tx("kj.diterjemahkan_ai_dari_arti_inggris")}
     >
-      <Sparkles className="size-3" /> AI, perlu dicek
+      <Sparkles className="size-3" /> {tx("kj.ai_perlu_dicek")}
     </span>
   );
 }
@@ -68,6 +62,7 @@ function Section({ icon, title, children, testid }: { icon: React.ReactNode; tit
 
 /** Panel detail kanji (kanan di desktop, lembar di HP). Semua data dari /kanji-library/kanji/{char}. */
 export function KanjiDetailPanel({ char, onClose, className }: { char: string; onClose?: () => void; className?: string }) {
+  const { t: tx } = useI18n();
   const [k, setK] = useState<KanjiFull | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +74,7 @@ export function KanjiDetailPanel({ char, onClose, className }: { char: string; o
     setError(null);
     api(`/kanji-library/kanji/${encodeURIComponent(char)}`, kanjiFullSchema)
       .then((d) => alive && setK(d))
-      .catch((e) => alive && setError(e instanceof Error ? e.message : "Gagal memuat kanji"));
+      .catch((e) => alive && setError(e instanceof Error ? e.message : tNow("kj.gagal_memuat_kanji")));
     return () => {
       alive = false;
     };
@@ -93,7 +88,7 @@ export function KanjiDetailPanel({ char, onClose, className }: { char: string; o
         setK(d);
         notifyKanjiChanged();
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+        toast.error(e instanceof Error ? e.message : tNow("kj.gagal_menyimpan"));
       } finally {
         setBusy(false);
       }
@@ -105,12 +100,12 @@ export function KanjiDetailPanel({ char, onClose, className }: { char: string; o
     setBusy(true);
     try {
       const r = await api(`/kanji-library/translate?char=${encodeURIComponent(char)}`, translateOutSchema, { method: "POST" });
-      if (r.filled === 0) toast.message("AI belum berhasil mengisi arti Indonesia. Coba lagi nanti.");
+      if (r.filled === 0) toast.message(tx("kj.ai_belum_berhasil_mengisi_arti"));
       const d = await api(`/kanji-library/kanji/${encodeURIComponent(char)}`, kanjiFullSchema);
       setK(d);
       notifyKanjiChanged();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menerjemahkan");
+      toast.error(e instanceof Error ? e.message : tx("kj.gagal_menerjemahkan"));
     } finally {
       setBusy(false);
     }
@@ -138,7 +133,7 @@ export function KanjiDetailPanel({ char, onClose, className }: { char: string; o
           <div className="flex items-start justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="vk-red rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" data-testid="detail-level">
-                {k.level ? `JLPT ${levelLabel(k.level)}` : "Di luar daftar"}
+                {k.level ? `JLPT ${levelLabel(k.level)}` : tx("kj.di_luar_daftar")}
               </span>
               {k.stroke_count && (
                 <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
@@ -148,27 +143,27 @@ export function KanjiDetailPanel({ char, onClose, className }: { char: string; o
               {k.category && <span className="text-muted-foreground text-xs">· {CATEGORY_LABEL[k.category] ?? k.category}</span>}
             </div>
             {onClose && (
-              <button type="button" aria-label="Tutup detail" onClick={onClose} className="text-muted-foreground hover:text-foreground -mt-1 rounded-full p-1">
+              <button type="button" aria-label={tx("kj.tutup_detail")} onClick={onClose} className="text-muted-foreground hover:text-foreground -mt-1 rounded-full p-1">
                 <X className="size-4" />
               </button>
             )}
           </div>
           <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 break-words gap-y-0.5 text-sm">
-            <dt className="text-muted-foreground">Arti (ID)</dt>
+            <dt className="text-muted-foreground">{tx("kj.arti_id")}</dt>
             <dd data-testid="detail-meaning-id">
               {k.meaning_id ? (
                 <span className="inline-flex flex-wrap items-center gap-1.5">
                   {k.meaning_id} {k.meaning_id_origin === "ai_generated" && <AiBadge />}
                 </span>
               ) : (
-                <span className="text-muted-foreground italic">belum ada</span>
+                <span className="text-muted-foreground italic">{tx("kj.belum_ada")}</span>
               )}
             </dd>
-            <dt className="text-muted-foreground">Arti (EN)</dt>
+            <dt className="text-muted-foreground">{tx("kj.arti_en")}</dt>
             <dd data-testid="detail-meaning-en">{k.meanings_en.join(", ") || "-"}</dd>
             {k.radical && (
               <>
-                <dt className="text-muted-foreground">Radikal</dt>
+                <dt className="text-muted-foreground">{tx("kj.radikal")}</dt>
                 <dd>
                   <span lang="ja" className="font-serif-jp">
                     {k.radical}
@@ -183,13 +178,13 @@ export function KanjiDetailPanel({ char, onClose, className }: { char: string; o
 
       {!k.meaning_id && (
         <Button size="sm" variant="outline" disabled={busy} onClick={translate} data-testid="detail-translate" className="w-full">
-          <Languages className="size-4" /> Lengkapi arti Indonesia dengan AI
+          <Languages className="size-4" /> {tx("kj.lengkapi_arti_indonesia_dengan_ai")}
         </Button>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-muted-foreground text-xs" htmlFor="kanji-status">
-          Status
+          {tx("kj.status")}
         </label>
         <select
           id="kanji-status"
@@ -214,25 +209,25 @@ export function KanjiDetailPanel({ char, onClose, className }: { char: string; o
           aria-pressed={k.bookmarked}
           onClick={() => post("bookmark", { bookmarked: !k.bookmarked })}
         >
-          <Bookmark className={cn("size-4", k.bookmarked && "fill-current")} /> {k.bookmarked ? "Ditandai" : "Tandai"}
+          <Bookmark className={cn("size-4", k.bookmarked && "fill-current")} /> {k.bookmarked ? tx("kj.ditandai") : tx("kj.tandai")}
         </Button>
-        <Button size="sm" variant="outline" onClick={() => speakJa(k.character)} aria-label="Dengarkan">
+        <Button size="sm" variant="outline" onClick={() => speakJa(k.character)} aria-label={tx("kj.dengarkan")}>
           <Volume2 className="size-4" />
         </Button>
       </div>
       {k.srs?.due_at && (
         <p className="text-muted-foreground text-xs">
-          Review berikutnya {new Date(k.srs.due_at).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} · interval {k.srs.interval_days} hari · benar {k.srs.correct_count}, salah{" "}
+          {tx("kj.review_berikutnya")} {new Date(k.srs.due_at).toLocaleDateString("id-ID", { day: "numeric", month: "short" })} {tx("kj.interval")} {k.srs.interval_days} {tx("kj.hari_benar")} {k.srs.correct_count}{tx("kj.salah")}{" "}
           {k.srs.incorrect_count}
         </p>
       )}
 
-      <Section icon={<BookOpen className="size-4" />} title="Bacaan" testid="detail-readings">
+      <Section icon={<BookOpen className="size-4" />} title={tx("kj.bacaan")} testid="detail-readings">
         <div className="grid gap-2 text-sm sm:grid-cols-2">
           {(
             [
-              ["On'yomi 音", k.on],
-              ["Kun'yomi 訓", k.kun],
+              [tx("kj.on_yomi"), k.on],
+              [tx("kj.kun_yomi"), k.kun],
             ] as const
           ).map(([label, list]) => (
             <div key={label}>
@@ -256,11 +251,11 @@ export function KanjiDetailPanel({ char, onClose, className }: { char: string; o
         </div>
       </Section>
 
-      <Section icon={<PenLine className="size-4" />} title="Urutan goresan" testid="detail-stroke">
+      <Section icon={<PenLine className="size-4" />} title={tx("kj.urutan_goresan")} testid="detail-stroke">
         <StrokeOrder char={k.character} />
         {kanjiAlive && k.stroke?.has_video && (
           <p className="text-muted-foreground mt-2 text-xs">
-            Video tulisan tangan tersedia di{" "}
+            {tx("kj.video_tulisan_tangan_tersedia_di")}{" "}
             <a className="underline" href="https://kanjialive.com/" target="_blank" rel="noreferrer">
               Kanji alive
             </a>{" "}
@@ -269,12 +264,12 @@ export function KanjiDetailPanel({ char, onClose, className }: { char: string; o
         )}
       </Section>
 
-      <Section icon={<BookOpen className="size-4" />} title={`Contoh kata (${k.words.length})`} testid="detail-words">
+      <Section icon={<BookOpen className="size-4" />} title={tx("kj.contoh_kata_length", { length: k.words.length })} testid="detail-words">
         {k.words.length ? (
           <ul className="space-y-1.5 text-sm">
             {k.words.map((w) => (
               <li key={w.ja + w.reading} className="flex flex-wrap items-baseline gap-x-2">
-                <button type="button" lang="ja" className="font-serif-jp text-base hover:text-[#bd252d]" onClick={() => speakJa(w.ja)} title="Dengarkan">
+                <button type="button" lang="ja" className="font-serif-jp text-base hover:text-[#bd252d]" onClick={() => speakJa(w.ja)} title={tx("kj.dengarkan")}>
                   {w.ja}
                 </button>
                 {w.reading && w.reading !== w.ja && (
@@ -297,11 +292,11 @@ export function KanjiDetailPanel({ char, onClose, className }: { char: string; o
             ))}
           </ul>
         ) : (
-          <p className="text-muted-foreground text-sm">Belum ada contoh kata umum di JMdict untuk kanji ini.</p>
+          <p className="text-muted-foreground text-sm">{tx("kj.belum_ada_contoh_kata_umum")}</p>
         )}
       </Section>
 
-      <Section icon={<BookOpen className="size-4" />} title={`Contoh kalimat (${k.sentences.length})`} testid="detail-sentences">
+      <Section icon={<BookOpen className="size-4" />} title={tx("kj.contoh_kalimat_length", { length: k.sentences.length })} testid="detail-sentences">
         {k.sentences.length ? (
           <ul className="space-y-2 text-sm">
             {k.sentences.map((s) => (
@@ -316,23 +311,23 @@ export function KanjiDetailPanel({ char, onClose, className }: { char: string; o
                 )}
                 <p className="text-muted-foreground text-xs">
                   {s.en}
-                  {s.source_ref && <> · Tatoeba #{s.source_ref}</>}
+                  {s.source_ref && <> {tx("kj.tatoeba")}{s.source_ref}</>}
                 </p>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-muted-foreground text-sm">Belum ada contoh kalimat Tatoeba yang memuat kanji ini.</p>
+          <p className="text-muted-foreground text-sm">{tx("kj.belum_ada_contoh_kalimat_tatoeba")}</p>
         )}
       </Section>
 
-      <Section icon={<Info className="size-4" />} title="Sumber dan catatan level" testid="detail-sources">
+      <Section icon={<Info className="size-4" />} title={tx("kj.sumber_dan_catatan_level")} testid="detail-sources">
         <p className="text-muted-foreground text-xs">{k.level_note}</p>
         {k.level_sources.length > 0 && (
           <ul className="mt-1.5 text-xs">
             {k.level_sources.map((l) => (
               <li key={l.source + l.scheme}>
-                {l.scheme === "old" ? `JLPT lama (sebelum 2010): Level ${l.level}` : `${l.source === "waller" ? "Daftar Waller" : l.source}: N${l.level}`}
+                {l.scheme === "old" ? tx("kj.jlpt_lama_sebelum_2010_level", { level: l.level }) : `${l.source === "waller" ? "Daftar Waller" : l.source}: N${l.level}`}
                 {l.note ? ` · ${l.note}` : ""}
               </li>
             ))}
@@ -349,7 +344,7 @@ export function KanjiDetailPanel({ char, onClose, className }: { char: string; o
           {k.sources.map((s) => `${s.name}${s.version ? ` ${s.version}` : ""} (${s.license})`).join(" · ")}
         </p>
         <Link href={`/library/kanji/${encodeURIComponent(k.character)}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#bd252d] hover:underline dark:text-[#ffb3b9]">
-          Catatan AI dan kemunculan di soal <ExternalLink className="size-3" />
+          {tx("kj.catatan_ai_dan_kemunculan_di")} <ExternalLink className="size-3" />
         </Link>
       </Section>
     </article>

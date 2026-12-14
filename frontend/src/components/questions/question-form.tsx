@@ -18,7 +18,6 @@ import { MediaPicker } from "@/components/media/media-picker";
 import { api, ApiError } from "@/lib/api";
 import { CATEGORY_LABEL } from "@/lib/labels";
 import {
-  DIFFICULTY_LABEL,
   facetsSchema,
   QUESTION_TYPES,
   questionDetailSchema,
@@ -28,6 +27,8 @@ import {
   type QuestionInput,
 } from "@/lib/question-schemas";
 import { CATEGORIES, type Category } from "@/lib/schemas";
+import { useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
+import { useEnumLabels } from "@/lib/i18n/enum-labels";
 
 const DEFAULT_PROMPTS: Partial<Record<string, string>> = {
   kanji_reading: "＿＿＿の言葉の読み方として最もよいものを、1・2・3・4から一つ選びなさい。",
@@ -115,15 +116,17 @@ export function toInput(f: FormState): QuestionInput {
 
 export function validateForm(f: FormState): Record<string, string> {
   const e: Record<string, string> = {};
-  if (!f.stem_ja.trim()) e.stem_ja = "Teks soal wajib diisi";
+  if (!f.stem_ja.trim()) e.stem_ja = "qf.err.stem";
   const opts = f.options.map((o) => o.trim());
-  if (opts.length < 2) e.options = "Minimal 2 pilihan jawaban";
-  else if (opts.some((o) => !o)) e.options = "Semua pilihan jawaban harus diisi (hapus yang tidak dipakai)";
-  else if (new Set(opts).size !== opts.length) e.options = "Ada pilihan jawaban yang sama";
+  if (opts.length < 2) e.options = "qf.err.min2";
+  else if (opts.some((o) => !o)) e.options = "qf.err.empty";
+  else if (new Set(opts).size !== opts.length) e.options = "qf.err.dup";
   return e;
 }
 
 export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; aiSlot?: (f: FormState, set: (patch: Partial<FormState>) => void) => ReactNode }) {
+  const { t: tx, locale } = useI18n();
+  const L = useEnumLabels();
   const router = useRouter();
   const editing = !!initial;
   const [f, setF] = useState<FormState>(() => fromDetail(initial));
@@ -171,7 +174,7 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
     const errs = validateForm(f);
     setErrors(errs);
     if (Object.keys(errs).length) {
-      toast.error("Periksa lagi isian yang ditandai");
+      toast.error(tx("qf.periksa_lagi_isian_yang_ditandai"));
       return;
     }
     if (tagDraft.trim()) addTag(tagDraft);
@@ -182,13 +185,13 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
         method: editing ? "PUT" : "POST",
         body,
       });
-      toast.success(editing ? "Perubahan disimpan" : `Soal ${saved.code} dibuat`);
+      toast.success(editing ? tx("qf.perubahan_disimpan") : tx("qf.soal_code_dibuat", { code: saved.code }));
       router.push(`/questions/${saved.id}`);
     } catch (err) {
       if (err instanceof ApiError && err.fields?.length) {
         setErrors(Object.fromEntries(err.fields.map((x) => [x.field.split(".")[0] || "form", x.message])));
       }
-      toast.error(err instanceof Error ? err.message : "Gagal menyimpan");
+      toast.error(err instanceof Error ? err.message : tx("qf.gagal_menyimpan"));
     } finally {
       setSaving(false);
     }
@@ -201,21 +204,21 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
       <div className="space-y-4">
         <Card>
           <CardHeader>
-            <CardTitle>Soal</CardTitle>
-            <CardDescription>Konten asli soal dalam bahasa Jepang.</CardDescription>
+            <CardTitle>{tx("qf.soal")}</CardTitle>
+            <CardDescription>{tx("qf.konten_asli_soal_dalam_bahasa")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Kategori" htmlFor="category">
+              <Field label={tx("qf.kategori")} htmlFor="category">
                 <NativeSelect id="category" value={f.category} onChange={(e) => set({ category: e.target.value as Category, question_type: "" })}>
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>
-                      {CATEGORY_LABEL[c].ja} {CATEGORY_LABEL[c].id}
+                      {CATEGORY_LABEL[c].ja}{locale !== "ja" ? ` ${L.category(c)}` : ""}
                     </option>
                   ))}
                 </NativeSelect>
               </Field>
-              <Field label="Jenis soal" htmlFor="qtype">
+              <Field label={tx("qf.jenis_soal")} htmlFor="qtype">
                 <NativeSelect
                   id="qtype"
                   value={f.question_type}
@@ -224,55 +227,55 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
                     set({ question_type: v, prompt_ja: f.prompt_ja || DEFAULT_PROMPTS[v] || "" });
                   }}
                 >
-                  <option value="">(tidak ditentukan)</option>
+                  <option value="">{tx("qf.tidak_ditentukan")}</option>
                   {types.map((t) => (
                     <option key={t.value} value={t.value}>
-                      {t.label}
+                      {L.questionType(t.value)}
                     </option>
                   ))}
                 </NativeSelect>
               </Field>
-              <Field label="Kesulitan" htmlFor="difficulty">
+              <Field label={tx("qf.kesulitan")} htmlFor="difficulty">
                 <NativeSelect id="difficulty" value={f.difficulty} onChange={(e) => set({ difficulty: Number(e.target.value) })}>
                   {[1, 2, 3, 4, 5].map((d) => (
                     <option key={d} value={d}>
-                      {d}. {DIFFICULTY_LABEL[d]}
+                      {d}. {L.difficulty(d)}
                     </option>
                   ))}
                 </NativeSelect>
               </Field>
             </div>
-            <Field label="Folder (opsional, sama dengan folder di Media Library)" htmlFor="folder">
+            <Field label={tx("qf.folder_opsional_sama_dengan_folder")} htmlFor="folder">
               <FolderSelect id="folder" value={f.folder_id} onChange={(v) => set({ folder_id: v })} />
             </Field>
-            <Field label="Instruksi soal (opsional)" htmlFor="prompt">
+            <Field label={tx("qf.instruksi_soal_opsional")} htmlFor="prompt">
               <Textarea id="prompt" lang="ja" rows={2} value={f.prompt_ja} onChange={(e) => set({ prompt_ja: e.target.value })} placeholder="例：次の文の（　　）に入れるのに最もよいものを選びなさい。" />
             </Field>
             {f.category === "listening" && (
-              <Field label="Audio soal (wajib agar bisa dikerjakan di latihan)" htmlFor="audio">
+              <Field label={tx("qf.audio_soal_wajib_agar_bisa")} htmlFor="audio">
                 <MediaPicker kind="audio" value={f.audio ? { ...f.audio, kind: "audio" } : null} onChange={(v) => set({ audio: v ? { id: v.id, title: v.title } : null })} />
               </Field>
             )}
             {(f.category === "listening" || f.image) && (
-              <Field label="Gambar soal (opsional)" htmlFor="image">
+              <Field label={tx("qf.gambar_soal_opsional")} htmlFor="image">
                 <MediaPicker kind="image" value={f.image ? { ...f.image, kind: "image" } : null} onChange={(v) => set({ image: v ? { id: v.id, title: v.title } : null })} />
               </Field>
             )}
             {(f.category === "reading" || f.category === "listening" || f.passage_ja) && (
-              <Field label={f.category === "listening" ? "Transkrip audio (opsional)" : "Teks bacaan (opsional)"} htmlFor="passage">
+              <Field label={f.category === "listening" ? tx("qf.transkrip_audio_opsional") : tx("qf.teks_bacaan_opsional")} htmlFor="passage">
                 <Textarea id="passage" lang="ja" rows={6} value={f.passage_ja} onChange={(e) => set({ passage_ja: e.target.value })} />
               </Field>
             )}
-            <Field label="Teks soal" htmlFor="stem" error={errors.stem_ja} required>
+            <Field label={tx("qf.teks_soal")} htmlFor="stem" error={errors.stem_ja && tx(errors.stem_ja as I18nKey)} required>
               <Textarea id="stem" lang="ja" rows={3} className="text-lg" value={f.stem_ja} onChange={(e) => set({ stem_ja: e.target.value })} aria-invalid={!!errors.stem_ja} placeholder="彼は周囲の反対を押し切って、自分の信念を貫いた。" />
             </Field>
-            <Field label="Bagian yang diuji / bergaris bawah (opsional)" htmlFor="target">
+            <Field label={tx("qf.bagian_yang_diuji_bergaris_bawah")} htmlFor="target">
               <Input id="target" lang="ja" value={f.target_text} maxLength={64} onChange={(e) => set({ target_text: e.target.value })} placeholder="貫いた" />
             </Field>
 
             <fieldset className="space-y-2">
-              <legend className="text-sm font-medium">Pilihan jawaban</legend>
-              <p className="text-muted-foreground text-xs">Klik lingkaran untuk menandai jawaban benar. Kosongkan bila kunci belum diketahui.</p>
+              <legend className="text-sm font-medium">{tx("qf.pilihan_jawaban")}</legend>
+              <p className="text-muted-foreground text-xs">{tx("qf.klik_lingkaran_untuk_menandai_jawaban")}</p>
               {f.options.map((o, i) => {
                 const correct = f.correct_position === i + 1;
                 return (
@@ -281,34 +284,34 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
                       type="button"
                       size="icon-sm"
                       variant="ghost"
-                      aria-label={correct ? `Pilihan ${i + 1} jawaban benar` : `Tandai pilihan ${i + 1} sebagai jawaban benar`}
+                      aria-label={correct ? tx("qf.pilihan_i_1_jawaban_benar", { n: i + 1 }) : tx("qf.tandai_pilihan_i_1_sebagai", { n: i + 1 })}
                       aria-pressed={correct}
                       onClick={() => set({ correct_position: correct ? null : i + 1 })}
                     >
                       {correct ? <CheckCircle2 className="text-emerald-600" /> : <Circle />}
                     </Button>
                     <span className="text-muted-foreground w-4 text-sm">{i + 1}</span>
-                    <Input lang="ja" value={o} onChange={(e) => setOption(i, e.target.value)} aria-label={`Pilihan ${i + 1}`} maxLength={500} className={correct ? "border-emerald-500" : ""} />
-                    <Button type="button" size="icon-sm" variant="ghost" aria-label="Naikkan" disabled={i === 0} onClick={() => moveOption(i, -1)}>
+                    <Input lang="ja" value={o} onChange={(e) => setOption(i, e.target.value)} aria-label={tx("qf.pilihan_i_1", { n: i + 1 })} maxLength={500} className={correct ? "border-emerald-500" : ""} />
+                    <Button type="button" size="icon-sm" variant="ghost" aria-label={tx("qf.naikkan")} disabled={i === 0} onClick={() => moveOption(i, -1)}>
                       <ArrowUp />
                     </Button>
-                    <Button type="button" size="icon-sm" variant="ghost" aria-label="Turunkan" disabled={i === f.options.length - 1} onClick={() => moveOption(i, 1)}>
+                    <Button type="button" size="icon-sm" variant="ghost" aria-label={tx("qf.turunkan")} disabled={i === f.options.length - 1} onClick={() => moveOption(i, 1)}>
                       <ArrowDown />
                     </Button>
-                    <Button type="button" size="icon-sm" variant="ghost" aria-label="Hapus pilihan" disabled={f.options.length <= 2} onClick={() => removeOption(i)}>
+                    <Button type="button" size="icon-sm" variant="ghost" aria-label={tx("qf.hapus_pilihan")} disabled={f.options.length <= 2} onClick={() => removeOption(i)}>
                       <Trash2 />
                     </Button>
                   </div>
                 );
               })}
-              {errors.options && <p className="text-destructive text-sm">{errors.options}</p>}
+              {errors.options && <p className="text-destructive text-sm">{tx(errors.options as I18nKey)}</p>}
               {f.options.length < 6 && (
                 <Button type="button" size="sm" variant="outline" onClick={() => set({ options: [...f.options, ""] })}>
-                  <Plus /> Tambah pilihan
+                  <Plus /> {tx("qf.tambah_pilihan")}
                 </Button>
               )}
               {f.correct_position === null && (
-                <p className="text-sm text-amber-700 dark:text-amber-400">Belum ada kunci jawaban. Soal akan ditandai &quot;perlu ditinjau&quot;.</p>
+                <p className="text-sm text-amber-700 dark:text-amber-400">{tx("qf.belum_ada_kunci_jawaban_soal")}</p>
               )}
             </fieldset>
           </CardContent>
@@ -316,19 +319,19 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
 
         <Card>
           <CardHeader>
-            <CardTitle>Bantuan belajar</CardTitle>
-            <CardDescription>Bacaan hiragana, terjemahan, dan penjelasan. Semua bisa diedit.</CardDescription>
+            <CardTitle>{tx("qf.bantuan_belajar")}</CardTitle>
+            <CardDescription>{tx("qf.bacaan_hiragana_terjemahan_dan_penjelasa")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {aiSlot?.(f, set)}
-            <Field label="Bacaan hiragana (furigana)" htmlFor="reading">
+            <Field label={tx("qf.bacaan_hiragana_furigana")} htmlFor="reading">
               <Textarea id="reading" lang="ja" rows={2} value={f.reading} onChange={(e) => set({ reading: e.target.value })} placeholder="かれはしゅういのはんたいをおしきって、じぶんのしんねんをつらぬいた。" />
             </Field>
-            <Field label="Terjemahan Indonesia" htmlFor="translation">
-              <Textarea id="translation" rows={2} value={f.translation_id} onChange={(e) => set({ translation_id: e.target.value })} placeholder="Dia tetap teguh pada keyakinannya meskipun ditentang orang-orang di sekitarnya." />
+            <Field label={tx("qf.terjemahan_indonesia")} htmlFor="translation">
+              <Textarea id="translation" rows={2} value={f.translation_id} onChange={(e) => set({ translation_id: e.target.value })} placeholder={tx("qf.dia_tetap_teguh_pada_keyakinannya")} />
             </Field>
-            <Field label="Penjelasan jawaban" htmlFor="explanation">
-              <Textarea id="explanation" rows={5} value={f.explanation} onChange={(e) => set({ explanation: e.target.value })} placeholder="Kenapa jawaban ini benar, dan kenapa pilihan lain salah." />
+            <Field label={tx("qf.penjelasan_jawaban")} htmlFor="explanation">
+              <Textarea id="explanation" rows={5} value={f.explanation} onChange={(e) => set({ explanation: e.target.value })} placeholder={tx("qf.kenapa_jawaban_ini_benar_dan")} />
             </Field>
           </CardContent>
         </Card>
@@ -337,10 +340,10 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
       <div className="space-y-4">
         <Card>
           <CardHeader>
-            <CardTitle>Klasifikasi</CardTitle>
+            <CardTitle>{tx("qf.klasifikasi")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Field label="Pola grammar" htmlFor="grammar-add">
+            <Field label={tx("qf.pola_grammar")} htmlFor="grammar-add">
               <NativeSelect
                 id="grammar-add"
                 value=""
@@ -349,7 +352,7 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
                   if (v && !f.grammar_ids.includes(v)) set({ grammar_ids: [...f.grammar_ids, v] });
                 }}
               >
-                <option value="">+ Tambah pola grammar</option>
+                <option value="">{tx("qf.tambah_pola_grammar")}</option>
                 {grammar
                   .filter((g) => !f.grammar_ids.includes(g.id))
                   .map((g) => (
@@ -364,7 +367,7 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
                   return (
                     <Badge key={id} variant="secondary" className="gap-1" lang="ja">
                       {g?.pattern ?? "…"}
-                      <button type="button" aria-label="Hapus grammar" onClick={() => set({ grammar_ids: f.grammar_ids.filter((x) => x !== id) })}>
+                      <button type="button" aria-label={tx("qf.hapus_grammar")} onClick={() => set({ grammar_ids: f.grammar_ids.filter((x) => x !== id) })}>
                         <X className="size-3" />
                       </button>
                     </Badge>
@@ -372,7 +375,7 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
                 })}
               </div>
             </Field>
-            <Field label="Tag" htmlFor="tags">
+            <Field label={tx("qf.tag")} htmlFor="tags">
               <Input
                 id="tags"
                 value={tagDraft}
@@ -384,13 +387,13 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
                   }
                 }}
                 onBlur={() => tagDraft.trim() && addTag(tagDraft)}
-                placeholder="Ketik lalu Enter, mis. bab-3"
+                placeholder={tx("qf.ketik_lalu_enter_mis_bab")}
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {f.tags.map((t) => (
                   <Badge key={t} variant="outline" className="gap-1">
                     #{t}
-                    <button type="button" aria-label={`Hapus tag ${t}`} onClick={() => set({ tags: f.tags.filter((x) => x !== t) })}>
+                    <button type="button" aria-label={tx("qf.hapus_tag_t", { t })} onClick={() => set({ tags: f.tags.filter((x) => x !== t) })}>
                       <X className="size-3" />
                     </button>
                   </Badge>
@@ -398,18 +401,18 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
               </div>
             </Field>
             {editing && (
-              <Field label="Catatan perubahan (opsional)" htmlFor="change">
-                <Input id="change" value={f.change_note} maxLength={255} onChange={(e) => set({ change_note: e.target.value })} placeholder="mis. perbaiki typo pilihan 3" />
+              <Field label={tx("qf.catatan_perubahan_opsional")} htmlFor="change">
+                <Input id="change" value={f.change_note} maxLength={255} onChange={(e) => set({ change_note: e.target.value })} placeholder={tx("qf.mis_perbaiki_typo_pilihan_3")} />
               </Field>
             )}
           </CardContent>
         </Card>
         <div className="flex gap-2 lg:sticky lg:top-20">
           <Button type="submit" disabled={saving} className="flex-1">
-            {saving && <Spinner />} {editing ? "Simpan perubahan" : "Simpan soal"}
+            {saving && <Spinner />} {editing ? tx("qf.simpan_perubahan") : tx("qf.simpan_soal")}
           </Button>
           <Button type="button" variant="outline" asChild>
-            <Link href={editing ? `/questions/${initial!.id}` : "/questions"}>Batal</Link>
+            <Link href={editing ? `/questions/${initial!.id}` : "/questions"}>{tx("qf.batal")}</Link>
           </Button>
         </div>
       </div>

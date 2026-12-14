@@ -1,39 +1,27 @@
 import { z } from "zod";
 import { cardSchema } from "./card-schemas";
+import { localizedMap, localizedOptions } from "./i18n/runtime";
 
 export const collectKindSchema = z.enum(["vocabulary", "kanji"]);
 export type CollectKind = z.infer<typeof collectKindSchema>;
 
-export const STATUS_LABEL: Record<string, string> = {
-  new: "Baru",
-  learning: "Sedang dipelajari",
-  familiar: "Sudah familiar",
-  mastered: "Dikuasai",
-};
+// Label mengikuti bahasa aktif (getter ke src/locales/*.json, namespace enum)
+export const STATUS_LABEL: Record<string, string> = localizedMap("enum.cardStatus", ["new", "learning", "familiar", "mastered"]);
 
-export const SOURCE_LABEL: Record<string, string> = {
-  question_bank: "Bank Soal",
-  reading: "Bacaan (Dokkai)",
-  import: "Import dokumen",
-  practice: "Latihan",
-  tutor: "AI Tutor",
-  library: "Library",
-  other: "Lainnya",
-};
+export const SOURCE_LABEL: Record<string, string> = localizedMap("enum.source", [
+  "question_bank",
+  "reading",
+  "import",
+  "practice",
+  "tutor",
+  "library",
+  "other",
+]);
 
-export const POS_OPTIONS: { value: string; label: string }[] = [
-  { value: "noun", label: "Nomina (名詞)" },
-  { value: "suru-verb", label: "Nomina + する (サ変)" },
-  { value: "verb", label: "Verba (動詞)" },
-  { value: "i-adj", label: "Adjektiva-i (形容詞)" },
-  { value: "na-adj", label: "Adjektiva-na (形容動詞)" },
-  { value: "no-adj", label: "Nomina + の" },
-  { value: "adverb", label: "Adverbia (副詞)" },
-  { value: "expression", label: "Ungkapan (表現)" },
-  { value: "conjunction", label: "Konjungsi (接続詞)" },
-  { value: "pre-noun", label: "Prenomina (連体詞)" },
-  { value: "other", label: "Lainnya" },
-];
+export const POS_OPTIONS: { value: string; label: string }[] = localizedOptions(
+  "enum.pos",
+  ["noun", "suru-verb", "verb", "i-adj", "na-adj", "no-adj", "adverb", "expression", "conjunction", "pre-noun", "other"].map((value) => ({ value })),
+);
 
 export const identifySchema = z.object({
   text: z.string(),
