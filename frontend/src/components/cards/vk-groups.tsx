@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { z } from "zod";
 import { VK_LEVELS } from "./vk-dashboard";
 import { tNow, useI18n, type I18nKey, type TVars } from "@/lib/i18n/auth-i18n";
+import { localizeGroupTitle } from "@/lib/i18n/server-text";
 
 const groupSchema = z.object({
   kind: z.enum(["vocabulary", "kanji"]),
@@ -188,7 +189,7 @@ function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | n
               return (
                 <li key={g.number} className="flex flex-col gap-2 rounded-2xl border bg-white/80 p-3.5 dark:bg-white/5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-semibold">{g.title}</span>
+                    <span className="font-semibold">{localizeGroupTitle(g.title)}</span>
                     <span className="text-muted-foreground text-xs">
                       N{g.level} · {g.size} {unit}
                     </span>
@@ -210,7 +211,7 @@ function ImportGroups({ pageLevel, onChanged, version }: { pageLevel: number | n
                       variant={full ? "outline" : "default"}
                       disabled={busy !== null}
                       onClick={() => void importGroup(g)}
-                      aria-label={tx("cards.import_title_n_level", { title: g.title, level: g.level })}
+                      aria-label={tx("cards.import_title_n_level", { title: localizeGroupTitle(g.title), level: g.level })}
                     >
                       {busy === g.number ? <Loader2 className="animate-spin" /> : <Download />}
                       {full ? tx("cards.lengkap") : tx("cards.import")}

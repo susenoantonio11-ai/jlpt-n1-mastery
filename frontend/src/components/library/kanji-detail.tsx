@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { localizeAttribution } from "@/lib/i18n/server-text";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -551,7 +552,7 @@ export function KanjiDetailView() {
         <QuestionLinks items={k.questions} />
       </Section>
 
-      {k.attribution && <p className="text-muted-foreground text-[11px]">{k.attribution}</p>}
+      {k.attribution && <p className="text-muted-foreground text-[11px]">{localizeAttribution(k.attribution)}</p>}
     </div>
   );
 }

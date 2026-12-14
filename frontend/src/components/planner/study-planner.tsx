@@ -356,6 +356,7 @@ function EmptyPlan({ onCreate }: { onCreate: () => void }) {
 /* ---------- Beranda ---------- */
 
 function Beranda({ p, onToggle, goTab }: { p: Planner; onToggle: (i: PlanItem) => void; goTab: (t: Tab) => void }) {
+  const { t: tx } = useI18n();
   const plan = p.plan!;
   const pr = plan.weekly_schedule;
   const s = p.summary;
@@ -412,7 +413,7 @@ function Beranda({ p, onToggle, goTab }: { p: Planner; onToggle: (i: PlanItem) =
           {p.today_items.length > 0 && (
             <div>
               <p className="mb-1 text-xs font-semibold">
-                {todayDone} dari {p.today_items.length} sesi ({pct(todayDone, p.today_items.length)}%)
+                {tx("plan.todayDone", { done: todayDone, total: p.today_items.length, pct: pct(todayDone, p.today_items.length) })}
               </p>
               <Bar value={pct(todayDone, p.today_items.length)} className="bg-emerald-500" />
             </div>

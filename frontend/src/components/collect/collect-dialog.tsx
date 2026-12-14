@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { localizeAttribution } from "@/lib/i18n/server-text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, BookOpenText, Languages, Sparkles } from "lucide-react";
@@ -28,6 +29,7 @@ import {
   type Preview,
   type WordMeaning,
 } from "@/lib/collect-schemas";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
 import type { Captured } from "./collect-provider";
 
@@ -88,6 +90,7 @@ export function CollectDialog({
   identify: Identify | null;
   onClose: () => void;
 }) {
+  const { t: tx } = useI18n();
   const kanjiChars = useMemo(
     () => identify?.kanji.map((k) => k.character) ?? Array.from(new Set(captured.text.match(/[㐀-鿿豈-﫿々]/g) ?? [])),
     [identify, captured.text],
@@ -303,7 +306,7 @@ export function CollectDialog({
             {mode === "explain" ? "Jelaskan dengan AI" : kind === "kanji" ? "Simpan ke Kanji Library" : "Simpan ke Master Kotoba"}
           </DialogTitle>
           <DialogDescription>
-            Diseleksi dari {src}
+            {tx("collect.selectedFrom", { src })}
             {captured.source.label ? ` (${captured.source.label})` : ""}. Cek dan ubah isinya sebelum disimpan.
           </DialogDescription>
         </DialogHeader>
@@ -612,7 +615,7 @@ export function CollectDialog({
             </Button>
           )}
         </DialogFooter>
-        {d?.attribution && <p className="text-muted-foreground text-[11px]">{d.attribution}</p>}
+        {d?.attribution && <p className="text-muted-foreground text-[11px]">{localizeAttribution(d.attribution)}</p>}
       </DialogContent>
     </Dialog>
   );

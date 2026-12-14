@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { localizedList } from "./i18n/runtime";
+import { localizedList, localizedMap } from "./i18n/runtime";
 
 /** Skema API Kanji Library per level JLPT (/kanji-library). Level 1-5 = N1-N5, 0 = di luar daftar Waller. */
 
@@ -8,12 +8,7 @@ export const levelLabel = (l: number | null) => (l === null || l === 0 ? "Di lua
 
 export const kanjiStatusSchema = z.enum(["not_started", "learning", "mastered", "review"]);
 export type KanjiStatus = z.infer<typeof kanjiStatusSchema>;
-export const STATUS_LABEL: Record<KanjiStatus, string> = {
-  not_started: "Belum dipelajari",
-  learning: "Sedang dipelajari",
-  mastered: "Sudah dikuasai",
-  review: "Perlu diulang",
-};
+export const STATUS_LABEL: Record<KanjiStatus, string> = localizedMap("kj.kstatus", kanjiStatusSchema.options);
 export const STATUS_ORDER: KanjiStatus[] = ["not_started", "learning", "mastered", "review"];
 
 const origin = z.enum(["source", "ai_generated", "user", "analyzer"]);

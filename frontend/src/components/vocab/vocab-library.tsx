@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { localizeAttribution } from "@/lib/i18n/server-text";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { BookOpen, Bookmark, CheckCircle2, LayoutGrid, LineChart, Layers, Search, Star, TrendingUp } from "lucide-react";
@@ -260,7 +261,7 @@ export function VocabLibrary() {
       </section>
 
       <p className="text-muted-foreground mt-6 text-[11px] leading-snug" data-testid="attribution">
-        {overview?.attribution}
+        {localizeAttribution(overview?.attribution)}
       </p>
 
       <VocabDetailDialog

@@ -158,7 +158,7 @@ function Flashcards({ level }: { level: number }) {
       ) : (
         <div className="mx-auto max-w-xl space-y-3">
           <p className="text-muted-foreground text-center text-xs">
-            {tx("kj.kartu")} {i + 1} dari {list.items.length}
+            {tx("kj.kartu")} {tx("common.xOfY", { x: i + 1, y: list.items.length })}
           </p>
           <button
             type="button"
@@ -396,7 +396,7 @@ function Writing({ level }: { level: number }) {
       ) : (
         <div className="bg-card mx-auto max-w-xl space-y-3 rounded-3xl border p-5">
           <p className="text-muted-foreground text-xs">
-            {tx("kj.kanji")} {i + 1} dari {list.items.length}{tx("kj.tulis_kanji_dengan_arti_dan")}
+            {tx("kj.kanji")} {tx("common.xOfY", { x: i + 1, y: list.items.length })}{tx("kj.tulis_kanji_dengan_arti_dan")}
           </p>
           <div className="rounded-2xl bg-white/80 p-3 text-center dark:bg-white/5">
             <p className="text-lg font-semibold" data-testid="writing-prompt">

@@ -193,9 +193,9 @@ export function FolderBrowser() {
     if (!data) return [];
     // "Belum dikelompokkan" hanya muncul kalau memang ada soal tanpa folder
     return data.unfiled.question_count > 0
-      ? [...data.folders, data.unfiled]
+      ? [...data.folders, { ...data.unfiled, name: tx("qb.unfiled"), path: tx("qb.unfiled") }]
       : data.folders;
-  }, [data]);
+  }, [data, tx]);
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();

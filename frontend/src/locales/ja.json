@@ -853,7 +853,8 @@
       "progress": "進捗順"
     },
     "noActivity": "まだ活動がありません",
-    "gridView": "グリッド表示"
+    "gridView": "グリッド表示",
+    "unfiled": "未分類"
   },
   "common": {
     "sectionSub": {
@@ -861,7 +862,8 @@
       "bunpou": "文法",
       "dokkai": "読解",
       "choukai": "聴解"
-    }
+    },
+    "xOfY": "{x} / {y}"
   },
   "enum": {
     "answerOrigin": {
@@ -2117,7 +2119,13 @@
     "tidak_ada_kanji_lagi_untuk": "このソースの漢字はもうありません。",
     "belum_ada_info": "情報はまだありません",
     "belum_muncul_di_soal": "まだ問題に出ていません。",
-    "gagal_memuat_kartu": "カードを読み込めませんでした"
+    "gagal_memuat_kartu": "カードを読み込めませんでした",
+    "kstatus": {
+      "not_started": "未学習",
+      "learning": "学習中",
+      "mastered": "習得済み",
+      "review": "要復習"
+    }
   },
   "kd": {
     "dibuat_ai_perlu_dicek": "AI生成、要確認",
@@ -2420,5 +2428,18 @@
     "porsi_koleksi": "コレクションの割合",
     "hari_ini": "今日",
     "nWords": "{n} 語"
+  },
+  "attr": {
+    "vocabLibrary": "語彙リストとJLPTレベル: Jonathan Waller のリスト (tanos.co.uk) を open-anki-jlpt-decks (MIT) 経由で使用。JLPTは2010年以降公式リストを公開していないため、レベルは推定です。英語の意味: JMdict (EDRDG, CC BY-SA 4.0)。例文と英訳: Tatoeba / Tanaka Corpus (CC BY 2.0 FR)。例文の読みは自動解析によるもので、誤りがある場合があります。インドネシア語の意味と訳はAI生成のため確認が必要です。",
+    "kanjiLibrary": "漢字データ: EDRDG の KANJIDIC2 と JMdict (CC BY-SA 4.0)、筆順は Ulrich Apel の KanjiVG (CC BY-SA 3.0)、例文は Tatoeba (CC BY 2.0 FR)。JLPTレベルは Jonathan Waller のリスト (CC BY) による推定です。AI と表示されたインドネシア語の意味は確認が必要です。",
+    "kanjiRef": "漢字データ: EDRDG の KANJIDIC2 と JMdict (CC BY-SA 4.0)。JLPTは2010年以降公式の漢字リストを公開していないため、レベルは Jonathan Waller のリストによる推定です。",
+    "vocabRef": "辞書: EDRDG の JMdict (CC BY-SA 4.0)。JLPTは2010年以降公式リストを公開していないため、語彙のレベルは Jonathan Waller のリスト (open-anki-jlpt-decks 経由, MIT) による推定です。",
+    "vocabGroup": "語彙 {n}"
+  },
+  "plan": {
+    "todayDone": "{total} セッション中 {done} 完了 ({pct}%)"
+  },
+  "collect": {
+    "selectedFrom": "{src} から選択"
   }
 }

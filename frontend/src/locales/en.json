@@ -853,7 +853,8 @@
       "progress": "Progress"
     },
     "noActivity": "no activity yet",
-    "gridView": "Grid view"
+    "gridView": "Grid view",
+    "unfiled": "Not grouped yet"
   },
   "common": {
     "sectionSub": {
@@ -861,7 +862,8 @@
       "bunpou": "Grammar",
       "dokkai": "Reading Comprehension",
       "choukai": "Listening Comprehension"
-    }
+    },
+    "xOfY": "{x} of {y}"
   },
   "enum": {
     "answerOrigin": {
@@ -2117,7 +2119,13 @@
     "tidak_ada_kanji_lagi_untuk": "No more kanji for this source.",
     "belum_ada_info": "No info yet",
     "belum_muncul_di_soal": "Not in any question yet.",
-    "gagal_memuat_kartu": "Failed to load cards"
+    "gagal_memuat_kartu": "Failed to load cards",
+    "kstatus": {
+      "not_started": "Not studied yet",
+      "learning": "Learning",
+      "mastered": "Mastered",
+      "review": "Needs review"
+    }
   },
   "kd": {
     "dibuat_ai_perlu_dicek": "AI generated, needs checking",
@@ -2420,5 +2428,18 @@
     "porsi_koleksi": "Collection share",
     "hari_ini": "Today",
     "nWords": "{n} words"
+  },
+  "attr": {
+    "vocabLibrary": "Word list and JLPT levels: Jonathan Waller's list (tanos.co.uk) via open-anki-jlpt-decks (MIT). The levels are estimates because the JLPT has not published an official list since 2010. English meanings: JMdict (EDRDG, CC BY-SA 4.0). Example sentences and English translations: Tatoeba / Tanaka Corpus (CC BY 2.0 FR). Example readings come from automatic analysis (may be wrong). Indonesian meanings and translations are AI generated and need checking.",
+    "kanjiLibrary": "Kanji data: KANJIDIC2 and JMdict from EDRDG (CC BY-SA 4.0), stroke order KanjiVG by Ulrich Apel (CC BY-SA 3.0), example sentences from Tatoeba (CC BY 2.0 FR). JLPT levels are estimates from Jonathan Waller's list (CC BY). Indonesian meanings marked AI need checking.",
+    "kanjiRef": "Kanji data: KANJIDIC2 and JMdict from EDRDG (CC BY-SA 4.0). JLPT levels are estimates from Jonathan Waller's list because the JLPT has not released an official kanji list since 2010.",
+    "vocabRef": "Dictionary: JMdict from EDRDG (CC BY-SA 4.0). Vocabulary JLPT levels are estimates from Jonathan Waller's list (via open-anki-jlpt-decks, MIT) because the JLPT has not released an official list since 2010.",
+    "vocabGroup": "Vocabulary {n}"
+  },
+  "plan": {
+    "todayDone": "{done} of {total} sessions ({pct}%)"
+  },
+  "collect": {
+    "selectedFrom": "Selected from {src}"
   }
 }

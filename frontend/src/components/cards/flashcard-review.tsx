@@ -118,7 +118,7 @@ export function FlashcardReview({
         <>
           <Progress value={total ? (done / total) * 100 : 0} className="mb-3" />
           <p className="text-muted-foreground mb-2 text-center text-xs">
-            {done} dari {total} {tx("cards2.selesai_spasi_untuk_membalik_1")}
+            {tx("common.xOfY", { x: done, y: total })} {tx("cards2.selesai_spasi_untuk_membalik_1")}
           </p>
           <Card data-testid="flashcard">
             <CardContent className="flex min-h-64 flex-col items-center justify-center gap-3 py-8 text-center">

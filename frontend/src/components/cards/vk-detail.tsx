@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { localizeAttribution } from "@/lib/i18n/server-text";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -377,7 +378,7 @@ export function KanjiDetailPage() {
           )}
         </Section>
       </div>
-      <p className="vk-hero-shadow text-muted-foreground text-[11px]">{k.attribution}</p>
+      <p className="vk-hero-shadow text-muted-foreground text-[11px]">{localizeAttribution(k.attribution)}</p>
     </div>
   );
 }
@@ -535,7 +536,7 @@ export function WordDetailPage() {
           {w.note && <p className="mt-3 text-sm italic">{tx("cards2.catatan")} {w.note}</p>}
         </Section>
       </div>
-      <p className={cn("vk-hero-shadow text-muted-foreground text-[11px]")}>{w.attribution}</p>
+      <p className={cn("vk-hero-shadow text-muted-foreground text-[11px]")}>{localizeAttribution(w.attribution)}</p>
     </div>
   );
 }

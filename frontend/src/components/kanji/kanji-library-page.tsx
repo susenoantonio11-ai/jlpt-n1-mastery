@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
+import { localizeAttribution } from "@/lib/i18n/server-text";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Bookmark, BookOpen, CheckCircle2, Download, Info, LayoutGrid, Languages, PenLine, Search, Star, TrendingUp } from "lucide-react";
@@ -404,7 +405,7 @@ export function KanjiLibraryPage() {
               {list && (
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="text-muted-foreground" data-testid="kanji-count">
-                    {nf.format(list.total)} {tx("kj.kanji_halaman")} {page} dari {pages}
+                    {nf.format(list.total)} {tx("kj.kanji_halaman")} {tx("common.xOfY", { x: page, y: pages })}
                   </span>
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {missingId && !q && (
@@ -469,7 +470,7 @@ export function KanjiLibraryPage() {
 
       <div className="mt-6 flex flex-wrap items-start justify-between gap-3">
         <p className="text-muted-foreground max-w-3xl text-[11px] leading-snug" data-testid="attribution">
-          {overview?.attribution}
+          {localizeAttribution(overview?.attribution)}
         </p>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" asChild>

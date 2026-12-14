@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { localizeAttribution } from "@/lib/i18n/server-text";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Plus, Trash2 } from "lucide-react";
@@ -235,7 +236,7 @@ export function VocabDetailDialog({
               )}
             </div>
             <p className="text-muted-foreground text-[11px] leading-snug">
-              {tx("kt.statusLine", { status: d.status ? STATUS_LABEL[d.status] : tx("kt.belum_dikoleksi") })} {d.attribution}
+              {tx("kt.statusLine", { status: d.status ? STATUS_LABEL[d.status] : tx("kt.belum_dikoleksi") })} {localizeAttribution(d.attribution)}
             </p>
           </>
         )}
