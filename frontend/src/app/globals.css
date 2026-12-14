@@ -1453,7 +1453,9 @@ a.manabi-logo:focus-visible { box-shadow: 0 0 0 2px rgb(181 72 62 / 0.45); }
    hanya latar polos + tepi emas, jadi bisa direntangkan mengikuti tinggi layar. */
 .login-shell {
   /* Proporsi: lebar ornamen panel (termasuk lengkungan yang menumpang di panorama) */
-  --login-deco-w: clamp(470px, 34.5vw, 660px);
+  /* Lebar panel ikut tinggi layar (55.2dvh = proporsi 1440x900) supaya bentuk lengkungan emas
+     sama di layar mana pun, tidak melebar di monitor lebar. */
+  --login-deco-w: clamp(470px, min(34.5vw, 55.2dvh), 660px);
   --login-panel-w: calc(var(--login-deco-w) * 0.84);
   --login-pano-height-mobile: clamp(220px, 34vh, 380px);
   --login-pano-position: left center;
@@ -1521,7 +1523,8 @@ a.manabi-logo:focus-visible { box-shadow: 0 0 0 2px rgb(181 72 62 / 0.45); }
      minimal selebar area panorama yang terlihat, supaya layar lebar tetap tertutup (cover). */
   .login-pano-image {
     right: auto;
-    width: max(calc(100dvh * 1160 / 941), calc(100% - var(--login-deco-w) * 0.2));
+    /* Sekitar 8% sisi kanan gambar selalu tertutup lengkungan panel, seperti komposisi 1440x900 */
+    width: max(calc(100dvh * 1160 / 941), calc((100% - var(--login-deco-w) * 0.2) / 0.92));
     background-position: var(--login-pano-position);
   }
 }
