@@ -25,6 +25,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
+import { LanguageSelect } from "@/components/auth/language-select";
 import { BrushLine, VkOrnaments } from "@/components/cards/vk-dashboard";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Button } from "@/components/ui/button";
@@ -51,6 +52,7 @@ import {
   plannerSchema,
   weekStartOf,
 } from "@/lib/planner-schemas";
+import { I18nProvider, useI18n, type I18nKey, type TVars } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
 import { AgendaList, type CalView, CalendarToolbar, MonthGrid, WeekGrid, rangeFor } from "./planner-calendar";
 import { PlanGenerator, pill } from "./planner-generator";
@@ -75,7 +77,28 @@ const CAT_LABEL: Record<string, string> = {
 const DOW = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 const ICS_URL = "/api/v1/planner/calendar.ics";
 
+/** Teks kerangka halaman dari kamus i18n (namespace planner). Isi tiap tab masih bahasa Indonesia. */
+function usePT() {
+  const { t, locale } = useI18n();
+  const pt = (key: string, vars?: TVars) => t(`planner.${key}` as I18nKey, vars);
+  const mins = (m: number) => {
+    const h = Math.floor(m / 60);
+    const r = m % 60;
+    return h ? (r ? pt("hrMin", { h, m: r }) : pt("hr", { h })) : pt("min", { m: r });
+  };
+  return { t: pt, locale, mins };
+}
+
 export function StudyPlanner() {
+  return (
+    <I18nProvider>
+      <StudyPlannerInner />
+    </I18nProvider>
+  );
+}
+
+function StudyPlannerInner() {
+  const { t } = usePT();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -140,44 +163,48 @@ export function StudyPlanner() {
   const plan = p?.plan ?? null;
 
   return (
-    <div className="manabi-glass manabi-omatsuri manabi-planner relative">
-      <SceneBackdrop theme="oshogatsu" />
+    <div className="manabi-glass manabi-omatsuri manabi-planner manabi-hatsumode relative" data-testid="planner-page">
+      <SceneBackdrop theme="hatsumode-night" />
       <VkOrnaments />
 
-      {/* Hero tanpa kotak di batas 40% supaya kaligrafi 謹賀新年 dan pemandangan di atas tetap utuh */}
-      <header className="pt-[9.5rem] pb-5 sm:pt-[15rem] lg:pt-[calc((100vw-16rem)*0.31-2.25rem)]">
-        <div className="flex items-center gap-4">
-          <span aria-hidden className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[76px]">
-            <CalendarDays className="size-8 sm:size-9" strokeWidth={1.8} />
-          </span>
-          <div className="vk-hero-shadow min-w-0">
-            <h1 className="font-serif text-3xl leading-tight font-semibold whitespace-nowrap text-[#2a1a22] sm:text-[42px] dark:text-white">Study Planner</h1>
-            <p lang="ja" data-testid="planner-title-ja" className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]">
-              <span className="font-serif-jp text-lg tracking-[0.12em] whitespace-nowrap sm:text-xl">学習プランナー</span>
-              <BrushLine className="h-3 w-16 shrink-0 sm:w-32" />
-            </p>
-          </div>
+      <div className="mx-auto w-full max-w-[var(--sp-content-max-width)]">
+      {/* 40% atas: pemandangan Hatsumode malam (ema 謹賀新年 + jam analog tepat 12), judul di dasarnya */}
+      <header className="manabi-hatsumode-hero pb-5">
+        <div className="mb-auto flex justify-end pb-4">
+          <LanguageSelect />
         </div>
-        <p className="vk-hero-shadow mt-3 max-w-2xl text-sm font-medium text-[#3a2a30] dark:text-white/85">
-          Rencana belajar menuju tanggal ujian JLPT. Jadwal disusun dari target, waktu luang, dan akurasimu, lalu progres dihitung otomatis dari jawaban.
-        </p>
+        <div className="sp-hero-glow w-fit max-w-full min-w-0">
+          <div className="flex items-center gap-4">
+            <span aria-hidden className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[72px]">
+              <CalendarDays className="size-8 sm:size-9" strokeWidth={1.8} />
+            </span>
+            <div className="min-w-0">
+              <h1 className="font-serif text-3xl leading-tight font-semibold whitespace-nowrap text-[var(--sp-title)] sm:text-[42px]">{t("title")}</h1>
+              <p lang="ja" data-testid="planner-title-ja" className="flex items-center gap-3 text-[var(--sp-accent)]">
+                <span className="font-serif-jp text-lg tracking-[0.12em] whitespace-nowrap sm:text-xl">{t("titleJa")}</span>
+                <BrushLine className="h-3 w-16 shrink-0 sm:w-32" />
+              </p>
+            </div>
+          </div>
+          <p className="mt-2.5 max-w-2xl text-sm font-medium text-[var(--sp-text)]">{t("subtitle")}</p>
+        </div>
       </header>
 
-      <nav aria-label="Menu Study Planner" className="mb-4 flex gap-2 overflow-x-auto pb-1" role="tablist">
-        {TABS.map((t) => (
+      <nav aria-label={t("menu")} className="mb-4 flex gap-2 overflow-x-auto pb-1" role="tablist">
+        {TABS.map((tb) => (
           <button
-            key={t.id}
+            key={tb.id}
             type="button"
             role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            data-testid={`tab-${t.id}`}
+            aria-selected={tab === tb.id}
+            onClick={() => setTab(tb.id)}
+            data-testid={`tab-${tb.id}`}
             className={cn(
               "flex h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold shadow-sm transition-colors",
-              tab === t.id ? "vk-red border-transparent text-white" : "bg-white/90 text-[#5a3a40] hover:bg-white dark:bg-white/10 dark:text-white/85",
+              tab === tb.id ? "vk-red border-transparent text-white" : "bg-white/90 text-[#5a3a40] hover:bg-white dark:bg-white/10 dark:text-white/85",
             )}
           >
-            <t.icon className="size-4" /> {t.label}
+            <tb.icon className="size-4" /> {t(`tab_${tb.id}`)}
           </button>
         ))}
       </nav>
@@ -190,10 +217,10 @@ export function StudyPlanner() {
             <div className="mb-4 flex items-center gap-3 rounded-2xl border bg-white/85 p-3 text-sm dark:bg-white/5">
               <RotateCcw className="size-5 shrink-0 text-[#bd252d]" />
               <span className="flex-1">
-                <b>{p.srs_due} soal</b> jatuh tempo review SM-2.
+                <b>{t("srsDueA", { n: p.srs_due })}</b> {t("srsDueB")}
               </span>
               <Button asChild size="sm" variant="outline" className="h-8 rounded-full">
-                <Link href="/practice?mode=review">Mulai review</Link>
+                <Link href="/practice?mode=review">{t("startReview")}</Link>
               </Button>
             </div>
           )}
@@ -252,19 +279,20 @@ export function StudyPlanner() {
           <Stats p={p} />
         </>
       )}
+      </div>
 
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Hapus rencana ini?</DialogTitle>
-            <DialogDescription>Semua sesi di rencana ini ikut terhapus. Riwayat jawaban dan SRS tidak terpengaruh.</DialogDescription>
+            <DialogTitle>{t("delTitle")}</DialogTitle>
+            <DialogDescription>{t("delBody")}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmDelete(false)}>
-              Batal
+              {t("cancel")}
             </Button>
             <Button variant="destructive" onClick={() => void remove()}>
-              Hapus
+              {t("delete")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -310,18 +338,19 @@ function Legend() {
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
 function EmptyPlan({ onCreate }: { onCreate: () => void }) {
+  const { t } = usePT();
   return (
     <Card className="rounded-3xl">
       <CardContent className="py-10 text-center">
         <span className="vk-red mx-auto grid size-14 place-items-center rounded-2xl text-white">
           <CalendarPlus className="size-7" />
         </span>
-        <p className="mt-3 font-serif text-lg font-semibold">Belum ada rencana belajar</p>
+        <p className="mt-3 font-serif text-lg font-semibold">{t("emptyTitle")}</p>
         <p className="text-muted-foreground mx-auto mt-1 max-w-md text-sm">
-          Tentukan target JLPT, tanggal ujian, hari dan jam belajar. Kategori yang akurasinya rendah otomatis mendapat porsi lebih banyak.
+          {t("emptyBody")}
         </p>
         <Button className="vk-red mt-4 h-10 rounded-full border-transparent px-5 font-semibold" onClick={onCreate} data-testid="empty-create">
-          <Sparkles /> Buat jadwal
+          <Sparkles /> {t("create")}
         </Button>
       </CardContent>
     </Card>
@@ -748,36 +777,37 @@ function SelectField({
 /* ---------- Statistik bawah (seperti Grammar Library) ---------- */
 
 function Stats({ p }: { p: Planner }) {
+  const { t, mins } = usePT();
   const s = p.summary;
   const items: { label: string; value: string; icon: ReactNode; sub: string; progress?: number }[] = [
     {
-      label: "Streak Belajar",
-      value: `${s.streak_current} hari`,
+      label: t("s_streak"),
+      value: t("days", { n: s.streak_current }),
       icon: <Flame className="size-6" strokeWidth={1.8} />,
-      sub: s.studied_today ? "Sudah belajar hari ini" : `Terpanjang ${s.streak_longest} hari`,
+      sub: s.studied_today ? t("studiedToday") : t("longest", { n: s.streak_longest }),
     },
     {
-      label: "Sesi Selesai",
+      label: t("s_done"),
       value: String(s.sessions_done),
       icon: <CheckCircle2 className="size-6" strokeWidth={1.8} />,
-      sub: `${fmtMinutes(s.minutes_done)} belajar terjadwal`,
+      sub: t("scheduledStudy", { t: mins(s.minutes_done) }),
     },
     {
-      label: "Sesi Terlewat",
+      label: t("s_missed"),
       value: String(s.sessions_missed),
       icon: <XCircle className="size-6" strokeWidth={1.8} />,
-      sub: "Lewat dan belum dikerjakan",
+      sub: t("missedSub"),
     },
     {
-      label: "Target Minggu Ini",
+      label: t("s_week"),
       value: `${s.week_done}/${s.week_total}`,
       icon: <Clock className="size-6" strokeWidth={1.8} />,
-      sub: `${fmtMinutes(s.week_minutes_done)} dari ${fmtMinutes(s.week_minutes_planned)}`,
+      sub: t("ofMinutes", { a: mins(s.week_minutes_done), b: mins(s.week_minutes_planned) }),
       progress: pct(s.week_done, s.week_total),
     },
   ];
   return (
-    <section aria-label="Ringkasan belajar" className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="planner-stats">
+    <section aria-label={t("statsLabel")} className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="planner-stats">
       {items.map((it) => (
         <article key={it.label} className="bg-card flex items-center gap-3 rounded-3xl border p-3 sm:gap-4 sm:p-4">
           <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/85 text-[#bd252d] shadow-sm sm:size-14 dark:bg-white/10 dark:text-[#ffb3b9]">
