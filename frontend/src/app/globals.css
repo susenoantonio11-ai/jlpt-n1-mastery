@@ -666,6 +666,102 @@
   box-shadow: 0 5px 14px rgb(201 31 53 / 0.2);
 }
 
+/* ===== AI Tutor v2 (Momiji musim gugur, 40% hero / 60% workspace) =====
+   Satu titik konfigurasi: --ai-hero-ratio (pecahan tinggi layar untuk pemandangan). Workspace otomatis
+   mengambil sisanya (--ai-workspace-ratio). Hitungan berlaku untuk area konten di kanan sidebar. */
+.manabi-tutor-v2 {
+  --ai-hero-ratio: 0.4;
+  --ai-workspace-ratio: calc(1 - var(--ai-hero-ratio));
+  --ai-shell-top: 5.5rem; /* topbar + padding atas main yang ikut menempati area pemandangan */
+  --ai-bottom-gap: 1.5rem;
+  --ai-workspace-min: 520px;
+  --ai-history-width: 300px;
+  --ai-history-width-tablet: 248px;
+  --ai-content-max-width: 1440px;
+  --ai-hero-position: 58% top;
+  --ai-hero-position-mobile: 64% top;
+  --ai-panel-blur: 14px;
+  --ai-panel: rgb(255 249 245 / 0.84);
+  --ai-panel-border: rgb(244 218 210 / 0.95);
+  --ai-title: #2a1a1e;
+  --ai-text: #4a383b;
+  --ai-accent: #b3202e;
+  --ai-glow: rgb(255 246 241 / 0.9);
+  --ai-glow-soft: rgb(255 246 241 / 0.62);
+  --login-text: var(--ai-title);
+  --login-accent: var(--ai-accent);
+  overflow-x: clip;
+}
+.dark .manabi-tutor-v2 {
+  --ai-panel: rgb(36 25 31 / 0.84);
+  --ai-panel-border: rgb(255 255 255 / 0.09);
+  --ai-title: #f6e9ea;
+  --ai-text: #dccacc;
+  --ai-accent: #ff9aa3;
+  --ai-glow: rgb(26 16 19 / 0.82);
+  --ai-glow-soft: rgb(26 16 19 / 0.5);
+}
+.manabi-tutor-v2 .bg-card {
+  background: var(--ai-panel);
+  border-color: var(--ai-panel-border);
+  backdrop-filter: blur(var(--ai-panel-blur));
+  -webkit-backdrop-filter: blur(var(--ai-panel-blur));
+}
+.manabi-tutor-v2 .login-lang select { background-color: #fff; }
+.dark .manabi-tutor-v2 .login-lang { --login-text: #2b2422; }
+.manabi-tutor-scene {
+  background-size: cover;
+  background-position: var(--ai-hero-position, 58% top);
+}
+@media (min-width: 1024px) {
+  .manabi-tutor-scene, .manabi-tutor-fade { left: var(--sb-width, 16rem) !important; }
+}
+@media (max-width: 640px) {
+  .manabi-tutor-scene { bottom: auto !important; height: 62vh; background-position: var(--ai-hero-position-mobile, 64% top); }
+}
+.manabi-tutor-fade {
+  background: linear-gradient(180deg, rgb(255 244 238 / 0.06) 0%, transparent 30%, rgb(251 229 220 / 0.18) 52%, rgb(251 229 220 / 0.1) 100%);
+}
+@media (max-width: 640px) {
+  .manabi-tutor-fade { bottom: auto !important; height: 62vh; background: linear-gradient(180deg, transparent 45%, #fbe1d8); }
+}
+.dark .manabi-tutor-fade {
+  background: linear-gradient(180deg, rgb(24 15 20 / 0.4), rgb(24 15 20 / 0.72) 40%, rgb(24 15 20 / 0.9) 100%);
+}
+.manabi-tutor-hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: calc(100dvh * var(--ai-hero-ratio) - var(--ai-shell-top));
+}
+.manabi-tutor-v2 .ai-hero-glow { position: relative; isolation: isolate; }
+.manabi-tutor-v2 .ai-hero-glow::before {
+  content: "";
+  position: absolute;
+  inset: -34px -64px -28px 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, var(--ai-glow), var(--ai-glow-soft) 55%, transparent);
+  filter: blur(2px);
+}
+@media (min-width: 1024px) {
+  .manabi-tutor-v2 .ai-workspace {
+    height: calc(100dvh * var(--ai-workspace-ratio) - var(--ai-bottom-gap));
+    min-height: var(--ai-workspace-min);
+    grid-template-columns: var(--ai-history-width-tablet) minmax(0, 1fr);
+  }
+}
+@media (min-width: 1280px) {
+  .manabi-tutor-v2 .ai-workspace { grid-template-columns: var(--ai-history-width) minmax(0, 1fr); }
+}
+.manabi-tutor-v2 .ai-md strong { font-weight: 700; }
+.manabi-tutor-v2 .ai-md code {
+  border-radius: 0.375rem;
+  padding: 0.05rem 0.3rem;
+  background: rgb(179 32 46 / 0.08);
+  font-size: 0.92em;
+}
+
 /* ===== Mock Examination (samurai) =====
    Dipakai bersama .manabi-omatsuri supaya warna, gradasi, kaca, dan bentuk sama dengan Kosakata & Kanji.
    Di sini hanya kelas bantu khusus Mock Examination (nama lama dipertahankan). */

@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival" | "samurai-torii";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival" | "samurai-torii" | "tutor-autumn";
 
 type ThemeConfig = {
   image: string;
@@ -315,6 +315,17 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#fbe5dc] dark:bg-[#1a1214]",
     particles: "leaves",
     count: 10,
+    scrollAway: true,
+  },
+  // AI Tutor (Momiji musim gugur, gambar bersih dari antonio): pemandangan di ~45% atas gambar, kabut
+  // dan seigaiha di bawahnya. Gambar menutupi area konten (di kanan sidebar), hero 40% duduk di atasnya.
+  "tutor-autumn": {
+    image: "/themes/tutor-autumn-background.webp",
+    imageClass: "manabi-tutor-scene",
+    overlayClass: "manabi-tutor-fade",
+    base: "bg-[#fbe1d8] dark:bg-[#19121a]",
+    particles: "leaves",
+    count: 12,
     scrollAway: true,
   },
 };

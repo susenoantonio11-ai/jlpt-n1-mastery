@@ -12,6 +12,7 @@ import {
   ChevronDown,
   GraduationCap,
   Headphones,
+  History,
   Languages,
   Layers,
   Loader2,
@@ -24,6 +25,7 @@ import {
   Trash2,
   Type,
 } from "lucide-react";
+import { LanguageSelect } from "@/components/auth/language-select";
 import { CollectZone } from "@/components/collect/collect-provider";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -53,6 +55,7 @@ import {
   type Conversation,
 } from "@/lib/ai-schemas";
 import { questionDetailSchema } from "@/lib/question-schemas";
+import { I18nProvider, INTL_LOCALE, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
 import { z } from "zod";
 import { BrushStroke, TutorMascot } from "./tutor-mascot";
@@ -67,41 +70,24 @@ const TOPICS: { key: Topic; label: string; ja: string; icon: typeof BookOpen }[]
   { key: "dokkai", label: "Dokkai", ja: "読解", icon: BookOpenText },
 ];
 
-/** Contoh pertanyaan per topik. Hanya teks yang dikirim ke AI Tutor asli, bukan jawaban demo. */
-function suggestions(level: number, topic: Topic | null): { icon: typeof BookOpen; text: string }[] {
-  const n = `N${level}`;
-  switch (topic) {
-    case "kotoba":
-      return [
-        { icon: Layers, text: `Berikan 10 kosakata JLPT ${n} yang sering keluar beserta contoh kalimatnya.` },
-        { icon: BookOpen, text: `Apa beda nuansa 納得 dan 承知? Beri contoh kalimat.` },
-        { icon: BarChart3, text: `Buatkan 3 contoh soal 文脈規定 JLPT ${n} lengkap dengan pembahasannya.` },
-      ];
-    case "kanji":
-      return [
-        { icon: Type, text: `Bagaimana cara mengingat bacaan on dan kun kanji 難?` },
-        { icon: BookOpen, text: `Sebutkan kanji JLPT ${n} yang bentuknya mirip dan sering tertukar.` },
-        { icon: BarChart3, text: `Buatkan 3 contoh soal 漢字読み JLPT ${n} dengan pembahasannya.` },
-      ];
-    case "choukai":
-      return [
-        { icon: Headphones, text: `Apa strategi mengerjakan soal 聴解 課題理解 JLPT ${n}?` },
-        { icon: BookOpen, text: `Ungkapan percakapan apa yang sering muncul di 聴解 JLPT ${n}?` },
-        { icon: BarChart3, text: `Bagaimana cara melatih 即時応答 supaya lebih cepat menjawab?` },
-      ];
-    case "dokkai":
-      return [
-        { icon: BookOpenText, text: `Apa strategi membaca cepat untuk soal 読解 JLPT ${n}?` },
-        { icon: BookOpen, text: `Kata penghubung apa yang jadi petunjuk jawaban di 読解?` },
-        { icon: BarChart3, text: `Bagaimana membagi waktu untuk 読解 JLPT ${n}?` },
-      ];
-    default:
-      return [
-        { icon: BookOpen, text: "Jelaskan perbedaan 〜ものの dan 〜にもかかわらず beserta contoh kalimatnya." },
-        { icon: Layers, text: `Berikan strategi mengerjakan soal 文の組み立て untuk JLPT ${n}.` },
-        { icon: BarChart3, text: `Buatkan 3 contoh soal 文法 JLPT ${n} lengkap dengan pembahasannya.` },
-      ];
-  }
+const k = (x: string) => x as I18nKey;
+const SUGGESTION_ICONS: Record<Topic | "default", (typeof BookOpen)[]> = {
+  default: [BookOpen, Layers, BarChart3],
+  grammar: [BookOpen, Layers, BarChart3],
+  kotoba: [Layers, BookOpen, BarChart3],
+  kanji: [Type, BookOpen, BarChart3],
+  choukai: [Headphones, BookOpen, BarChart3],
+  dokkai: [BookOpenText, BookOpen, BarChart3],
+};
+
+/** Contoh pertanyaan per topik (teks dari kamus i18n). Hanya mengisi composer, bukan jawaban demo. */
+function useSuggestions(level: number, topic: Topic | null) {
+  const { t } = useI18n();
+  const key = topic ?? "grammar";
+  return SUGGESTION_ICONS[topic ?? "default"].map((icon, i) => ({
+    icon,
+    text: t(k(`tutor.s_${key}_${i + 1}`), { n: `N${level}` }),
+  }));
 }
 
 const CTX_RE = /^\[Konteks: ([^\]]+)\]\n/;
@@ -119,14 +105,45 @@ function dayGroup(iso: string): string {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   const diff = (start.getTime() - new Date(d).setHours(0, 0, 0, 0)) / 86_400_000;
-  if (diff <= 0) return "Hari Ini";
-  if (diff === 1) return "Kemarin";
-  if (diff < 7) return "7 Hari Terakhir";
-  return "Lebih Lama";
+  if (diff <= 0) return "today";
+  if (diff === 1) return "yesterday";
+  if (diff < 7) return "week";
+  return "older";
 }
-const GROUP_ORDER = ["Hari Ini", "Kemarin", "7 Hari Terakhir", "Lebih Lama"];
+const GROUP_ORDER = ["today", "yesterday", "week", "older"];
+
+/** Batas percakapan yang isinya ikut dicari (detail diambil dari API yang sudah ada, lalu disimpan di memori). */
+const CONTENT_SEARCH_CAP = 30;
+
+/** Render jawaban dengan aman: hanya **tebal** dan `kode`, semua lewat elemen React (tanpa HTML mentah). */
+function SafeText({ text }: { text: string }) {
+  const parts = text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g);
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.startsWith("**") && p.endsWith("**") && p.length > 4 ? (
+          <strong key={i}>{p.slice(2, -2)}</strong>
+        ) : p.startsWith("`") && p.endsWith("`") && p.length > 2 ? (
+          <code key={i}>{p.slice(1, -1)}</code>
+        ) : (
+          p
+        ),
+      )}
+    </>
+  );
+}
 
 export function TutorChat() {
+  return (
+    <I18nProvider>
+      <TutorChatInner />
+    </I18nProvider>
+  );
+}
+
+function TutorChatInner() {
+  const { t, locale } = useI18n();
+  const intl = INTL_LOCALE[locale];
   const params = useSearchParams();
   const router = useRouter();
   const questionId = params.get("question");
@@ -143,7 +160,10 @@ export function TutorChat() {
   const [level, setLevel] = useState<number>(1);
   const [topic, setTopic] = useState<Topic | null>(null);
   const [toDelete, setToDelete] = useState<Conversation | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
+  const [histOpen, setHistOpen] = useState(false);
+  const [contentIdx, setContentIdx] = useState<Record<string, string>>({});
+  const [searchingContent, setSearchingContent] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const loadList = useCallback(async () => {
@@ -155,9 +175,9 @@ export function TutorChat() {
     } catch (e) {
       setListError(true);
       setConvs((x) => x ?? []);
-      toast.error(e instanceof Error ? e.message : "Gagal memuat");
+      toast.error(e instanceof Error ? e.message : t("tutor.failLoad"));
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch awal
@@ -184,8 +204,11 @@ export function TutorChat() {
       .catch(() => setQuestionLabel(null));
   }, [questionId, convId]);
 
+  // Gulir hanya di dalam daftar pesan (bukan jendela), dan hanya bila ada pesan.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const box = listRef.current;
+    if (!box || (messages.length === 0 && !sending)) return;
+    box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
   }, [messages, sending]);
 
   // Konteks terakhir yang sudah dikirim di percakapan ini (dari pesan user)
@@ -214,10 +237,11 @@ export function TutorChat() {
         body: { content, conversation_id: convId, question_id: convId ? null : questionId },
       });
       setMessages(d.messages);
+      setContentIdx((x) => ({ ...x, [d.id]: d.messages.map((m) => m.content).join("\n").toLowerCase() }));
       if (d.id !== convId) router.replace(`/tutor?c=${d.id}`);
       void loadList();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "AI Tutor gagal menjawab");
+      toast.error(e instanceof Error ? e.message : t("tutor.failAnswer"));
       setMessages((m) => m.filter((x) => !x.id.startsWith("tmp-")));
       setInput(body);
     } finally {
@@ -232,165 +256,243 @@ export function TutorChat() {
       setToDelete(null);
       await loadList();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menghapus");
+      toast.error(e instanceof Error ? e.message : t("tutor.failDelete"));
     }
   }
 
+  // Pencarian isi: detail percakapan diambil lewat GET /ai/tutor/conversations/{id} yang sudah ada,
+  // hanya saat ada kata kunci, dibatasi CONTENT_SEARCH_CAP percakapan terbaru, dan disimpan di memori.
+  const q = query.trim().toLowerCase();
+  useEffect(() => {
+    if (q.length < 2 || !convs) return;
+    const missing = convs.slice(0, CONTENT_SEARCH_CAP).filter((c) => contentIdx[c.id] === undefined);
+    if (missing.length === 0) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setSearchingContent(true);
+      const found: Record<string, string> = {};
+      for (let i = 0; i < missing.length; i += 5) {
+        const batch = await Promise.all(
+          missing.slice(i, i + 5).map((c) =>
+            api(`/ai/tutor/conversations/${c.id}`, conversationDetailSchema)
+              .then((d) => [c.id, d.messages.map((m) => m.content).join("\n").toLowerCase()] as const)
+              .catch(() => [c.id, ""] as const),
+          ),
+        );
+        for (const [id, text] of batch) found[id] = text;
+        if (cancelled) return;
+      }
+      setContentIdx((x) => ({ ...x, ...found }));
+      setSearchingContent(false);
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      setSearchingContent(false);
+    };
+  }, [q, convs, contentIdx]);
+
   const grouped = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = (convs ?? []).filter((c) => !q || (c.title ?? "percakapan").toLowerCase().includes(q));
+    const list = (convs ?? []).filter(
+      (c) => !q || (c.title ?? "").toLowerCase().includes(q) || (contentIdx[c.id] ?? "").includes(q),
+    );
     const map = new Map<string, Conversation[]>();
     for (const c of list) {
       const g = dayGroup(c.updated_at);
       map.set(g, [...(map.get(g) ?? []), c]);
     }
     return GROUP_ORDER.filter((g) => map.has(g)).map((g) => ({ group: g, items: map.get(g)! }));
-  }, [convs, query]);
+  }, [convs, q, contentIdx]);
 
   const configured = !!status?.configured;
-  const cards = suggestions(level, topic);
+  const cards = useSuggestions(level, topic);
+  const convCount = convs?.length ?? 0;
+
+  function fillExample(text: string) {
+    setInput(text);
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(text.length, text.length);
+    });
+  }
+
+  const historyPanel = (
+    <aside
+      id="tutor-history-panel"
+      className={cn(
+        "bg-card min-h-0 flex-col rounded-[20px] border p-4",
+        histOpen ? "flex max-h-[70vh]" : "hidden",
+        "lg:flex lg:max-h-none",
+      )}
+      aria-labelledby="hist-title"
+    >
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 id="hist-title" className="flex min-w-0 items-center gap-2 text-lg font-bold">
+          <MessagesSquare className="text-primary size-5 shrink-0" aria-hidden /> <span className="truncate">{t("tutor.historyTitle")}</span>
+        </h2>
+        <Button
+          size="icon"
+          className="tutor-red size-9 shrink-0 rounded-full text-white"
+          aria-label={t("tutor.newChat")}
+          title={t("tutor.newChat")}
+          onClick={() => {
+            router.push("/tutor");
+            setHistOpen(false);
+            inputRef.current?.focus();
+          }}
+        >
+          <Plus />
+        </Button>
+      </div>
+      <label className="bg-background/80 mb-1 flex items-center gap-2 rounded-xl border px-3 py-2 focus-within:ring-2 focus-within:ring-[var(--ring)]/40">
+        <Search className="text-muted-foreground size-4" aria-hidden />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t("tutor.search")}
+          aria-label={t("tutor.searchLabel")}
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+        />
+      </label>
+      <p className="text-muted-foreground mb-2 min-h-4 px-1 text-[11px]" aria-live="polite">
+        {q.length >= 2
+          ? searchingContent
+            ? t("tutor.searchingContent")
+            : convCount > CONTENT_SEARCH_CAP
+              ? t("tutor.searchCap", { n: CONTENT_SEARCH_CAP })
+              : ""
+          : ""}
+      </p>
+      <div className="min-h-0 flex-1 overflow-y-auto pr-1" data-testid="tutor-history">
+        {convs === null ? (
+          <div className="space-y-2">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-9 w-full" />
+            ))}
+          </div>
+        ) : listError ? (
+          <p className="text-sm">
+            {t("tutor.loadFail")}{" "}
+            <button type="button" className="text-primary underline" onClick={() => void loadList()}>
+              {t("tutor.retry")}
+            </button>
+          </p>
+        ) : grouped.length === 0 ? (
+          <p className="text-muted-foreground text-sm">{query ? t("tutor.noMatch") : t("tutor.noConv")}</p>
+        ) : (
+          grouped.map(({ group, items }) => (
+            <div key={group} className="mb-3">
+              <p className="text-primary mb-1 px-1 text-xs font-bold">{t(k(`tutor.g_${group}`))}</p>
+              <ul className="space-y-0.5">
+                {items.map((c) => (
+                  <li
+                    key={c.id}
+                    className={cn("group flex items-center gap-1 rounded-xl", c.id === convId ? "bg-accent" : "hover:bg-accent/70")}
+                  >
+                    <Link
+                      href={`/tutor?c=${c.id}`}
+                      onClick={() => setHistOpen(false)}
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-2 text-sm focus-visible:ring-2 focus-visible:ring-[var(--ring)]/50 focus-visible:outline-none"
+                      aria-current={c.id === convId ? "page" : undefined}
+                    >
+                      <MessageCircle className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate" lang="ja">
+                        {c.title ? splitContext(c.title).body || c.title : t("tutor.untitled")}
+                      </span>
+                      <time dateTime={c.updated_at} className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                        {group === "today" || group === "yesterday"
+                          ? new Date(c.updated_at).toLocaleTimeString(intl, { hour: "2-digit", minute: "2-digit" })
+                          : new Date(c.updated_at).toLocaleDateString(intl, { day: "numeric", month: "short" })}
+                      </time>
+                    </Link>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          className="text-muted-foreground hover:text-foreground mr-1 rounded p-1 focus-visible:ring-2 focus-visible:ring-[var(--ring)]/50 focus-visible:outline-none"
+                          aria-label={t("tutor.options")}
+                        >
+                          <MoreVertical className="size-4" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem variant="destructive" onSelect={() => setToDelete(c)}>
+                          <Trash2 /> {t("tutor.delete")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        )}
+      </div>
+      <p className="text-muted-foreground border-t pt-2 text-xs" data-testid="tutor-usage">
+        {configured && status ? t("tutor.usage", { used: status.used_last_24h, limit: status.daily_limit }) : t("tutor.usageUnknown")}
+      </p>
+    </aside>
+  );
 
   return (
-    <div className="manabi-glass manabi-tutor">
-      <SceneBackdrop theme="tutor-momiji" />
-      <div className="w-full max-w-[1280px]">
-        {/* Judul: maskot + AI Tutor + マナビ　先生 */}
-        <header className="mb-4 flex items-center gap-3 sm:gap-4">
-          <TutorMascot className="size-20 shrink-0 sm:size-28" />
-          <div className="min-w-0">
-            <h1 className="font-serif-jp text-4xl leading-none font-bold tracking-tight text-[#202a3d] sm:text-5xl dark:text-white">AI Tutor</h1>
-            <div className="relative mt-2 inline-block px-5 py-1">
-              <BrushStroke className="absolute inset-0 h-full w-full" />
-              <p lang="ja" className="font-serif-jp relative text-xl font-bold tracking-[0.2em] text-white sm:text-2xl">
-                マナビ　先生
-              </p>
+    <div className="manabi-glass manabi-tutor manabi-tutor-v2 relative" data-testid="tutor-page">
+      <SceneBackdrop theme="tutor-autumn" />
+      <div className="mx-auto w-full max-w-[var(--ai-content-max-width)]">
+        {/* 40% atas: pemandangan momiji, judul + maskot duduk di dasarnya */}
+        <header className="manabi-tutor-hero pb-4">
+          <div className="mb-auto flex justify-end pb-4">
+            <LanguageSelect />
+          </div>
+          <div className="ai-hero-glow flex w-fit max-w-full min-w-0 items-center gap-3 sm:gap-4">
+            <TutorMascot className="size-20 shrink-0 sm:size-28" />
+            <div className="min-w-0">
+              <h1 className="font-serif-jp text-4xl leading-none font-bold tracking-tight text-[var(--ai-title)] sm:text-5xl">{t("tutor.title")}</h1>
+              <div className="relative mt-2 inline-block px-5 py-1">
+                <BrushStroke className="absolute inset-0 h-full w-full" />
+                <p lang="ja" className="font-serif-jp relative text-xl font-bold tracking-[0.2em] text-white sm:text-2xl">
+                  {t("tutor.titleJa")}
+                </p>
+              </div>
+              <p className="mt-2 max-w-xl text-sm font-medium text-[var(--ai-text)] sm:text-base">{t("tutor.subtitle")}</p>
             </div>
-            <p className="mt-2 text-sm text-[#2c3547] [text-shadow:0_1px_3px_rgb(255_255_255/0.9)] sm:text-base dark:text-white/90 dark:[text-shadow:none]">
-              Tanya grammar, kosakata, atau soal tertentu. Jawaban AI bisa keliru, cek ulang hal penting.
-            </p>
           </div>
         </header>
 
         {status && !configured && (
           <Alert className="bg-card mb-4">
-            <AlertTitle>AI belum aktif</AlertTitle>
-            <AlertDescription>AI Tutor bisa dipakai setelah API key AI diisi di server.</AlertDescription>
+            <AlertTitle>{t("tutor.aiOffTitle")}</AlertTitle>
+            <AlertDescription>{t("tutor.aiOffBody")}</AlertDescription>
           </Alert>
         )}
 
-        <div className="grid gap-4 lg:h-[calc(100dvh-15.5rem)] lg:min-h-[560px] lg:grid-cols-[300px_minmax(0,1fr)]">
-          {/* ---------------- riwayat */}
-          <aside className="bg-card order-2 flex min-h-0 flex-col rounded-[20px] border p-4 lg:order-1" aria-labelledby="hist-title">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 id="hist-title" className="flex items-center gap-2 text-lg font-bold">
-                <MessagesSquare className="text-primary size-5" aria-hidden /> Riwayat Percakapan
-              </h2>
-              <Button
-                size="icon"
-                className="tutor-red size-9 rounded-xl text-white"
-                aria-label="Percakapan baru"
-                title="Percakapan baru"
-                onClick={() => {
-                  router.push("/tutor");
-                  inputRef.current?.focus();
-                }}
-              >
-                <Plus />
-              </Button>
-            </div>
-            <label className="bg-background/80 mb-3 flex items-center gap-2 rounded-xl border px-3 py-2">
-              <Search className="text-muted-foreground size-4" aria-hidden />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Cari percakapan..."
-                aria-label="Cari percakapan"
-                className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-              />
-            </label>
-            <div className="min-h-0 flex-1 overflow-y-auto pr-1" data-testid="tutor-history">
-              {convs === null ? (
-                <div className="space-y-2">
-                  {[0, 1, 2].map((i) => (
-                    <Skeleton key={i} className="h-9 w-full" />
-                  ))}
-                </div>
-              ) : listError ? (
-                <p className="text-sm">
-                  Gagal memuat riwayat.{" "}
-                  <button type="button" className="text-primary underline" onClick={() => void loadList()}>
-                    Coba lagi
-                  </button>
-                </p>
-              ) : grouped.length === 0 ? (
-                <p className="text-muted-foreground text-sm">{query ? "Tidak ada percakapan yang cocok." : "Belum ada percakapan."}</p>
-              ) : (
-                grouped.map(({ group, items }) => (
-                  <div key={group} className="mb-3">
-                    <p className="text-primary mb-1 px-1 text-xs font-bold">{group}</p>
-                    <ul className="space-y-0.5">
-                      {items.map((c) => (
-                        <li
-                          key={c.id}
-                          className={cn(
-                            "group flex items-center gap-1 rounded-xl",
-                            c.id === convId ? "bg-accent" : "hover:bg-accent/70",
-                          )}
-                        >
-                          <Link
-                            href={`/tutor?c=${c.id}`}
-                            className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-sm"
-                            aria-current={c.id === convId ? "page" : undefined}
-                          >
-                            <MessageCircle className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                            <span className="min-w-0 flex-1 truncate" lang="ja">
-                              {c.title ? splitContext(c.title).body || c.title : "Percakapan"}
-                            </span>
-                            <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                              {group === "Hari Ini" || group === "Kemarin"
-                                ? new Date(c.updated_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
-                                : new Date(c.updated_at).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}
-                            </span>
-                          </Link>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <button
-                                type="button"
-                                className="text-muted-foreground hover:text-foreground mr-1 rounded p-1"
-                                aria-label="Opsi percakapan"
-                              >
-                                <MoreVertical className="size-4" />
-                              </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem variant="destructive" onSelect={() => setToDelete(c)}>
-                                <Trash2 /> Hapus
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))
-              )}
-            </div>
-            {configured && (
-              <p className="text-muted-foreground border-t pt-2 text-xs">
-                Pemakaian AI 24 jam: {status!.used_last_24h}/{status!.daily_limit}
-              </p>
-            )}
-          </aside>
+        {/* Mobile/tablet kecil: riwayat menjadi panel yang dapat dibuka */}
+        <div className="mb-3 lg:hidden">
+          <Button
+            variant="outline"
+            className="bg-card rounded-full"
+            aria-expanded={histOpen}
+            aria-controls="tutor-history-panel"
+            onClick={() => setHistOpen((o) => !o)}
+          >
+            <History aria-hidden /> {histOpen ? t("tutor.hideHistory") : t("tutor.showHistory", { n: convCount })}
+          </Button>
+        </div>
+
+        {/* 60% bawah: workspace */}
+        <div className="ai-workspace grid gap-4 pb-2 lg:pb-0">
+          {historyPanel}
 
           {/* ---------------- chat */}
-          <section className="bg-card order-1 flex min-h-[620px] flex-col rounded-[20px] border p-3 sm:p-4 lg:order-2 lg:min-h-0" aria-label="Percakapan AI Tutor">
-            <div className="mb-3 flex flex-wrap gap-2" role="toolbar" aria-label="Level dan topik">
-              <label className="tutor-red relative flex items-center gap-2 rounded-2xl py-2 pr-8 pl-3 text-sm font-bold text-white">
+          <section className="bg-card flex min-h-[600px] flex-col rounded-[20px] border p-3 sm:p-4 lg:min-h-0" aria-label={t("tutor.chatLabel")}>
+            <div className="mb-3 flex flex-wrap gap-2" role="toolbar" aria-label={t("tutor.toolbar")}>
+              <label className="tutor-red relative flex items-center gap-2 rounded-2xl py-2 pr-8 pl-3 text-sm font-bold text-white focus-within:ring-2 focus-within:ring-white/70">
                 <GraduationCap className="size-5" aria-hidden />
                 <select
                   value={level}
                   onChange={(e) => setLevel(Number(e.target.value))}
-                  aria-label="Level JLPT"
+                  aria-label={t("tutor.level")}
                   className="cursor-pointer appearance-none bg-transparent font-bold outline-none [&>option]:text-[#202a3d]"
                 >
                   {LEVELS.map((l) => (
@@ -401,25 +503,27 @@ export function TutorChat() {
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-2.5 size-4" aria-hidden />
               </label>
-              {TOPICS.map((t) => {
-                const on = topic === t.key;
+              {TOPICS.map((tp) => {
+                const on = topic === tp.key;
                 return (
                   <button
-                    key={t.key}
+                    key={tp.key}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => setTopic(on ? null : t.key)}
+                    onClick={() => setTopic(on ? null : tp.key)}
                     className={cn(
-                      "flex items-center gap-2 rounded-2xl border px-3 py-1.5 text-left transition-colors",
+                      "flex items-center gap-2 rounded-2xl border px-3 py-1.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-[var(--ring)]/50 focus-visible:outline-none",
                       on ? "border-primary text-primary bg-white/95 dark:bg-white/10" : "bg-background/70 hover:bg-background/95",
                     )}
                   >
-                    <t.icon className="size-5 shrink-0" aria-hidden />
+                    <tp.icon className="size-5 shrink-0" aria-hidden />
                     <span className="leading-tight">
-                      <span className="block text-sm font-bold">{t.label}</span>
-                      <span lang="ja" className={cn("block text-xs", on ? "text-primary" : "text-muted-foreground")}>
-                        {t.ja}
-                      </span>
+                      <span className="block text-sm font-bold">{t(k(`tutor.t_${tp.key}`))}</span>
+                      {locale !== "ja" && (
+                        <span lang="ja" className={cn("block text-xs", on ? "text-primary" : "text-muted-foreground")}>
+                          {tp.ja}
+                        </span>
+                      )}
                     </span>
                   </button>
                 );
@@ -428,48 +532,51 @@ export function TutorChat() {
 
             {questionLabel && !convId && (
               <p className="bg-background/70 mb-2 rounded-xl border p-2 text-sm" lang="ja">
-                Membahas soal {questionLabel}
+                {t("tutor.discussQ", { q: questionLabel })}
               </p>
             )}
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-1" aria-live="polite" data-testid="tutor-messages">
+            <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-1" aria-live="polite" data-testid="tutor-messages">
               {loadingConv && messages.length === 0 ? (
                 <div className="space-y-3 p-2">
                   <Skeleton className="ml-auto h-12 w-2/3" />
                   <Skeleton className="h-24 w-3/4" />
                 </div>
               ) : messages.length === 0 && !sending ? (
-                <div className="flex flex-col items-center py-4 text-center">
-                  <TutorMascot pose="wave" className="size-24 sm:size-28" />
-                  <h2 lang="ja" className="font-serif-jp mt-2 text-2xl leading-snug font-bold sm:text-3xl">
-                    こんにちは！
-                    <br />
-                    マナビ 先生 です。
+                <div className="flex flex-col items-center py-1 text-center">
+                  <TutorMascot pose="wave" className="size-20 sm:size-24 lg:size-14" />
+                  <h2 lang="ja" className="font-serif-jp mt-1 text-2xl leading-snug font-bold sm:text-3xl lg:text-[26px]">
+                    {t("tutor.helloLine1")}
+                    <br className="lg:hidden" />
+                    <span className="hidden lg:inline"> </span>
+                    {t("tutor.helloLine2")}
                   </h2>
-                  <p className="text-muted-foreground mt-2 max-w-md text-sm">
-                    Silakan ajukan pertanyaan tentang bahasa Jepang, JLPT, atau strategi belajar. Saya siap membantu Anda.
-                  </p>
-                  <div className="mt-5 w-full text-left">
-                    <p className="mb-2 flex items-center gap-1.5 text-sm font-bold">
-                      <span className="text-primary" aria-hidden>
-                        ✿
-                      </span>{" "}
-                      Contoh Pertanyaan
-                    </p>
+                  <p className="text-muted-foreground mt-1 max-w-md text-sm leading-snug">{t("tutor.helloBody")}</p>
+                  <div className="mt-3 w-full text-left">
+                    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                      <p className="flex items-center gap-1.5 text-sm font-bold">
+                        <span className="text-primary" aria-hidden>
+                          ✿
+                        </span>{" "}
+                        {t("tutor.examples")}
+                      </p>
+                      <p className="text-muted-foreground text-xs">{t("tutor.exampleHint")}</p>
+                    </div>
                     <div className="grid gap-3 sm:grid-cols-3">
                       {cards.map((c) => (
                         <button
                           key={c.text}
                           type="button"
-                          onClick={() => void send(c.text)}
-                          disabled={!configured || sending}
-                          className="bg-background/80 hover:bg-background group flex flex-col gap-2 rounded-2xl border p-3 text-left text-sm shadow-[0_4px_12px_rgb(60_40_45/0.05)] transition-all hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:hover:translate-y-0"
+                          data-testid="tutor-example"
+                          onClick={() => fillExample(c.text)}
+                          disabled={!configured}
+                          className="bg-background/80 hover:bg-background group relative flex gap-2.5 rounded-2xl border p-3 pb-7 text-left text-sm leading-snug shadow-[0_4px_12px_rgb(60_40_45/0.05)] transition-all hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-[var(--ring)]/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:hover:translate-y-0"
                         >
-                          <c.icon className="text-primary size-6" aria-hidden />
+                          <c.icon className="text-primary size-5 shrink-0" aria-hidden />
                           <span lang="ja" className="flex-1">
                             {c.text}
                           </span>
-                          <span className="bg-accent text-primary ml-auto grid size-6 place-items-center rounded-full" aria-hidden>
+                          <span className="bg-accent text-primary absolute right-2.5 bottom-2 grid size-5 place-items-center rounded-full" aria-hidden>
                             <ArrowRight className="size-3.5" />
                           </span>
                         </button>
@@ -487,37 +594,36 @@ export function TutorChat() {
                         <CollectZone
                           source={{ module: "tutor", label: "AI Tutor" }}
                           className={cn(
-                            "max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap",
+                            "ai-md max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap",
                             mine
                               ? "rounded-br-sm bg-[#c91f35] text-white"
                               : "bg-background/90 rounded-bl-sm border border-[rgb(220_205_205/0.6)]",
                           )}
                         >
                           <p className={cn("mb-1 text-[11px] font-semibold", mine ? "text-white/80" : "text-primary")}>
-                            {mine ? "Kamu" : "AI Tutor マナビ先生"}
+                            {mine ? t("tutor.you") : t("tutor.tutorName")}
                             {ctx && (
                               <span className={cn("ml-2 rounded-full px-2 py-0.5 font-normal", mine ? "bg-white/20" : "bg-accent")}>
                                 {ctx}
                               </span>
                             )}
                           </p>
-                          {body}
+                          {mine ? body : <SafeText text={body} />}
                         </CollectZone>
                       </div>
                     );
                   })}
                   {sending && (
                     <div className="text-muted-foreground flex items-center gap-2 text-sm">
-                      <Loader2 className="size-4 animate-spin" /> マナビ先生 sedang menulis...
+                      <Loader2 className="size-4 animate-spin" /> {t("tutor.writing")}
                     </div>
                   )}
                 </div>
               )}
-              <div ref={endRef} />
             </div>
 
             <form
-              className="bg-background/90 mt-3 flex items-end gap-2 rounded-2xl border border-[rgb(221_91_105/0.35)] p-2 pl-3 shadow-[0_4px_12px_rgb(60_40_45/0.06)]"
+              className="bg-background/90 mt-2 flex items-end gap-2 rounded-2xl border border-[rgb(221_91_105/0.35)] p-2 pl-3 shadow-[0_4px_12px_rgb(60_40_45/0.06)] focus-within:ring-2 focus-within:ring-[var(--ring)]/30"
               onSubmit={(e) => {
                 e.preventDefault();
                 void send(input);
@@ -535,23 +641,25 @@ export function TutorChat() {
                 }}
                 rows={1}
                 maxLength={4000}
-                placeholder="Tulis pertanyaan... (Enter kirim, Shift+Enter baris baru)"
-                aria-label="Pesan untuk AI Tutor"
+                placeholder={t("tutor.placeholder")}
+                aria-label={t("tutor.inputLabel")}
+                aria-describedby="tutor-hint"
                 disabled={!configured}
-                className="max-h-32 min-h-10 min-w-0 flex-1 resize-y bg-transparent py-2 text-sm outline-none disabled:cursor-not-allowed"
+                className="max-h-32 min-h-14 min-w-0 sm:min-h-10 flex-1 resize-y bg-transparent py-2 text-sm outline-none disabled:cursor-not-allowed"
               />
               <Button
                 type="submit"
                 size="icon"
                 className="tutor-red size-11 shrink-0 rounded-xl text-white"
                 disabled={sending || !input.trim() || !configured}
-                aria-label="Kirim"
+                aria-label={t("tutor.send")}
+                title={t("tutor.send")}
               >
                 {sending ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
               </Button>
             </form>
-            <p className="text-muted-foreground pt-1.5 text-center text-[11px]">
-              Level dan topik yang dipilih ikut dikirim sebagai konteks. Jawaban AI bisa keliru.
+            <p id="tutor-hint" className="text-muted-foreground pt-1.5 text-center text-[11px]">
+              {t("tutor.hint")}
             </p>
           </section>
         </div>
@@ -560,17 +668,17 @@ export function TutorChat() {
       <Dialog open={toDelete !== null} onOpenChange={(o) => !o && setToDelete(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Hapus percakapan?</DialogTitle>
+            <DialogTitle>{t("tutor.delTitle")}</DialogTitle>
             <DialogDescription>
-              &ldquo;{toDelete?.title ? splitContext(toDelete.title).body : "Percakapan"}&rdquo; dan semua pesannya akan dihapus permanen.
+              {t("tutor.delBody", { title: toDelete?.title ? splitContext(toDelete.title).body : t("tutor.untitled") })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setToDelete(null)}>
-              Batal
+              {t("tutor.cancel")}
             </Button>
             <Button variant="destructive" onClick={() => toDelete && void remove(toDelete)}>
-              <Trash2 /> Hapus
+              <Trash2 /> {t("tutor.delete")}
             </Button>
           </DialogFooter>
         </DialogContent>
