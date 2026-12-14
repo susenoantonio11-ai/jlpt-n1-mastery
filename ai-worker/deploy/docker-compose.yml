@@ -1,0 +1,52 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    networks: [internal]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: ../worker
+    env_file: ../.env
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks: [internal]
+    restart: unless-stopped
+    mem_limit: 1g
+
+  worker:
+    build:
+      context: ../worker
+    env_file: ../.env
+    command: ["celery", "-A", "app.celery_app.celery_app", "worker", "--loglevel=INFO", "--concurrency=${CELERY_CONCURRENCY:-1}"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks: [internal]
+    restart: unless-stopped
+    volumes:
+      - worker_temp:/tmp/manabi-worker
+      - model_cache:/home/worker/.cache
+    mem_limit: 6g
+    cpus: 3.0
+
+networks:
+  internal:
+    internal: true
+
+volumes:
+  redis_data:
+  worker_temp:
+  model_cache:

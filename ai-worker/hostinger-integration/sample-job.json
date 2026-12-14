@@ -1,0 +1,7 @@
+{
+  "job_id": "example-job-0001",
+  "media_id": "media-123",
+  "media_url": "https://storage.example.com/signed/video.mp4",
+  "requested_language": "ja",
+  "media_filename": "lesson.mp4"
+}
