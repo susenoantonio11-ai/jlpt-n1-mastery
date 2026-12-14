@@ -28,6 +28,7 @@ import {
 import { cn } from "@/lib/utils";
 import { AiBadge, KanjiDetailPanel, StatusPill } from "./kanji-detail-panel";
 import { KanjiPractice, PRACTICE_TABS, type PracticeMode } from "./kanji-practice";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 type View = "list" | PracticeMode;
 const VIEWS: { key: View; label: string; icon: typeof LayoutGrid }[] = [{ key: "list", label: "Daftar Kanji", icon: LayoutGrid }, ...PRACTICE_TABS];
@@ -122,6 +123,7 @@ function KanjiTile({ k, active, onOpen }: { k: KanjiCard; active: boolean; onOpe
 }
 
 export function KanjiLibraryPage() {
+  const { t: tr, locale } = useI18n();
   const pathname = usePathname();
   const params = useSearchParams();
   const isLg = useIsLg();
@@ -231,15 +233,15 @@ export function KanjiLibraryPage() {
               <BookOpen className="size-8 sm:size-9" />
             </span>
             <div className="min-w-0 [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_14px_rgb(40_14_20/0.65)]">
-              <h1 className="font-serif text-[26px] leading-tight font-semibold whitespace-nowrap text-white sm:text-[42px]">Kanji Library</h1>
-              <p lang="ja" data-testid="kanji-title-ja" className="flex items-center gap-3 text-[#ffe4e8]">
-                <span className="font-serif-jp text-lg tracking-[0.12em] whitespace-nowrap sm:text-xl">漢字ライブラリ</span>
+              <h1 className="font-serif text-[26px] leading-tight font-semibold whitespace-nowrap text-white sm:text-[42px]">{tr("hero.kanji.title")}</h1>
+              <p lang={locale === "ja" ? "en" : "ja"} data-testid="kanji-title-ja" className="flex items-center gap-3 text-[#ffe4e8]">
+                <span className="font-serif-jp text-lg tracking-[0.12em] whitespace-nowrap sm:text-xl">{tr("hero.kanji.sub")}</span>
                 <BrushLine className="h-3 w-16 shrink-0 sm:w-32" />
               </p>
             </div>
           </div>
           <p className="mt-3 max-w-xl text-sm font-medium text-white/95 [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_12px_rgb(40_14_20/0.55)]">
-            Kanji per level JLPT N5 sampai N1 lengkap dengan arti, bacaan, urutan goresan, contoh, dan latihan.
+            {tr("hero.kanji.desc")}
           </p>
         </div>
       </header>

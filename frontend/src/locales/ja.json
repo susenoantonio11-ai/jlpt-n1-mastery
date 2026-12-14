@@ -644,5 +644,140 @@
     "delBody": "この計画のすべてのセッションが削除されます。解答履歴と SRS には影響しません。",
     "cancel": "キャンセル",
     "delete": "削除"
+  },
+  "nav": {
+    "group": {
+      "belajar": "学習",
+      "konten": "コンテンツ",
+      "evaluasi": "評価",
+      "akun": "アカウント"
+    },
+    "item": {
+      "/dashboard": "ダッシュボード",
+      "/practice": "練習センター",
+      "/mock-exam": "模擬試験",
+      "/tutor": "AIチューター",
+      "/questions": "問題バンク",
+      "/import": "文書インポート",
+      "/cards": "語彙と漢字",
+      "/media": "メディアライブラリ",
+      "/grammar": "文法ライブラリ",
+      "/library/kanji": "漢字ライブラリ",
+      "/library/vocabulary": "マスター語彙",
+      "/analytics": "分析",
+      "/planner": "学習プランナー",
+      "/settings": "設定"
+    },
+    "mainNav": "メインナビゲーション",
+    "openNav": "ナビゲーションを開く",
+    "navTitle": "ナビゲーション",
+    "navDesc": "アプリのメインメニュー",
+    "toDashboard": "ダッシュボードへ",
+    "account": "アカウントメニュー",
+    "settings": "設定",
+    "logout": "ログアウト",
+    "loadingSession": "セッションを読み込み中…",
+    "sessionError": "セッションを読み込めません",
+    "retry": "再試行"
+  },
+  "dash": {
+    "loadFail": "ダッシュボードを読み込めませんでした",
+    "loadFailTitle": "ダッシュボードの読み込みに失敗しました",
+    "retry": "再試行",
+    "emptyDesc": "まだ学習記録がありません。問題に答え始めると統計が表示されます。",
+    "todayDesc": "今日の目標 {target} 問のうち {done} 問に回答しました。",
+    "reload": "再読み込み",
+    "summary": "概要",
+    "bankProgress": "問題バンクの進捗",
+    "bankProgressSub": "{total} 問中 {done} 問に挑戦済み",
+    "accuracy": "全体の正答率",
+    "noAnswers": "まだ回答がありません",
+    "accuracySub": "{total} 回答中 {correct} 問正解",
+    "streak": "連続学習",
+    "days": "{n} 日",
+    "streakKeep": "今日はまだ学習していません。1問答えて連続記録を守りましょう。",
+    "streakLongest": "最長記録 {n} 日",
+    "dailyTarget": "1日の目標",
+    "targetDone": "今日の目標を達成しました",
+    "targetLeft": "あと {n} 問",
+    "weekly": "週間アクティビティ",
+    "weeklyDesc": "過去7日間の正解数と不正解数（{tz}）",
+    "chartEmpty": "回答があるとグラフが表示されます。",
+    "byCategory": "カテゴリ別の成績",
+    "byCategoryDesc": "全回答に基づく正答率",
+    "noQuestions": "まだ問題がありません",
+    "notAttempted": "未回答",
+    "accuracyOf": "{name}の正答率",
+    "weakGrammar": "苦手な文法",
+    "weakGrammarDesc": "{n} 回以上挑戦した文型のみ",
+    "weakGrammarEmpty": "文型を評価するためのデータがまだ足りません。",
+    "recs": "おすすめの練習",
+    "recsDesc": "あなたの成績データに基づく",
+    "recsBadge": "データに基づく",
+    "recsBadgeTitle": "データに基づくルールで、LLMの出力ではありません",
+    "recsEmpty": "{n} 回以上挑戦し正答率が70%未満の文型があると、おすすめが表示されます。",
+    "practiceAt": "練習はこちら：",
+    "schedule": "学習スケジュール",
+    "next7": "今後7日間",
+    "noPlan": "学習計画はまだありません。作成はこちら：",
+    "recent": "最近のアクティビティ",
+    "recentDesc": "最近の回答",
+    "noActivity": "まだアクティビティがありません。",
+    "correct": "正解",
+    "incorrect": "不正解",
+    "bankNote": "問題バンクには現在 {n} 問あります。表示・追加はこちら：",
+    "loading": "ダッシュボードを読み込み中",
+    "chartCaption": "過去7日間のアクティビティ",
+    "date": "日付"
+  },
+  "settings": {
+    "title": "設定",
+    "desc": "学習と表示の設定。",
+    "cardTitle": "学習設定",
+    "cardDesc": "1日の目標、連続記録の計算、問題の表示に使われます。",
+    "target": "1日の目標問題数",
+    "tz": "タイムゾーン",
+    "tzHint": "連続記録はこのタイムゾーンの暦日ごとに計算されます。",
+    "theme": "テーマ",
+    "system": "システムに合わせる",
+    "light": "ライト",
+    "dark": "ダーク",
+    "exam": "目標試験日（任意）",
+    "furigana": "ふりがなをデフォルトで表示",
+    "save": "保存",
+    "saved": "設定を保存しました",
+    "saveFail": "保存に失敗しました"
+  },
+  "hero": {
+    "cards": {
+      "title": "語彙と漢字",
+      "sub": "Vocabulary & Kanji",
+      "desc": "JLPTレベル別の自分専用の暗記ノート。AI解説や問題バンクから単語と漢字を保存したり、自分で追加したりして、SM-2の復習スケジュールで覚えましょう。"
+    },
+    "questions": {
+      "title": "問題バンク",
+      "sub": "Question Bank",
+      "desc": "フォルダ、問題タイプ、JLPTレベル別に問題を管理します。"
+    },
+    "media": {
+      "title": "メディアライブラリ",
+      "sub": "Media Library",
+      "desc": "聴解の音声、画像、インポートした問題ファイル、インポートされた問題をひとつのフォルダにまとめます。まずフォルダを作成してから追加しましょう。"
+    },
+    "grammar": {
+      "title": "文法ライブラリ",
+      "sub": "Grammar Library",
+      "desc": "N5からN1までのレベル別文法パターン。JLPTは公式の文法リストを公開していないため、レベルは目安です。"
+    },
+    "kanji": {
+      "title": "漢字ライブラリ",
+      "sub": "Kanji Library",
+      "desc": "JLPT N5からN1までのレベル別漢字。意味、読み方、書き順、例文、練習付き。"
+    },
+    "kotoba": {
+      "title": "マスター語彙",
+      "sub": "Master Kotoba",
+      "desc": "JLPT N5からN1までの語彙を、意味、例文、練習でしっかり身につけましょう。"
+    }
   }
 }

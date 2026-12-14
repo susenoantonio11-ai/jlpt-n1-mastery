@@ -5,7 +5,7 @@ import { Menu } from "lucide-react";
 import { CollectProvider } from "@/components/collect/collect-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 import { GlobalHeaderControls } from "@/components/common/global-header-controls";
-import { I18nProvider } from "@/lib/i18n/auth-i18n";
+import { I18nProvider, useI18n } from "@/lib/i18n/auth-i18n";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
@@ -15,11 +15,19 @@ import { SidebarNav } from "./sidebar-nav";
 import { SidebarProfile, UserMenu } from "./user-menu";
 
 export function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <I18nProvider>
+      <AppShellInner>{children}</AppShellInner>
+    </I18nProvider>
+  );
+}
+
+function AppShellInner({ children }: { children: ReactNode }) {
   const { status, error, reload } = useAuth();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
 
   return (
-    <I18nProvider>
     <CollectProvider>
     <div className="flex min-h-svh">
       <aside className="manabi-sidebar sticky top-0 isolate hidden h-svh shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r lg:flex">
@@ -36,14 +44,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="manabi-topbar bg-background/55 sticky top-0 z-30 flex h-14 items-center gap-2 border-b px-4 backdrop-blur sm:px-6">
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="manabi-topbar-menu lg:hidden" aria-label="Buka navigasi">
+              <Button variant="ghost" size="icon" className="manabi-topbar-menu lg:hidden" aria-label={t("nav.openNav")}>
                 <Menu className="size-5" />
               </Button>
             </SheetTrigger>
             <SheetContent side="left" className="manabi-sidebar w-[var(--sb-width)] gap-0 overflow-y-auto p-0">
               <SheetHeader className="sr-only">
-                <SheetTitle>Navigasi</SheetTitle>
-                <SheetDescription>Menu utama aplikasi</SheetDescription>
+                <SheetTitle>{t("nav.navTitle")}</SheetTitle>
+                <SheetDescription>{t("nav.navDesc")}</SheetDescription>
               </SheetHeader>
               <SidebarProfile />
               <Brand />
@@ -63,15 +71,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {status === "loading" && (
             <div className="text-muted-foreground flex h-64 items-center justify-center gap-2 text-sm">
-              <Spinner /> Memuat sesi…
+              <Spinner /> {t("nav.loadingSession")}
             </div>
           )}
           {status === "error" && (
             <div className="mx-auto mt-16 max-w-md text-center">
-              <p className="font-medium">Tidak dapat memuat sesi</p>
+              <p className="font-medium">{t("nav.sessionError")}</p>
               <p className="text-muted-foreground mt-1 text-sm">{error}</p>
               <Button className="mt-4" variant="outline" onClick={() => void reload()}>
-                Coba lagi
+                {t("nav.retry")}
               </Button>
             </div>
           )}
@@ -80,6 +88,5 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
     </div>
     </CollectProvider>
-    </I18nProvider>
   );
 }

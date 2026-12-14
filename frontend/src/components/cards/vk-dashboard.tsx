@@ -23,6 +23,7 @@ import { cardListSchema, type CardStats } from "@/lib/card-schemas";
 import { kanjiDetailSchema, type KanjiDetail } from "@/lib/library-schemas";
 import { speakJa } from "@/lib/speech";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 import { wordListSchema, type VocabWord } from "@/lib/vocab-schemas";
 
 export const VK_LEVELS = [5, 4, 3, 2, 1] as const;
@@ -31,6 +32,7 @@ const nf = new Intl.NumberFormat("id-ID");
 /* ---------- Header ---------- */
 
 export function VkHero() {
+  const { t, locale } = useI18n();
   return (
     <header className="pt-24 pb-5 sm:pt-32 lg:pt-[clamp(6rem,11vw,10rem)]">
       <div className="flex items-center gap-4">
@@ -43,17 +45,16 @@ export function VkHero() {
         </div>
         <div className="vk-hero-shadow min-w-0">
           <h1 className="font-serif text-3xl leading-tight font-semibold text-[#2a1a22] sm:text-[42px] dark:text-white">
-            Kosakata &amp; Kanji
+            {t("hero.cards.title")}
           </h1>
-          <p className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]" lang="ja">
-            <span className="font-serif-jp text-lg tracking-[0.12em] sm:text-xl">語彙 と 漢字</span>
+          <p className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]" lang={locale === "ja" ? "en" : "ja"}>
+            <span className="font-serif-jp text-lg tracking-[0.12em] sm:text-xl">{t("hero.cards.sub")}</span>
             <BrushLine className="h-3 w-24 sm:w-32" />
           </p>
         </div>
       </div>
       <p className="vk-hero-shadow mt-3 max-w-2xl text-sm font-medium text-[#3a2a30] dark:text-white/85">
-        Buku hafalan pribadimu per level JLPT. Simpan kata dan kanji dari pembahasan AI, Question Bank, atau tambahkan
-        sendiri, lalu hafalkan dengan jadwal pengulangan SM-2.
+        {t("hero.cards.desc")}
       </p>
     </header>
   );

@@ -69,7 +69,7 @@ await p.waitForTimeout(900);
 await p.selectOption("#login-language", "ja");
 await p.waitForTimeout(300);
 check("ja: html lang", (await p.evaluate(() => document.documentElement.lang)) === "ja");
-await p.getByRole("link", { name: "Practice Center" }).click();
+await p.locator("nav a[href='/practice']").first().click();
 await p.waitForURL("**/practice");
 await p.waitForTimeout(900);
 check("ja tetap aktif setelah pindah halaman (navigasi klien)", (await p.inputValue("#login-language")) === "ja");

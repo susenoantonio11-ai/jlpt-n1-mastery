@@ -10,16 +10,17 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import type { Dashboard } from "@/lib/schemas";
-
-const config = {
-  correct: { label: "Benar", color: "var(--series-correct)" },
-  incorrect: { label: "Salah", color: "var(--series-incorrect)" },
-} satisfies ChartConfig;
-
-const dayFmt = new Intl.DateTimeFormat("id-ID", { weekday: "short", timeZone: "UTC" });
-const fullFmt = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
+import { INTL_LOCALE, useI18n } from "@/lib/i18n/auth-i18n";
 
 export function WeeklyActivityChart({ data }: { data: Dashboard["weekly_activity"] }) {
+  const { t, locale } = useI18n();
+  const intl = INTL_LOCALE[locale];
+  const config = {
+    correct: { label: t("dash.correct"), color: "var(--series-correct)" },
+    incorrect: { label: t("dash.incorrect"), color: "var(--series-incorrect)" },
+  } satisfies ChartConfig;
+  const dayFmt = new Intl.DateTimeFormat(intl, { weekday: "short", timeZone: "UTC" });
+  const fullFmt = new Intl.DateTimeFormat(intl, { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
   const rows = data.map((d) => ({
     date: d.date,
     label: dayFmt.format(new Date(`${d.date}T00:00:00Z`)),
@@ -57,12 +58,12 @@ export function WeeklyActivityChart({ data }: { data: Dashboard["weekly_activity
       </ChartContainer>
       {/* Tampilan tabel untuk pembaca layar */}
       <table className="sr-only">
-        <caption>Aktivitas 7 hari terakhir</caption>
+        <caption>{t("dash.chartCaption")}</caption>
         <thead>
           <tr>
-            <th>Tanggal</th>
-            <th>Benar</th>
-            <th>Salah</th>
+            <th>{t("dash.date")}</th>
+            <th>{t("dash.correct")}</th>
+            <th>{t("dash.incorrect")}</th>
           </tr>
         </thead>
         <tbody>
