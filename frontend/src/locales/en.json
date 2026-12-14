@@ -644,5 +644,140 @@
     "delBody": "All sessions in this plan will be deleted. Answer history and SRS are not affected.",
     "cancel": "Cancel",
     "delete": "Delete"
+  },
+  "nav": {
+    "group": {
+      "belajar": "Learn",
+      "konten": "Content",
+      "evaluasi": "Evaluation",
+      "akun": "Account"
+    },
+    "item": {
+      "/dashboard": "Dashboard",
+      "/practice": "Practice Center",
+      "/mock-exam": "Mock Examination",
+      "/tutor": "AI Tutor",
+      "/questions": "Question Bank",
+      "/import": "Document Import",
+      "/cards": "Vocabulary & Kanji",
+      "/media": "Media Library",
+      "/grammar": "Grammar Library",
+      "/library/kanji": "Kanji Library",
+      "/library/vocabulary": "Master Kotoba",
+      "/analytics": "Analytics",
+      "/planner": "Study Planner",
+      "/settings": "Settings"
+    },
+    "mainNav": "Main navigation",
+    "openNav": "Open navigation",
+    "navTitle": "Navigation",
+    "navDesc": "Main app menu",
+    "toDashboard": "Go to dashboard",
+    "account": "Account menu",
+    "settings": "Settings",
+    "logout": "Log out",
+    "loadingSession": "Loading session…",
+    "sessionError": "Could not load session",
+    "retry": "Try again"
+  },
+  "dash": {
+    "loadFail": "Failed to load dashboard",
+    "loadFailTitle": "Dashboard failed to load",
+    "retry": "Try again",
+    "emptyDesc": "No study activity yet. Stats will appear once you start answering questions.",
+    "todayDesc": "You have answered {done} of today's {target} target questions.",
+    "reload": "Reload",
+    "summary": "Summary",
+    "bankProgress": "Question bank progress",
+    "bankProgressSub": "{done} of {total} questions attempted",
+    "accuracy": "Overall accuracy",
+    "noAnswers": "No answers yet",
+    "accuracySub": "{correct} correct out of {total} answers",
+    "streak": "Study streak",
+    "days": "{n} days",
+    "streakKeep": "Not studied today yet. Answer one question to keep your streak.",
+    "streakLongest": "Longest streak {n} days",
+    "dailyTarget": "Daily target",
+    "targetDone": "Today's target reached",
+    "targetLeft": "{n} more questions",
+    "weekly": "Weekly activity",
+    "weeklyDesc": "Correct and incorrect answers, last 7 days ({tz})",
+    "chartEmpty": "The chart appears once there are answers.",
+    "byCategory": "Performance by category",
+    "byCategoryDesc": "Accuracy across all answers",
+    "noQuestions": "No questions yet",
+    "notAttempted": "Not attempted",
+    "accuracyOf": "{name} accuracy",
+    "weakGrammar": "Weakest grammar",
+    "weakGrammarDesc": "Only patterns with at least {n} attempts",
+    "weakGrammarEmpty": "Not enough data to assess grammar patterns yet.",
+    "recs": "Practice recommendations",
+    "recsDesc": "Based on your performance data",
+    "recsBadge": "Data-based",
+    "recsBadgeTitle": "Data-based rules, not LLM output",
+    "recsEmpty": "Recommendations appear once a grammar pattern has at least {n} attempts and accuracy below 70%.",
+    "practiceAt": "Practice directly in",
+    "schedule": "Study schedule",
+    "next7": "Next 7 days",
+    "noPlan": "No study plan yet. Create one in",
+    "recent": "Recent activity",
+    "recentDesc": "Your latest answers",
+    "noActivity": "No activity yet.",
+    "correct": "Correct",
+    "incorrect": "Incorrect",
+    "bankNote": "The question bank currently has {n} questions. View or add questions in",
+    "loading": "Loading dashboard",
+    "chartCaption": "Activity in the last 7 days",
+    "date": "Date"
+  },
+  "settings": {
+    "title": "Settings",
+    "desc": "Study and display preferences.",
+    "cardTitle": "Study preferences",
+    "cardDesc": "Used for the daily target, streak calculation and question display.",
+    "target": "Questions per day",
+    "tz": "Time zone",
+    "tzHint": "Streaks are counted per calendar day in this zone.",
+    "theme": "Theme",
+    "system": "Match system",
+    "light": "Light",
+    "dark": "Dark",
+    "exam": "Target exam date (optional)",
+    "furigana": "Show furigana by default",
+    "save": "Save",
+    "saved": "Settings saved",
+    "saveFail": "Failed to save"
+  },
+  "hero": {
+    "cards": {
+      "title": "Vocabulary & Kanji",
+      "sub": "語彙 と 漢字",
+      "desc": "Your personal study notebook per JLPT level. Save words and kanji from AI explanations, the Question Bank, or add your own, then memorize them with an SM-2 review schedule."
+    },
+    "questions": {
+      "title": "Question Bank",
+      "sub": "問題バンク",
+      "desc": "Manage your question sets by folder, question type, and JLPT level."
+    },
+    "media": {
+      "title": "Media Library",
+      "sub": "メディアライブラリ",
+      "desc": "One folder for everything: choukai (聴解) audio, images, imported question files, and imported questions. Create a folder first, then fill it."
+    },
+    "grammar": {
+      "title": "Grammar Library",
+      "sub": "文法ライブラリ",
+      "desc": "Grammar patterns per level from N5 to N1. Levels are estimates because the JLPT does not publish an official grammar list."
+    },
+    "kanji": {
+      "title": "Kanji Library",
+      "sub": "漢字ライブラリ",
+      "desc": "Kanji for JLPT levels N5 to N1 with meanings, readings, stroke order, examples, and practice."
+    },
+    "kotoba": {
+      "title": "Master Kotoba",
+      "sub": "マスター語彙",
+      "desc": "Master JLPT N5 to N1 vocabulary with meanings, example sentences, and practice."
+    }
   }
 }

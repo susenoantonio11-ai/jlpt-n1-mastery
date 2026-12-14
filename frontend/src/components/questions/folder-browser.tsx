@@ -75,6 +75,7 @@ import {
   type Section,
 } from "@/lib/question-schemas";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 /** Nilai `folder` di URL untuk soal tanpa folder. */
 export const UNFILED = "none";
@@ -131,6 +132,7 @@ function formatDate(iso: string | null) {
 }
 
 export function FolderBrowser() {
+  const { t: tr, locale } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -240,22 +242,22 @@ export function FolderBrowser() {
             </span>
             <div className="vk-hero-shadow min-w-0">
               <h1 className="font-serif text-3xl leading-tight font-semibold text-[#2a1a22] sm:text-[42px] dark:text-white">
-                Question Bank
+                {tr("hero.questions.title")}
               </h1>
               <p
-                lang="ja"
+                lang={locale === "ja" ? "en" : "ja"}
                 data-testid="qb-title-ja"
                 className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]"
               >
                 <span className="font-serif-jp text-lg tracking-[0.12em] sm:text-xl">
-                  問題バンク
+                  {tr("hero.questions.sub")}
                 </span>
                 <BrushLine className="h-3 w-24 sm:w-32" />
               </p>
             </div>
           </div>
           <p className="vk-hero-shadow mt-3 max-w-2xl text-sm font-medium text-[#3a2a30] dark:text-white/85">
-            Kelola kumpulan soal berdasarkan folder, tipe soal, dan level JLPT.
+            {tr("hero.questions.desc")}
           </p>
         </div>
         <div className="text-foreground flex flex-wrap gap-2">

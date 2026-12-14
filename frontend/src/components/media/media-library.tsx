@@ -63,6 +63,7 @@ import {
 import { AudioPlayer, MediaImage } from "./audio-player";
 import { LiveTranscript } from "./live-transcript";
 import { useUploadMode } from "./media-picker";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 type Uploading = { key: string; name: string; pct: number; error?: string };
 type TabKey = "all" | "image" | "audio" | "document";
@@ -78,6 +79,7 @@ const TABS: { key: TabKey; label: string; icon: typeof LayoutGrid }[] = [
 ];
 
 export function MediaLibrary() {
+  const { t: tr, locale } = useI18n();
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -309,23 +311,22 @@ export function MediaLibrary() {
             </span>
             <div className="vk-hero-shadow min-w-0">
               <h1 className="font-serif text-3xl leading-tight font-semibold text-[#2a1a22] sm:text-[42px] dark:text-white">
-                Media Library
+                {tr("hero.media.title")}
               </h1>
               <p
-                lang="ja"
+                lang={locale === "ja" ? "en" : "ja"}
                 data-testid="media-title-ja"
                 className="flex items-center gap-3 text-[#a3172a] dark:text-[#ffb3b9]"
               >
                 <span className="font-serif-jp text-lg tracking-[0.08em] whitespace-nowrap sm:text-xl sm:tracking-[0.12em]">
-                  メディアライブラリ
+                  {tr("hero.media.sub")}
                 </span>
                 <BrushLine className="h-3 w-12 shrink-0 sm:w-32" />
               </p>
             </div>
           </div>
           <p className="vk-hero-shadow mt-3 max-w-2xl text-sm font-medium text-[#3a2a30] dark:text-white/85">
-            Satu folder untuk semua: audio choukai (聴解), gambar, file soal
-            yang diimport, dan soal hasil import. Buat folder dulu, lalu isi.
+            {tr("hero.media.desc")}
           </p>
         </div>
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center">

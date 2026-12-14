@@ -644,5 +644,140 @@
     "delBody": "Semua sesi di rencana ini ikut terhapus. Riwayat jawaban dan SRS tidak terpengaruh.",
     "cancel": "Batal",
     "delete": "Hapus"
+  },
+  "nav": {
+    "group": {
+      "belajar": "Belajar",
+      "konten": "Konten",
+      "evaluasi": "Evaluasi",
+      "akun": "Akun"
+    },
+    "item": {
+      "/dashboard": "Dashboard",
+      "/practice": "Practice Center",
+      "/mock-exam": "Mock Examination",
+      "/tutor": "AI Tutor",
+      "/questions": "Question Bank",
+      "/import": "Document Import",
+      "/cards": "Kosakata & Kanji",
+      "/media": "Media Library",
+      "/grammar": "Grammar Library",
+      "/library/kanji": "Kanji Library",
+      "/library/vocabulary": "Master Kotoba",
+      "/analytics": "Analytics",
+      "/planner": "Study Planner",
+      "/settings": "Settings"
+    },
+    "mainNav": "Navigasi utama",
+    "openNav": "Buka navigasi",
+    "navTitle": "Navigasi",
+    "navDesc": "Menu utama aplikasi",
+    "toDashboard": "Ke dashboard",
+    "account": "Menu akun",
+    "settings": "Pengaturan",
+    "logout": "Keluar",
+    "loadingSession": "Memuat sesi…",
+    "sessionError": "Tidak dapat memuat sesi",
+    "retry": "Coba lagi"
+  },
+  "dash": {
+    "loadFail": "Gagal memuat dashboard",
+    "loadFailTitle": "Dashboard gagal dimuat",
+    "retry": "Coba lagi",
+    "emptyDesc": "Belum ada aktivitas belajar. Statistik akan muncul setelah kamu mulai menjawab soal.",
+    "todayDesc": "Kamu sudah menjawab {done} dari {target} soal target hari ini.",
+    "reload": "Muat ulang",
+    "summary": "Ringkasan",
+    "bankProgress": "Progres bank soal",
+    "bankProgressSub": "{done} dari {total} soal pernah dikerjakan",
+    "accuracy": "Akurasi keseluruhan",
+    "noAnswers": "Belum ada jawaban",
+    "accuracySub": "{correct} benar dari {total} jawaban",
+    "streak": "Streak belajar",
+    "days": "{n} hari",
+    "streakKeep": "Belum belajar hari ini. Jawab satu soal untuk menjaga streak.",
+    "streakLongest": "Rekor terpanjang {n} hari",
+    "dailyTarget": "Target harian",
+    "targetDone": "Target hari ini tercapai",
+    "targetLeft": "{n} soal lagi",
+    "weekly": "Aktivitas mingguan",
+    "weeklyDesc": "Jumlah jawaban benar dan salah, 7 hari terakhir ({tz})",
+    "chartEmpty": "Grafik muncul setelah ada jawaban.",
+    "byCategory": "Performa per kategori",
+    "byCategoryDesc": "Akurasi berdasarkan seluruh jawaban",
+    "noQuestions": "Belum ada soal",
+    "notAttempted": "Belum dikerjakan",
+    "accuracyOf": "Akurasi {name}",
+    "weakGrammar": "Grammar terlemah",
+    "weakGrammarDesc": "Hanya pola dengan minimal {n} percobaan",
+    "weakGrammarEmpty": "Belum cukup data untuk menilai pola grammar.",
+    "recs": "Rekomendasi latihan",
+    "recsDesc": "Berdasarkan data performa kamu",
+    "recsBadge": "Berbasis data",
+    "recsBadgeTitle": "Aturan berbasis data, bukan output LLM",
+    "recsEmpty": "Rekomendasi muncul setelah ada pola grammar dengan minimal {n} percobaan dan akurasi di bawah 70%.",
+    "practiceAt": "Latih langsung di",
+    "schedule": "Jadwal belajar",
+    "next7": "7 hari ke depan",
+    "noPlan": "Belum ada rencana belajar. Buat rencana di",
+    "recent": "Aktivitas terbaru",
+    "recentDesc": "Jawaban terakhir kamu",
+    "noActivity": "Belum ada aktivitas.",
+    "correct": "Benar",
+    "incorrect": "Salah",
+    "bankNote": "Bank soal saat ini berisi {n} soal. Lihat atau tambah soal di",
+    "loading": "Memuat dashboard",
+    "chartCaption": "Aktivitas 7 hari terakhir",
+    "date": "Tanggal"
+  },
+  "settings": {
+    "title": "Settings",
+    "desc": "Preferensi belajar dan tampilan.",
+    "cardTitle": "Preferensi belajar",
+    "cardDesc": "Dipakai untuk target harian, perhitungan streak, dan tampilan soal.",
+    "target": "Target soal per hari",
+    "tz": "Zona waktu",
+    "tzHint": "Streak dihitung per hari kalender di zona ini.",
+    "theme": "Tema",
+    "system": "Ikuti sistem",
+    "light": "Terang",
+    "dark": "Gelap",
+    "exam": "Tanggal ujian target (opsional)",
+    "furigana": "Tampilkan furigana secara default",
+    "save": "Simpan",
+    "saved": "Pengaturan disimpan",
+    "saveFail": "Gagal menyimpan"
+  },
+  "hero": {
+    "cards": {
+      "title": "Kosakata & Kanji",
+      "sub": "語彙 と 漢字",
+      "desc": "Buku hafalan pribadimu per level JLPT. Simpan kata dan kanji dari pembahasan AI, Question Bank, atau tambahkan sendiri, lalu hafalkan dengan jadwal pengulangan SM-2."
+    },
+    "questions": {
+      "title": "Question Bank",
+      "sub": "問題バンク",
+      "desc": "Kelola kumpulan soal berdasarkan folder, tipe soal, dan level JLPT."
+    },
+    "media": {
+      "title": "Media Library",
+      "sub": "メディアライブラリ",
+      "desc": "Satu folder untuk semua: audio choukai (聴解), gambar, file soal yang diimport, dan soal hasil import. Buat folder dulu, lalu isi."
+    },
+    "grammar": {
+      "title": "Grammar Library",
+      "sub": "文法ライブラリ",
+      "desc": "Pola grammar per level N5 sampai N1. Level adalah perkiraan karena JLPT tidak menerbitkan daftar grammar resmi."
+    },
+    "kanji": {
+      "title": "Kanji Library",
+      "sub": "漢字ライブラリ",
+      "desc": "Kanji per level JLPT N5 sampai N1 lengkap dengan arti, bacaan, urutan goresan, contoh, dan latihan."
+    },
+    "kotoba": {
+      "title": "Master Kotoba",
+      "sub": "マスター語彙",
+      "desc": "Kuasai kosakata JLPT N5 sampai N1 lengkap dengan arti, contoh kalimat, dan latihan."
+    }
   }
 }

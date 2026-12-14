@@ -20,6 +20,7 @@ import { JlptVocabulary } from "./vocab-jlpt";
 import { MyVocabulary } from "./vocab-mine";
 import { LearningProgress } from "./vocab-progress";
 import { VocabularyStudy } from "./vocab-study";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 type Tab = "jlpt" | "my" | "study" | "progress";
 const TABS: { key: Tab; label: string; icon: typeof LayoutGrid }[] = [
@@ -105,6 +106,7 @@ function Stat({ icon, label, value, note, progress, testid }: { icon: React.Reac
 }
 
 export function VocabLibrary() {
+  const { t: tr, locale } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -174,15 +176,15 @@ export function VocabLibrary() {
               <BookOpen className="size-8 sm:size-9" />
             </span>
             <div className="min-w-0 [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_14px_rgb(40_14_20/0.65)]">
-              <h1 className="font-serif text-[26px] leading-tight font-semibold whitespace-nowrap text-white sm:text-[42px]">Master Kotoba</h1>
-              <p lang="ja" data-testid="kotoba-title-ja" className="flex items-center gap-3 text-[#ffe4e8]">
-                <span className="font-serif-jp text-lg tracking-[0.12em] whitespace-nowrap sm:text-xl">マスター語彙</span>
+              <h1 className="font-serif text-[26px] leading-tight font-semibold whitespace-nowrap text-white sm:text-[42px]">{tr("hero.kotoba.title")}</h1>
+              <p lang={locale === "ja" ? "en" : "ja"} data-testid="kotoba-title-ja" className="flex items-center gap-3 text-[#ffe4e8]">
+                <span className="font-serif-jp text-lg tracking-[0.12em] whitespace-nowrap sm:text-xl">{tr("hero.kotoba.sub")}</span>
                 <BrushLine className="h-3 w-16 shrink-0 sm:w-32" />
               </p>
             </div>
           </div>
           <p className="mt-3 max-w-2xl text-sm font-medium text-white/95 [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_12px_rgb(40_14_20/0.55)]">
-            Kuasai kosakata JLPT N5 sampai N1 lengkap dengan arti, contoh kalimat, dan latihan.
+            {tr("hero.kotoba.desc")}
           </p>
         </div>
         <GlobalSearch onOpen={(w) => setDetail({ vocabulary_id: w.vocabulary_id })} />

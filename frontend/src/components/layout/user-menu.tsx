@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ChevronDown, LogOut, Settings } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +27,7 @@ function useInitials() {
 
 function AccountItems() {
   const { user, logout } = useAuth();
+  const { t } = useI18n();
   return (
     <>
       <DropdownMenuLabel className="flex flex-col">
@@ -35,11 +37,11 @@ function AccountItems() {
       <DropdownMenuSeparator />
       <DropdownMenuItem asChild>
         <Link href="/settings">
-          <Settings className="size-4" /> Pengaturan
+          <Settings className="size-4" /> {t("nav.settings")}
         </Link>
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={() => void logout()}>
-        <LogOut className="size-4" /> Keluar
+        <LogOut className="size-4" /> {t("nav.logout")}
       </DropdownMenuItem>
     </>
   );
@@ -48,11 +50,12 @@ function AccountItems() {
 /** Menu akun ringkas di topbar (hanya layar kecil, karena di desktop profil ada di puncak sidebar). */
 export function UserMenu({ className }: { className?: string }) {
   const { user } = useAuth();
+  const { t } = useI18n();
   const initials = useInitials();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className={`manabi-topbar-user h-9 gap-2 px-1.5 ${className ?? ""}`} aria-label="Menu akun">
+        <Button variant="ghost" className={`manabi-topbar-user h-9 gap-2 px-1.5 ${className ?? ""}`} aria-label={t("nav.account")}>
           <Avatar className="size-7">
             <AvatarFallback className="text-xs">{initials}</AvatarFallback>
           </Avatar>
@@ -69,11 +72,12 @@ export function UserMenu({ className }: { className?: string }) {
 /** Profil pengguna di puncak sidebar: nama dan email asli dari sesi, membuka menu akun yang sama. */
 export function SidebarProfile() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const initials = useInitials();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="manabi-sidebar-profile" aria-label="Menu akun" data-testid="sidebar-profile">
+        <button type="button" className="manabi-sidebar-profile" aria-label={t("nav.account")} data-testid="sidebar-profile">
           <span className="manabi-sidebar-avatar" aria-hidden>
             {initials}
           </span>

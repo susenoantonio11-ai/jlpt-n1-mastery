@@ -32,27 +32,32 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { CATEGORY_LABEL, MODE_LABEL, PLAN_KIND_LABEL } from "@/lib/labels";
+import { categoryName, modeName, planKindName } from "@/lib/labels";
+import { INTL_LOCALE, useI18n, type I18nKey, type TVars } from "@/lib/i18n/auth-i18n";
 import { dashboardSchema, type Dashboard } from "@/lib/schemas";
 import { CategoryPerformance } from "./category-performance";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { StatCard } from "./stat-card";
 import { WeeklyActivityChart } from "./weekly-activity-chart";
 
-const timeFmt = (tz: string) =>
-  new Intl.DateTimeFormat("id-ID", {
+function useDT() {
+  const { t, locale } = useI18n();
+  return { d: (k: string, v?: TVars) => t(`dash.${k}` as I18nKey, v), locale, intl: INTL_LOCALE[locale] };
+}
+
+const timeFmt = (tz: string, intl: string) =>
+  new Intl.DateTimeFormat(intl, {
     day: "numeric",
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
     timeZone: tz,
   });
-const dateFmt = new Intl.DateTimeFormat("id-ID", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  timeZone: "UTC",
-});
+const dateFmt = (intl: string) =>
+  new Intl.DateTimeFormat(intl, {
+    weekday: "short",
+    timeZone: "UTC",
+  });
 
 function greeting(tz: string) {
   const h = Number(
@@ -69,6 +74,7 @@ function greeting(tz: string) {
 }
 
 export function DashboardView() {
+  const { d, locale, intl } = useDT();
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,7 +85,7 @@ export function DashboardView() {
     try {
       setData(await api("/dashboard/summary", dashboardSchema));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal memuat dashboard");
+      setError(e instanceof Error ? e.message : "");
     } finally {
       setLoading(false);
     }
@@ -97,20 +103,20 @@ export function DashboardView() {
         <DashboardSkeleton />
       </>
     );
-  if (error && !data)
+  if (error !== null && !data)
     return (
       <Alert variant="destructive" className="max-w-xl">
         <AlertCircle />
-        <AlertTitle>Dashboard gagal dimuat</AlertTitle>
+        <AlertTitle>{d("loadFailTitle")}</AlertTitle>
         <AlertDescription>
-          <p>{error}</p>
+          <p>{error || d("loadFail")}</p>
           <Button
             size="sm"
             variant="outline"
             className="mt-2"
             onClick={() => void load()}
           >
-            Coba lagi
+            {d("retry")}
           </Button>
         </AlertDescription>
       </Alert>
@@ -148,8 +154,8 @@ export function DashboardView() {
           }
           description={
             isEmpty
-              ? "Belum ada aktivitas belajar. Statistik akan muncul setelah kamu mulai menjawab soal."
-              : `Kamu sudah menjawab ${target.answered_today} dari ${target.target} soal target hari ini.`
+              ? d("emptyDesc")
+              : d("todayDesc", { done: target.answered_today, target: target.target })
           }
           actions={
             <Button
@@ -157,36 +163,36 @@ export function DashboardView() {
               size="sm"
               onClick={() => void load()}
               disabled={loading}
-              aria-label="Muat ulang"
+              aria-label={d("reload")}
               className="border-primary/30 text-primary hover:bg-card hover:text-primary rounded-xl bg-white/75 font-semibold dark:bg-[#24181c]/80"
             >
               <RefreshCw
                 className={loading ? "size-4 animate-spin" : "size-4"}
               />{" "}
-              Muat ulang
+              {d("reload")}
             </Button>
           }
         />
       </div>
 
       <section
-        aria-label="Ringkasan"
+        aria-label={d("summary")}
         className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
         <StatCard
-          label="Progres bank soal"
+          label={d("bankProgress")}
           icon={Library}
           value={`${totals.progress_pct.toFixed(0)}%`}
-          sub={`${totals.questions_completed} dari ${totals.questions_available} soal pernah dikerjakan`}
+          sub={d("bankProgressSub", { done: totals.questions_completed, total: totals.questions_available })}
         >
           <Progress
             value={totals.progress_pct}
-            aria-label="Progres bank soal"
+            aria-label={d("bankProgress")}
             className="mt-1 h-1.5"
           />
         </StatCard>
         <StatCard
-          label="Akurasi keseluruhan"
+          label={d("accuracy")}
           icon={CheckCircle2}
           value={
             totals.accuracy_pct === null
@@ -195,33 +201,33 @@ export function DashboardView() {
           }
           sub={
             isEmpty
-              ? "Belum ada jawaban"
-              : `${totals.correct_answers} benar dari ${totals.total_answers} jawaban`
+              ? d("noAnswers")
+              : d("accuracySub", { correct: totals.correct_answers, total: totals.total_answers })
           }
         />
         <StatCard
-          label="Streak belajar"
+          label={d("streak")}
           icon={Flame}
-          value={`${streak.current_days} hari`}
+          value={d("days", { n: streak.current_days })}
           sub={
             streak.current_days > 0 && !streak.studied_today
-              ? "Belum belajar hari ini. Jawab satu soal untuk menjaga streak."
-              : `Rekor terpanjang ${streak.longest_days} hari`
+              ? d("streakKeep")
+              : d("streakLongest", { n: streak.longest_days })
           }
         />
         <StatCard
-          label="Target harian"
+          label={d("dailyTarget")}
           icon={Target}
           value={`${target.answered_today}/${target.target}`}
           sub={
             target.pct >= 100
-              ? "Target hari ini tercapai"
-              : `${target.target - target.answered_today} soal lagi`
+              ? d("targetDone")
+              : d("targetLeft", { n: target.target - target.answered_today })
           }
         >
           <Progress
             value={target.pct}
-            aria-label="Target harian"
+            aria-label={d("dailyTarget")}
             className="mt-1 h-1.5"
           />
         </StatCard>
@@ -232,15 +238,15 @@ export function DashboardView() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <BarChart3 className="text-primary size-[18px]" aria-hidden />{" "}
-              Aktivitas mingguan
+              {d("weekly")}
             </CardTitle>
             <CardDescription>
-              Jumlah jawaban benar dan salah, 7 hari terakhir ({data.timezone})
+              {d("weeklyDesc", { tz: data.timezone })}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {isEmpty ? (
-              <EmptyNote text="Grafik muncul setelah ada jawaban." />
+              <EmptyNote text={d("chartEmpty")} />
             ) : (
               <WeeklyActivityChart data={data.weekly_activity} />
             )}
@@ -250,10 +256,10 @@ export function DashboardView() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Award className="text-primary size-[18px]" aria-hidden />{" "}
-              Performa per kategori
+              {d("byCategory")}
             </CardTitle>
             <CardDescription>
-              Akurasi berdasarkan seluruh jawaban
+              {d("byCategoryDesc")}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -267,16 +273,15 @@ export function DashboardView() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <GraduationCap className="text-primary size-[18px]" aria-hidden />{" "}
-              Grammar terlemah
+              {d("weakGrammar")}
             </CardTitle>
             <CardDescription>
-              Hanya pola dengan minimal{" "}
-              {data.recommendations.min_attempts_required} percobaan
+              {d("weakGrammarDesc", { n: data.recommendations.min_attempts_required })}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {data.weakest_grammar.length === 0 ? (
-              <EmptyNote text="Belum cukup data untuk menilai pola grammar." />
+              <EmptyNote text={d("weakGrammarEmpty")} />
             ) : (
               <ul className="flex flex-col divide-y">
                 {data.weakest_grammar.map((g) => (
@@ -311,23 +316,23 @@ export function DashboardView() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Sparkles className="text-primary size-[18px]" aria-hidden />{" "}
-              Rekomendasi latihan
+              {d("recs")}
             </CardTitle>
-            <CardDescription>Berdasarkan data performa kamu</CardDescription>
+            <CardDescription>{d("recsDesc")}</CardDescription>
             <CardAction>
               <Badge
                 variant="outline"
                 className="border-primary/30 text-primary rounded-full"
-                title="Aturan berbasis data, bukan output LLM"
+                title={d("recsBadgeTitle")}
               >
-                Berbasis data
+                {d("recsBadge")}
               </Badge>
             </CardAction>
           </CardHeader>
           <CardContent>
             {data.recommendations.status === "insufficient_data" ? (
               <EmptyNote
-                text={`Rekomendasi muncul setelah ada pola grammar dengan minimal ${data.recommendations.min_attempts_required} percobaan dan akurasi di bawah 70%.`}
+                text={d("recsEmpty", { n: data.recommendations.min_attempts_required })}
               />
             ) : (
               <ul className="flex flex-col gap-3">
@@ -341,7 +346,7 @@ export function DashboardView() {
                         {r.code}
                       </Badge>
                       <span className="text-muted-foreground text-xs">
-                        {CATEGORY_LABEL[r.category].id}
+                        {categoryName(r.category, locale)}
                       </span>
                     </div>
                     <p className="jp truncate text-sm" lang="ja">
@@ -355,7 +360,7 @@ export function DashboardView() {
               </ul>
             )}
             <p className="text-muted-foreground mt-3 text-xs">
-              Latih langsung di{" "}
+              {d("practiceAt")}{" "}
               <Link
                 href="/practice"
                 className="text-primary font-medium underline-offset-4 hover:underline"
@@ -371,14 +376,14 @@ export function DashboardView() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <CalendarDays className="text-primary size-[18px]" aria-hidden />{" "}
-              Jadwal belajar
+              {d("schedule")}
             </CardTitle>
-            <CardDescription>7 hari ke depan</CardDescription>
+            <CardDescription>{d("next7")}</CardDescription>
           </CardHeader>
           <CardContent>
             {data.upcoming_schedule.length === 0 ? (
               <EmptyNote>
-                Belum ada rencana belajar. Buat rencana di{" "}
+                {d("noPlan")}{" "}
                 <Link
                   href="/planner"
                   className="text-primary font-medium underline-offset-4 hover:underline"
@@ -393,10 +398,7 @@ export function DashboardView() {
                   <li key={s.id} className="flex gap-3">
                     <div className="bg-accent text-accent-foreground flex w-12 shrink-0 flex-col items-center justify-center rounded-md py-1 text-center">
                       <span className="text-[10px] uppercase">
-                        {dateFmt
-                          .format(new Date(`${s.scheduled_for}T00:00:00Z`))
-                          .split(",")[0]
-                          .slice(0, 3)}
+                        {dateFmt(intl).format(new Date(`${s.scheduled_for}T00:00:00Z`))}
                       </span>
                       <span className="text-sm font-semibold tabular-nums">
                         {Number(s.scheduled_for.slice(8, 10))}
@@ -405,7 +407,7 @@ export function DashboardView() {
                     <div className="min-w-0">
                       <p className="text-sm leading-snug">{s.title}</p>
                       <p className="text-muted-foreground text-xs">
-                        {PLAN_KIND_LABEL[s.kind] ?? s.kind}
+                        {planKindName(s.kind, locale)}
                       </p>
                     </div>
                   </li>
@@ -420,13 +422,13 @@ export function DashboardView() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Clock3 className="text-primary size-[18px]" aria-hidden />{" "}
-            Aktivitas terbaru
+            {d("recent")}
           </CardTitle>
-          <CardDescription>Jawaban terakhir kamu</CardDescription>
+          <CardDescription>{d("recentDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           {data.recent_activity.length === 0 ? (
-            <EmptyNote text="Belum ada aktivitas." />
+            <EmptyNote text={d("noActivity")} />
           ) : (
             <ul className="flex flex-col divide-y">
               {data.recent_activity.map((a, i) => (
@@ -437,12 +439,12 @@ export function DashboardView() {
                   {a.is_correct ? (
                     <CheckCircle2
                       className="text-success size-4 shrink-0"
-                      aria-label="Benar"
+                      aria-label={d("correct")}
                     />
                   ) : (
                     <XCircle
                       className="text-destructive size-4 shrink-0"
-                      aria-label="Salah"
+                      aria-label={d("incorrect")}
                     />
                   )}
                   <Badge variant="secondary" className="font-mono text-[10px]">
@@ -452,14 +454,14 @@ export function DashboardView() {
                     {a.stem_excerpt}
                   </p>
                   <span className="text-muted-foreground hidden text-xs md:inline">
-                    {CATEGORY_LABEL[a.category].id} ·{" "}
-                    {MODE_LABEL[a.mode] ?? a.mode}
+                    {categoryName(a.category, locale)} ·{" "}
+                    {modeName(a.mode, locale)}
                   </span>
                   <time
                     className="text-muted-foreground text-xs tabular-nums"
                     dateTime={a.answered_at}
                   >
-                    {timeFmt(data.timezone).format(new Date(a.answered_at))}
+                    {timeFmt(data.timezone, intl).format(new Date(a.answered_at))}
                   </time>
                 </li>
               ))}
@@ -470,8 +472,7 @@ export function DashboardView() {
 
       {isEmpty && (
         <p className="text-muted-foreground text-sm">
-          Bank soal saat ini berisi {totals.questions_available} soal. Lihat
-          atau tambah soal di{" "}
+          {d("bankNote", { n: totals.questions_available })}{" "}
           <Link
             href="/questions"
             className="text-primary underline-offset-4 hover:underline"
@@ -500,11 +501,12 @@ function EmptyNote({
 }
 
 function DashboardSkeleton() {
+  const { d } = useDT();
   return (
     <div
       className="flex flex-col gap-6"
       aria-busy="true"
-      aria-label="Memuat dashboard"
+      aria-label={d("loading")}
     >
       <Skeleton className="h-8 w-72" />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

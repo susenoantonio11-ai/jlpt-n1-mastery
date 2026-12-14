@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { GrammarDetailPanel } from "./grammar-detail";
 import { GrammarFormDialog } from "./grammar-form";
 import { GrammarImportUploader } from "./grammar-import";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 const FILTER_KEYS = ["category", "status", "favorite", "recent", "source_document_id", "difficulty", "needs_review", "owned", "sort"] as const;
 
@@ -80,6 +81,7 @@ function LevelTabs({ facets, level, onPick }: { facets: GrammarFacets | null; le
 }
 
 export function GrammarLibrary() {
+  const { t: tr, locale } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -249,15 +251,15 @@ export function GrammarLibrary() {
               文
             </span>
             <div className="min-w-0 [text-shadow:0_1px_3px_rgb(0_0_0/0.55),0_2px_14px_rgb(20_12_40/0.55)]">
-              <h1 className="font-serif text-[26px] leading-tight font-semibold whitespace-nowrap text-white sm:text-[42px]">Grammar Library</h1>
-              <p lang="ja" data-testid="grammar-title-ja" className="flex items-center gap-3 text-[#ffd9de]">
-                <span className="font-serif-jp text-lg tracking-[0.12em] whitespace-nowrap sm:text-xl">文法ライブラリ</span>
+              <h1 className="font-serif text-[26px] leading-tight font-semibold whitespace-nowrap text-white sm:text-[42px]">{tr("hero.grammar.title")}</h1>
+              <p lang={locale === "ja" ? "en" : "ja"} data-testid="grammar-title-ja" className="flex items-center gap-3 text-[#ffd9de]">
+                <span className="font-serif-jp text-lg tracking-[0.12em] whitespace-nowrap sm:text-xl">{tr("hero.grammar.sub")}</span>
                 <BrushLine className="h-3 w-16 shrink-0 sm:w-32" />
               </p>
             </div>
           </div>
           <p className="mt-3 max-w-2xl text-sm font-medium text-white/95 [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_12px_rgb(20_12_40/0.55)]">
-            Pola grammar per level N5 sampai N1. Level adalah perkiraan karena JLPT tidak menerbitkan daftar grammar resmi.
+            {tr("hero.grammar.desc")}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">

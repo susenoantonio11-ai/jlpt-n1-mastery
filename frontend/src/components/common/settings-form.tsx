@@ -12,12 +12,15 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api";
 import { userSettingsSchema, type UserSettings } from "@/lib/schemas";
+import { useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 
 const TIMEZONES = ["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura", "Asia/Tokyo", "UTC"];
 
 export function SettingsForm() {
   const { user, reload } = useAuth();
   const { setTheme } = useTheme();
+  const { t: tt } = useI18n();
+  const t = (k: string) => tt(`settings.${k}` as I18nKey);
   const s = user?.settings;
   const [form, setForm] = useState<Partial<UserSettings>>({
     daily_question_target: s?.daily_question_target ?? 20,
@@ -35,9 +38,9 @@ export function SettingsForm() {
       const saved = await api("/users/me/settings", userSettingsSchema, { method: "PATCH", body: form });
       setTheme(saved.theme);
       await reload();
-      toast.success("Pengaturan disimpan");
+      toast.success(t("saved"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal menyimpan");
+      toast.error(err instanceof Error ? err.message : t("saveFail"));
     } finally {
       setSaving(false);
     }
@@ -48,16 +51,16 @@ export function SettingsForm() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Preferensi belajar dan tampilan." />
+      <PageHeader title={t("title")} description={t("desc")} />
       <form onSubmit={onSubmit} className="max-w-2xl">
         <Card>
           <CardHeader>
-            <CardTitle>Preferensi belajar</CardTitle>
-            <CardDescription>Dipakai untuk target harian, perhitungan streak, dan tampilan soal.</CardDescription>
+            <CardTitle>{t("cardTitle")}</CardTitle>
+            <CardDescription>{t("cardDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-5 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="target">Target soal per hari</Label>
+              <Label htmlFor="target">{t("target")}</Label>
               <Input
                 id="target"
                 type="number"
@@ -68,29 +71,29 @@ export function SettingsForm() {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="tz">Zona waktu</Label>
+              <Label htmlFor="tz">{t("tz")}</Label>
               <select id="tz" className={selectCls} value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })}>
-                {TIMEZONES.map((t) => (
-                  <option key={t}>{t}</option>
+                {TIMEZONES.map((z) => (
+                  <option key={z}>{z}</option>
                 ))}
               </select>
-              <p className="text-muted-foreground text-xs">Streak dihitung per hari kalender di zona ini.</p>
+              <p className="text-muted-foreground text-xs">{t("tzHint")}</p>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="theme">Tema</Label>
+              <Label htmlFor="theme">{t("theme")}</Label>
               <select
                 id="theme"
                 className={selectCls}
                 value={form.theme}
                 onChange={(e) => setForm({ ...form, theme: e.target.value as UserSettings["theme"] })}
               >
-                <option value="system">Ikuti sistem</option>
-                <option value="light">Terang</option>
-                <option value="dark">Gelap</option>
+                <option value="system">{t("system")}</option>
+                <option value="light">{t("light")}</option>
+                <option value="dark">{t("dark")}</option>
               </select>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="exam">Tanggal ujian target (opsional)</Label>
+              <Label htmlFor="exam">{t("exam")}</Label>
               <Input
                 id="exam"
                 type="date"
@@ -105,12 +108,12 @@ export function SettingsForm() {
                 checked={!!form.show_furigana}
                 onChange={(e) => setForm({ ...form, show_furigana: e.target.checked })}
               />
-              Tampilkan furigana secara default
+              {t("furigana")}
             </label>
           </CardContent>
           <CardFooter className="justify-end">
             <Button type="submit" disabled={saving}>
-              {saving && <Spinner />} Simpan
+              {saving && <Spinner />} {t("save")}
             </Button>
           </CardFooter>
         </Card>
