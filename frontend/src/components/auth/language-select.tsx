@@ -6,7 +6,7 @@ import { AUTH_LOCALE_LABELS, AUTH_LOCALES, useAuthI18n, type AuthLocale } from "
 /** Bendera bulat kecil untuk tiap bahasa (SVG sederhana, dekoratif). */
 function Flag({ locale }: { locale: AuthLocale }) {
   return (
-    <svg aria-hidden viewBox="0 0 20 20" className="size-5 shrink-0 overflow-hidden rounded-full shadow-[0_0_0_1px_rgb(0_0_0/0.08)]">
+    <svg aria-hidden viewBox="0 0 20 20" className="manabi-lang-flag">
       <defs>
         <clipPath id={`flag-clip-${locale}`}>
           <circle cx="10" cy="10" r="10" />
@@ -40,23 +40,21 @@ function Flag({ locale }: { locale: AuthLocale }) {
 }
 
 /**
- * Pemilih bahasa halaman login. Memakai <select> native supaya otomatis bisa dipakai dengan
- * keyboard (Tab, panah, Enter) dan dibacakan screen reader tanpa ARIA tambahan.
+ * Pemilih bahasa global MANABI (satu-satunya). Dipakai lewat GlobalHeaderControls di topbar semua
+ * halaman aplikasi dan di panel login/register. <select> native supaya bisa dipakai dengan keyboard
+ * dan dibacakan screen reader. Ukuran dan warna diatur token --hc-* di .manabi-header-controls.
  */
-export function LanguageSelect() {
+export function LanguageSwitcher() {
   const { locale, setLocale, t } = useAuthI18n();
   return (
-    <div className="login-lang relative inline-flex items-center">
-      <span className="pointer-events-none absolute left-3.5 flex">
-        <Flag locale={locale} />
-      </span>
+    <div className="manabi-lang">
+      <Flag locale={locale} />
       <select
         id="login-language"
         data-testid="login-language"
         aria-label={t("language.label")}
         value={locale}
         onChange={(e) => setLocale(e.target.value as AuthLocale)}
-        className="h-11 cursor-pointer appearance-none rounded-full border border-white bg-white py-0 pr-10 pl-11 text-[15px] font-medium text-[var(--login-text)] shadow-[0_4px_16px_rgb(120_60_50/0.12)] transition-shadow hover:shadow-[0_6px_20px_rgb(120_60_50/0.16)] focus-visible:ring-[3px] focus-visible:ring-[var(--login-accent)]/20 focus-visible:outline-none"
       >
         {AUTH_LOCALES.map((l) => (
           <option key={l} value={l} lang={l}>
@@ -64,7 +62,7 @@ export function LanguageSelect() {
           </option>
         ))}
       </select>
-      <ChevronDown aria-hidden className="pointer-events-none absolute right-3.5 size-[18px] text-[var(--login-text)]" />
+      <ChevronDown aria-hidden className="manabi-lang-chevron" />
     </div>
   );
 }
