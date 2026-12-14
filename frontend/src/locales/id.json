@@ -1,0 +1,47 @@
+{
+  "language": { "label": "Bahasa" },
+  "meta": { "login": "Masuk", "register": "Daftar" },
+  "brand": { "emblemAlt": "Lambang MANABI 学び" },
+  "login": { "title": "Masuk", "titleJa": "ログイン", "welcome": "Selamat datang kembali!" },
+  "register": { "title": "Daftar", "titleJa": "新規登録", "welcome": "Buat akun dan mulai persiapan JLPT kamu." },
+  "fields": {
+    "name": "Nama",
+    "namePlaceholder": "Nama kamu",
+    "email": "Email",
+    "emailPlaceholder": "nama@email.com",
+    "password": "Kata sandi",
+    "passwordPlaceholder": "Kata sandi",
+    "passwordHint": "Minimal 10 karakter, berisi huruf dan angka.",
+    "showPassword": "Tampilkan kata sandi",
+    "hidePassword": "Sembunyikan kata sandi"
+  },
+  "remember": "Ingat saya",
+  "forgot": "Lupa kata sandi?",
+  "forgotInfo": "Reset kata sandi lewat email belum tersedia di aplikasi ini. Untuk sementara, hubungi pengelola aplikasi agar kata sandimu diatur ulang.",
+  "submit": { "login": "Masuk", "register": "Daftar" },
+  "loading": { "login": "Memproses…", "register": "Membuat akun…" },
+  "switch": {
+    "noAccount": "Belum memiliki akun?",
+    "toRegister": "Daftar",
+    "haveAccount": "Sudah memiliki akun?",
+    "toLogin": "Masuk"
+  },
+  "validation": {
+    "emailInvalid": "Format email tidak valid.",
+    "passwordRequired": "Kata sandi wajib diisi.",
+    "nameRequired": "Nama wajib diisi.",
+    "nameTooLong": "Nama maksimal 80 karakter.",
+    "passwordMin": "Kata sandi minimal 10 karakter.",
+    "passwordMax": "Kata sandi maksimal 128 karakter.",
+    "passwordLetter": "Kata sandi harus mengandung huruf.",
+    "passwordDigit": "Kata sandi harus mengandung angka."
+  },
+  "errors": {
+    "invalid_credentials": "Email atau kata sandi salah.",
+    "email_taken": "Email ini sudah terdaftar.",
+    "rate_limited": "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.",
+    "network_error": "Tidak dapat terhubung ke server. Periksa koneksi internetmu.",
+    "generic": "Terjadi kesalahan. Coba lagi."
+  },
+  "disclaimer": "Skor latihan di aplikasi ini adalah estimasi, bukan skor resmi JLPT."
+}

@@ -2,19 +2,33 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { AlertCircle, Eye, EyeOff, Info, Lock, Mail, UserRound } from "lucide-react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { AlertCircle, Eye, EyeOff, Info, Lock, LogIn, Mail, UserRound } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { api, ApiError } from "@/lib/api";
-import { loginFormSchema, registerFormSchema, userSchema } from "@/lib/schemas";
+import { useAuthI18n, type AuthKey } from "@/lib/i18n/auth-i18n";
+import { makeLoginFormSchema, makeRegisterFormSchema, userSchema, type AuthFormMessages } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
 type Mode = "login" | "register";
 type FieldErrors = Partial<Record<"email" | "password" | "display_name", string>>;
+
+// Kode error backend yang punya terjemahan sendiri. Kode lain jatuh ke pesan umum.
+const KNOWN_ERRORS = ["invalid_credentials", "email_taken", "rate_limited", "network_error"] as const;
+const VALIDATION_KEYS: (keyof AuthFormMessages)[] = [
+  "emailInvalid",
+  "passwordRequired",
+  "nameRequired",
+  "nameTooLong",
+  "passwordMin",
+  "passwordMax",
+  "passwordLetter",
+  "passwordDigit",
+];
 
 function safeNext(raw: string | null): string {
   // Cegah open redirect: hanya path internal
@@ -22,10 +36,10 @@ function safeNext(raw: string | null): string {
   return raw;
 }
 
-// Input kaca di atas kartu frosted glass: putih 84%, tinggi 49px, radius 15px, ikon di kiri.
+// Input di panel ivory: warna, border, dan fokus diatur token --login-* (globals.css, .login-shell).
 // Font 16px di mobile agar iOS tidak auto-zoom saat fokus, 14px mulai sm.
 const fieldInput =
-  "h-[49px] rounded-[15px] border-white/95 bg-white/84 pl-[44px] text-base text-[#25334A] shadow-[0_3px_12px_rgb(43_37_55/0.06)] placeholder:text-[#8A91A0] dark:bg-white/84 sm:text-sm md:text-sm focus-visible:border-[#C62835]/50 focus-visible:ring-[3px] focus-visible:ring-[#C62835]/10";
+  "login-input pl-[50px] text-base md:text-[16px] focus-visible:ring-[3px]";
 
 export function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
@@ -36,13 +50,31 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [showPassword, setShowPassword] = useState(false);
   const [showResetInfo, setShowResetInfo] = useState(false);
   const resetInfoId = useId();
+  const { t, locale } = useAuthI18n();
+  const isLogin = mode === "login";
+
+  // Judul tab ikut bahasa aktif
+  useEffect(() => {
+    document.title = `${t(isLogin ? "meta.login" : "meta.register")} · MANABI 学び`;
+  }, [t, isLogin]);
+
+  // Pesan lama ditulis dalam bahasa sebelumnya: bersihkan saat bahasa diganti
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset pesan saat bahasa berubah
+    setFieldErrors({});
+    setFormError(null);
+  }, [locale]);
+
+  function messages(): AuthFormMessages {
+    return Object.fromEntries(VALIDATION_KEYS.map((k) => [k, t(`validation.${k}` as AuthKey)])) as AuthFormMessages;
+  }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (pending) return;
     setFormError(null);
     const data = Object.fromEntries(new FormData(e.currentTarget));
-    const schema = mode === "login" ? loginFormSchema : registerFormSchema;
+    const schema = isLogin ? makeLoginFormSchema(messages()) : makeRegisterFormSchema(messages());
     const parsed = schema.safeParse(data);
     if (!parsed.success) {
       const errs: FieldErrors = {};
@@ -63,72 +95,92 @@ export function AuthForm({ mode }: { mode: Mode }) {
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.fields?.length) {
+        // Server tetap sumber kebenaran. Pesannya berbahasa Indonesia, jadi untuk bahasa lain
+        // dipetakan ke teks lokal per field.
+        const m = messages();
+        const local: Record<string, string> = {
+          email: m.emailInvalid,
+          password: isLogin ? m.passwordRequired : t("fields.passwordHint"),
+          display_name: m.nameRequired,
+        };
         const errs: FieldErrors = {};
-        for (const f of err.fields) errs[f.field as keyof FieldErrors] ??= f.message;
+        for (const f of err.fields) errs[f.field as keyof FieldErrors] ??= locale === "id" ? f.message : (local[f.field] ?? f.message);
         setFieldErrors(errs);
       }
-      setFormError(err instanceof Error ? err.message : "Terjadi kesalahan. Coba lagi.");
+      const code = err instanceof ApiError ? err.code : "";
+      setFormError(
+        (KNOWN_ERRORS as readonly string[]).includes(code)
+          ? t(`errors.${code}` as AuthKey)
+          : locale === "id" && err instanceof Error && err.message
+            ? err.message
+            : t("errors.generic"),
+      );
       setPending(false);
     }
   }
 
-  const isLogin = mode === "login";
   return (
     <div className="flex flex-col">
-      <header className="mb-4 flex flex-col items-center text-center md:mb-5">
-        {/* Lambang baru MANABI (学び + buku), ukuran setara logo lama */}
+      <header className="mb-4 flex flex-col items-center text-center md:mb-6">
+        {/* Lambang MANABI (学び + buku), ukuran dan susunan mengikuti mockup login 70/30 */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/brand/manabi-mark.png"
-          alt="Lambang MANABI 学び"
+          alt={t("brand.emblemAlt")}
           data-testid="auth-emblem"
-          className="mb-1 size-[60px] object-contain drop-shadow-[0_4px_10px_rgb(150_40_40/0.18)] md:size-[76px]"
+          className="size-[var(--login-logo-size-sm)] object-contain md:size-[var(--login-logo-size)]"
         />
-        <p className="font-serif text-[29px] leading-[1.12] font-bold tracking-[2px] text-[#BD252D] md:text-[35px]">MANABI</p>
+        <p className="auth-serif -mt-0.5 text-[34px] leading-[1.1] font-bold tracking-[2.5px] text-[var(--login-accent)] md:text-[44px]">
+          MANABI
+        </p>
         <p
           lang="ja"
           data-testid="auth-tagline"
-          className="auth-serif mt-[3px] mb-[5px] flex items-center justify-center gap-2.5 text-[13px] leading-tight font-bold tracking-[1px] text-[#A8322B] before:h-px before:w-7 before:bg-[#BD252D]/70 after:h-px after:w-7 after:bg-[#BD252D]/70 md:text-[15px]"
+          className="auth-serif mt-1 flex items-center justify-center gap-2.5 text-[15px] leading-tight font-bold tracking-[1px] text-[var(--login-accent-soft)] before:h-px before:w-9 before:bg-[var(--login-accent)]/80 after:h-px after:w-9 after:bg-[var(--login-accent)]/80 md:text-[17px] md:before:w-11 md:after:w-11"
         >
           学び続ける、成長する
         </p>
-        <h1 lang="ja" className="auth-serif mt-1 text-[28px] font-bold text-[#25334A] md:text-[34px]" style={{ lineHeight: 1.2 }}>
-          {isLogin ? "ログイン" : "新規登録"}
+        {/* Judul bergaya Jepang seperti mockup. Untuk pembaca layar, judul dalam bahasa aktif ikut dibacakan. */}
+        <h1 data-testid="auth-title" className="mt-4 font-bold text-[var(--login-text)]" style={{ lineHeight: 1.15 }}>
+          <span lang="ja" className="auth-serif text-[32px] tracking-[2px] md:text-[36px]">
+            {t(isLogin ? "login.titleJa" : "register.titleJa")}
+          </span>
+          {locale !== "ja" && <span className="sr-only"> · {t(isLogin ? "login.title" : "register.title")}</span>}
         </h1>
-        <p className="mt-0.5 text-sm text-[#586579]">
-          {isLogin ? "Selamat datang kembali!" : "Buat akun dan mulai persiapan JLPT kamu."}
+        <p data-testid="auth-welcome" className="mt-0.5 text-[15px] text-[var(--login-text-muted)] md:text-base">
+          {t(isLogin ? "login.welcome" : "register.welcome")}
         </p>
       </header>
 
       {formError && (
-        <Alert variant="destructive" role="alert" className="mb-4 border-[#C62835]/25 bg-[#C62835]/8">
+        <Alert variant="destructive" role="alert" className="mb-4 border-[var(--login-accent)]/25 bg-[var(--login-accent)]/8">
           <AlertCircle />
           <AlertDescription>{formError}</AlertDescription>
         </Alert>
       )}
 
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3.5 text-left" aria-busy={pending}>
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3 text-left" aria-busy={pending}>
         {!isLogin && (
-          <Field id="display_name" label="Nama" error={fieldErrors.display_name} icon={<UserRound />}>
+          <Field id="display_name" label={t("fields.name")} error={fieldErrors.display_name} icon={<UserRound />}>
             <Input
               id="display_name"
               name="display_name"
               autoComplete="name"
-              placeholder="Nama kamu"
+              placeholder={t("fields.namePlaceholder")}
               className={fieldInput}
               aria-invalid={!!fieldErrors.display_name}
               aria-describedby={fieldErrors.display_name ? "display_name-msg" : undefined}
             />
           </Field>
         )}
-        <Field id="email" label="Email" error={fieldErrors.email} icon={<Mail />}>
+        <Field id="email" label={t("fields.email")} error={fieldErrors.email} icon={<Mail />}>
           <Input
             id="email"
             name="email"
             type="email"
             inputMode="email"
             autoComplete="email"
-            placeholder="nama@email.com"
+            placeholder={t("fields.emailPlaceholder")}
             className={fieldInput}
             aria-invalid={!!fieldErrors.email}
             aria-describedby={fieldErrors.email ? "email-msg" : undefined}
@@ -136,16 +188,16 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </Field>
         <Field
           id="password"
-          label="Kata sandi"
+          label={t("fields.password")}
           error={fieldErrors.password}
-          hint={!isLogin ? "Minimal 10 karakter, berisi huruf dan angka." : undefined}
+          hint={!isLogin ? t("fields.passwordHint") : undefined}
           icon={<Lock />}
           trailing={
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
-              className="grid size-10 place-items-center rounded-lg text-[#9299A4] transition-colors hover:bg-[#25334A]/6 hover:text-[#25334A] focus-visible:ring-2 focus-visible:ring-[#C62835]/40 focus-visible:outline-none"
-              aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+              className="grid size-10 place-items-center rounded-lg text-[var(--login-text-muted)] transition-colors hover:bg-[var(--login-text)]/6 hover:text-[var(--login-text)] focus-visible:ring-2 focus-visible:ring-[var(--login-accent)]/40 focus-visible:outline-none"
+              aria-label={t(showPassword ? "fields.hidePassword" : "fields.showPassword")}
               aria-pressed={showPassword}
               aria-controls="password"
             >
@@ -158,7 +210,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             name="password"
             type={showPassword ? "text" : "password"}
             autoComplete={isLogin ? "current-password" : "new-password"}
-            placeholder="Kata sandi"
+            placeholder={t("fields.passwordPlaceholder")}
             className={cn(fieldInput, "pr-12")}
             aria-invalid={!!fieldErrors.password}
             aria-describedby={fieldErrors.password || !isLogin ? "password-msg" : undefined}
@@ -166,37 +218,36 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </Field>
 
         {isLogin && (
-          <div className="-mt-1 mb-1.5 flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-3 text-[13px] sm:text-xs">
-              <label htmlFor="remember" className="flex min-h-10 cursor-pointer items-center gap-2 font-medium text-[#25334A] select-none">
+          <div className="mb-2 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-3 text-[14px] md:text-[16px]">
+              <label htmlFor="remember" className="flex min-h-10 cursor-pointer items-center gap-2.5 font-medium text-[var(--login-text)] select-none">
                 <input
                   id="remember"
                   name="remember"
                   type="checkbox"
                   defaultChecked
-                  className="size-4 cursor-pointer rounded accent-[#C62835]"
+                  className="login-check"
                 />
-                Ingat saya
+                {t("remember")}
               </label>
               <button
                 type="button"
                 onClick={() => setShowResetInfo((v) => !v)}
                 aria-expanded={showResetInfo}
                 aria-controls={resetInfoId}
-                className="min-h-10 rounded font-semibold text-[#C62835] underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-[#C62835]/40 focus-visible:outline-none"
+                className="min-h-10 rounded text-right font-semibold text-[var(--login-accent)] underline underline-offset-[3px] hover:text-[var(--login-accent-soft)] focus-visible:ring-2 focus-visible:ring-[var(--login-accent)]/40 focus-visible:outline-none"
               >
-                Lupa kata sandi?
+                {t("forgot")}
               </button>
             </div>
             {showResetInfo && (
               <p
                 id={resetInfoId}
                 role="status"
-                className="flex gap-2 rounded-xl bg-[#A9C9EF]/30 px-3 py-2.5 text-xs leading-relaxed text-[#25334A]"
+                className="flex gap-2 rounded-xl bg-[var(--login-gold-soft)] px-3 py-2.5 text-xs leading-relaxed text-[var(--login-text)]"
               >
                 <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-                Reset kata sandi lewat email belum tersedia di aplikasi ini. Untuk sementara, hubungi pengelola aplikasi
-                agar kata sandimu diatur ulang.
+                {t("forgotInfo")}
               </p>
             )}
           </div>
@@ -205,24 +256,24 @@ export function AuthForm({ mode }: { mode: Mode }) {
         <Button
           type="submit"
           disabled={pending}
-          className="h-[51px] rounded-[15px] bg-[linear-gradient(100deg,#C62835,#D71935)] text-base font-bold text-white shadow-[0_8px_20px_rgb(198_40_53/0.23)] transition-all duration-200 hover:-translate-y-px hover:shadow-[0_11px_24px_rgb(198_40_53/0.27)] active:translate-y-0 disabled:cursor-wait disabled:opacity-65"
+          className="login-button gap-3 text-[20px] font-semibold text-white md:text-[21px] [&_svg]:!size-6 transition-all duration-200 hover:-translate-y-px active:translate-y-0 disabled:cursor-wait disabled:opacity-65"
         >
-          {pending && <Spinner />}
-          {pending ? (isLogin ? "Memproses…" : "Membuat akun…") : isLogin ? "Masuk" : "Daftar"}
+          {pending ? <Spinner /> : <LogIn aria-hidden />}
+          {t(pending ? (isLogin ? "loading.login" : "loading.register") : isLogin ? "submit.login" : "submit.register")}
         </Button>
       </form>
 
-      <p className="mt-[19px] text-center text-[13px] font-medium text-[#25334A]">
-        {isLogin ? "Belum memiliki akun? " : "Sudah memiliki akun? "}
+      <p className="mt-5 text-center text-[15px] font-medium text-[var(--login-text)] md:text-base">
+        {t(isLogin ? "switch.noAccount" : "switch.haveAccount")}{" "}
         <Link
           href={isLogin ? "/register" : "/login"}
-          className="font-semibold text-[#C62835] underline-offset-4 hover:underline"
+          className="font-bold text-[var(--login-accent)] underline-offset-4 hover:underline"
         >
-          {isLogin ? "Daftar" : "Masuk"}
+          {t(isLogin ? "switch.toRegister" : "switch.toLogin")}
         </Link>
       </p>
-      <p className="mt-[13px] text-center text-[10px] leading-normal text-[#697487]">
-        Skor latihan di aplikasi ini adalah estimasi, bukan skor resmi JLPT.
+      <p className="mx-auto mt-4 max-w-[285px] text-center text-[12.5px] leading-[1.55] text-[#6b6361] md:text-[13px]">
+        {t("disclaimer")}
       </p>
     </div>
   );
@@ -246,12 +297,15 @@ function Field({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-[7px]">
-      <Label htmlFor={id} className="text-[13px] font-semibold text-[#25334A]">
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id} className="flex items-center gap-2 text-[15px] font-semibold text-[var(--login-text)] md:text-[17px]">
+        <span aria-hidden className="text-[var(--login-accent)] [&_svg]:size-[20px] [&_svg]:stroke-[2.2]">
+          {icon}
+        </span>
         {label}
       </Label>
       <div className="relative">
-        <span aria-hidden className="pointer-events-none absolute top-1/2 left-[14px] -translate-y-1/2 text-[#657187] [&_svg]:size-[19px]">
+        <span aria-hidden className="pointer-events-none absolute top-1/2 left-[17px] -translate-y-1/2 text-[#77706d] [&_svg]:size-[19px]">
           {icon}
         </span>
         {children}
@@ -262,7 +316,7 @@ function Field({
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-msg`} className="text-xs text-[#646B78]">
+        <p id={`${id}-msg`} className="text-xs text-[var(--login-text-muted)]">
           {hint}
         </p>
       ) : null}

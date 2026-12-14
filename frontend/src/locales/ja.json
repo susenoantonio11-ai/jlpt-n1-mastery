@@ -1,0 +1,47 @@
+{
+  "language": { "label": "言語" },
+  "meta": { "login": "ログイン", "register": "新規登録" },
+  "brand": { "emblemAlt": "MANABI 学び のロゴ" },
+  "login": { "title": "ログイン", "titleJa": "ログイン", "welcome": "おかえりなさい！" },
+  "register": { "title": "新規登録", "titleJa": "新規登録", "welcome": "アカウントを作成して、JLPTの準備を始めましょう。" },
+  "fields": {
+    "name": "お名前",
+    "namePlaceholder": "お名前を入力",
+    "email": "メールアドレス",
+    "emailPlaceholder": "name@email.com",
+    "password": "パスワード",
+    "passwordPlaceholder": "パスワード",
+    "passwordHint": "10文字以上で、英字と数字を含めてください。",
+    "showPassword": "パスワードを表示",
+    "hidePassword": "パスワードを隠す"
+  },
+  "remember": "ログイン状態を保持する",
+  "forgot": "パスワードをお忘れですか？",
+  "forgotInfo": "メールによるパスワード再設定は、現在このアプリではご利用いただけません。お手数ですが、アプリの管理者にお問い合わせください。",
+  "submit": { "login": "ログイン", "register": "新規登録" },
+  "loading": { "login": "ログイン中…", "register": "アカウント作成中…" },
+  "switch": {
+    "noAccount": "アカウントをお持ちでないですか？",
+    "toRegister": "新規登録",
+    "haveAccount": "すでにアカウントをお持ちですか？",
+    "toLogin": "ログイン"
+  },
+  "validation": {
+    "emailInvalid": "有効なメールアドレスを入力してください。",
+    "passwordRequired": "パスワードを入力してください。",
+    "nameRequired": "お名前を入力してください。",
+    "nameTooLong": "お名前は80文字以内で入力してください。",
+    "passwordMin": "パスワードは10文字以上で入力してください。",
+    "passwordMax": "パスワードは128文字以内で入力してください。",
+    "passwordLetter": "パスワードには英字を含めてください。",
+    "passwordDigit": "パスワードには数字を含めてください。"
+  },
+  "errors": {
+    "invalid_credentials": "メールアドレスまたはパスワードが正しくありません。",
+    "email_taken": "このメールアドレスはすでに登録されています。",
+    "rate_limited": "試行回数が多すぎます。しばらく待ってから再度お試しください。",
+    "network_error": "サーバーに接続できません。インターネット接続をご確認ください。",
+    "generic": "エラーが発生しました。もう一度お試しください。"
+  },
+  "disclaimer": "このアプリの練習スコアは推定値であり、JLPTの公式スコアではありません。"
+}
