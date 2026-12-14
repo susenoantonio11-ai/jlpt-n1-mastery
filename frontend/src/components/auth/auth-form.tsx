@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { AlertCircle, Eye, EyeOff, Info, Lock, LogIn, Mail, UserRound } from "lucide-react";
+import { ManabiLogo } from "@/components/brand/manabi-logo";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -122,24 +123,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
   return (
     <div className="flex flex-col">
       <header className="mb-4 flex flex-col items-center text-center md:mb-6">
-        {/* Lambang MANABI (学び + buku), ukuran dan susunan mengikuti mockup login 70/30 */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/brand/manabi-mark.png"
-          alt={t("brand.emblemAlt")}
-          data-testid="auth-emblem"
-          className="size-[var(--login-logo-size-sm)] object-contain md:size-[var(--login-logo-size)]"
-        />
-        <p className="auth-serif -mt-0.5 text-[34px] leading-[1.1] font-bold tracking-[2.5px] text-[var(--login-accent)] md:text-[44px]">
-          MANABI
-        </p>
-        <p
-          lang="ja"
-          data-testid="auth-tagline"
-          className="auth-serif mt-1 flex items-center justify-center gap-2.5 text-[15px] leading-tight font-bold tracking-[1px] text-[var(--login-accent-soft)] before:h-px before:w-9 before:bg-[var(--login-accent)]/80 after:h-px after:w-9 after:bg-[var(--login-accent)]/80 md:text-[17px] md:before:w-11 md:after:w-11"
-        >
-          学び続ける、成長する
-        </p>
+        {/* Logo horizontal resmi MANABI (komponen yang sama dengan sidebar) */}
+        <ManabiLogo size="lg" label={t("brand.emblemAlt")} testId="auth-logo" className="manabi-logo-auth" />
         {/* Judul bergaya Jepang seperti mockup. Untuk pembaca layar, judul dalam bahasa aktif ikut dibacakan. */}
         <h1 data-testid="auth-title" className="mt-4 font-bold text-[var(--login-text)]" style={{ lineHeight: 1.15 }}>
           <span lang="ja" className="auth-serif text-[32px] tracking-[2px] md:text-[36px]">

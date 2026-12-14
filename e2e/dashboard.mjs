@@ -33,7 +33,7 @@ async function login(ctxOpts) {
   check("sapaan Jepang", ["おはようございます", "こんにちは", "こんばんは"].includes((await p.locator("[data-testid=greeting-ja]").innerText()).trim()));
   check("kotak akun demo dihapus", (await p.getByText("Akun demo", { exact: true }).count()) === 0);
   check("latar Four Seasons hanya di dashboard", (await p.locator("[data-scene=four-seasons]").count()) === 1);
-  check("branding MANABI di sidebar", await p.locator("aside").getByRole("img", { name: /MANABI/ }).isVisible());
+  check("branding MANABI di sidebar", await p.locator("aside").getByRole("link", { name: /MANABI/ }).isVisible());
   check("tidak ada teks JLPT N1 Mastery", (await p.locator("body").innerText()).includes("JLPT N1 Mastery") === false);
   check("teks Phase usang hilang", !/tersedia di Phase/.test(await p.locator("body").innerText()));
   const navCount = await p.locator("aside nav a").count();
@@ -73,7 +73,7 @@ async function login(ctxOpts) {
   check("tablet tanpa scroll horizontal", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await p.getByRole("button", { name: "Buka navigasi" }).click();
   await p.waitForTimeout(400);
-  check("sidebar collapsible (sheet) terbuka", await p.getByRole("dialog").getByRole("img", { name: /MANABI/ }).isVisible());
+  check("sidebar collapsible (sheet) terbuka", await p.getByRole("dialog").getByRole("link", { name: /MANABI/ }).isVisible());
   check("tablet tanpa console error", errors.length === 0, errors.join(" | "));
   await ctx.close();
 }

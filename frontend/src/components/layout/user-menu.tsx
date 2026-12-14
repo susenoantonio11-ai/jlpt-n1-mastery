@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, Settings } from "lucide-react";
+import { ChevronDown, LogOut, Settings } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -14,19 +14,45 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export function UserMenu() {
-  const { user, logout } = useAuth();
-  const initials = (user?.display_name ?? "?")
+function useInitials() {
+  const { user } = useAuth();
+  return (user?.display_name ?? "?")
     .split(/\s+/)
     .map((s) => s[0])
     .slice(0, 2)
     .join("")
     .toUpperCase();
+}
 
+function AccountItems() {
+  const { user, logout } = useAuth();
+  return (
+    <>
+      <DropdownMenuLabel className="flex flex-col">
+        <span className="truncate">{user?.display_name}</span>
+        <span className="text-muted-foreground truncate text-xs font-normal">{user?.email}</span>
+      </DropdownMenuLabel>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem asChild>
+        <Link href="/settings">
+          <Settings className="size-4" /> Pengaturan
+        </Link>
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => void logout()}>
+        <LogOut className="size-4" /> Keluar
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+/** Menu akun ringkas di topbar (hanya layar kecil, karena di desktop profil ada di puncak sidebar). */
+export function UserMenu({ className }: { className?: string }) {
+  const { user } = useAuth();
+  const initials = useInitials();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="h-9 gap-2 px-1.5" aria-label="Menu akun">
+        <Button variant="ghost" className={`h-9 gap-2 px-1.5 ${className ?? ""}`} aria-label="Menu akun">
           <Avatar className="size-7">
             <AvatarFallback className="text-xs">{initials}</AvatarFallback>
           </Avatar>
@@ -34,19 +60,32 @@ export function UserMenu() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="flex flex-col">
-          <span className="truncate">{user?.display_name}</span>
-          <span className="text-muted-foreground truncate text-xs font-normal">{user?.email}</span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/settings">
-            <Settings className="size-4" /> Pengaturan
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void logout()}>
-          <LogOut className="size-4" /> Keluar
-        </DropdownMenuItem>
+        <AccountItems />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Profil pengguna di puncak sidebar: nama dan email asli dari sesi, membuka menu akun yang sama. */
+export function SidebarProfile() {
+  const { user } = useAuth();
+  const initials = useInitials();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="manabi-sidebar-profile" aria-label="Menu akun" data-testid="sidebar-profile">
+          <span className="manabi-sidebar-avatar" aria-hidden>
+            {initials}
+          </span>
+          <span className="min-w-0 flex-1 text-left">
+            <span className="manabi-sidebar-profile-name">{user?.display_name ?? "…"}</span>
+            <span className="manabi-sidebar-profile-sub">{user?.email ?? ""}</span>
+          </span>
+          <ChevronDown className="size-4 shrink-0 opacity-60" aria-hidden />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        <AccountItems />
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -62,7 +62,7 @@ await page.keyboard.press("Escape");
 
 // logout
 await page.setViewportSize({ width: 1440, height: 1000 });
-await page.click("button[aria-label='Menu akun']");
+await page.click("button[aria-label='Menu akun']:visible");
 await page.click("text=Keluar");
 await page.waitForURL("**/login");
 await page.goto(`${B}/dashboard`);

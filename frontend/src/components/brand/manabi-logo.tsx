@@ -1,40 +1,77 @@
+import Link from "next/link";
+import { cn } from "@/lib/utils";
+
 /**
- * Logo MANABI 学び (orisinal): matahari terbit merah, siluet Fuji navy, satu bunga sakura.
- * - ManabiLogo: versi lengkap untuk kartu login.
- * - ManabiMark: versi persegi ringkas untuk badge, header, favicon, dan ikon aplikasi
- *   (favicon kini memakai emblem baru di src/app/icon.png).
+ * Identitas resmi MANABI (satu-satunya komponen logo di aplikasi).
+ * - Simbol: kotak merah membulat dengan daun momiji putih 7 kelopak dan 学び di tengah.
+ *   Vektornya ada di public/brand/manabi-mark.svg (di-trace dari artwork yang disetujui antonio,
+ *   tulisan 学び ikut menjadi outline sehingga tajam di semua ukuran dan tidak bergantung font).
+ * - Logo horizontal: simbol di kiri, garis pemisah tipis, MANABI (serif) dan tagline 学び続ける、成長する di kanan.
+ * Ukuran diatur token --mnb-* di .manabi-logo (globals.css), varian sm/md/lg, dan responsif.
+ * Semua aset brand ada di public/brand/.
  */
-export function ManabiLogo({ className, title = "Logo MANABI" }: { className?: string; title?: string }) {
+export const MANABI_MARK_SRC = "/brand/manabi-mark.svg";
+export const MANABI_TAGLINE = "学び続ける、成長する";
+
+type LogoSize = "sm" | "md" | "lg";
+
+export function ManabiMark({ className, title, testId }: { className?: string; title?: string; testId?: string }) {
   return (
-    <svg viewBox="0 0 100 90" xmlns="http://www.w3.org/2000/svg" className={className} role="img" aria-label={title}>
-      <circle cx="50" cy="36" r="28" fill="#C62835" />
-      <path d="M3 76 L34 39 L50 55 L66 37 L97 76 Z" fill="#25334A" />
-      <path d="M34 39 L50 55 L66 37 L57 47 L50 44 L43 50 Z" fill="#FFF9F5" />
-      <g transform="translate(79 22)" fill="#F4B7C5">
-        <ellipse cx="0" cy="-6" rx="4" ry="7" />
-        <ellipse cx="6" cy="0" rx="4" ry="7" transform="rotate(90 6 0)" />
-        <ellipse cx="0" cy="6" rx="4" ry="7" />
-        <ellipse cx="-6" cy="0" rx="4" ry="7" transform="rotate(90 -6 0)" />
-        <circle r="2" fill="#D4AF37" />
-      </g>
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element -- SVG statis kecil, tidak perlu optimasi next/image
+    <img
+      src={MANABI_MARK_SRC}
+      alt={title ?? ""}
+      aria-hidden={title ? undefined : true}
+      width={100}
+      height={100}
+      decoding="async"
+      data-testid={testId}
+      className={cn("manabi-logo-mark", className)}
+    />
   );
 }
 
-export function ManabiMark({ className, title }: { className?: string; title?: string }) {
+export function ManabiLogo({
+  size = "md",
+  tagline = true,
+  href,
+  label = "MANABI, 学び続ける、成長する",
+  className,
+  testId = "manabi-logo",
+}: {
+  size?: LogoSize;
+  tagline?: boolean;
+  /** Bila diisi, logo menjadi tautan (mis. ke /dashboard). */
+  href?: string;
+  label?: string;
+  className?: string;
+  testId?: string;
+}) {
+  const body = (
+    <>
+      <ManabiMark testId={`${testId}-mark`} />
+      <span className="manabi-logo-divider" aria-hidden />
+      <span className="manabi-logo-copy" aria-hidden>
+        <span className="manabi-logo-name">MANABI</span>
+        {tagline && (
+          <span lang="ja" className="manabi-logo-tagline" data-testid={`${testId}-tagline`}>
+            {MANABI_TAGLINE}
+          </span>
+        )}
+      </span>
+    </>
+  );
+  const cls = cn("manabi-logo", `manabi-logo-${size}`, className);
+  if (href) {
+    return (
+      <Link href={href} className={cls} aria-label={label} data-testid={testId}>
+        {body}
+      </Link>
+    );
+  }
   return (
-    <svg
-      viewBox="0 0 100 100"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      role={title ? "img" : undefined}
-      aria-label={title}
-      aria-hidden={title ? undefined : true}
-    >
-      <circle cx="50" cy="45" r="38" fill="#C62835" />
-      <path d="M10 78 L37 48 L50 61 L62 45 L90 78 Z" fill="#25334A" />
-      <path d="M37 48 L50 61 L62 45 L56 56 L50 52 L44 59 Z" fill="#FFF9F5" />
-      <circle cx="73" cy="22" r="5" fill="#F4B7C5" />
-    </svg>
+    <span role="img" className={cls} aria-label={label} data-testid={testId}>
+      {body}
+    </span>
   );
 }
