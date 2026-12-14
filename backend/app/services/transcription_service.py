@@ -57,6 +57,7 @@ def job_out(db: Session, j: TranscriptionJob) -> TranscriptionJobOut:
             TranscriptionJob.status == TranscriptionStatus.QUEUED,
             TranscriptionJob.available_at <= j.available_at,
             TranscriptionJob.created_at < j.created_at)) or 0) + 1
+        out.queued_seconds = max(0.0, (_now() - j.available_at).total_seconds())
     out.worker_last_seen = worker_last_seen(db)
     return out
 

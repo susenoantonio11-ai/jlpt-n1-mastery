@@ -1624,7 +1624,8 @@
       "all": "All",
       "image": "Images",
       "audio": "Audio",
-      "document": "Documents"
+      "document": "Documents",
+      "video": "Video"
     },
     "createFrom": {
       "audio": "Create a question from this audio",
@@ -1633,7 +1634,8 @@
     "showing": "Showing {from}–{to} of {total} media",
     "kindLabel": {
       "audio": "audio",
-      "image": "image"
+      "image": "image",
+      "video": "video"
     },
     "pickTitle": "Choose {label}",
     "noneYet": "No {label} yet. Upload one first."
@@ -2971,5 +2973,98 @@
       "srsDelay": "Delaying SM-2 reviews makes the next interval less effective.",
       "patternShort": "{p} {pct}% over {n} attempts"
     }
+  },
+  "trx": {
+    "tabs": {
+      "media": "Media",
+      "transcript": "Transcript",
+      "topics": "Topics"
+    },
+    "settings": {
+      "title": "Transcription settings",
+      "language": "Audio language",
+      "model": "Whisper model",
+      "lang": {
+        "auto": "Auto-detect",
+        "id": "Indonesian",
+        "ja": "Japanese"
+      },
+      "modelOpt": {
+        "small": "small (faster)",
+        "medium": "medium (more accurate, slower)"
+      },
+      "topics": "Automatic topic segmentation",
+      "topicsHint": "Group the transcript by discussion, with a title, summary, and keywords for each part.",
+      "start": "Start transcription",
+      "restart": "Transcribe again",
+      "privacy": "Audio is processed by MANABI's own worker with open-source models (faster-whisper). It is not sent to external AI services and is not translated.",
+      "queuedToast": "Transcription queued"
+    },
+    "status": {
+      "title": "Processing status",
+      "queued": "Queued",
+      "extracting": "Audio extraction",
+      "transcribing": "Transcription",
+      "segmenting": "Topic segmentation",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "queuePos": "Queue position: {n}",
+      "workerOffline": "The worker has not picked up this job yet (it is offline or busy with another file). The job stays in the queue and will be processed automatically.",
+      "workerSeen": "Worker last active {time}",
+      "cancel": "Cancel",
+      "retry": "Retry",
+      "attempt": "Attempt {n} of {max}",
+      "detected": "Detected language: {lang}",
+      "detectedLang": {
+        "id": "Indonesian",
+        "ja": "Japanese",
+        "mixed": "Mixed Indonesian and Japanese",
+        "other": "Other language"
+      },
+      "took": "Processing time {time}",
+      "cancelling": "Waiting for the worker to stop"
+    },
+    "transcript": {
+      "empty": "No transcript yet. Start a transcription from the Media tab.",
+      "search": "Search transcript",
+      "matches": "{n} matching segments",
+      "noMatch": "No matching segments.",
+      "export": "Export",
+      "edit": "Edit text",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edited": "edited",
+      "lowConf": "low confidence",
+      "jump": "Play from {time}",
+      "saved": "Segment saved",
+      "segments": "{n} segments",
+      "original": "Original model text: {text}",
+      "confidence": "Model confidence {pct}%",
+      "follow": "Follow playback"
+    },
+    "topics": {
+      "empty": "No topics yet. Enable topic segmentation and transcribe again.",
+      "list": "Topics",
+      "count": "{n} topics",
+      "segCount": "{n} segments",
+      "keywords": "Keywords",
+      "summary": "Summary",
+      "related": "Related segments",
+      "editTitle": "Edit title",
+      "editSummary": "Edit summary",
+      "merge": "Merge ({n})",
+      "mergeHint": "Tick two or more consecutive topics to merge them.",
+      "split": "Split here",
+      "splitHint": "Start a new topic from this segment",
+      "extractive": "Titles, summaries, and keywords are built from sentences in this transcript (extractive), without adding information from outside the recording.",
+      "select": "Select to merge",
+      "merged": "Topics merged",
+      "splitDone": "Topic split",
+      "edited": "edited",
+      "saved": "Topic saved",
+      "play": "Play topic"
+    },
+    "loadFailed": "Failed to load transcription data"
   }
 }

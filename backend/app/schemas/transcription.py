@@ -37,6 +37,7 @@ class TranscriptionJobOut(BaseModel):
     transcript_id: uuid.UUID | None = None
     queue_position: int | None = None  # 1 = berikutnya diproses
     worker_last_seen: datetime | None = None  # heartbeat terbaru dari worker mana pun
+    queued_seconds: float | None = None  # lama menunggu di antrean (worker mati/sibuk bila lama)
 
 
 class TranscriptionOptions(BaseModel):

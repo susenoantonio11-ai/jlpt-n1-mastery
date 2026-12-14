@@ -1624,7 +1624,8 @@
       "all": "Semua",
       "image": "Gambar",
       "audio": "Audio",
-      "document": "Dokumen"
+      "document": "Dokumen",
+      "video": "Video"
     },
     "createFrom": {
       "audio": "Buat soal dari audio ini",
@@ -1633,7 +1634,8 @@
     "showing": "Menampilkan {from}–{to} dari {total} media",
     "kindLabel": {
       "audio": "audio",
-      "image": "gambar"
+      "image": "gambar",
+      "video": "video"
     },
     "pickTitle": "Pilih {label}",
     "noneYet": "Belum ada {label}. Upload dulu."
@@ -2971,5 +2973,98 @@
       "srsDelay": "Menunda review SM-2 membuat interval berikutnya kurang efektif.",
       "patternShort": "{p} {pct}% dari {n} percobaan"
     }
+  },
+  "trx": {
+    "tabs": {
+      "media": "Media",
+      "transcript": "Transkrip",
+      "topics": "Topik"
+    },
+    "settings": {
+      "title": "Pengaturan transkripsi",
+      "language": "Bahasa audio",
+      "model": "Model Whisper",
+      "lang": {
+        "auto": "Deteksi otomatis",
+        "id": "Bahasa Indonesia",
+        "ja": "Bahasa Jepang"
+      },
+      "modelOpt": {
+        "small": "small (lebih cepat)",
+        "medium": "medium (lebih akurat, lebih lambat)"
+      },
+      "topics": "Segmentasi topik otomatis",
+      "topicsHint": "Kelompokkan transkrip per pembahasan, lengkap dengan judul, ringkasan, dan kata kunci.",
+      "start": "Mulai transkripsi",
+      "restart": "Transkripsi ulang",
+      "privacy": "Audio diproses worker MANABI sendiri dengan model open-source (faster-whisper). Tidak dikirim ke layanan AI eksternal dan tidak diterjemahkan.",
+      "queuedToast": "Transkripsi masuk antrean"
+    },
+    "status": {
+      "title": "Status pemrosesan",
+      "queued": "Dalam antrean",
+      "extracting": "Ekstraksi audio",
+      "transcribing": "Transkripsi",
+      "segmenting": "Segmentasi topik",
+      "completed": "Selesai",
+      "failed": "Gagal",
+      "cancelled": "Dibatalkan",
+      "queuePos": "Posisi antrean: {n}",
+      "workerOffline": "Worker belum mengambil job ini (sedang mati atau sibuk memproses file lain). Job tetap tersimpan di antrean dan diproses otomatis.",
+      "workerSeen": "Worker terakhir aktif {time}",
+      "cancel": "Batalkan",
+      "retry": "Coba lagi",
+      "attempt": "Percobaan {n} dari {max}",
+      "detected": "Bahasa terdeteksi: {lang}",
+      "detectedLang": {
+        "id": "Bahasa Indonesia",
+        "ja": "Bahasa Jepang",
+        "mixed": "Campuran Indonesia dan Jepang",
+        "other": "Bahasa lain"
+      },
+      "took": "Waktu proses {time}",
+      "cancelling": "Menunggu worker berhenti"
+    },
+    "transcript": {
+      "empty": "Belum ada transkrip. Mulai transkripsi dari tab Media.",
+      "search": "Cari di transkrip",
+      "matches": "{n} segmen cocok",
+      "noMatch": "Tidak ada segmen yang cocok.",
+      "export": "Ekspor",
+      "edit": "Edit teks",
+      "save": "Simpan",
+      "cancel": "Batal",
+      "edited": "diedit",
+      "lowConf": "kurang yakin",
+      "jump": "Putar dari {time}",
+      "saved": "Segmen disimpan",
+      "segments": "{n} segmen",
+      "original": "Teks asli model: {text}",
+      "confidence": "Keyakinan model {pct}%",
+      "follow": "Ikuti pemutaran"
+    },
+    "topics": {
+      "empty": "Belum ada topik. Aktifkan segmentasi topik lalu jalankan transkripsi ulang.",
+      "list": "Daftar topik",
+      "count": "{n} topik",
+      "segCount": "{n} segmen",
+      "keywords": "Kata kunci",
+      "summary": "Ringkasan",
+      "related": "Segmen terkait",
+      "editTitle": "Ubah judul",
+      "editSummary": "Ubah ringkasan",
+      "merge": "Gabungkan ({n})",
+      "mergeHint": "Centang dua atau lebih topik berurutan untuk digabung.",
+      "split": "Pisah di sini",
+      "splitHint": "Mulai topik baru dari segmen ini",
+      "extractive": "Judul, ringkasan, dan kata kunci disusun dari kalimat transkrip ini sendiri (ekstraktif), tanpa menambah informasi dari luar rekaman.",
+      "select": "Pilih untuk digabung",
+      "merged": "Topik digabung",
+      "splitDone": "Topik dipisah",
+      "edited": "diedit",
+      "saved": "Topik disimpan",
+      "play": "Putar topik"
+    },
+    "loadFailed": "Gagal memuat data transkripsi"
   }
 }
