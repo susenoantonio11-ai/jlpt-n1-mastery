@@ -43,7 +43,7 @@ for (let i = 0; i < 2; i++) await mk("listening", i, { audio_asset_id: audio.id,
 // ---- 1. halaman konfigurasi
 await page.goto(`${B}/mock-exam`);
 await page.waitForSelector("[data-testid=format-panel] table");
-assert(await page.locator("[data-scene=samurai]").count() === 1, "tema samurai");
+assert(await page.locator("[data-scene=samurai-torii]").count() === 1, "tema samurai-torii");
 {
   const h1 = await page.locator("h1").boundingBox(), ja = await page.getByTestId("mock-title-ja").boundingBox();
   assert((await page.getByTestId("mock-title-ja").innerText()).includes("模擬試験") && ja.y > h1.y && Math.abs(ja.x - h1.x) < 4, "模擬試験 tepat di bawah judul");
@@ -51,24 +51,34 @@ assert(await page.locator("[data-scene=samurai]").count() === 1, "tema samurai")
 }
 const fmt = await page.locator("[data-testid=format-panel]").boundingBox();
 const hist = await page.locator("section[aria-labelledby=hist-title]").boundingBox();
-assert(Math.abs(fmt.height - hist.height) <= 1, `tinggi format ${fmt.height} vs riwayat ${hist.height}`);
+const cfg = await page.locator("section[aria-labelledby=cfg-title]").boundingBox();
+assert(fmt.y > 900 * 0.33 && fmt.y < 900 * 0.47, `area kerja mulai di ${fmt.y}px (40/60)`);
+assert(Math.abs(hist.y + hist.height - (cfg.y + cfg.height)) <= 2, `dasar riwayat ${hist.y + hist.height} = dasar konfigurasi ${cfg.y + cfg.height}`);
 const fmtText = await page.locator("[data-testid=format-panel]").innerText();
 assert(fmtText.includes("18 soal"), `total N1 18 soal: ${fmtText}`);
 await page.screenshot({ path: `${out}/mock-1440.png`, fullPage: true });
-pass(1, `tema samurai, panel Format dan Riwayat sama tinggi (${Math.round(fmt.height)}px), pratinjau 18 soal N1`);
+await page.selectOption("[data-testid=login-language]", "en");
+await page.waitForFunction(() => document.querySelector("#cfg-title")?.textContent?.includes("Create a New Mock Examination"));
+assert(await page.getByRole("button", { name: /Start Exam/ }).count() === 1, "tombol en");
+await page.selectOption("[data-testid=login-language]", "ja");
+await page.waitForFunction(() => document.querySelector("[data-testid=format-panel]")?.textContent?.includes("試験形式"));
+assert(await page.evaluate(() => document.documentElement.lang) === "ja", "html lang ja");
+await page.selectOption("[data-testid=login-language]", "id");
+await page.waitForFunction(() => document.querySelector("[data-testid=format-panel]")?.textContent?.includes("18 soal"));
+pass(1, `tema samurai-torii, area kerja mulai di ${Math.round(fmt.y)}px (40/60), kolom kanan rata bawah, pratinjau 18 soal N1, bahasa en/ja`);
 
 await page.getByRole("radio", { name: "N3" }).click();
 await page.waitForFunction(() => document.querySelector("[data-testid=format-panel]")?.textContent?.includes("JLPT N3"));
 await page.waitForFunction(() => document.querySelectorAll("[data-testid=format-panel] tbody tr").length === 4);
 const n3Text = await page.locator("[data-testid=format-panel]").innerText();
 assert(/\(30 menit\)/.test(n3Text) && /\(40 menit\)/.test(n3Text) && n3Text.includes("3 soal"), `N3: ${n3Text}`);
-assert(await page.getByRole("button", { name: /Mulai Mock Examination/ }).isDisabled(), "N3 hanya 3 soal: tombol mati");
+assert(await page.getByRole("button", { name: /Mulai Ujian/ }).isDisabled(), "N3 hanya 3 soal: tombol mati");
 pass(2, "ganti ke N3: format 3 bagian (30/70/40 menit), soal N1 tidak tercampur, tombol mati karena < 10 soal");
 
 await page.getByRole("radio", { name: "N1" }).click();
 await page.waitForFunction(() => document.querySelector("[data-testid=format-panel]")?.textContent?.includes("18 soal"));
 await page.getByRole("radio", { name: /Dokumen Import/ }).click();
-assert(await page.getByRole("button", { name: /Mulai Mock Examination/ }).isDisabled(), "dokumen wajib dipilih");
+assert(await page.getByRole("button", { name: /Mulai Ujian/ }).isDisabled(), "dokumen wajib dipilih");
 await page.getByRole("radio", { name: /Question Bank/ }).click();
 await page.getByRole("button", { name: /N1 Latihan/ }).click();
 await page.getByRole("button", { name: /Opsi Lanjutan/ }).click();
@@ -76,7 +86,7 @@ await page.waitForSelector("#mock-scale");
 pass(3, "sumber soal, pilih folder, opsi lanjutan berfungsi");
 
 // ---- 4. mulai ujian, autosave, resume
-await page.getByRole("button", { name: /Mulai Mock Examination/ }).click();
+await page.getByRole("button", { name: /Mulai Ujian/ }).click();
 await page.waitForURL(/\/mock-exam\/session\//);
 await page.waitForSelector("[data-testid=section-timer]");
 const sid = page.url().split("/").pop();

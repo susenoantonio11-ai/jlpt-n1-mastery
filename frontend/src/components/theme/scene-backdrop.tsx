@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival" | "samurai-torii";
 
 type ThemeConfig = {
   image: string;
@@ -301,6 +301,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     imageClass: "manabi-practice-scene",
     overlayClass: "manabi-practice-fade",
     base: "bg-[#fbe6de] dark:bg-[#1a1214]",
+    particles: "leaves",
+    count: 10,
+    scrollAway: true,
+  },
+  // Mock Examination: "manabi-mock-exam-background" bersih dari antonio (momiji, pagoda, Fuji, torii di
+  // danau berkabut, samurai di kanan). ~45% atas pemandangan, bawahnya kabut peach dengan seigaiha.
+  // Posisi diatur lewat token --mx-scene-* di .manabi-mock-scene (globals.css).
+  "samurai-torii": {
+    image: "/themes/samurai-torii-background.webp",
+    imageClass: "manabi-mock-scene",
+    overlayClass: "manabi-mock-fade",
+    base: "bg-[#fbe5dc] dark:bg-[#1a1214]",
     particles: "leaves",
     count: 10,
     scrollAway: true,
