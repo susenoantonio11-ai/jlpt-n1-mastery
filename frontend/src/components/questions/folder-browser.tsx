@@ -75,7 +75,7 @@ import {
   type Section,
 } from "@/lib/question-schemas";
 import { cn } from "@/lib/utils";
-import { useI18n } from "@/lib/i18n/auth-i18n";
+import { INTL_LOCALE, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 
 /** Nilai `folder` di URL untuk soal tanpa folder. */
 export const UNFILED = "none";
@@ -120,9 +120,8 @@ const pct = (done: number, total: number) =>
 const levelLabel = (l: number | null) => (l ? `N${l}` : null);
 const folderKey = (f: BankFolder) => f.id ?? UNFILED;
 
-function formatDate(iso: string | null) {
-  if (!iso) return "belum ada aktivitas";
-  return new Intl.DateTimeFormat("id-ID", {
+function formatDate(iso: string, intl: string) {
+  return new Intl.DateTimeFormat(intl, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -132,6 +131,7 @@ function formatDate(iso: string | null) {
 }
 
 export function FolderBrowser() {
+  const { t: tx } = useI18n();
   const { t: tr, locale } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
@@ -158,7 +158,7 @@ export function FolderBrowser() {
     try {
       setData(await api("/questions/bank-summary", bankSummarySchema));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal memuat Question Bank");
+      setError(e instanceof Error ? e.message : "");
     } finally {
       setLoading(false);
     }
@@ -269,35 +269,35 @@ export function FolderBrowser() {
             <Link
               href={current?.id ? `/import?folder=${current.id}` : "/import"}
             >
-              <FileUp /> Import dokumen
+              <FileUp /> {tx("qb.import_dokumen")}
             </Link>
           </Button>
           <Button
             onClick={() => setEditing("new")}
             className="vk-red h-11 rounded-full border-transparent px-5 font-semibold"
           >
-            <Plus /> Folder baru
+            <Plus /> {tx("qb.folder_baru")}
           </Button>
         </div>
       </header>
 
       <section
-        aria-label="Ringkasan"
+        aria-label={tx("qb.ringkasan")}
         className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
       >
         <Stat
           icon={<Folder className="size-6" strokeWidth={1.8} />}
-          label="Total Folder"
+          label={tx("qb.total_folder")}
           value={data ? fmt(data.total_folders) : null}
         />
         <Stat
           icon={<Layers className="size-6" strokeWidth={1.8} />}
-          label="Total Soal"
+          label={tx("qb.total_soal")}
           value={data ? fmt(data.total_questions) : null}
         />
         <Stat
           icon={<CircleCheck className="size-6" strokeWidth={1.8} />}
-          label="Selesai Dikerjakan"
+          label={tx("qb.selesai_dikerjakan")}
           value={data ? fmt(data.answered_questions) : null}
           extra={
             data ? pct(data.answered_questions, data.total_questions) : null
@@ -305,7 +305,7 @@ export function FolderBrowser() {
         />
         <Stat
           icon={<Bookmark className="size-6" strokeWidth={1.8} />}
-          label="Bookmark"
+          label={tx("qb.bookmark")}
           value={data ? fmt(data.bookmarked_questions) : null}
         />
       </section>
@@ -316,9 +316,9 @@ export function FolderBrowser() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari folder, tipe soal, atau kata kunci..."
+            placeholder={tx("qb.cari_folder_tipe_soal_atau")}
             className="bg-card h-11 rounded-full pl-10"
-            aria-label="Cari folder"
+            aria-label={tx("qb.cari_folder")}
             maxLength={100}
           />
         </div>
@@ -326,12 +326,12 @@ export function FolderBrowser() {
           <NativeSelect
             value={sort}
             onChange={(e) => setSort(e.target.value as SortKey)}
-            aria-label="Urutkan folder"
+            aria-label={tx("qb.urutkan_folder")}
             className="h-11 w-40 rounded-full"
           >
-            {Object.entries(SORTS).map(([v, l]) => (
+            {Object.keys(SORTS).map((v) => (
               <option key={v} value={v}>
-                {l}
+                {tr(`qb.sort.${v}` as I18nKey)}
               </option>
             ))}
           </NativeSelect>
@@ -341,18 +341,18 @@ export function FolderBrowser() {
             onClick={() => setShowFilter((s) => !s)}
             aria-expanded={showFilter}
           >
-            <Filter /> Filter{filterCount ? ` (${filterCount})` : ""}
+            <Filter /> {tx("qb.filter")}{filterCount ? ` (${filterCount})` : ""}
           </Button>
           <div
             className="bg-card flex h-11 items-center gap-0.5 rounded-full border p-1"
             role="group"
-            aria-label="Tampilan"
+            aria-label={tx("qb.tampilan")}
           >
             <Button
               size="icon-sm"
               variant={view === "grid" ? "default" : "ghost"}
               className={cn("rounded-full", view === "grid" && "vk-red")}
-              aria-label="Tampilan grid"
+              aria-label={tx("qb.gridView")}
               aria-pressed={view === "grid"}
               onClick={() => setView("grid")}
             >
@@ -362,7 +362,7 @@ export function FolderBrowser() {
               size="icon-sm"
               variant={view === "list" ? "default" : "ghost"}
               className={cn("rounded-full", view === "list" && "vk-red")}
-              aria-label="Tampilan daftar"
+              aria-label={tx("qb.tampilan_daftar")}
               aria-pressed={view === "list"}
               onClick={() => setView("list")}
             >
@@ -376,7 +376,7 @@ export function FolderBrowser() {
         <div className="bg-card mb-3 flex flex-wrap items-end gap-4 rounded-2xl border p-4">
           <div className="space-y-1">
             <Label htmlFor="qb-level" className="text-xs">
-              Level JLPT folder
+              {tx("qb.level_jlpt_folder")}
             </Label>
             <NativeSelect
               id="qb-level"
@@ -384,26 +384,26 @@ export function FolderBrowser() {
               onChange={(e) => setLevel(e.target.value)}
               className="w-44"
             >
-              <option value="">Semua level</option>
+              <option value="">{tx("qb.semua_level")}</option>
               {[1, 2, 3, 4, 5].map((l) => (
                 <option key={l} value={String(l)}>
                   N{l}
                 </option>
               ))}
-              <option value="mixed">Campuran / belum diisi</option>
+              <option value="mixed">{tx("qb.campuran_belum_diisi")}</option>
             </NativeSelect>
           </div>
           <label className="flex h-9 items-center gap-2 text-sm">
             <Switch
               checked={hideEmpty}
               onCheckedChange={setHideEmpty}
-              aria-label="Sembunyikan folder kosong"
+              aria-label={tx("qb.sembunyikan_folder_kosong")}
             />
-            Sembunyikan folder kosong
+            {tx("qb.sembunyikan_folder_kosong")}
           </label>
           <Button variant="link" size="sm" asChild className="ml-auto">
             <Link href="/questions?view=all">
-              Filter lanjutan di semua soal (status review, kunci jawaban, tag…)
+              {tx("qb.filter_lanjutan_di_semua_soal")}
             </Link>
           </Button>
         </div>
@@ -411,20 +411,20 @@ export function FolderBrowser() {
 
       {search.trim() && (
         <p className="text-muted-foreground mb-2 text-sm">
-          Mencari isi soal?{" "}
+          {tx("qb.mencari_isi_soal")}{" "}
           <Link
             className="text-primary font-medium underline-offset-2 hover:underline"
             href={`/questions?view=all&q=${encodeURIComponent(search.trim())}`}
           >
-            Cari “{search.trim()}” di semua soal
+            {tx("qb.cari")}{search.trim()}{tx("qb.di_semua_soal")}
           </Link>
         </p>
       )}
 
-      {error && (
+      {error !== null && (
         <Alert variant="destructive" className="bg-card mb-4">
           <AlertCircle />
-          <AlertTitle>Gagal memuat Question Bank</AlertTitle>
+          <AlertTitle>{tx("qb.gagal_memuat_question_bank")}</AlertTitle>
           <AlertDescription>
             {error}
             <Button
@@ -433,7 +433,7 @@ export function FolderBrowser() {
               className="mt-2"
               onClick={() => void load()}
             >
-              Coba lagi
+              {tx("qb.coba_lagi")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -448,7 +448,7 @@ export function FolderBrowser() {
             id="qb-folders-title"
             className="flex items-center gap-2 text-lg font-bold text-[#a3172a] sm:text-xl dark:text-[#ffb3b9]"
           >
-            <List className="size-5" aria-hidden /> Daftar Folder
+            <List className="size-5" aria-hidden /> {tx("qb.daftar_folder")}
             <span
               lang="ja"
               className="text-muted-foreground text-xs font-medium sm:text-sm"
@@ -460,7 +460,7 @@ export function FolderBrowser() {
             href="/questions?view=all"
             className="flex shrink-0 items-center gap-1.5 rounded-full border bg-white/90 px-3.5 py-2 text-xs font-semibold text-[#a3172a] shadow-sm hover:bg-white sm:text-sm dark:bg-white/10 dark:text-[#ffb3b9]"
           >
-            Lihat semua soal <ChevronRight className="size-4" aria-hidden />
+            {tx("qb.lihat_semua_soal")} <ChevronRight className="size-4" aria-hidden />
           </Link>
         </div>
 
@@ -476,26 +476,25 @@ export function FolderBrowser() {
               <EmptyMedia variant="icon">
                 <FolderPlus />
               </EmptyMedia>
-              <EmptyTitle>Belum ada folder soal</EmptyTitle>
+              <EmptyTitle>{tx("qb.belum_ada_folder_soal")}</EmptyTitle>
               <EmptyDescription>
-                Buat folder, lalu import dokumen soal ke dalamnya. Folder yang
-                sama juga dipakai di Document Import dan Media Library.
+                {tx("qb.buat_folder_lalu_import_dokumen")}
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent className="flex-row justify-center">
               <Button onClick={() => setEditing("new")}>
-                <Plus /> Folder baru
+                <Plus /> {tx("qb.folder_baru")}
               </Button>
               <Button variant="outline" asChild>
                 <Link href="/import">
-                  <FileUp /> Import dokumen
+                  <FileUp /> {tx("qb.import_dokumen")}
                 </Link>
               </Button>
             </EmptyContent>
           </Empty>
         ) : data && shown.length === 0 ? (
           <div className="text-muted-foreground rounded-2xl border border-dashed bg-white/50 p-6 text-center text-sm dark:bg-white/5">
-            Tidak ada folder yang cocok dengan pencarian atau filter.
+            {tx("qb.tidak_ada_folder_yang_cocok")}
           </div>
         ) : (
           <ul
@@ -525,7 +524,7 @@ export function FolderBrowser() {
       {current && (
         <section
           ref={detailRef}
-          aria-label={`Detail folder ${current.name}`}
+          aria-label={tx("qb.detail_folder_name", { name: current.name })}
           className="bg-card mt-4 scroll-mt-20 rounded-3xl border p-3 sm:p-5"
         >
           <FolderDetail
@@ -539,8 +538,7 @@ export function FolderBrowser() {
       {data && data.needs_classification > 0 && !current && (
         <p className="bg-card mt-4 flex items-center gap-2 rounded-xl border px-3 py-2 text-sm">
           <ShieldQuestion className="size-4 shrink-0 text-[#b7791f]" />
-          {fmt(data.needs_classification)} soal hasil import masih perlu
-          diklasifikasikan. Buka foldernya untuk memeriksa.
+          {fmt(data.needs_classification)} {tx("qb.soal_hasil_import_masih_perlu")}
         </p>
       )}
 
@@ -663,6 +661,7 @@ function FolderCard({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const { t: tx } = useI18n();
   const progress = pct(f.answered_count, f.question_count);
   const lvl = levelLabel(f.jlpt_level);
   return (
@@ -702,7 +701,7 @@ function FolderCard({
         <span className="flex items-center justify-between gap-2">
           <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-sm">
             <FileText className="size-4 shrink-0" aria-hidden />
-            {fmt(f.question_count)} soal
+            {fmt(f.question_count)} {tx("qb.soal")}
             {lvl && (
               <Badge variant="outline" className="ml-1 border-current/30">
                 {lvl}
@@ -719,7 +718,7 @@ function FolderCard({
               </span>
             ))}
             {f.unclassified_count > 0 && (
-              <span>Perlu diklasifikasikan {fmt(f.unclassified_count)}</span>
+              <span>{tx("qb.perlu_diklasifikasikan")} {fmt(f.unclassified_count)}</span>
             )}
           </span>
         )}
@@ -731,26 +730,26 @@ function FolderCard({
               variant="ghost"
               size="icon-sm"
               className="absolute top-3 right-3"
-              aria-label={`Menu folder ${f.name}`}
+              aria-label={tx("qb.menu_folder_name", { name: f.name })}
             >
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onOpen}>
-              <FolderOpen /> {active ? "Tutup detail" : "Buka"}
+              <FolderOpen /> {active ? tx("qb.tutup_detail") : tx("qb.buka")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={onEdit}>
-              <Pencil /> Ubah nama & level
+              <Pencil /> {tx("qb.ubah_nama_level")}
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link href={`/media?folder=${f.id}`}>
-                <Folder /> Buka di Media Library
+                <Folder /> {tx("qb.buka_di_media_library")}
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-              <Trash2 /> Hapus folder
+              <Trash2 /> {tx("qb.hapus_folder")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -768,6 +767,7 @@ function FolderDetail({
   collapsed: boolean;
   onToggle: () => void;
 }) {
+  const { t: tx, locale } = useI18n();
   const key = folderKey(f);
   const types = f.sections.filter((s) => s.total > 0).length;
   return (
@@ -787,14 +787,14 @@ function FolderDetail({
           <p className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <span className="inline-flex items-center gap-1">
               <FileText className="size-4" aria-hidden />{" "}
-              {fmt(f.question_count)} soal
+              {fmt(f.question_count)} {tx("qb.soal")}
             </span>
             <span className="inline-flex items-center gap-1">
-              <Layers className="size-4" aria-hidden /> {types} tipe soal
+              <Layers className="size-4" aria-hidden /> {types} {tx("qb.tipe_soal")}
             </span>
             <span className="inline-flex items-center gap-1">
-              <Clock className="size-4" aria-hidden /> Terakhir diperbarui:{" "}
-              {formatDate(f.updated_at)}
+              <Clock className="size-4" aria-hidden /> {tx("qb.terakhir_diperbarui")}{" "}
+              {f.updated_at ? formatDate(f.updated_at, INTL_LOCALE[locale]) : tx("qb.noActivity")}
             </span>
           </p>
         </div>
@@ -802,7 +802,7 @@ function FolderDetail({
           variant="outline"
           size="icon"
           onClick={onToggle}
-          aria-label={collapsed ? "Tampilkan kategori" : "Sembunyikan kategori"}
+          aria-label={collapsed ? tx("qb.tampilkan_kategori") : tx("qb.sembunyikan_kategori")}
           aria-expanded={!collapsed}
         >
           {collapsed ? <ChevronDown /> : <ChevronUp />}
@@ -813,23 +813,22 @@ function FolderDetail({
         (f.question_count === 0 ? (
           <Empty className="mt-4 rounded-xl border border-dashed bg-white/40 dark:bg-white/5">
             <EmptyHeader>
-              <EmptyTitle>Folder ini belum berisi soal</EmptyTitle>
+              <EmptyTitle>{tx("qb.folder_ini_belum_berisi_soal")}</EmptyTitle>
               <EmptyDescription>
-                Import dokumen soal ke folder ini atau tambahkan soal manual
-                lalu pilih folder ini.
+                {tx("qb.import_dokumen_soal_ke_folder")}
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent className="flex-row justify-center">
               {f.id && (
                 <Button asChild>
                   <Link href={`/import?folder=${f.id}`}>
-                    <FileUp /> Import ke folder ini
+                    <FileUp /> {tx("qb.import_ke_folder_ini")}
                   </Link>
                 </Button>
               )}
               <Button variant="outline" asChild>
                 <Link href="/questions/new">
-                  <Plus /> Soal baru
+                  <Plus /> {tx("qb.soal_baru")}
                 </Link>
               </Button>
             </EmptyContent>
@@ -866,11 +865,11 @@ function FolderDetail({
                         <span lang="ja">{info.ja}</span> ({info.name})
                       </span>
                       <span className="text-muted-foreground block truncate text-sm">
-                        {info.sub}
+                        {tx(`common.sectionSub.${sec}` as I18nKey)}
                       </span>
                     </span>
                     <span className="text-right text-sm font-medium tabular-nums sm:text-left">
-                      {fmt(s.total)} soal
+                      {fmt(s.total)} {tx("qb.soal")}
                     </span>
                     <span
                       className="col-span-2 col-start-2 flex items-center gap-2 sm:col-span-1 sm:col-start-auto"
@@ -911,15 +910,14 @@ function FolderDetail({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-bold">
-                      Perlu diklasifikasikan
+                      {tx("qb.perlu_diklasifikasikan")}
                     </span>
                     <span className="text-muted-foreground block text-sm">
-                      Kategori dari AI belum yakin. Periksa dan simpan ulang
-                      soalnya.
+                      {tx("qb.kategori_dari_ai_belum_yakin")}
                     </span>
                   </span>
                   <span className="text-sm font-medium tabular-nums">
-                    {fmt(f.unclassified_count)} soal
+                    {fmt(f.unclassified_count)} {tx("qb.soal")}
                   </span>
                   <ChevronRight
                     className="text-muted-foreground size-5"
@@ -945,6 +943,7 @@ function FolderDialog({
   onClose: () => void;
   onSaved: (id: string | null) => void;
 }) {
+  const { t: tx } = useI18n();
   const isNew = target === "new";
   const [name, setName] = useState("");
   const [level, setLevel] = useState("");
@@ -970,19 +969,19 @@ function FolderDialog({
           method: "POST",
           body: { name: n, jlpt_level },
         });
-        toast.success(`Folder “${n}” dibuat`);
+        toast.success(tx("qb.folder_n_dibuat", { n }));
         onSaved(f.id);
       } else if (target && typeof target === "object" && target.id) {
         await api(`/media/folders/${target.id}`, folderOut, {
           method: "PATCH",
           body: { name: n, jlpt_level },
         });
-        toast.success("Folder diperbarui");
+        toast.success(tx("qb.folder_diperbarui"));
         onSaved(null);
       }
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Gagal menyimpan folder",
+        err instanceof Error ? err.message : tx("qb.gagal_menyimpan_folder"),
       );
     } finally {
       setSaving(false);
@@ -995,32 +994,32 @@ function FolderDialog({
         <form onSubmit={save} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>
-              {isNew ? "Buat folder baru" : "Ubah folder"}
+              {isNew ? tx("qb.buat_folder_baru") : tx("qb.ubah_folder")}
             </DialogTitle>
             <DialogDescription>
-              Folder ini juga muncul di Document Import dan Media Library.
+              {tx("qb.folder_ini_juga_muncul_di")}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-1.5">
-            <Label htmlFor="qb-folder-name">Nama folder</Label>
+            <Label htmlFor="qb-folder-name">{tx("qb.nama_folder")}</Label>
             <Input
               id="qb-folder-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={80}
               required
-              placeholder="Contoh: N1 2015 Desember"
+              placeholder={tx("qb.contoh_n1_2015_desember")}
               autoFocus
             />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="qb-folder-level">Level JLPT</Label>
+            <Label htmlFor="qb-folder-level">{tx("qb.level_jlpt")}</Label>
             <NativeSelect
               id="qb-folder-level"
               value={level}
               onChange={(e) => setLevel(e.target.value)}
             >
-              <option value="">Campuran / belum diisi</option>
+              <option value="">{tx("qb.campuran_belum_diisi")}</option>
               {[1, 2, 3, 4, 5].map((l) => (
                 <option key={l} value={String(l)}>
                   N{l}
@@ -1030,10 +1029,10 @@ function FolderDialog({
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
-              Batal
+              {tx("qb.batal")}
             </Button>
             <Button type="submit" disabled={saving || !name.trim()}>
-              {isNew ? "Buat folder" : "Simpan"}
+              {isNew ? tx("qb.buat_folder") : tx("qb.simpan")}
             </Button>
           </DialogFooter>
         </form>
@@ -1051,18 +1050,19 @@ function DeleteDialog({
   onClose: () => void;
   onDeleted: () => void;
 }) {
+  const { t: tx } = useI18n();
   const [busy, setBusy] = useState(false);
   async function remove() {
     if (!target?.id) return;
     setBusy(true);
     try {
       await api(`/media/folders/${target.id}`, null, { method: "DELETE" });
-      toast.success(`Folder “${target.name}” dihapus`);
+      toast.success(tx("qb.folder_name_dihapus", { name: target.name }));
       onDeleted();
     } catch (err) {
       // Server menolak folder yang masih berisi soal, dokumen, file, atau subfolder (409)
       toast.error(
-        err instanceof Error ? err.message : "Gagal menghapus folder",
+        err instanceof Error ? err.message : tx("qb.gagal_menghapus_folder"),
       );
     } finally {
       setBusy(false);
@@ -1072,23 +1072,23 @@ function DeleteDialog({
     <Dialog open={target !== null} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Hapus folder “{target?.name}”?</DialogTitle>
+          <DialogTitle>{tx("qb.hapus_folder2")}{target?.name}”?</DialogTitle>
           <DialogDescription>
             {target && target.question_count > 0
-              ? `Folder ini masih berisi ${fmt(target.question_count)} soal. Soal tidak akan ikut terhapus: pindahkan soalnya ke folder lain dulu (lewat edit soal), baru folder bisa dihapus.`
-              : "Folder hanya bisa dihapus kalau kosong (tanpa soal, dokumen import, file media, dan subfolder). Soal tidak pernah ikut terhapus."}
+              ? tx("qb.folder_ini_masih_berisi_question", { question_count: fmt(target.question_count) })
+              : tx("qb.folder_hanya_bisa_dihapus_kalau")}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Batal
+            {tx("qb.batal")}
           </Button>
           <Button
             variant="destructive"
             onClick={() => void remove()}
             disabled={busy || (target?.question_count ?? 0) > 0}
           >
-            <Trash2 /> Hapus folder
+            <Trash2 /> {tx("qb.hapus_folder")}
           </Button>
         </DialogFooter>
       </DialogContent>

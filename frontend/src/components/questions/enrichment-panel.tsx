@@ -25,6 +25,7 @@ import {
   type CardInput,
 } from "@/lib/card-schemas";
 import type { Explanation, QuestionDetail } from "@/lib/question-schemas";
+import { useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 
 type Vocab = {
   word: string;
@@ -87,6 +88,7 @@ export function EnrichmentPanel({
   question: QuestionDetail;
   onChanged: (q: QuestionDetail) => void;
 }) {
+  const { t: tx } = useI18n();
   const [busy, setBusy] = useState(false);
   const by = (kind: string) =>
     q.explanations.find((e) => e.kind === kind && e.language === "id");
@@ -164,10 +166,10 @@ export function EnrichmentPanel({
         return next;
       });
       toast.success(
-        `${r.created} kartu baru${r.updated ? `, ${r.updated} diperbarui` : ""} di Kosakata & Kanji`,
+        tx("ep.cardsSaved", { created: r.created, updated: r.updated ? tx("ep.cardsUpdated", { n: r.updated }) : "" }),
       );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan kartu");
+      toast.error(e instanceof Error ? e.message : tx("ep.gagal_menyimpan_kartu"));
     } finally {
       setSaving(false);
     }
@@ -190,15 +192,15 @@ export function EnrichmentPanel({
       onChanged(r.question);
       if (r.skipped_human_content?.length)
         toast.info(
-          "Terjemahan/penjelasan yang kamu tulis sendiri tidak ditimpa AI.",
+          tx("ep.terjemahan_penjelasan_yang_kamu_tulis"),
         );
       if (r.key_status === "conflict")
         toast.warning(
-          "AI tidak setuju dengan kunci jawaban. Periksa soal ini.",
+          tx("ep.ai_tidak_setuju_dengan_kunci"),
         );
-      else toast.success("Penjelasan AI siap");
+      else toast.success(tx("ep.penjelasan_ai_siap"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "AI gagal menjelaskan soal");
+      toast.error(e instanceof Error ? e.message : tx("ep.ai_gagal_menjelaskan_soal"));
     } finally {
       setBusy(false);
     }
@@ -208,12 +210,12 @@ export function EnrichmentPanel({
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Sparkles className="size-4 text-violet-600" /> Penjelasan AI
+          <Sparkles className="size-4 text-violet-600" /> {tx("ep.penjelasan_ai")}
         </CardTitle>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" asChild>
             <Link href={`/tutor?question=${q.id}`}>
-              <Bot /> Tanya AI Tutor
+              <Bot /> {tx("ep.tanya_ai_tutor")}
             </Link>
           </Button>
           <Button size="sm" onClick={() => void run()} disabled={busy}>
@@ -224,36 +226,32 @@ export function EnrichmentPanel({
             ) : (
               <Sparkles />
             )}
-            {has ? "Buat ulang" : "Jelaskan dengan AI"}
+            {has ? tx("ep.buat_ulang") : tx("ep.jelaskan_dengan_ai")}
           </Button>
         </div>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         {!has && !busy && (
           <p className="text-muted-foreground">
-            AI akan menerjemahkan soal, menjelaskan tiap pilihan, kosakata,
-            grammar, dan strategi. Hasilnya ditandai &quot;Dibuat AI&quot; dan
-            tidak mengubah kunci jawaban.
+            {tx("ep.ai_akan_menerjemahkan_soal_menjelaskan")}
           </p>
         )}
         {busy && (
           <p className="text-muted-foreground">
-            AI sedang menganalisis soal, biasanya 10 sampai 30 detik...
+            {tx("ep.ai_sedang_menganalisis_soal_biasanya")}
           </p>
         )}
         {has && (
           <>
             <p className="text-muted-foreground text-xs">
-              Dibuat AI{model ? ` (${model})` : ""}. Perlu ditinjau, bisa
-              keliru.
+              {tx("ep.dibuat_ai")}{model ? ` (${model})` : ""}{tx("ep.perlu_ditinjau_bisa_keliru")}
             </p>
             {stale && (
               <Alert>
                 <AlertTriangle />
-                <AlertTitle>Penjelasan mungkin usang</AlertTitle>
+                <AlertTitle>{tx("ep.penjelasan_mungkin_usang")}</AlertTitle>
                 <AlertDescription>
-                  Soal sudah diubah setelah penjelasan ini dibuat. Tekan Buat
-                  ulang.
+                  {tx("ep.soal_sudah_diubah_setelah_penjelasan")}
                 </AlertDescription>
               </Alert>
             )}
@@ -263,11 +261,11 @@ export function EnrichmentPanel({
               >
                 <AlertTriangle />
                 <AlertTitle>
-                  {KEY_STATUS_LABEL[keyStatus] ?? keyStatus}
+                  {keyStatus in KEY_STATUS_LABEL ? tx(`enum.keyStatus.${keyStatus}` as I18nKey) : keyStatus}
                 </AlertTitle>
                 {aiPos && (
                   <AlertDescription>
-                    Pilihan menurut AI: nomor {aiPos}.
+                    {tx("ep.pilihan_menurut_ai_nomor")} {aiPos}.
                   </AlertDescription>
                 )}
               </Alert>
@@ -277,7 +275,7 @@ export function EnrichmentPanel({
                 className="rounded-md border border-violet-200 bg-violet-50/50 p-3 dark:border-violet-900 dark:bg-violet-950/20"
                 data-testid="sentence-pattern"
               >
-                <h4 className="mb-1 font-medium">Pola kalimat</h4>
+                <h4 className="mb-1 font-medium">{tx("ep.pola_kalimat")}</h4>
                 <p className="font-medium" lang="ja">
                   {pattern.formula}
                 </p>
@@ -300,7 +298,7 @@ export function EnrichmentPanel({
                 )}
                 {pattern.clue_id && (
                   <p className="mt-2">
-                    <span className="font-medium">Petunjuk jawaban: </span>
+                    <span className="font-medium">{tx("ep.petunjuk_jawaban")} </span>
                     {pattern.clue_id}
                   </p>
                 )}
@@ -311,9 +309,9 @@ export function EnrichmentPanel({
                 className="space-y-2 rounded-md border border-sky-200 bg-sky-50/50 p-3 dark:border-sky-900 dark:bg-sky-950/20"
                 data-testid="reading-guide"
               >
-                <h4 className="font-medium">Panduan membaca (dokkai)</h4>
+                <h4 className="font-medium">{tx("ep.panduan_membaca_dokkai")}</h4>
                 <p>
-                  <span className="font-medium">Gagasan utama: </span>
+                  <span className="font-medium">{tx("ep.gagasan_utama")} </span>
                   {guide.main_idea_id}
                 </p>
                 {guide.paragraph_summaries.length > 0 && (
@@ -324,7 +322,7 @@ export function EnrichmentPanel({
                   </ol>
                 )}
                 <p>
-                  <span className="font-medium">Yang ditanyakan: </span>
+                  <span className="font-medium">{tx("ep.yang_ditanyakan")} </span>
                   {guide.question_focus_id}
                 </p>
                 {guide.evidence_ja && (
@@ -335,7 +333,7 @@ export function EnrichmentPanel({
                 )}
                 {guide.signal_words.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1">
-                    <span className="font-medium">Kata penanda:</span>
+                    <span className="font-medium">{tx("ep.kata_penanda")}</span>
                     {guide.signal_words.map((w) => (
                       <Badge key={w} variant="secondary" lang="ja">
                         {w}
@@ -346,12 +344,12 @@ export function EnrichmentPanel({
               </div>
             )}
             <Section
-              title="Analisis kalimat"
+              title={tx("ep.analisis_kalimat")}
               body={text(by("sentence_analysis"))}
             />
             {arr<OptionNote>(distractors?.content.options).length > 0 && (
               <div>
-                <h4 className="mb-2 font-medium">Pembahasan tiap pilihan</h4>
+                <h4 className="mb-2 font-medium">{tx("ep.pembahasan_tiap_pilihan")}</h4>
                 <ol className="space-y-2">
                   {arr<OptionNote>(distractors?.content.options).map((n) => {
                     const opt = q.options.find(
@@ -363,7 +361,7 @@ export function EnrichmentPanel({
                           {n.position}. {opt?.text_ja}
                         </span>
                         {opt?.is_correct && (
-                          <Badge className="ml-2">Kunci</Badge>
+                          <Badge className="ml-2">{tx("ep.kunci")}</Badge>
                         )}
                         <p className="text-muted-foreground mt-1">
                           {n.note_id}
@@ -377,8 +375,7 @@ export function EnrichmentPanel({
             {(vocab.length > 0 || kanji.length > 0) && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 p-2">
                 <span className="text-muted-foreground text-xs">
-                  Simpan kosakata dan kanji ke menu Kosakata &amp; Kanji untuk
-                  dihafal dengan flashcard.
+                  {tx("ep.simpan_kosakata_dan_kanji_ke")}
                 </span>
                 <Button
                   size="sm"
@@ -389,14 +386,14 @@ export function EnrichmentPanel({
                 >
                   {unsaved.length === 0 ? <BookmarkCheck /> : <BookmarkPlus />}
                   {unsaved.length === 0
-                    ? "Semua tersimpan"
-                    : `Simpan semua (${unsaved.length})`}
+                    ? tx("ep.semua_tersimpan")
+                    : tx("ep.simpan_semua_length", { length: unsaved.length })}
                 </Button>
               </div>
             )}
             {vocab.length > 0 && (
               <div>
-                <h4 className="mb-2 font-medium">Kosakata</h4>
+                <h4 className="mb-2 font-medium">{tx("ep.kosakata")}</h4>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
                     <tbody>
@@ -435,7 +432,7 @@ export function EnrichmentPanel({
             )}
             {kanji.length > 0 && (
               <div>
-                <h4 className="mb-2 font-medium">Kanji</h4>
+                <h4 className="mb-2 font-medium">{tx("ep.kanji")}</h4>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {kanji.map((k) => (
                     <div
@@ -470,7 +467,7 @@ export function EnrichmentPanel({
             )}
             {arr<GrammarItem>(by("grammar")?.content.items).length > 0 && (
               <div>
-                <h4 className="mb-2 font-medium">Grammar</h4>
+                <h4 className="mb-2 font-medium">{tx("ep.grammar")}</h4>
                 <div className="space-y-2">
                   {arr<GrammarItem>(by("grammar")?.content.items).map((g) => (
                     <div key={g.pattern} className="rounded-md border p-3">
@@ -506,7 +503,7 @@ export function EnrichmentPanel({
                 data-testid="key-points"
               >
                 <h4 className="mb-1 flex items-center gap-1.5 font-medium">
-                  <Lightbulb className="size-4 text-amber-600" /> Key point
+                  <Lightbulb className="size-4 text-amber-600" /> {tx("ep.key_point")}
                 </h4>
                 <ul className="list-disc space-y-0.5 pl-5">
                   {keyPoints.map((k, i) => (
@@ -515,7 +512,7 @@ export function EnrichmentPanel({
                 </ul>
               </div>
             )}
-            <Section title="Strategi ujian" body={text(by("exam_strategy"))} />
+            <Section title={tx("ep.strategi_ujian")} body={text(by("exam_strategy"))} />
           </>
         )}
       </CardContent>
@@ -544,6 +541,7 @@ function SaveButton({
   onClick: () => void;
   label: string;
 }) {
+  const { t: tx } = useI18n();
   return (
     <Button
       size="icon"
@@ -551,8 +549,8 @@ function SaveButton({
       className="size-7 shrink-0"
       disabled={disabled || saved}
       onClick={onClick}
-      aria-label={saved ? `${label} sudah tersimpan` : `Simpan ${label}`}
-      title={saved ? "Sudah tersimpan" : "Simpan ke Kosakata & Kanji"}
+      aria-label={saved ? tx("ep.label_sudah_tersimpan", { label }) : tx("ep.simpan_label", { label })}
+      title={saved ? tx("ep.sudah_tersimpan") : tx("ep.simpan_ke_kosakata_kanji")}
     >
       {saved ? (
         <BookmarkCheck className="text-emerald-600" />

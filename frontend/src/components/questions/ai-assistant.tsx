@@ -7,12 +7,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { assistOutSchema, type AssistOut } from "@/lib/ai-schemas";
-import { CATEGORY_LABEL } from "@/lib/labels";
-import { DIFFICULTY_LABEL, QUESTION_TYPES } from "@/lib/question-schemas";
 import type { FormState } from "./question-form";
+import { useI18n } from "@/lib/i18n/auth-i18n";
+import { useEnumLabels } from "@/lib/i18n/enum-labels";
 
 /** Tombol AI Assistant di Manual Question Builder. Saran AI hanya diterapkan bila user menekan Terapkan. */
 export function AIAssistant({ f, set }: { f: FormState; set: (patch: Partial<FormState>) => void }) {
+  const { t: tx } = useI18n();
+  const L = useEnumLabels();
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<AssistOut | null>(null);
   const [applied, setApplied] = useState<Set<string>>(new Set());
@@ -37,7 +39,7 @@ export function AIAssistant({ f, set }: { f: FormState; set: (patch: Partial<For
         }),
       );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "AI Assistant gagal");
+      toast.error(e instanceof Error ? e.message : tx("qb2.ai_assistant_gagal"));
     } finally {
       setBusy(false);
     }
@@ -56,7 +58,7 @@ export function AIAssistant({ f, set }: { f: FormState; set: (patch: Partial<For
       </div>
       {patch && (
         <Button type="button" size="sm" variant={applied.has(key) ? "ghost" : "outline"} onClick={() => apply(key, patch)}>
-          {applied.has(key) ? <Check /> : null} {applied.has(key) ? "Diterapkan" : "Terapkan"}
+          {applied.has(key) ? <Check /> : null} {applied.has(key) ? tx("qb2.diterapkan") : tx("qb2.terapkan")}
         </Button>
       )}
     </div>
@@ -66,20 +68,20 @@ export function AIAssistant({ f, set }: { f: FormState; set: (patch: Partial<For
     <div className="rounded-lg border border-violet-500/30 bg-violet-500/5 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm">
-          <span className="font-medium">AI Assistant</span>
-          <span className="text-muted-foreground"> mengisi kategori, terjemahan, penjelasan, dan memeriksa kualitas soal.</span>
+          <span className="font-medium">{tx("qb2.ai_assistant")}</span>
+          <span className="text-muted-foreground"> {tx("qb2.mengisi_kategori_terjemahan_penjelasan_d")}</span>
         </p>
         <Button type="button" size="sm" onClick={() => void run()} disabled={busy || !ready}>
-          {busy ? <Loader2 className="animate-spin" /> : <Sparkles />} {res ? "Analisis ulang" : "Analisis dengan AI"}
+          {busy ? <Loader2 className="animate-spin" /> : <Sparkles />} {res ? tx("qb2.analisis_ulang") : tx("qb2.analisis_dengan_ai")}
         </Button>
       </div>
-      {!ready && <p className="text-muted-foreground mt-1 text-xs">Isi teks soal dan semua pilihan jawaban dulu.</p>}
+      {!ready && <p className="text-muted-foreground mt-1 text-xs">{tx("qb2.isi_teks_soal_dan_semua")}</p>}
       {res && (
         <div className="mt-3 space-y-2">
           {res.issues.length > 0 && (
             <Alert>
               <AlertTriangle />
-              <AlertTitle>Catatan kualitas soal</AlertTitle>
+              <AlertTitle>{tx("qb2.catatan_kualitas_soal")}</AlertTitle>
               <AlertDescription>
                 <ul className="list-disc pl-4">
                   {res.issues.map((i) => (
@@ -92,23 +94,23 @@ export function AIAssistant({ f, set }: { f: FormState; set: (patch: Partial<For
           {res.answer_conflict && (
             <Alert variant="destructive">
               <AlertTriangle />
-              <AlertTitle>AI memilih jawaban berbeda: nomor {res.suggested_position}</AlertTitle>
-              <AlertDescription>Periksa lagi kunci jawabanmu. Kunci tidak diubah otomatis.</AlertDescription>
+              <AlertTitle>{tx("qb2.ai_memilih_jawaban_berbeda_nomor")} {res.suggested_position}</AlertTitle>
+              <AlertDescription>{tx("qb2.periksa_lagi_kunci_jawabanmu_kunci")}</AlertDescription>
             </Alert>
           )}
           <div className="bg-background rounded-md border px-3">
             {row(
               "meta",
-              "Kategori, tipe, kesulitan",
-              `${CATEGORY_LABEL[res.category].id} · ${QUESTION_TYPES.find((t) => t.value === res.question_type)?.label ?? "tipe tidak jelas"} · ${DIFFICULTY_LABEL[res.difficulty]}`,
+              tx("qb2.kategori_tipe_kesulitan"),
+              `${L.category(res.category)} · ${L.questionType(res.question_type)} · ${L.difficulty(res.difficulty)}`,
               { category: res.category, question_type: res.question_type ?? f.question_type, difficulty: res.difficulty },
             )}
-            {res.reading && row("reading", "Bacaan hiragana (analisis morfologi, bukan AI)", <span lang="ja">{res.reading}</span>, { reading: res.reading, generated: { ...f.generated, reading: { value: res.reading, origin: "analyzer" } } })}
-            {row("translation", "Terjemahan", res.translation_id, {
+            {res.reading && row("reading", tx("qb2.bacaan_hiragana_analisis_morfologi_bukan"), <span lang="ja">{res.reading}</span>, { reading: res.reading, generated: { ...f.generated, reading: { value: res.reading, origin: "analyzer" } } })}
+            {row("translation", tx("qb2.terjemahan"), res.translation_id, {
               translation_id: res.translation_id,
               generated: { ...f.generated, translation_id: { value: res.translation_id, origin: "ai_generated" } },
             })}
-            {row("explanation", "Penjelasan jawaban", res.explanation_id, {
+            {row("explanation", tx("qb2.penjelasan_jawaban"), res.explanation_id, {
               explanation: res.explanation_id,
               generated: { ...f.generated, explanation: { value: res.explanation_id, origin: "ai_generated" } },
             })}
@@ -116,19 +118,19 @@ export function AIAssistant({ f, set }: { f: FormState; set: (patch: Partial<For
               res.suggested_position &&
               row(
                 "answer",
-                "AI Suggested Answer (Requires Verification)",
-                `Nomor ${res.suggested_position}: ${f.options[res.suggested_position - 1]}. Bila diterapkan, kunci tercatat sebagai pilihanmu, jadi pastikan sudah kamu periksa.`,
+                tx("qb2.ai_suggested_answer_requires_verificatio"),
+                tx("qb2.nomor_suggested_position_suggested_posit", { suggested_position: res.suggested_position, opt: f.options[res.suggested_position - 1] }),
                 { correct_position: res.suggested_position },
               )}
             {res.grammar_patterns.length > 0 &&
               row(
                 "grammar",
-                "Pola grammar",
-                res.grammar_patterns.join(", ") + (res.grammar_ids.length ? "" : " (belum ada di Grammar Library)"),
+                tx("qb2.pola_grammar"),
+                res.grammar_patterns.join(", ") + (res.grammar_ids.length ? "" : tx("qb2.belum_ada_di_grammar_library")),
                 res.grammar_ids.length ? { grammar_ids: Array.from(new Set([...f.grammar_ids, ...res.grammar_ids])) } : null,
               )}
           </div>
-          <p className="text-muted-foreground text-xs">Saran dari {res.model}. Periksa sebelum menyimpan.</p>
+          <p className="text-muted-foreground text-xs">{tx("qb2.saran_dari")} {res.model}{tx("qb2.periksa_sebelum_menyimpan")}</p>
         </div>
       )}
     </div>
