@@ -1151,3 +1151,219 @@ body:has(.manabi-glass) .manabi-topbar-menu {
     animation-play-state: paused;
   }
 }
+
+/* ===== Login MANABI 70/30 (hanya halaman /login dan /register) =====
+   Semua parameter desain ada di token di bawah. Breakpoint: HP < 768px, tablet 768-1199px,
+   desktop >= 1200px (media query tidak bisa membaca variabel CSS, jadi angkanya ditulis di sini). */
+.login-shell {
+  /* Proporsi dan crop panorama */
+  --login-pano-width: 70%;
+  --login-panel-min: 360px;
+  --login-pano-height-mobile: clamp(220px, 34vh, 380px);
+  --login-pano-position: 30% center;
+  --login-pano-position-mobile: 26% 64%;
+  /* Warna */
+  --login-bg: #fbf5ec;
+  --login-bg-2: #f5e8db;
+  --login-text: #3b2c25;
+  --login-text-muted: #6f5f55;
+  --login-accent: #b8322a;
+  --login-accent-soft: #a8322b;
+  --login-gold: #c8a35b;
+  --login-gold-soft: rgb(200 163 91 / 0.16);
+  --login-input-bg: #fffdf9;
+  --login-input-border: rgb(122 88 60 / 0.2);
+  --login-button: linear-gradient(100deg, #c03a2f, #a9281f);
+  --login-button-shadow: 0 8px 20px rgb(168 40 31 / 0.22);
+  /* Bentuk dan ukuran */
+  --login-radius-input: 14px;
+  --login-form-max: 380px;
+  --login-panel-pad-x: clamp(20px, 2.4vw, 40px);
+  --login-logo-size: 72px;
+  --login-logo-size-sm: 58px;
+  /* Slogan */
+  --login-slogan-left: clamp(18px, 3vw, 48px);
+  --login-slogan-bottom: 30px;
+  /* Animasi momiji */
+  --login-leaf-opacity: 0.85;
+
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: var(--login-pano-height-mobile) auto;
+  min-height: 100dvh;
+  background: var(--login-bg);
+  color: var(--login-text);
+  overflow-x: hidden;
+}
+@media (min-width: 768px) {
+  .login-shell {
+    --login-pano-width: 55%;
+    --login-panel-min: 340px;
+    grid-template-columns: minmax(0, var(--login-pano-width)) minmax(var(--login-panel-min), 1fr);
+    grid-template-rows: 100dvh;
+    height: 100dvh;
+  }
+}
+@media (min-width: 1200px) {
+  .login-shell { --login-pano-width: 70%; --login-panel-min: 360px; }
+}
+@media (min-width: 768px) {
+  .login-shell { --login-slogan-bottom: clamp(16px, 4vh, 44px); }
+}
+
+.login-pano {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  isolation: isolate;
+}
+.login-pano-image {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: url(/auth/manabi-login-momiji.webp) var(--login-pano-position-mobile) / cover no-repeat;
+}
+@media (min-width: 768px) {
+  .login-pano-image { background-position: var(--login-pano-position); }
+}
+.login-leaves { z-index: 1; opacity: var(--login-leaf-opacity); }
+.login-slogan {
+  position: absolute;
+  left: var(--login-slogan-left);
+  bottom: var(--login-slogan-bottom);
+  z-index: 2;
+  max-width: min(520px, 80%);
+  padding: 10px 14px;
+}
+/* Gradasi gelap halus hanya di belakang slogan */
+.login-slogan::before {
+  content: "";
+  position: absolute;
+  inset: -40px -70px -30px -60px;
+  z-index: -1;
+  background: radial-gradient(ellipse at 35% 60%, rgb(28 20 18 / 0.5), rgb(28 20 18 / 0.18) 55%, transparent 75%);
+  pointer-events: none;
+}
+.login-edge {
+  display: none;
+}
+@media (min-width: 768px) {
+  .login-edge {
+    display: block;
+    position: absolute;
+    top: 0;
+    right: -1px;
+    z-index: 3;
+    width: 28px;
+    height: 100%;
+  }
+}
+
+.login-panel {
+  position: relative;
+  z-index: 4;
+  min-width: 0;
+  margin-top: -22px;
+  border-radius: 24px 24px 0 0;
+  border-top: 2px solid var(--login-gold);
+  background: linear-gradient(180deg, var(--login-bg) 0%, var(--login-bg) 55%, var(--login-bg-2) 100%);
+  overflow: hidden;
+}
+.login-panel-scroll {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 0 var(--login-panel-pad-x) 104px;
+}
+@media (min-width: 768px) {
+  .login-panel {
+    margin-top: 0;
+    border-radius: 0;
+    border-top: 0;
+    height: 100dvh;
+  }
+  /* Panel penuh setinggi layar. Di layar pendek isi panel yang di-scroll, ornamen tetap di dasar. */
+  .login-panel-scroll {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+.login-panel-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 16px;
+}
+.login-panel-body {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 6px;
+}
+.login-form-wrap {
+  width: 100%;
+  max-width: var(--login-form-max);
+}
+.login-branch {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: clamp(130px, 46%, 200px);
+  pointer-events: none;
+}
+.login-seigaiha {
+  --sg: rgb(200 163 91 / 0.22);
+  background:
+    radial-gradient(circle at 50% 100%, transparent 38%, var(--sg) 39%, var(--sg) 44%, transparent 45%, transparent 56%, var(--sg) 57%, var(--sg) 62%, transparent 63%) 0 0 / 44px 22px,
+    radial-gradient(circle at 50% 100%, transparent 38%, var(--sg) 39%, var(--sg) 44%, transparent 45%, transparent 56%, var(--sg) 57%, var(--sg) 62%, transparent 63%) 22px 11px / 44px 22px;
+  pointer-events: none;
+}
+.login-seigaiha-top {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 0;
+  width: 60%;
+  height: 150px;
+  mask-image: radial-gradient(ellipse at 100% 0%, #000 25%, transparent 70%);
+  -webkit-mask-image: radial-gradient(ellipse at 100% 0%, #000 25%, transparent 70%);
+}
+.login-footer-ornament {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 0;
+  height: 96px;
+  pointer-events: none;
+}
+.login-footer-ornament .login-seigaiha {
+  --sg: rgb(184 50 42 / 0.14);
+  mask-image: linear-gradient(to top, #000 20%, transparent 95%);
+  -webkit-mask-image: linear-gradient(to top, #000 20%, transparent 95%);
+}
+
+.login-input {
+  border-color: var(--login-input-border);
+  background: var(--login-input-bg);
+  color: var(--login-text);
+}
+.login-input::placeholder { color: rgb(111 95 85 / 0.7); }
+.login-input:focus-visible {
+  border-color: rgb(184 50 42 / 0.5);
+  --tw-ring-color: rgb(184 50 42 / 0.12);
+}
+.dark .login-input { background: var(--login-input-bg); color: var(--login-text); }
+.login-button {
+  background: var(--login-button);
+  box-shadow: var(--login-button-shadow);
+}
+.login-button:hover:not(:disabled) { box-shadow: 0 11px 24px rgb(168 40 31 / 0.27); }

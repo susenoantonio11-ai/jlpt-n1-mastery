@@ -99,18 +99,48 @@ export const dashboardSchema = z.object({
 export type Dashboard = z.infer<typeof dashboardSchema>;
 
 // Form schemas (sama dengan validasi backend)
-export const loginFormSchema = z.object({
-  email: z.string().email("Format email tidak valid"),
-  password: z.string().min(1, "Password wajib diisi"),
-});
+/** Pesan validasi form auth, bisa diganti per bahasa (lihat src/locales). */
+export type AuthFormMessages = {
+  emailInvalid: string;
+  passwordRequired: string;
+  nameRequired: string;
+  nameTooLong: string;
+  passwordMin: string;
+  passwordMax: string;
+  passwordLetter: string;
+  passwordDigit: string;
+};
 
-export const registerFormSchema = z.object({
-  display_name: z.string().trim().min(1, "Nama wajib diisi").max(80),
-  email: z.string().email("Format email tidak valid"),
-  password: z
-    .string()
-    .min(10, "Minimal 10 karakter")
-    .max(128)
-    .regex(/[A-Za-z]/, "Harus mengandung huruf")
-    .regex(/\d/, "Harus mengandung angka"),
-});
+const AUTH_FORM_MESSAGES_ID: AuthFormMessages = {
+  emailInvalid: "Format email tidak valid",
+  passwordRequired: "Password wajib diisi",
+  nameRequired: "Nama wajib diisi",
+  nameTooLong: "Nama maksimal 80 karakter",
+  passwordMin: "Minimal 10 karakter",
+  passwordMax: "Maksimal 128 karakter",
+  passwordLetter: "Harus mengandung huruf",
+  passwordDigit: "Harus mengandung angka",
+};
+
+export function makeLoginFormSchema(m: AuthFormMessages = AUTH_FORM_MESSAGES_ID) {
+  return z.object({
+    email: z.string().email(m.emailInvalid),
+    password: z.string().min(1, m.passwordRequired),
+  });
+}
+
+export function makeRegisterFormSchema(m: AuthFormMessages = AUTH_FORM_MESSAGES_ID) {
+  return z.object({
+    display_name: z.string().trim().min(1, m.nameRequired).max(80, m.nameTooLong),
+    email: z.string().email(m.emailInvalid),
+    password: z
+      .string()
+      .min(10, m.passwordMin)
+      .max(128, m.passwordMax)
+      .regex(/[A-Za-z]/, m.passwordLetter)
+      .regex(/\d/, m.passwordDigit),
+  });
+}
+
+export const loginFormSchema = makeLoginFormSchema();
+export const registerFormSchema = makeRegisterFormSchema();

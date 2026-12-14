@@ -1,0 +1,47 @@
+{
+  "language": { "label": "Language" },
+  "meta": { "login": "Sign in", "register": "Create account" },
+  "brand": { "emblemAlt": "MANABI 学び emblem" },
+  "login": { "title": "Sign in", "titleJa": "ログイン", "welcome": "Welcome back!" },
+  "register": { "title": "Create account", "titleJa": "新規登録", "welcome": "Create an account and start preparing for the JLPT." },
+  "fields": {
+    "name": "Name",
+    "namePlaceholder": "Your name",
+    "email": "Email",
+    "emailPlaceholder": "name@email.com",
+    "password": "Password",
+    "passwordPlaceholder": "Password",
+    "passwordHint": "At least 10 characters, with letters and numbers.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
+  },
+  "remember": "Remember me",
+  "forgot": "Forgot password?",
+  "forgotInfo": "Password reset by email is not available in this app yet. For now, please contact the app administrator to have your password reset.",
+  "submit": { "login": "Sign in", "register": "Create account" },
+  "loading": { "login": "Signing in…", "register": "Creating account…" },
+  "switch": {
+    "noAccount": "Don't have an account?",
+    "toRegister": "Create account",
+    "haveAccount": "Already have an account?",
+    "toLogin": "Sign in"
+  },
+  "validation": {
+    "emailInvalid": "Please enter a valid email address.",
+    "passwordRequired": "Password is required.",
+    "nameRequired": "Name is required.",
+    "nameTooLong": "Name must be at most 80 characters.",
+    "passwordMin": "Password must be at least 10 characters.",
+    "passwordMax": "Password must be at most 128 characters.",
+    "passwordLetter": "Password must contain a letter.",
+    "passwordDigit": "Password must contain a number."
+  },
+  "errors": {
+    "invalid_credentials": "Incorrect email or password.",
+    "email_taken": "This email is already registered.",
+    "rate_limited": "Too many attempts. Please wait a moment and try again.",
+    "network_error": "Unable to reach the server. Please check your internet connection.",
+    "generic": "Something went wrong. Please try again."
+  },
+  "disclaimer": "Practice scores in this app are estimates, not official JLPT scores."
+}

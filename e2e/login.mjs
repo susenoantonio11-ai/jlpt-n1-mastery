@@ -17,6 +17,43 @@ async function page(ctxOpts) {
   return { ctx, p, errors };
 }
 
+// Pemilih bahasa: ganti instan, <html lang>, validasi ikut bahasa, tersimpan setelah reload
+{
+  const { ctx, p, errors } = await page({ viewport: { width: 1280, height: 800 } });
+  const urls = [];
+  p.on("request", (r) => urls.push(r.url()));
+  await p.goto(`${BASE}/login`);
+  await p.waitForTimeout(1000);
+  const sel = p.getByRole("combobox", { name: "Bahasa" });
+  check("selector bahasa bisa diakses (label)", await sel.isVisible());
+  await sel.selectOption("ja");
+  check("ja: heading ログイン", await p.getByRole("heading", { name: "ログイン" }).isVisible());
+  check("ja: html lang", (await p.evaluate(() => document.documentElement.lang)) === "ja");
+  check("ja: label パスワード", await p.getByLabel("パスワード", { exact: true }).isVisible());
+  await p.getByRole("button", { name: "ログイン", exact: true }).click();
+  check("ja: validasi berbahasa Jepang", await p.getByText("有効なメールアドレスを入力してください。").isVisible());
+  check("ja: input email kosong (tanpa prefill)", (await p.getByLabel("メールアドレス").inputValue()) === "");
+  await p.reload();
+  await p.waitForTimeout(1200);
+  check("ja: tersimpan setelah reload", await p.getByRole("heading", { name: "ログイン" }).isVisible());
+  await p.getByRole("combobox", { name: "言語" }).selectOption("en");
+  check("en: heading Sign in", await p.getByRole("heading", { name: "Sign in" }).isVisible());
+  check("en: disclaimer", await p.getByText("not official JLPT scores").isVisible());
+  await p.getByLabel("Email").fill("demo@example.com");
+  await p.getByLabel("Password", { exact: true }).fill("salahsekali1");
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  const enErr = p.getByRole("alert").filter({ hasText: "Incorrect email or password" });
+  await enErr.waitFor({ timeout: 8000 }).catch(() => {});
+  check("en: error kredensial berbahasa Inggris", await enErr.isVisible());
+  check("tidak ada request ke translator / host luar", urls.every((u) => u.startsWith(BASE) && !/translat/i.test(u)), urls.filter((u) => !u.startsWith(BASE)).join(" "));
+  await p.getByRole("link", { name: "Create account" }).click();
+  await p.waitForURL(/register/);
+  check("en: register ikut bahasa", await p.getByRole("heading", { name: "Create account" }).isVisible());
+  await p.screenshot({ path: `${OUT}/login-en-register.png` });
+  check("bahasa tanpa console error", errors.filter((e) => !e.includes("401")).length === 0, errors.join(" | "));
+  await ctx.close();
+}
+
 // Desktop
 {
   const { ctx, p, errors } = await page({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
@@ -27,9 +64,14 @@ async function page(ctxOpts) {
   const noHScroll = await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   const noVScroll = await p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight);
   check("desktop tanpa scroll horizontal/vertikal", noHScroll && noVScroll);
-  check("heading ログイン", await p.getByRole("heading", { name: "ログイン" }).isVisible());
+  check("heading Masuk (default id)", await p.getByRole("heading", { name: "Masuk", exact: true }).isVisible());
+  check("panorama baru", (await p.locator(".login-pano-image").evaluate((e) => getComputedStyle(e).backgroundImage)).includes("manabi-login-momiji"));
+  const ratio = await p.evaluate(() => document.querySelector("[data-testid=login-pano]").getBoundingClientRect().width / window.innerWidth);
+  check("desktop panorama ~70%", ratio > 0.68 && ratio < 0.72, ratio.toFixed(3));
+  const panelBox = await p.getByTestId("login-panel").boundingBox();
+  check("panel penuh tinggi dan sampai tepi kanan", panelBox.height >= 899 && Math.abs(panelBox.x + panelBox.width - 1440) < 1);
   check("peribahasa terlihat", await p.getByText("継続は力なり").locator("visible=true").first().isVisible());
-  check("badge MANABI", await p.getByText("MANABI", { exact: true }).locator("visible=true").first().isVisible());
+  check("logo MANABI", await p.getByText("MANABI", { exact: true }).locator("visible=true").first().isVisible());
   check("disclaimer skor", await p.getByText("bukan skor resmi JLPT").isVisible());
   check("judul tab MANABI", (await p.title()).includes("MANABI"));
   // validasi kosong
@@ -97,7 +139,7 @@ async function page(ctxOpts) {
   await p.goto(`${BASE}/register`);
   await p.waitForTimeout(800);
   await p.screenshot({ path: `${OUT}/register-mobile.png`, fullPage: true });
-  check("register heading", await p.getByRole("heading", { name: "新規登録" }).isVisible());
+  check("register heading", await p.getByRole("heading", { name: "Daftar", exact: true }).isVisible());
   check("mobile tanpa console error", errors.length === 0, errors.join(" | "));
   await ctx.close();
 }
