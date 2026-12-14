@@ -65,3 +65,12 @@ export function localizedOptions<T extends { value: string }>(prefix: string, it
     return o;
   });
 }
+
+/** Daftar objek dengan `label` yang mengikuti bahasa aktif: label = `${prefix}.${item[keyField]}`. */
+export function localizedList<T extends object, F extends keyof T>(prefix: string, keyField: F, items: readonly T[]): (T & { label: string })[] {
+  return items.map((it) => {
+    const o = { ...it } as T & { label: string };
+    Object.defineProperty(o, "label", { enumerable: true, get: () => tNowRaw(`${prefix}.${String(it[keyField])}`) });
+    return o;
+  });
+}

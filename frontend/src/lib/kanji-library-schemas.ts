@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { localizedList } from "./i18n/runtime";
 
 /** Skema API Kanji Library per level JLPT (/kanji-library). Level 1-5 = N1-N5, 0 = di luar daftar Waller. */
 
@@ -140,12 +141,12 @@ export type KanjiQuiz = z.infer<typeof quizSchema>;
 export const studyListSchema = z.object({ items: z.array(kanjiFullSchema), total_due: z.number() });
 
 export type Grade = "again" | "hard" | "good" | "easy";
-export const GRADES: { g: Grade; label: string }[] = [
-  { g: "again", label: "Lupa" },
-  { g: "hard", label: "Sulit" },
-  { g: "good", label: "Ingat" },
-  { g: "easy", label: "Mudah" },
-];
+export const GRADES: { g: Grade; label: string }[] = localizedList("enum.grade", "g", [
+  { g: "again" as Grade },
+  { g: "hard" as Grade },
+  { g: "good" as Grade },
+  { g: "easy" as Grade },
+]);
 
 /** Event global supaya statistik bawah ikut diperbarui setelah status, bookmark, atau review berubah. */
 export const KANJI_CHANGED_EVENT = "manabi:kanji-changed";

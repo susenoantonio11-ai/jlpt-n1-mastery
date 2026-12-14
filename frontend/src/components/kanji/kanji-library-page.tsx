@@ -28,17 +28,17 @@ import {
 import { cn } from "@/lib/utils";
 import { AiBadge, KanjiDetailPanel, StatusPill } from "./kanji-detail-panel";
 import { KanjiPractice, PRACTICE_TABS, type PracticeMode } from "./kanji-practice";
-import { useI18n } from "@/lib/i18n/auth-i18n";
+import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
+import { localizedList } from "@/lib/i18n/runtime";
 
 type View = "list" | PracticeMode;
-const VIEWS: { key: View; label: string; icon: typeof LayoutGrid }[] = [{ key: "list", label: "Daftar Kanji", icon: LayoutGrid }, ...PRACTICE_TABS];
+const VIEWS: { key: View; label: string; icon: typeof LayoutGrid }[] = [
+  ...localizedList("kanji.view", "key", [{ key: "list" as View, icon: LayoutGrid }]),
+  ...PRACTICE_TABS,
+];
 const STROKES = [
-  { v: "", label: "Semua goresan" },
-  { v: "1-4", label: "1 sampai 4" },
-  { v: "5-8", label: "5 sampai 8" },
-  { v: "9-12", label: "9 sampai 12" },
-  { v: "13-16", label: "13 sampai 16" },
-  { v: "17-64", label: "17 ke atas" },
+  { v: "", label: "" },
+  ...localizedList("kanji.stroke", "v", [{ v: "1-4" }, { v: "5-8" }, { v: "9-12" }, { v: "13-16" }, { v: "17-64" }]),
 ];
 const PAGE_SIZE = 60;
 const nf = new Intl.NumberFormat("id-ID");
@@ -81,6 +81,7 @@ function Stat({ icon, label, value, note, progress, testid }: { icon: React.Reac
 }
 
 function KanjiTile({ k, active, onOpen }: { k: KanjiCard; active: boolean; onOpen: () => void }) {
+  const { t: tx } = useI18n();
   return (
     <button
       type="button"
@@ -101,7 +102,7 @@ function KanjiTile({ k, active, onOpen }: { k: KanjiCard; active: boolean; onOpe
       </div>
       <p className="mt-2 line-clamp-1 text-sm font-medium" title={k.meanings_en.join(", ")}>
         {shortMeaning(k)}
-        {k.meaning_id_origin === "ai_generated" && <span className="sr-only"> (arti AI, perlu dicek)</span>}
+        {k.meaning_id_origin === "ai_generated" && <span className="sr-only"> {tx("kj.arti_ai_perlu_dicek")}</span>}
       </p>
       <p lang="ja" className="text-muted-foreground line-clamp-1 text-xs">
         音 {k.onyomi.slice(0, 2).join("、") || "-"}
@@ -115,7 +116,7 @@ function KanjiTile({ k, active, onOpen }: { k: KanjiCard; active: boolean; onOpe
         </span>
         <span className="flex items-center gap-1">
           {k.status !== "not_started" && <StatusPill status={k.status} className="max-sm:hidden" />}
-          {k.bookmarked && <Bookmark className="size-3.5 fill-[#bd252d] text-[#bd252d]" aria-label="Ditandai" />}
+          {k.bookmarked && <Bookmark className="size-3.5 fill-[#bd252d] text-[#bd252d]" aria-label={tx("kj.ditandai")} />}
         </span>
       </div>
     </button>
@@ -123,6 +124,7 @@ function KanjiTile({ k, active, onOpen }: { k: KanjiCard; active: boolean; onOpe
 }
 
 export function KanjiLibraryPage() {
+  const { t: tx } = useI18n();
   const { t: tr, locale } = useI18n();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -168,7 +170,7 @@ export function KanjiLibraryPage() {
   useEffect(() => {
     api("/kanji-library/overview", kanjiOverviewSchema)
       .then(setOverview)
-      .catch((e) => toast.error(e instanceof Error ? e.message : "Gagal memuat ringkasan"));
+      .catch((e) => toast.error(e instanceof Error ? e.message : tNow("kj.gagal_memuat_ringkasan")));
   }, [tick]);
 
   // Pencarian ditunda sebentar supaya tidak memanggil API di setiap ketukan
@@ -193,7 +195,7 @@ export function KanjiLibraryPage() {
     }
     api(`/kanji-library/kanji?${p}`, kanjiCardListSchema)
       .then((r) => alive && setList({ items: r.items, total: r.total }))
-      .catch((e) => alive && toast.error(e instanceof Error ? e.message : "Gagal memuat kanji"));
+      .catch((e) => alive && toast.error(e instanceof Error ? e.message : tNow("kj.gagal_memuat_kanji")));
     return () => {
       alive = false;
     };
@@ -207,10 +209,10 @@ export function KanjiLibraryPage() {
     setTranslating(true);
     try {
       const r = await api(`/kanji-library/translate?level=${level}`, translateOutSchema, { method: "POST" });
-      toast.success(`${r.filled} arti Indonesia diisi AI, ${r.remaining} kanji di ${levelLabel(level)} belum.`);
+      toast.success(tx("kj.filled_arti_indonesia_diisi_ai", { filled: r.filled, remaining: r.remaining, level: levelLabel(level) }));
       notifyKanjiChanged();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menerjemahkan");
+      toast.error(e instanceof Error ? e.message : tx("kj.gagal_menerjemahkan"));
     } finally {
       setTranslating(false);
     }
@@ -246,7 +248,7 @@ export function KanjiLibraryPage() {
         </div>
       </header>
 
-      <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-6" role="tablist" aria-label="Level JLPT" data-testid="level-tabs">
+      <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-6" role="tablist" aria-label={tx("kj.level_jlpt")} data-testid="level-tabs">
         {KANJI_LEVELS.map((n) => {
           const s = overview?.levels.find((l) => l.level === n);
           return (
@@ -262,20 +264,20 @@ export function KanjiLibraryPage() {
                 level === n ? "vk-red border-transparent text-white" : "bg-card border-transparent hover:border-[#f1d6cb]",
               )}
             >
-              {n === 0 ? <span className="text-sm sm:text-base">Di luar daftar</span> : `N${n}`}
-              <span className={cn("block text-[11px] font-normal", level === n ? "text-white/85" : "text-muted-foreground")}>{s ? `${nf.format(s.total)} kanji` : "..."}</span>
+              {n === 0 ? <span className="text-sm sm:text-base">{tx("kj.di_luar_daftar")}</span> : `N${n}`}
+              <span className={cn("block text-[11px] font-normal", level === n ? "text-white/85" : "text-muted-foreground")}>{s ? tx("kj.total_kanji", { total: nf.format(s.total) }) : "..."}</span>
             </button>
           );
         })}
       </div>
 
-      <section className="bg-card mb-5 rounded-3xl border p-3 sm:p-4" data-testid="level-summary" aria-label={`Ringkasan ${levelLabel(level)}`}>
+      <section className="bg-card mb-5 rounded-3xl border p-3 sm:p-4" data-testid="level-summary" aria-label={tx("kj.ringkasan_level", { level: levelLabel(level) })}>
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           {(
             [
-              ["Jumlah kanji", levelStat?.total, "lvl-total"],
-              ["Sudah dipelajari", levelStat?.studied, "lvl-studied"],
-              ["Belum dipelajari", levelStat?.not_studied, "lvl-not-studied"],
+              [tx("kj.jumlah_kanji"), levelStat?.total, "lvl-total"],
+              [tx("kj.sudah_dipelajari"), levelStat?.studied, "lvl-studied"],
+              [tx("kj.belum_dipelajari"), levelStat?.not_studied, "lvl-not-studied"],
             ] as const
           ).map(([label, v, id]) => (
             <div key={id}>
@@ -286,7 +288,7 @@ export function KanjiLibraryPage() {
             </div>
           ))}
           <div>
-            <p className="text-muted-foreground text-xs">Progress (dikuasai)</p>
+            <p className="text-muted-foreground text-xs">{tx("kj.progress_dikuasai")}</p>
             <p className="text-xl font-bold" data-testid="lvl-progress">
               {levelStat ? `${levelStat.progress_pct.toLocaleString("id-ID")}%` : "..."}
             </p>
@@ -298,12 +300,12 @@ export function KanjiLibraryPage() {
         <p className="text-muted-foreground mt-3 flex items-start gap-1.5 text-xs" data-testid="level-note">
           <Info className="mt-0.5 size-3.5 shrink-0" />
           {level === 0
-            ? "Kanji jōyō dan kanji JLPT lama yang tidak ada di daftar Waller. Ditampilkan tanpa level JLPT supaya tidak ada level yang dikarang."
+            ? tx("kj.kanji_j_y_dan_kanji")
             : overview?.level_note}
         </p>
       </section>
 
-      <div className="mb-5 grid grid-cols-2 gap-1 rounded-full border border-white/80 bg-[#fff9f4]/80 p-1 shadow-sm backdrop-blur max-md:rounded-3xl md:grid-cols-4 dark:border-white/10 dark:bg-[#24181c]/80" role="tablist" aria-label="Mode Kanji Library">
+      <div className="mb-5 grid grid-cols-2 gap-1 rounded-full border border-white/80 bg-[#fff9f4]/80 p-1 shadow-sm backdrop-blur max-md:rounded-3xl md:grid-cols-4 dark:border-white/10 dark:bg-[#24181c]/80" role="tablist" aria-label={tx("kj.mode_kanji_library")}>
         {VIEWS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
@@ -329,38 +331,38 @@ export function KanjiLibraryPage() {
               <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
               <Input
                 className="h-10 rounded-full pl-9"
-                placeholder="Cari kanji, arti, on'yomi atau kun'yomi..."
+                placeholder={tx("kj.cari_kanji_arti_on_yomi")}
                 value={qInput}
                 onChange={(e) => setQInput(e.target.value)}
                 data-testid="kanji-search"
-                aria-label="Cari kanji"
+                aria-label={tx("kj.cari_kanji")}
               />
             </div>
-            <select aria-label="Status" data-testid="filter-status" className="h-10 rounded-full border px-3 text-sm" value={status} onChange={(e) => setParam({ status: e.target.value })}>
-              <option value="">Status: Semua</option>
+            <select aria-label={tx("kj.status")} data-testid="filter-status" className="h-10 rounded-full border px-3 text-sm" value={status} onChange={(e) => setParam({ status: e.target.value })}>
+              <option value="">{tx("kj.status_semua")}</option>
               {STATUS_ORDER.map((s) => (
                 <option key={s} value={s}>
                   {STATUS_LABEL[s]}
                 </option>
               ))}
             </select>
-            <select aria-label="Jumlah goresan" data-testid="filter-strokes" className="h-10 rounded-full border px-3 text-sm" value={strokes} onChange={(e) => setParam({ strokes: e.target.value })}>
+            <select aria-label={tx("kj.jumlah_goresan")} data-testid="filter-strokes" className="h-10 rounded-full border px-3 text-sm" value={strokes} onChange={(e) => setParam({ strokes: e.target.value })}>
               {STROKES.map((s) => (
                 <option key={s.v} value={s.v}>
-                  {s.v ? `Goresan: ${s.label}` : s.label}
+                  {s.v ? tr("kanji.strokeLabel", { label: s.label }) : tr("kanji.stroke.all")}
                 </option>
               ))}
             </select>
-            <select aria-label="Kategori" data-testid="filter-category" className="h-10 rounded-full border px-3 text-sm" value={category} onChange={(e) => setParam({ category: e.target.value })}>
-              <option value="">Kategori: Semua</option>
+            <select aria-label={tx("kj.kategori")} data-testid="filter-category" className="h-10 rounded-full border px-3 text-sm" value={category} onChange={(e) => setParam({ category: e.target.value })}>
+              <option value="">{tx("kj.kategori_semua")}</option>
               <option value="jouyou">Jōyō</option>
-              <option value="jinmeiyou">Jinmeiyō</option>
-              <option value="other">Lainnya</option>
+              <option value="jinmeiyou">{tx("kj.jinmeiy")}</option>
+              <option value="other">{tx("kj.lainnya")}</option>
             </select>
-            <select aria-label="Urutkan" data-testid="sort" className="h-10 rounded-full border px-3 text-sm" value={sort} onChange={(e) => setParam({ sort: e.target.value === "frequency" ? null : e.target.value })}>
-              <option value="frequency">Urut: Frekuensi</option>
-              <option value="strokes">Urut: Goresan sedikit</option>
-              <option value="strokes_desc">Urut: Goresan banyak</option>
+            <select aria-label={tx("kj.urutkan")} data-testid="sort" className="h-10 rounded-full border px-3 text-sm" value={sort} onChange={(e) => setParam({ sort: e.target.value === "frequency" ? null : e.target.value })}>
+              <option value="frequency">{tx("kj.urut_frekuensi")}</option>
+              <option value="strokes">{tx("kj.urut_goresan_sedikit")}</option>
+              <option value="strokes_desc">{tx("kj.urut_goresan_banyak")}</option>
             </select>
             <Button
               variant={bm ? "default" : "outline"}
@@ -369,13 +371,13 @@ export function KanjiLibraryPage() {
               data-testid="filter-bookmark"
               onClick={() => setParam({ bm: bm ? null : "1" })}
             >
-              <Bookmark className={cn("size-4", bm && "fill-current")} /> Bookmark
+              <Bookmark className={cn("size-4", bm && "fill-current")} /> {tx("kj.bookmark")}
             </Button>
           </div>
 
           {q && (
             <p className="text-muted-foreground mb-2 text-xs" data-testid="search-scope">
-              Pencarian “{q}” mencakup semua level.
+              {tx("kj.pencarian")}{q}{tx("kj.mencakup_semua_level")}
             </p>
           )}
 
@@ -389,7 +391,7 @@ export function KanjiLibraryPage() {
                 </div>
               ) : list.items.length === 0 ? (
                 <p className="bg-card text-muted-foreground rounded-3xl border p-8 text-center text-sm" data-testid="kanji-empty">
-                  Tidak ada kanji yang cocok dengan filter ini.
+                  {tx("kj.tidak_ada_kanji_yang_cocok")}
                 </p>
               ) : (
                 <div className={cn("grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4", selected && isLg ? "xl:grid-cols-4" : "lg:grid-cols-5 xl:grid-cols-6")} data-testid="kanji-grid">
@@ -402,26 +404,26 @@ export function KanjiLibraryPage() {
               {list && (
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="text-muted-foreground" data-testid="kanji-count">
-                    {nf.format(list.total)} kanji · halaman {page} dari {pages}
+                    {nf.format(list.total)} {tx("kj.kanji_halaman")} {page} dari {pages}
                   </span>
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {missingId && !q && (
-                      <Button size="sm" variant="outline" disabled={translating} onClick={translateLevel} data-testid="translate-level" title="Memakai kuota AI, maksimal 20 kanji per klik">
-                        <Languages className="size-4" /> Lengkapi arti Indonesia (AI)
+                      <Button size="sm" variant="outline" disabled={translating} onClick={translateLevel} data-testid="translate-level" title={tx("kj.memakai_kuota_ai_maksimal_20")}>
+                        <Languages className="size-4" /> {tx("kj.lengkapi_arti_indonesia_ai")}
                       </Button>
                     )}
                     <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setParam({ page: String(page - 1) })}>
-                      Sebelumnya
+                      {tx("kj.sebelumnya")}
                     </Button>
                     <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => setParam({ page: String(page + 1) })} data-testid="next-page">
-                      Berikutnya
+                      {tx("kj.berikutnya")}
                     </Button>
                   </div>
                 </div>
               )}
               {list?.items.some((k) => k.meaning_id_origin === "ai_generated") && (
                 <p className="text-muted-foreground mt-2 flex items-center gap-1.5 text-[11px]">
-                  <AiBadge /> Arti Indonesia diterjemahkan AI dari arti Inggris KANJIDIC2.
+                  <AiBadge /> {tx("kj.arti_indonesia_diterjemahkan_ai_dari")}
                 </p>
               )}
             </div>
@@ -439,29 +441,29 @@ export function KanjiLibraryPage() {
 
       <Sheet open={!!selected && !isLg && view === "list"} onOpenChange={(o) => !o && close()}>
         <SheetContent side="bottom" className="manabi-omatsuri manabi-kanji max-h-[88vh] w-full max-w-[100vw] overflow-x-hidden overflow-y-auto rounded-t-3xl p-3">
-          <SheetTitle className="sr-only">Detail kanji</SheetTitle>
+          <SheetTitle className="sr-only">{tx("kj.detail_kanji")}</SheetTitle>
           {selected && <KanjiDetailPanel char={selected} className="border-0 p-1 shadow-none" />}
         </SheetContent>
       </Sheet>
 
       {/* 4 statistik di bawah seperti halaman lain. Semua angka dari /kanji-library/overview (kanji berlevel N5-N1). */}
-      <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="stats" aria-label="Statistik Kanji Library">
-        <Stat icon={<BookOpen className="size-6" />} label="Total Kanji" testid="stat-total" value={overview ? nf.format(overview.total) : undefined} note={overview ? `N5 sampai N1, +${nf.format(overview.outside_total)} di luar daftar` : undefined} />
+      <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="stats" aria-label={tx("kj.statistik_kanji_library")}>
+        <Stat icon={<BookOpen className="size-6" />} label={tx("kj.total_kanji2")} testid="stat-total" value={overview ? nf.format(overview.total) : undefined} note={overview ? tx("kj.n5_sampai_n1_outside_total", { outside_total: nf.format(overview.outside_total) }) : undefined} />
         <Stat
           icon={<CheckCircle2 className="size-6" />}
-          label="Sudah Dipelajari"
+          label={tx("kj.sudah_dipelajari2")}
           testid="stat-studied"
           value={overview ? nf.format(overview.studied) : undefined}
-          note={overview ? `${nf.format(overview.mastered)} dikuasai · ${nf.format(overview.review)} perlu diulang` : undefined}
+          note={overview ? tx("kj.mastered_dikuasai_review_perlu_diulang", { mastered: nf.format(overview.mastered), review: nf.format(overview.review) }) : undefined}
         />
-        <Stat icon={<Star className="size-6" />} label="Bookmark" testid="stat-bookmark" value={overview ? nf.format(overview.bookmarked) : undefined} note="Kanji yang kamu tandai" />
+        <Stat icon={<Star className="size-6" />} label={tx("kj.bookmark")} testid="stat-bookmark" value={overview ? nf.format(overview.bookmarked) : undefined} note={tx("kj.kanji_yang_kamu_tandai")} />
         <Stat
           icon={<TrendingUp className="size-6" />}
-          label="Progress Belajar"
+          label={tx("kj.progress_belajar")}
           testid="stat-progress"
           value={overview ? `${overview.progress_pct.toLocaleString("id-ID")}%` : undefined}
           progress={overview?.progress_pct}
-          note="Kanji dikuasai dari total"
+          note={tx("kj.kanji_dikuasai_dari_total")}
         />
       </section>
 
