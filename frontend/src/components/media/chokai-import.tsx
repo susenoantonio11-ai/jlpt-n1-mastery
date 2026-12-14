@@ -39,6 +39,7 @@ import {
 import { AUDIO_EXTS, extOf, MEDIA_MAX_MB } from "@/lib/upload-types";
 import { AudioPlayer } from "./audio-player";
 import { MediaPicker, useUploadMode } from "./media-picker";
+import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
 
 const LISTENING_TYPES = QUESTION_TYPES.filter(
   (t) => t.category === "listening",
@@ -84,15 +85,16 @@ function newDraft(
 }
 
 function validate(d: Draft): string | null {
-  if (!d.audio) return "Pilih atau upload audio dulu";
-  if (!d.stem_ja.trim()) return "Teks pertanyaan wajib diisi";
+  if (!d.audio) return tNow("media2.err.audio");
+  if (!d.stem_ja.trim()) return tNow("media2.err.stem");
   const opts = d.options.map((o) => o.trim());
-  if (opts.some((o) => !o)) return "Semua pilihan harus diisi";
-  if (new Set(opts).size !== opts.length) return "Ada pilihan yang sama";
+  if (opts.some((o) => !o)) return tNow("media2.err.empty");
+  if (new Set(opts).size !== opts.length) return tNow("media2.err.dup");
   return null;
 }
 
 export function ChokaiImport() {
+  const { t: tx } = useI18n();
   const params = useSearchParams();
   const folderId = params.get("folder");
   const upload = useUploadMode();
@@ -125,16 +127,16 @@ export function ChokaiImport() {
 
   async function onFiles(files: File[]) {
     if (!upload || upload.mode === "unavailable") {
-      toast.error("Upload belum tersedia: penyimpanan file belum terhubung.");
+      toast.error(tx("media2.upload_belum_tersedia_penyimpanan_file"));
       return;
     }
     for (const f of files) {
       if (!AUDIO_EXTS.includes(extOf(f.name))) {
-        toast.error(`${f.name}: bukan file audio (mp3, m4a, wav, ogg)`);
+        toast.error(tx("media2.name_bukan_file_audio_mp3", { name: f.name }));
         continue;
       }
       if (f.size > MEDIA_MAX_MB * 1024 * 1024) {
-        toast.error(`${f.name}: maksimal ${MEDIA_MAX_MB} MB`);
+        toast.error(tx("media2.name_maksimal_media_max_mb", { name: f.name, MEDIA_MAX_MB }));
         continue;
       }
       setUploading(`${f.name} 0%`);
@@ -148,7 +150,7 @@ export function ChokaiImport() {
         setDrafts((ds) => [...ds, newDraft(a)]);
       } catch (e) {
         toast.error(
-          `${f.name}: ${e instanceof Error ? e.message : "upload gagal"}`,
+          `${f.name}: ${e instanceof Error ? e.message : tx("media2.uploadFailed")}`,
         );
       }
     }
@@ -184,7 +186,7 @@ export function ChokaiImport() {
         explanation: null,
         grammar_ids: [],
         tags: ["choukai"],
-        change_note: "Import choukai",
+        change_note: tx("media2.import_choukai"),
         audio_asset_id: d.audio?.id ?? null,
         image_asset_id: d.image?.id ?? null,
       };
@@ -201,7 +203,7 @@ export function ChokaiImport() {
     } catch (e) {
       patch(d.key, {
         saving: false,
-        error: e instanceof Error ? e.message : "Gagal menyimpan",
+        error: e instanceof Error ? e.message : tx("media2.gagal_menyimpan"),
       });
       return false;
     }
@@ -210,7 +212,7 @@ export function ChokaiImport() {
   async function saveAll() {
     let ok = 0;
     for (const d of drafts.filter((x) => !x.savedId)) if (await save(d)) ok++;
-    if (ok) toast.success(`${ok} soal choukai tersimpan di Question Bank`);
+    if (ok) toast.success(tx("media2.ok_soal_choukai_tersimpan_di", { ok }));
   }
 
   const pending = drafts.filter((d) => !d.savedId).length;
@@ -219,38 +221,34 @@ export function ChokaiImport() {
   return (
     <div>
       <PageHeader
-        title="Import soal choukai (聴解)"
-        description="Upload audio, isi pilihan dan kunci jawaban, lalu simpan ke Question Bank. Soal choukai yang punya audio bisa dikerjakan di Practice Center."
+        title={tx("media2.import_soal_choukai")}
+        description={tx("media2.upload_audio_isi_pilihan_dan")}
         actions={
           <Button variant="outline" asChild>
             <Link href={folderId ? `/media?folder=${folderId}` : "/media"}>
-              Buka Media Library
+              {tx("media2.buka_media_library")}
             </Link>
           </Button>
         }
       />
       <Alert className="mb-4">
         <Headphones />
-        <AlertTitle>Cara pakai</AlertTitle>
+        <AlertTitle>{tx("media2.cara_pakai")}</AlertTitle>
         <AlertDescription>
           <ol className="list-decimal space-y-0.5 pl-5">
             <li>
-              Buat folder di Media Library (misalnya &quot;N1 2023 Juli&quot;),
-              lalu buka halaman ini dari folder itu agar audio tersimpan rapi.{" "}
+              {tx("media2.buat_folder_di_media_library")}{" "}
               {folderName ? (
-                <b>Audio akan masuk ke folder: {folderName}.</b>
+                <b>{tx("media2.audio_akan_masuk_ke_folder")} {folderName}.</b>
               ) : (
-                "Tanpa folder, audio masuk ke tingkat teratas."
+                tx("media2.tanpa_folder_audio_masuk_ke")
               )}
             </li>
             <li>
-              Upload satu file audio per soal (bisa banyak sekaligus). Satu
-              kartu soal dibuat per audio.
+              {tx("media2.upload_satu_file_audio_per")}
             </li>
             <li>
-              Pilihan berisi gambar? Biarkan pilihan bernomor 1 sampai 4 dan
-              tempel gambar soalnya. Kunci jawaban hanya diisi bila tersedia
-              dari sumber, jangan menebak.
+              {tx("media2.pilihan_berisi_gambar_biarkan_pilihan")}
             </li>
           </ol>
         </AlertDescription>
@@ -264,13 +262,13 @@ export function ChokaiImport() {
           }
         >
           {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
-          {uploading ? `Mengupload ${uploading}` : "Upload audio"}
+          {uploading ? tx("media2.mengupload_uploading", { uploading }) : tx("media2.upload_audio")}
         </Button>
         <Button
           variant="outline"
           onClick={() => setDrafts((d) => [...d, newDraft(null)])}
         >
-          <Plus /> Kartu soal kosong
+          <Plus /> {tx("media2.kartu_soal_kosong")}
         </Button>
         {pending > 0 && (
           <Button
@@ -278,13 +276,13 @@ export function ChokaiImport() {
             onClick={() => void saveAll()}
             data-testid="save-all-chokai"
           >
-            <Save /> Simpan semua ({pending})
+            <Save /> {tx("media2.simpan_semua")}{pending})
           </Button>
         )}
         {saved > 0 && (
           <Button variant="ghost" asChild>
             <Link href="/questions?category=listening">
-              Lihat {saved} soal di Question Bank <ExternalLink />
+              {tx("media2.lihat")} {saved} {tx("media2.soal_di_question_bank")} <ExternalLink />
             </Link>
           </Button>
         )}
@@ -306,7 +304,7 @@ export function ChokaiImport() {
       {drafts.length === 0 && (
         <Card>
           <CardContent className="text-muted-foreground py-10 text-center text-sm">
-            Belum ada audio. Tekan Upload audio untuk mulai.
+            {tx("media2.belum_ada_audio_tekan_upload")}
           </CardContent>
         </Card>
       )}
@@ -320,19 +318,19 @@ export function ChokaiImport() {
           >
             <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
               <CardTitle className="text-base">
-                Soal {idx + 1}
+                {tx("media2.soal")} {idx + 1}
                 {d.audio ? `: ${d.audio.title}` : ""}
               </CardTitle>
               <div className="flex items-center gap-2">
                 {d.savedId ? (
                   <Badge className="bg-emerald-600">
-                    <CheckCircle2 /> Tersimpan
+                    <CheckCircle2 /> {tx("media2.tersimpan")}
                   </Badge>
                 ) : (
                   <Button
                     size="icon-sm"
                     variant="ghost"
-                    aria-label={`Buang kartu soal ${idx + 1}`}
+                    aria-label={tx("media2.buang_kartu_soal_n", { n: idx + 1 })}
                     onClick={() =>
                       setDrafts((ds) => ds.filter((x) => x.key !== d.key))
                     }
@@ -349,13 +347,13 @@ export function ChokaiImport() {
                     <AudioPlayer assetId={d.audio.id} className="flex-1" />
                   )}
                   <Button size="sm" variant="outline" asChild>
-                    <Link href={`/questions/${d.savedId}`}>Buka soal</Link>
+                    <Link href={`/questions/${d.savedId}`}>{tx("media2.buka_soal")}</Link>
                   </Button>
                 </div>
               ) : (
                 <>
                   <div className="space-y-1">
-                    <Label>Audio</Label>
+                    <Label>{tx("media2.audio")}</Label>
                     <MediaPicker
                       kind="audio"
                       folderId={folderId}
@@ -369,7 +367,7 @@ export function ChokaiImport() {
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1">
-                      <Label htmlFor={`${d.key}-type`}>Jenis soal</Label>
+                      <Label htmlFor={`${d.key}-type`}>{tx("media2.jenis_soal")}</Label>
                       <NativeSelect
                         id={`${d.key}-type`}
                         value={d.question_type}
@@ -397,7 +395,7 @@ export function ChokaiImport() {
                       </NativeSelect>
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor={`${d.key}-diff`}>Tingkat kesulitan</Label>
+                      <Label htmlFor={`${d.key}-diff`}>{tx("media2.tingkat_kesulitan")}</Label>
                       <NativeSelect
                         id={`${d.key}-diff`}
                         value={d.difficulty}
@@ -415,7 +413,7 @@ export function ChokaiImport() {
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor={`${d.key}-prompt`}>
-                      Instruksi (opsional)
+                      {tx("media2.instruksi_opsional")}
                     </Label>
                     <Input
                       id={`${d.key}-prompt`}
@@ -428,7 +426,7 @@ export function ChokaiImport() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor={`${d.key}-stem`}>Pertanyaan</Label>
+                    <Label htmlFor={`${d.key}-stem`}>{tx("media2.pertanyaan")}</Label>
                     <Textarea
                       id={`${d.key}-stem`}
                       lang="ja"
@@ -441,7 +439,7 @@ export function ChokaiImport() {
                   </div>
                   <fieldset className="space-y-2">
                     <legend className="text-sm font-medium">
-                      Pilihan jawaban (klik lingkaran untuk kunci)
+                      {tx("media2.pilihan_jawaban_klik_lingkaran_untuk")}
                     </legend>
                     {d.options.map((o, i) => (
                       <div key={i} className="flex items-center gap-2">
@@ -451,8 +449,8 @@ export function ChokaiImport() {
                           variant="ghost"
                           aria-label={
                             d.correct === i + 1
-                              ? `Pilihan ${i + 1} jawaban benar`
-                              : `Tandai pilihan ${i + 1} benar`
+                              ? tx("media2.pilihan_n_jawaban_benar", { n: i + 1 })
+                              : tx("media2.tandai_pilihan_n_benar", { n: i + 1 })
                           }
                           onClick={() =>
                             patch(d.key, {
@@ -469,7 +467,7 @@ export function ChokaiImport() {
                         <Input
                           lang="ja"
                           value={o}
-                          aria-label={`Pilihan ${i + 1}`}
+                          aria-label={tx("media2.pilihan_n", { n: i + 1 })}
                           onChange={(e) =>
                             patch(d.key, {
                               options: d.options.map((x, j) =>
@@ -482,12 +480,12 @@ export function ChokaiImport() {
                     ))}
                     <p className="text-muted-foreground text-xs">
                       {d.correct
-                        ? `Kunci: nomor ${d.correct}.`
-                        : "Kunci belum diisi. Soal tanpa kunci tidak masuk latihan sampai kuncinya diisi."}
+                        ? tx("media2.kunci_nomor_correct", { correct: d.correct })
+                        : tx("media2.kunci_belum_diisi_soal_tanpa")}
                     </p>
                   </fieldset>
                   <div className="space-y-1">
-                    <Label>Gambar soal (opsional)</Label>
+                    <Label>{tx("media2.gambar_soal_opsional")}</Label>
                     <MediaPicker
                       kind="image"
                       folderId={folderId}
@@ -503,7 +501,7 @@ export function ChokaiImport() {
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor={`${d.key}-tr`}>
-                      Skrip audio (opsional, tampil setelah menjawab)
+                      {tx("media2.skrip_audio_opsional_tampil_setelah")}
                     </Label>
                     <Textarea
                       id={`${d.key}-tr`}
@@ -521,7 +519,7 @@ export function ChokaiImport() {
                   )}
                   <Button onClick={() => void save(d)} disabled={d.saving}>
                     {d.saving ? <Loader2 className="animate-spin" /> : <Save />}{" "}
-                    Simpan ke Question Bank
+                    {tx("media2.simpan_ke_question_bank")}
                   </Button>
                 </>
               )}

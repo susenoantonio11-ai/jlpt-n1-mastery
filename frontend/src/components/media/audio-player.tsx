@@ -5,6 +5,7 @@ import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { mediaUrl } from "@/lib/media-schemas";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 const RATES = [0.75, 1, 1.25];
 
@@ -21,6 +22,7 @@ export function AudioPlayer({
   /** Ref dari luar, dipakai transkrip live untuk membaca posisi dan melompat ke segmen. */
   audioRef?: RefObject<HTMLAudioElement | null>;
 }) {
+  const { t: tx } = useI18n();
   const ownRef = useRef<HTMLAudioElement>(null);
   const ref = audioRef ?? ownRef;
   const [rate, setRate] = useState(1);
@@ -34,8 +36,7 @@ export function AudioPlayer({
       {title && <p className="truncate text-xs font-medium">{title}</p>}
       {failed ? (
         <p className="text-destructive text-xs">
-          Audio tidak bisa diputar. File mungkin sudah dihapus atau sesi login
-          habis.
+          {tx("media.audio_tidak_bisa_diputar_file")}
         </p>
       ) : (
         <audio
@@ -60,7 +61,7 @@ export function AudioPlayer({
               );
           }}
         >
-          <RotateCcw /> 5 dtk
+          <RotateCcw /> {tx("media.5_dtk")}
         </Button>
         {RATES.map((r) => (
           <Button

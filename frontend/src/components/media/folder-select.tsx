@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { api } from "@/lib/api";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 const optionSchema = z.object({
   id: z.string(),
@@ -23,7 +24,7 @@ export function FolderSelect({
   value,
   onChange,
   id,
-  emptyLabel = "Tanpa folder",
+  emptyLabel,
   allowCreate = true,
 }: {
   value: string;
@@ -32,6 +33,8 @@ export function FolderSelect({
   emptyLabel?: string;
   allowCreate?: boolean;
 }) {
+  const { t: tx } = useI18n();
+  emptyLabel ??= tx("media.tanpa_folder");
   const [opts, setOpts] = useState<FolderOpt[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
@@ -61,9 +64,9 @@ export function FolderSelect({
       onChange(f.id, { id: f.id, name: f.name, path: f.name, question_count: 0, document_count: 0 });
       setCreating(false);
       setName("");
-      toast.success(`Folder ${f.name} dibuat`);
+      toast.success(tx("media.folder_name_dibuat", { name: f.name }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal membuat folder");
+      toast.error(e instanceof Error ? e.message : tx("media.gagal_membuat_folder"));
     }
   }
 
@@ -78,7 +81,7 @@ export function FolderSelect({
           data-testid="folder-select"
         >
           <option value="">{emptyLabel}</option>
-          {value && opts && !opts.some((o) => o.id === value) && <option value={value}>(folder terpilih)</option>}
+          {value && opts && !opts.some((o) => o.id === value) && <option value={value}>{tx("media.folder_terpilih")}</option>}
           {(opts ?? []).map((o) => (
             <option key={o.id} value={o.id}>
               {o.path}
@@ -86,9 +89,9 @@ export function FolderSelect({
           ))}
         </NativeSelect>
         {allowCreate && (
-          <Button type="button" variant="outline" onClick={() => setCreating((c) => !c)} aria-label="Folder baru">
+          <Button type="button" variant="outline" onClick={() => setCreating((c) => !c)} aria-label={tx("media.folder_baru")}>
             <FolderPlus />
-            <span className="hidden sm:inline">Folder baru</span>
+            <span className="hidden sm:inline">{tx("media.folder_baru")}</span>
           </Button>
         )}
       </div>
@@ -98,7 +101,7 @@ export function FolderSelect({
             autoFocus
             maxLength={80}
             value={name}
-            placeholder="Contoh: N1 2023 Juli"
+            placeholder={tx("media.contoh_n1_2023_juli")}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -109,7 +112,7 @@ export function FolderSelect({
             data-testid="new-folder-name"
           />
           <Button type="button" onClick={() => void create()} disabled={!name.trim()}>
-            Buat
+            {tx("media.buat")}
           </Button>
         </div>
       )}

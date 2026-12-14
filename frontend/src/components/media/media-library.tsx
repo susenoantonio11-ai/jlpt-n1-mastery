@@ -63,7 +63,7 @@ import {
 import { AudioPlayer, MediaImage } from "./audio-player";
 import { LiveTranscript } from "./live-transcript";
 import { useUploadMode } from "./media-picker";
-import { useI18n } from "@/lib/i18n/auth-i18n";
+import { tNow, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 
 type Uploading = { key: string; name: string; pct: number; error?: string };
 type TabKey = "all" | "image" | "audio" | "document";
@@ -71,14 +71,15 @@ type SortKey = "newest" | "oldest" | "name";
 
 const PAGE_SIZE = 8;
 // Video belum ada: backend Media Library hanya menyimpan audio dan gambar.
-const TABS: { key: TabKey; label: string; icon: typeof LayoutGrid }[] = [
-  { key: "all", label: "Semua", icon: LayoutGrid },
-  { key: "image", label: "Gambar", icon: ImageIcon },
-  { key: "audio", label: "Audio", icon: Headphones },
-  { key: "document", label: "Dokumen", icon: FileText },
+const TABS: { key: TabKey; icon: typeof LayoutGrid }[] = [
+  { key: "all", icon: LayoutGrid },
+  { key: "image", icon: ImageIcon },
+  { key: "audio", icon: Headphones },
+  { key: "document", icon: FileText },
 ];
 
 export function MediaLibrary() {
+  const { t: tx } = useI18n();
   const { t: tr, locale } = useI18n();
   const params = useSearchParams();
   const router = useRouter();
@@ -112,7 +113,7 @@ export function MediaLibrary() {
       );
     } catch (e) {
       toast.error(
-        e instanceof Error ? e.message : "Gagal memuat Media Library",
+        e instanceof Error ? e.message : tNow("media.gagal_memuat_media_library"),
       );
       if (folderId) router.replace(pathname);
     }
@@ -131,7 +132,7 @@ export function MediaLibrary() {
 
   async function handleFiles(files: File[]) {
     if (!upload || upload.mode === "unavailable") {
-      toast.error("Upload belum tersedia: penyimpanan file belum terhubung.");
+      toast.error(tx("media.upload_belum_tersedia_penyimpanan_file"));
       return;
     }
     const items = files.map((f, i) => {
@@ -139,9 +140,9 @@ export function MediaLibrary() {
       const isAudio = AUDIO_EXTS.includes(ext);
       let error: string | undefined;
       if (!isAudio && !IMAGE_EXTS.includes(ext))
-        error = "Format tidak didukung";
+        error = tx("media.format_tidak_didukung");
       else if (f.size > (isAudio ? MEDIA_MAX_MB : IMAGE_MAX_MB) * 1024 * 1024)
-        error = `Maksimal ${isAudio ? MEDIA_MAX_MB : IMAGE_MAX_MB} MB`;
+        error = tx("media.maksimal_mb_mb", { mb: isAudio ? MEDIA_MAX_MB : IMAGE_MAX_MB });
       return {
         file: f,
         item: { key: `${Date.now()}-${i}`, name: f.name, pct: 0, error },
@@ -164,13 +165,13 @@ export function MediaLibrary() {
         ok++;
         setQueue((q) => q.filter((x) => x.key !== item.key));
       } catch (e) {
-        const msg = e instanceof Error ? e.message : "Upload gagal";
+        const msg = e instanceof Error ? e.message : tx("media.upload_gagal");
         setQueue((q) =>
           q.map((x) => (x.key === item.key ? { ...x, error: msg } : x)),
         );
       }
     }
-    if (ok) toast.success(`${ok} file diupload`);
+    if (ok) toast.success(tx("media.ok_file_diupload", { ok }));
     await load();
   }
 
@@ -195,17 +196,17 @@ export function MediaLibrary() {
       setFolderDlg(null);
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan folder");
+      toast.error(e instanceof Error ? e.message : tx("media.gagal_menyimpan_folder"));
     }
   }
 
   async function deleteFolder(f: MediaFolder) {
-    if (!window.confirm(`Hapus folder ${f.name}?`)) return;
+    if (!window.confirm(tx("media.hapus_folder_name", { name: f.name }))) return;
     try {
       await api(`/media/folders/${f.id}`, null, { method: "DELETE" });
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menghapus folder");
+      toast.error(e instanceof Error ? e.message : tx("media.gagal_menghapus_folder"));
     }
   }
 
@@ -221,23 +222,23 @@ export function MediaLibrary() {
         },
       });
       setEditAsset(null);
-      toast.success("Tersimpan");
+      toast.success(tx("media.tersimpan"));
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      toast.error(e instanceof Error ? e.message : tx("media.gagal_menyimpan"));
     }
   }
 
   async function deleteAsset(a: MediaAsset) {
     const warn = a.question_count
-      ? ` File ini dipakai ${a.question_count} soal, soalnya tetap ada tapi tanpa media.`
+      ? tx("media.file_ini_dipakai_question_count", { question_count: a.question_count })
       : "";
-    if (!window.confirm(`Hapus ${a.title}?${warn}`)) return;
+    if (!window.confirm(tx("media.hapus_title_warn", { title: a.title, warn }))) return;
     try {
       await api(`/media/assets/${a.id}`, null, { method: "DELETE" });
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menghapus");
+      toast.error(e instanceof Error ? e.message : tx("media.gagal_menghapus"));
     }
   }
 
@@ -340,8 +341,8 @@ export function MediaLibrary() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Cari media, folder, atau dokumen..."
-                aria-label="Cari media"
+                placeholder={tx("media.cari_media_folder_atau_dokumen")}
+                aria-label={tx("media.cari_media")}
                 className="h-11 rounded-full pl-10 shadow-sm"
               />
             </div>
@@ -352,14 +353,14 @@ export function MediaLibrary() {
                 href={`/import${folderId ? `?folder=${folderId}` : ""}`}
                 data-testid="import-to-folder"
               >
-                <FileUp /> Import file soal
+                <FileUp /> {tx("media.import_file_soal")}
               </Link>
             </Button>
             <Button variant="outline" asChild className={pill}>
               <Link
                 href={`/media/chokai${folderId ? `?folder=${folderId}` : ""}`}
               >
-                <Headphones /> Import soal choukai
+                <Headphones /> {tx("media.import_soal_choukai")}
               </Link>
             </Button>
             <Button
@@ -367,14 +368,14 @@ export function MediaLibrary() {
               className={pill}
               onClick={() => setFolderDlg({ name: "", description: "" })}
             >
-              <FolderPlus /> Folder baru
+              <FolderPlus /> {tx("media.folder_baru")}
             </Button>
             <Button
               className="vk-red h-11 rounded-full border-transparent px-5 font-semibold"
               onClick={() => fileRef.current?.click()}
               disabled={!upload || upload.mode === "unavailable"}
             >
-              <Upload /> Upload
+              <Upload /> {tx("media.upload")}
             </Button>
           </div>
         </div>
@@ -394,9 +395,9 @@ export function MediaLibrary() {
       />
       {upload?.mode === "unavailable" && (
         <Alert className="mb-4 rounded-2xl">
-          <AlertTitle>Upload belum tersedia</AlertTitle>
+          <AlertTitle>{tx("media.upload_belum_tersedia")}</AlertTitle>
           <AlertDescription>
-            Penyimpanan file belum terhubung di server.
+            {tx("media.penyimpanan_file_belum_terhubung_di")}
           </AlertDescription>
         </Alert>
       )}
@@ -443,7 +444,7 @@ export function MediaLibrary() {
                 id="media-folders-title"
                 className="flex items-baseline gap-2 font-serif text-xl font-semibold text-[#2a1a22] dark:text-white"
               >
-                Folder media
+                {tx("media.folder_media")}
                 <span
                   lang="ja"
                   className="font-serif-jp text-sm font-normal text-[#a3172a] dark:text-[#ffb3b9]"
@@ -453,14 +454,14 @@ export function MediaLibrary() {
               </h2>
               <nav
                 className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1 text-sm"
-                aria-label="Lokasi folder"
+                aria-label={tx("media.lokasi_folder")}
               >
                 <button
                   type="button"
                   className="hover:text-[#a3172a] hover:underline"
                   onClick={() => goto(null)}
                 >
-                  Semua media
+                  {tx("media.semua_media")}
                 </button>
                 {data?.path.map((p) => (
                   <span key={p.id} className="flex items-center gap-1">
@@ -487,8 +488,8 @@ export function MediaLibrary() {
           ) : folders.length === 0 ? (
             <p className="text-muted-foreground rounded-2xl border border-dashed bg-white/50 p-4 text-center text-sm dark:bg-white/5">
               {q
-                ? "Tidak ada folder yang cocok."
-                : 'Belum ada subfolder di sini. Tekan Folder baru, misalnya "N1 2023 Juli", lalu subfolder per mondai.'}
+                ? tx("media.tidak_ada_folder_yang_cocok")
+                : 'Belum ada subfolder di sini. Tekan Folder baru, misalnya tx("media.n1_2023_juli"), lalu subfolder per mondai.'}
             </p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -511,10 +512,10 @@ export function MediaLibrary() {
                       </span>
                       <span className="text-muted-foreground text-xs">
                         {[
-                          `${f.asset_count} media`,
-                          f.document_count ? `${f.document_count} dokumen` : "",
-                          f.question_count ? `${f.question_count} soal` : "",
-                          f.folder_count ? `${f.folder_count} folder` : "",
+                          tx("media.asset_count_media", { asset_count: f.asset_count }),
+                          f.document_count ? tx("media.document_count_dokumen", { document_count: f.document_count }) : "",
+                          f.question_count ? tx("media.question_count_soal", { question_count: f.question_count }) : "",
+                          f.folder_count ? tx("media.folder_count_folder", { folder_count: f.folder_count }) : "",
                         ]
                           .filter(Boolean)
                           .join(", ")}
@@ -525,7 +526,7 @@ export function MediaLibrary() {
                     size="icon-sm"
                     variant="ghost"
                     className="rounded-full"
-                    aria-label={`Ubah folder ${f.name}`}
+                    aria-label={tx("media.ubah_folder_name", { name: f.name })}
                     onClick={() =>
                       setFolderDlg({
                         id: f.id,
@@ -540,7 +541,7 @@ export function MediaLibrary() {
                     size="icon-sm"
                     variant="ghost"
                     className="rounded-full"
-                    aria-label={`Hapus folder ${f.name}`}
+                    aria-label={tx("media.hapus_folder_name2", { name: f.name })}
                     onClick={() => void deleteFolder(f)}
                   >
                     <Trash2 />
@@ -559,8 +560,7 @@ export function MediaLibrary() {
                 <Library className="size-4" />
               </span>
               <span className="flex-1">
-                {data.question_count} soal di Question Bank tersimpan di folder
-                ini.
+                {data.question_count} {tx("media.soal_di_question_bank_tersimpan")}
               </span>
               <Button
                 size="sm"
@@ -569,7 +569,7 @@ export function MediaLibrary() {
                 className="rounded-full"
               >
                 <Link href={`/questions?folder_id=${data.folder.id}`}>
-                  Buka soal folder ini
+                  {tx("media.buka_soal_folder_ini")}
                 </Link>
               </Button>
               <Button
@@ -579,7 +579,7 @@ export function MediaLibrary() {
                 className="rounded-full"
               >
                 <Link href={`/import?folder=${data.folder.id}`}>
-                  <FileUp /> Import file soal ke sini
+                  <FileUp /> {tx("media.import_file_soal_ke_sini")}
                 </Link>
               </Button>
             </div>
@@ -597,7 +597,7 @@ export function MediaLibrary() {
                 id="media-all-title"
                 className="flex items-baseline gap-2 font-serif text-xl font-semibold text-[#2a1a22] dark:text-white"
               >
-                {data?.folder ? "Media di folder ini" : "Media tanpa folder"}
+                {data?.folder ? tx("media.media_di_folder_ini") : tx("media.media_tanpa_folder")}
                 <span
                   lang="ja"
                   className="font-serif-jp text-sm font-normal text-[#a3172a] dark:text-[#ffb3b9]"
@@ -606,28 +606,27 @@ export function MediaLibrary() {
                 </span>
               </h2>
               <p className="text-muted-foreground text-sm">
-                Klik kartu untuk memutar audio, melihat gambar, atau membuat
-                soal.
+                {tx("media.klik_kartu_untuk_memutar_audio")}
               </p>
             </div>
             <label className="text-muted-foreground flex items-center gap-2 text-sm">
-              Urutkan
+              {tx("media.urutkan")}
               <select
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortKey)}
                 className="text-foreground h-9 rounded-full border px-3 text-sm"
-                aria-label="Urutkan media"
+                aria-label={tx("media.urutkan_media")}
               >
-                <option value="newest">Terbaru</option>
-                <option value="oldest">Terlama</option>
-                <option value="name">Nama A-Z</option>
+                <option value="newest">{tx("media.terbaru")}</option>
+                <option value="oldest">{tx("media.terlama")}</option>
+                <option value="name">{tx("media.nama_a_z")}</option>
               </select>
             </label>
           </div>
 
           <div
             role="tablist"
-            aria-label="Jenis media"
+            aria-label={tx("media.jenis_media")}
             className="mb-4 flex flex-wrap gap-2"
           >
             {TABS.map((t) => (
@@ -648,7 +647,7 @@ export function MediaLibrary() {
                 )}
               >
                 <t.icon className="size-4" />
-                {t.label}
+                {tr(`media.tab.${t.key}` as I18nKey)}
                 <span
                   className={cn(
                     "rounded-full px-1.5 text-xs",
@@ -671,8 +670,7 @@ export function MediaLibrary() {
             </div>
           ) : empty ? (
             <p className="text-muted-foreground rounded-2xl border border-dashed bg-white/50 px-4 py-10 text-center text-sm dark:bg-white/5">
-              Folder ini kosong. Tarik file audio (mp3, m4a, wav, ogg) atau
-              gambar (jpg, png, webp) ke sini, atau tekan Upload.
+              {tx("media.folder_ini_kosong_tarik_file")}
             </p>
           ) : (
             <div className="space-y-4">
@@ -680,8 +678,8 @@ export function MediaLibrary() {
                 (assets.length === 0 ? (
                   <p className="text-muted-foreground rounded-2xl border border-dashed bg-white/50 p-4 text-center text-sm dark:bg-white/5">
                     {q
-                      ? "Tidak ada media yang cocok."
-                      : "Belum ada media jenis ini di sini."}
+                      ? tx("media.tidak_ada_media_yang_cocok")
+                      : tx("media.belum_ada_media_jenis_ini")}
                   </p>
                 ) : (
                   <ul
@@ -700,7 +698,7 @@ export function MediaLibrary() {
                         <button
                           type="button"
                           className="absolute inset-0 text-left"
-                          aria-label={`Buka ${a.title}`}
+                          aria-label={tx("media.buka_title", { title: a.title })}
                           aria-expanded={open === a.id}
                           onClick={() => setOpen(open === a.id ? null : a.id)}
                         >
@@ -736,12 +734,12 @@ export function MediaLibrary() {
                         <span className="absolute top-2 left-2 flex gap-1">
                           {a.question_count > 0 && (
                             <Badge className="rounded-full bg-white/90 text-[#a3172a]">
-                              {a.question_count} soal
+                              {a.question_count} {tx("media2.soal")}
                             </Badge>
                           )}
                           {a.transcript_ja && (
                             <Badge className="rounded-full bg-white/90 text-[#5a3a40]">
-                              ada skrip
+                              {tx("media.ada_skrip")}
                             </Badge>
                           )}
                         </span>
@@ -750,7 +748,7 @@ export function MediaLibrary() {
                             size="icon-sm"
                             variant="ghost"
                             className="rounded-full bg-white/85 text-[#5a3a40] hover:bg-white"
-                            aria-label={`Ubah ${a.title}`}
+                            aria-label={tx("media.ubah_title", { title: a.title })}
                             onClick={() => setEditAsset(a)}
                           >
                             <Pencil />
@@ -759,7 +757,7 @@ export function MediaLibrary() {
                             size="icon-sm"
                             variant="ghost"
                             className="rounded-full bg-white/85 text-[#5a3a40] hover:bg-white"
-                            aria-label={`Hapus ${a.title}`}
+                            aria-label={tx("media.hapus_title", { title: a.title })}
                             onClick={() => void deleteAsset(a)}
                           >
                             <Trash2 />
@@ -800,7 +798,7 @@ export function MediaLibrary() {
                       className="rounded-full"
                       onClick={() => setOpen(null)}
                     >
-                      Tutup
+                      {tx("media.tutup")}
                     </Button>
                   </div>
                   {openAsset.kind === "audio" ? (
@@ -829,7 +827,7 @@ export function MediaLibrary() {
                   {openAsset.kind === "image" && openAsset.transcript_ja && (
                     <details>
                       <summary className="cursor-pointer text-sm">
-                        Skrip audio
+                        {tx("media.skrip_audio")}
                       </summary>
                       <p className="mt-1 text-sm whitespace-pre-wrap" lang="ja">
                         {openAsset.transcript_ja}
@@ -843,8 +841,7 @@ export function MediaLibrary() {
                     className="rounded-full"
                   >
                     <Link href={`/media/chokai?asset=${openAsset.id}`}>
-                      Buat soal dari{" "}
-                      {openAsset.kind === "audio" ? "audio" : "gambar"} ini
+                      {tr(openAsset.kind === "audio" ? "media.createFrom.audio" : "media.createFrom.image")}
                     </Link>
                   </Button>
                 </div>
@@ -853,17 +850,18 @@ export function MediaLibrary() {
               {showAssets && assets.length > PAGE_SIZE && (
                 <footer className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="text-muted-foreground">
-                    Menampilkan {(safePage - 1) * PAGE_SIZE + 1}
-                    {"–"}
-                    {Math.min(safePage * PAGE_SIZE, assets.length)} dari{" "}
-                    {assets.length} media
+                    {tr("media.showing", {
+                      from: (safePage - 1) * PAGE_SIZE + 1,
+                      to: Math.min(safePage * PAGE_SIZE, assets.length),
+                      total: assets.length,
+                    })}
                   </span>
                   <div className="flex items-center gap-1">
                     <Button
                       size="icon-sm"
                       variant="ghost"
                       className="rounded-full"
-                      aria-label="Halaman sebelumnya"
+                      aria-label={tx("media.halaman_sebelumnya")}
                       disabled={safePage <= 1}
                       onClick={() => setPage(safePage - 1)}
                     >
@@ -891,7 +889,7 @@ export function MediaLibrary() {
                       size="icon-sm"
                       variant="ghost"
                       className="rounded-full"
-                      aria-label="Halaman berikutnya"
+                      aria-label={tx("media.halaman_berikutnya")}
                       disabled={safePage >= pageCount}
                       onClick={() => setPage(safePage + 1)}
                     >
@@ -904,8 +902,7 @@ export function MediaLibrary() {
               {showDocs && documents.length > 0 && (
                 <div className="space-y-2">
                   <p className="flex items-center gap-2 text-sm font-semibold">
-                    <FileText className="size-4 text-[#bd252d]" /> File soal
-                    yang diimport
+                    <FileText className="size-4 text-[#bd252d]" /> {tx("media.file_soal_yang_diimport")}
                   </p>
                   <ul
                     className="divide-y overflow-hidden rounded-2xl border border-[#f1d6cb] bg-white/75 dark:border-white/10 dark:bg-white/5"
@@ -921,14 +918,14 @@ export function MediaLibrary() {
                           {d.filename}
                         </span>
                         <span className="text-muted-foreground hidden text-xs sm:inline">
-                          {d.page_count ? `${d.page_count} hlm · ` : ""}
+                          {d.page_count ? tx("media.page_count_hlm", { page_count: d.page_count }) : ""}
                           {d.status}
                         </span>
                         <Badge
                           variant="secondary"
                           className="rounded-full bg-[#fbe9e4] text-[#a3172a]"
                         >
-                          {d.question_count} soal
+                          {d.question_count} {tx("media2.soal")}
                         </Badge>
                         <Button
                           size="sm"
@@ -936,7 +933,7 @@ export function MediaLibrary() {
                           asChild
                           className="rounded-full"
                         >
-                          <Link href={`/import?doc=${d.id}`}>Proses</Link>
+                          <Link href={`/import?doc=${d.id}`}>{tx("media.proses")}</Link>
                         </Button>
                       </li>
                     ))}
@@ -945,7 +942,7 @@ export function MediaLibrary() {
               )}
               {tab === "document" && documents.length === 0 && (
                 <p className="text-muted-foreground rounded-2xl border border-dashed bg-white/50 p-4 text-center text-sm dark:bg-white/5">
-                  Belum ada file soal yang diimport ke sini.
+                  {tx("media.belum_ada_file_soal_yang")}
                 </p>
               )}
             </div>
@@ -960,18 +957,18 @@ export function MediaLibrary() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {folderDlg?.id ? "Ubah folder" : "Folder baru"}
+              {folderDlg?.id ? tx("media.ubah_folder") : tx("media.folder_baru")}
             </DialogTitle>
             <DialogDescription>
               {data?.folder
-                ? `Di dalam ${data.folder.name}`
-                : "Di tingkat teratas"}
+                ? tx("media.di_dalam_name", { name: data.folder.name })
+                : tx("media.di_tingkat_teratas")}
             </DialogDescription>
           </DialogHeader>
           {folderDlg && (
             <div className="space-y-3">
               <div className="space-y-1">
-                <Label htmlFor="folder-name">Nama</Label>
+                <Label htmlFor="folder-name">{tx("media.nama")}</Label>
                 <Input
                   id="folder-name"
                   maxLength={80}
@@ -979,11 +976,11 @@ export function MediaLibrary() {
                   onChange={(e) =>
                     setFolderDlg({ ...folderDlg, name: e.target.value })
                   }
-                  placeholder="N1 2023 Juli"
+                  placeholder={tx("media.n1_2023_juli")}
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="folder-desc">Keterangan (opsional)</Label>
+                <Label htmlFor="folder-desc">{tx("media.keterangan_opsional")}</Label>
                 <Input
                   id="folder-desc"
                   maxLength={255}
@@ -997,13 +994,13 @@ export function MediaLibrary() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setFolderDlg(null)}>
-              Batal
+              {tx("media.batal")}
             </Button>
             <Button
               onClick={() => void saveFolder()}
               disabled={!folderDlg?.name.trim()}
             >
-              Simpan
+              {tx("media.simpan")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1016,14 +1013,14 @@ export function MediaLibrary() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              Ubah {editAsset?.kind === "audio" ? "audio" : "gambar"}
+              {tx("media.ubah")} {editAsset?.kind === "audio" ? "audio" : "gambar"}
             </DialogTitle>
             <DialogDescription>{editAsset?.filename}</DialogDescription>
           </DialogHeader>
           {editAsset && (
             <div className="space-y-3">
               <div className="space-y-1">
-                <Label htmlFor="asset-title">Judul</Label>
+                <Label htmlFor="asset-title">{tx("media.judul")}</Label>
                 <Input
                   id="asset-title"
                   maxLength={160}
@@ -1036,7 +1033,7 @@ export function MediaLibrary() {
               {editAsset.kind === "audio" && (
                 <div className="space-y-1">
                   <Label htmlFor="asset-transcript">
-                    Skrip audio (opsional, tampil setelah menjawab)
+                    {tx("media.skrip_audio_opsional_tampil_setelah")}
                   </Label>
                   <Textarea
                     id="asset-transcript"
@@ -1053,7 +1050,7 @@ export function MediaLibrary() {
                 </div>
               )}
               <div className="space-y-1">
-                <Label htmlFor="asset-note">Catatan (opsional)</Label>
+                <Label htmlFor="asset-note">{tx("media.catatan_opsional")}</Label>
                 <Input
                   id="asset-note"
                   maxLength={255}
@@ -1061,20 +1058,20 @@ export function MediaLibrary() {
                   onChange={(e) =>
                     setEditAsset({ ...editAsset, note: e.target.value })
                   }
-                  placeholder="Sumber buku, tahun, halaman"
+                  placeholder={tx("media.sumber_buku_tahun_halaman")}
                 />
               </div>
             </div>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditAsset(null)}>
-              Batal
+              {tx("media.batal")}
             </Button>
             <Button
               onClick={() => void saveAsset()}
               disabled={!editAsset?.title.trim()}
             >
-              Simpan
+              {tx("media.simpan")}
             </Button>
           </DialogFooter>
         </DialogContent>

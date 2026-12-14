@@ -26,6 +26,7 @@ import {
 } from "@/lib/media-schemas";
 import { AUDIO_EXTS, IMAGE_EXTS } from "@/lib/upload-types";
 import { AudioPlayer, MediaImage } from "./audio-player";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 type Selected = Pick<MediaRef, "id" | "title" | "kind"> | null;
 
@@ -57,13 +58,14 @@ export function MediaPicker({
   onChange: (v: Selected) => void;
   folderId?: string | null;
 }) {
+  const { t: tx } = useI18n();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [items, setItems] = useState<MediaAsset[] | null>(null);
   const [uploading, setUploading] = useState<number | null>(null);
   const upload = useUploadMode();
   const fileRef = useRef<HTMLInputElement>(null);
-  const label = kind === "audio" ? "audio" : "gambar";
+  const label = tx(kind === "audio" ? "media.kindLabel.audio" : "media.kindLabel.image");
 
   useEffect(() => {
     if (!open) return;
@@ -80,7 +82,7 @@ export function MediaPicker({
 
   async function onFile(file: File) {
     if (!upload || upload.mode === "unavailable") {
-      toast.error("Upload belum tersedia: penyimpanan file belum terhubung.");
+      toast.error(tx("media.upload_belum_tersedia_penyimpanan_file"));
       return;
     }
     setUploading(0);
@@ -93,9 +95,9 @@ export function MediaPicker({
       });
       onChange({ id: a.id, title: a.title, kind: a.kind });
       setOpen(false);
-      toast.success(`${a.title} tersimpan di Media Library`);
+      toast.success(tx("media.title_tersimpan_di_media_library", { title: a.title }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Upload gagal");
+      toast.error(e instanceof Error ? e.message : tx("media.upload_gagal"));
     } finally {
       setUploading(null);
     }
@@ -121,7 +123,7 @@ export function MediaPicker({
             size="icon-sm"
             variant="ghost"
             onClick={() => onChange(null)}
-            aria-label={`Lepas ${label}`}
+            aria-label={tx("media.lepas_label", { label })}
           >
             <X />
           </Button>
@@ -135,7 +137,7 @@ export function MediaPicker({
           onClick={() => setOpen(true)}
         >
           <FolderOpen />{" "}
-          {value ? `Ganti ${label}` : `Pilih ${label} dari Media Library`}
+          {value ? tx("media.ganti_label", { label }) : tx("media.pilih_label_dari_media_library", { label })}
         </Button>
         <Button
           type="button"
@@ -150,8 +152,8 @@ export function MediaPicker({
             <Upload />
           )}
           {uploading !== null
-            ? `Mengupload ${uploading}%`
-            : `Upload ${label} baru`}
+            ? tx("media.mengupload_uploading", { uploading })
+            : tx("media.upload_label_baru", { label })}
         </Button>
         <input
           ref={fileRef}
@@ -170,17 +172,17 @@ export function MediaPicker({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Pilih {label}</DialogTitle>
+            <DialogTitle>{tx("media.pickTitle", { label })}</DialogTitle>
             <DialogDescription>
-              File dari{" "}
+              {tx("media.file_dari")}{" "}
               <Link href="/media" className="underline">
-                Media Library
+                {tx("media.media_library")}
               </Link>{" "}
               milikmu.
             </DialogDescription>
           </DialogHeader>
           <Input
-            placeholder="Cari judul atau nama file"
+            placeholder={tx("media.cari_judul_atau_nama_file")}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -189,7 +191,7 @@ export function MediaPicker({
               <Loader2 className="mx-auto animate-spin" />
             ) : items.length === 0 ? (
               <p className="text-muted-foreground py-6 text-center text-sm">
-                Belum ada {label}. Upload dulu.
+                {tx("media.noneYet", { label })}
               </p>
             ) : (
               items.map((a) => (
@@ -210,7 +212,7 @@ export function MediaPicker({
                   <span className="min-w-0 flex-1 truncate">{a.title}</span>
                   <span className="text-muted-foreground text-xs">
                     {fmtDuration(a.duration_seconds)}
-                    {a.question_count ? ` · ${a.question_count} soal` : ""}
+                    {a.question_count ? tx("media.question_count_soal", { question_count: a.question_count }) : ""}
                   </span>
                 </button>
               ))
