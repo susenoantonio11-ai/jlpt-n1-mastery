@@ -1,4 +1,6 @@
 import { Proverb, SakuraPetals } from "@/components/auth/japan-scene";
+import { KoiPond } from "@/components/theme/koi-pond";
+import { MomijiLeaves } from "@/components/theme/momiji-leaves";
 
 /**
  * Layout login/register MANABI: satu pemandangan full-screen (cover, center) di belakang seluruh
@@ -19,7 +21,10 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         aria-hidden
         className="fixed inset-0 z-0 bg-[radial-gradient(ellipse_at_0%_100%,rgb(27_24_35/0.45),transparent_45%),linear-gradient(90deg,rgb(255_240_246/0.02),rgb(255_240_246/0.10))]"
       />
-      <SakuraPetals className="fixed z-[1]" />
+      {/* Koi di area sungai panorama (kiri bawah di desktop, bawah di HP) */}
+      <KoiPond className="fixed right-[4%] bottom-[3%] left-[4%] z-0 h-[24%] md:right-[38%] md:bottom-[1%] md:left-[18%] md:h-[30%]" />
+      <SakuraPetals className="fixed z-[1]" count={14} />
+      <MomijiLeaves className="fixed z-[1]" count={18} />
 
       <div className="absolute top-4 left-4 z-10 flex items-center gap-2.5 rounded-full border border-white/90 bg-white/88 px-[13px] py-[7px] text-[13px] font-extrabold tracking-[0.04em] shadow-[0_6px_22px_rgb(48_35_54/0.12)] backdrop-blur-md md:top-[26px] md:left-[30px] md:px-[17px] md:py-[9px] md:text-[15px]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
