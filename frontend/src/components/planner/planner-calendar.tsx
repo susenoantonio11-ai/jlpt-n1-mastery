@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { CheckCircle2, ChevronLeft, ChevronRight, Circle, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { type PlanItem, addDays, fmtDate, hhmm, kindStyle, minutesOfDay, weekStartOf } from "@/lib/planner-schemas";
+import { type PlanItem, addDays, dowShort, fmtDate, hhmm, kindStyle, minutesOfDay, weekStartOf } from "@/lib/planner-schemas";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 export type CalView = "day" | "week" | "month";
-const DOW = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 
 export function rangeFor(view: CalView, anchor: string): { start: string; days: number } {
   if (view === "day") return { start: anchor, days: 1 };
@@ -45,14 +45,15 @@ export function CalendarToolbar({
   onAnchor: (a: string) => void;
   today: string;
 }) {
+  const { t: tx } = useI18n();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div role="radiogroup" aria-label="Tampilan kalender" className="flex rounded-full border bg-white/80 p-0.5 dark:bg-white/5">
+      <div role="radiogroup" aria-label={tx("plan.tampilan_kalender")} className="flex rounded-full border bg-white/80 p-0.5 dark:bg-white/5">
         {(
           [
-            ["day", "Hari"],
-            ["week", "Minggu"],
-            ["month", "Bulan"],
+            ["day", tx("plan.hari")],
+            ["week", tx("plan.minggu2")],
+            ["month", tx("plan.bulan")],
           ] as const
         ).map(([v, l]) => (
           <button
@@ -71,19 +72,19 @@ export function CalendarToolbar({
         ))}
       </div>
       <div className="flex items-center gap-1">
-        <Button size="icon" variant="ghost" className="size-8 rounded-full" aria-label="Sebelumnya" onClick={() => onAnchor(shiftAnchor(view, anchor, -1))}>
+        <Button size="icon" variant="ghost" className="size-8 rounded-full" aria-label={tx("plan.sebelumnya")} onClick={() => onAnchor(shiftAnchor(view, anchor, -1))}>
           <ChevronLeft />
         </Button>
         <span className="min-w-36 text-center text-sm font-semibold tabular-nums" data-testid="cal-range">
           {rangeLabel(view, anchor)}
         </span>
-        <Button size="icon" variant="ghost" className="size-8 rounded-full" aria-label="Berikutnya" onClick={() => onAnchor(shiftAnchor(view, anchor, 1))}>
+        <Button size="icon" variant="ghost" className="size-8 rounded-full" aria-label={tx("plan.berikutnya")} onClick={() => onAnchor(shiftAnchor(view, anchor, 1))}>
           <ChevronRight />
         </Button>
       </div>
       {anchor !== today && (
         <Button size="sm" variant="outline" className="h-8 rounded-full bg-white/80 text-xs" onClick={() => onAnchor(today)}>
-          Hari ini
+          {tx("plan.hari_ini2")}
         </Button>
       )}
     </div>
@@ -110,7 +111,7 @@ export function WeekGrid({ items, start, today, compact = false }: { items: Plan
         {days.map((d) => (
           <div key={d} className={cn("rounded-t-xl px-1 py-1.5 text-center", d === today && "bg-[#fdeceb] dark:bg-[#e0505b]/15")}>
             <p className={cn("text-xs font-semibold", d === today ? "text-[#a3172a] dark:text-[#ffb3b9]" : "text-foreground")}>
-              {DOW[(new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7]}
+              {dowShort((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7)}
             </p>
             <p className="text-muted-foreground text-[11px]">{fmtDate(d, { day: "numeric", month: "short" })}</p>
           </div>
@@ -175,11 +176,12 @@ export function MonthGrid({
   today: string;
   onPick: (d: string) => void;
 }) {
+  const { t: tx } = useI18n();
   const days = Array.from({ length: 42 }, (_, i) => addDays(start, i));
   return (
     <div data-testid="planner-month">
       <div className="grid grid-cols-7 gap-1 pb-1">
-        {DOW.map((d) => (
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => dowShort(i)).map((d) => (
           <p key={d} className="text-muted-foreground text-center text-xs font-semibold">
             {d}
           </p>
@@ -194,7 +196,7 @@ export function MonthGrid({
               key={d}
               type="button"
               onClick={() => onPick(d)}
-              aria-label={`${fmtDate(d, { weekday: "long", day: "numeric", month: "long" })}, ${its.length} sesi`}
+              aria-label={tx("plan.d_weekday_long_day_numeric", { d_weekday_long_day_numeric_month_long: fmtDate(d, { weekday: "long", day: "numeric", month: "long" }), length: its.length })}
               className={cn(
                 "flex min-h-16 flex-col rounded-xl border bg-white/70 p-1.5 text-left transition-colors hover:bg-white sm:min-h-20 dark:bg-white/5",
                 d.slice(0, 7) !== month.slice(0, 7) && "opacity-45",
@@ -211,7 +213,7 @@ export function MonthGrid({
               </span>
               {its.length > 0 && (
                 <span className="text-muted-foreground mt-0.5 hidden text-[10px] sm:block">
-                  {done}/{its.length} selesai
+                  {done}/{its.length} {tx("plan.selesai")}
                 </span>
               )}
             </button>
@@ -233,6 +235,7 @@ export function AgendaList({
   onToggle: (i: PlanItem) => void;
   empty: string;
 }) {
+  const { t: tx } = useI18n();
   if (!items.length) return <p className="text-muted-foreground py-6 text-center text-sm">{empty}</p>;
   const next = items.find((i) => !i.done);
   return (
@@ -252,7 +255,7 @@ export function AgendaList({
             <button
               type="button"
               onClick={() => onToggle(it)}
-              aria-label={it.manual_done ? `Batalkan centang ${it.title}` : `Tandai selesai ${it.title}`}
+              aria-label={it.manual_done ? tx("plan.batalkan_centang_title", { title: it.title }) : tx("plan.tandai_selesai_title", { title: it.title })}
               disabled={it.done && !it.manual_done}
               className="shrink-0 disabled:cursor-default"
             >
@@ -262,20 +265,20 @@ export function AgendaList({
               <p className={cn("truncate text-sm font-semibold", it.done && "text-muted-foreground line-through")}>{it.title}</p>
               <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs tabular-nums">
                 <span>
-                  {hhmm(it.start_at)}–{hhmm(it.end_at)} ({it.minutes} menit)
+                  {hhmm(it.start_at)}–{hhmm(it.end_at)} ({it.minutes} {tx("plan.menit")}
                 </span>
                 <span className={cn("rounded-full border px-1.5 text-[10px] font-semibold", st.chip)}>{st.label}</span>
                 {it.target_count !== null && it.kind !== "mock_exam" && (
                   <span>
-                    {Math.min(it.progress, it.target_count)}/{it.target_count} soal
+                    {Math.min(it.progress, it.target_count)}/{it.target_count} {tx("plan.soal")}
                   </span>
                 )}
               </p>
             </div>
             {!it.done && it.scheduled_for <= today && (
               <Button asChild size="sm" className={cn("h-8 rounded-full px-3", active ? "vk-red border-transparent text-white" : "")} variant={active ? "default" : "outline"}>
-                <Link href={it.href} aria-label={`Mulai ${it.title}`}>
-                  <Play className="size-3.5" /> Mulai
+                <Link href={it.href} aria-label={tx("plan.mulai_title", { title: it.title })}>
+                  <Play className="size-3.5" /> {tx("plan.mulai")}
                 </Link>
               </Button>
             )}

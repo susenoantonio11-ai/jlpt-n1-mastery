@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { activeIntl, tNowRaw } from "@/lib/i18n/runtime";
 
 export const planItemSchema = z.object({
   id: z.string(),
@@ -98,13 +99,13 @@ export type PlanDraft = z.infer<typeof draftSchema>;
 
 /** Gaya per jenis sesi: warna lembut, satu keluarga warna per kategori. */
 export const KIND_STYLE: Record<string, { label: string; jp: string; chip: string; bar: string; dot: string }> = {
-  vocabulary: { label: "Kosakata", jp: "語彙", chip: "bg-[#eaf1fb] text-[#2f5b8f] border-[#c9daf0]", bar: "bg-[#6f9bd0]", dot: "bg-[#6f9bd0]" },
-  kanji: { label: "Kanji", jp: "漢字", chip: "bg-[#fdeceb] text-[#a3172a] border-[#f1c9c4]", bar: "bg-[#d0313a]", dot: "bg-[#d0313a]" },
-  grammar: { label: "Tata bahasa", jp: "文法", chip: "bg-[#f3ecfa] text-[#6b3f99] border-[#ddcdee]", bar: "bg-[#9a78c4]", dot: "bg-[#9a78c4]" },
-  reading: { label: "Membaca", jp: "読解", chip: "bg-[#e9f5f1] text-[#2c6b58] border-[#c6e3d9]", bar: "bg-[#5ea58c]", dot: "bg-[#5ea58c]" },
-  listening: { label: "Mendengar", jp: "聴解", chip: "bg-[#fbf3e4] text-[#8a5a12] border-[#eedcb8]", bar: "bg-[#d3a24a]", dot: "bg-[#d3a24a]" },
-  review: { label: "Review", jp: "復習", chip: "bg-[#fbeef3] text-[#97325a] border-[#efcfdc]", bar: "bg-[#cf7096]", dot: "bg-[#cf7096]" },
-  mock_exam: { label: "Mock exam", jp: "模試", chip: "bg-[#ecedf7] text-[#3b4377] border-[#d3d6ec]", bar: "bg-[#6c74ad]", dot: "bg-[#6c74ad]" },
+  vocabulary: { get label() { return tNowRaw("plan.kind.vocabulary"); }, jp: "語彙", chip: "bg-[#eaf1fb] text-[#2f5b8f] border-[#c9daf0]", bar: "bg-[#6f9bd0]", dot: "bg-[#6f9bd0]" },
+  kanji: { get label() { return tNowRaw("plan.kind.kanji"); }, jp: "漢字", chip: "bg-[#fdeceb] text-[#a3172a] border-[#f1c9c4]", bar: "bg-[#d0313a]", dot: "bg-[#d0313a]" },
+  grammar: { get label() { return tNowRaw("plan.kind.grammar"); }, jp: "文法", chip: "bg-[#f3ecfa] text-[#6b3f99] border-[#ddcdee]", bar: "bg-[#9a78c4]", dot: "bg-[#9a78c4]" },
+  reading: { get label() { return tNowRaw("plan.kind.reading"); }, jp: "読解", chip: "bg-[#e9f5f1] text-[#2c6b58] border-[#c6e3d9]", bar: "bg-[#5ea58c]", dot: "bg-[#5ea58c]" },
+  listening: { get label() { return tNowRaw("plan.kind.listening"); }, jp: "聴解", chip: "bg-[#fbf3e4] text-[#8a5a12] border-[#eedcb8]", bar: "bg-[#d3a24a]", dot: "bg-[#d3a24a]" },
+  review: { get label() { return tNowRaw("plan.kind.review"); }, jp: "復習", chip: "bg-[#fbeef3] text-[#97325a] border-[#efcfdc]", bar: "bg-[#cf7096]", dot: "bg-[#cf7096]" },
+  mock_exam: { get label() { return tNowRaw("plan.kind.mock_exam"); }, jp: "模試", chip: "bg-[#ecedf7] text-[#3b4377] border-[#d3d6ec]", bar: "bg-[#6c74ad]", dot: "bg-[#6c74ad]" },
 };
 export const kindStyle = (k: string) => KIND_STYLE[k] ?? KIND_STYLE.review;
 
@@ -119,10 +120,13 @@ export const addDays = (s: string, n: number) => {
   return isoDate(d);
 };
 export const weekStartOf = (s: string) => addDays(s, -((new Date(`${s}T00:00:00Z`).getUTCDay() + 6) % 7));
+/** Nama hari singkat (0 = Senin) dalam bahasa aktif. */
+export const dowShort = (i: number) =>
+  new Intl.DateTimeFormat(activeIntl(), { weekday: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 1 + i)));
 export const fmtDate = (s: string, opts: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("id-ID", { ...opts, timeZone: "UTC" }).format(new Date(`${s}T00:00:00Z`));
+  new Intl.DateTimeFormat(activeIntl(), { ...opts, timeZone: "UTC" }).format(new Date(`${s}T00:00:00Z`));
 export const fmtMinutes = (m: number) => {
   const h = Math.floor(m / 60);
   const r = m % 60;
-  return h ? (r ? `${h} j ${r} m` : `${h} jam`) : `${r} menit`;
+  return h ? (r ? tNowRaw("plan.hm", { h, m: r }) : tNowRaw("plan.h", { h })) : tNowRaw("plan.m", { m: r });
 };

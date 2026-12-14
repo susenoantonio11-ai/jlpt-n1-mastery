@@ -17,17 +17,20 @@ import {
   fmtDate,
   fmtMinutes,
   hhmm,
+  dowShort,
   kindStyle,
   plannerSchema,
 } from "@/lib/planner-schemas";
+import { tNowRaw } from "@/lib/i18n/runtime";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
-const DAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+const DAY_IDX = [0, 1, 2, 3, 4, 5, 6];
 const SUBJECTS = ["vocabulary", "kanji", "grammar", "reading", "listening"] as const;
 const INTENSITY = {
-  relaxed: { label: "Santai", daily: 12 },
-  normal: { label: "Normal", daily: 20 },
-  intensive: { label: "Intensif", daily: 35 },
+  relaxed: { get label() { return tNowRaw("plan.int.relaxed"); }, daily: 12 },
+  normal: { get label() { return tNowRaw("plan.int.normal"); }, daily: 20 },
+  intensive: { get label() { return tNowRaw("plan.int.intensive"); }, daily: 35 },
 } as const;
 type Intensity = keyof typeof INTENSITY;
 
@@ -35,6 +38,7 @@ export const pill =
   "h-10 rounded-full border bg-white/90 px-4 font-semibold text-[#a3172a] shadow-sm hover:bg-white dark:bg-white/10 dark:text-[#ffb3b9]";
 
 export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: Planner) => void }) {
+  const { t: tx } = useI18n();
   const pr = data.plan?.weekly_schedule;
   const [level, setLevel] = useState(pr?.jlpt_level ?? 1);
   const [exam, setExam] = useState(data.plan?.ends_on ?? addDays(data.today, 120));
@@ -73,7 +77,7 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
     try {
       setDraft(await api("/planner/preview", draftSchema, { method: "POST", body }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal membuat draf");
+      toast.error(e instanceof Error ? e.message : tx("plan.gagal_membuat_draf"));
     } finally {
       setBusy(null);
     }
@@ -83,11 +87,11 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
     setBusy("save");
     try {
       const r = await api("/planner/plans", plannerSchema, { method: "POST", body });
-      toast.success("Rencana belajar disimpan");
+      toast.success(tx("plan.rencana_belajar_disimpan"));
       setDraft(null);
       onSaved(r);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan rencana");
+      toast.error(e instanceof Error ? e.message : tx("plan.gagal_menyimpan_rencana"));
     } finally {
       setBusy(null);
     }
@@ -100,11 +104,11 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
       <Card className="rounded-3xl">
         <CardContent className="space-y-4">
           <div>
-            <h2 className="font-serif text-lg font-semibold">Preferensi Belajar</h2>
-            <p className="text-muted-foreground text-xs">Isi target dan waktu luangmu. Draf bisa ditinjau dulu sebelum disimpan.</p>
+            <h2 className="font-serif text-lg font-semibold">{tx("plan.preferensi_belajar")}</h2>
+            <p className="text-muted-foreground text-xs">{tx("plan.isi_target_dan_waktu_luangmu")}</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Target JLPT" htmlFor="gen-level">
+            <Field label={tx("plan.target_jlpt")} htmlFor="gen-level">
               <NativeSelect id="gen-level" value={level} onChange={(e) => change(setLevel)(Number(e.target.value))}>
                 {[5, 4, 3, 2, 1].map((n) => (
                   <option key={n} value={n}>
@@ -113,13 +117,13 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
                 ))}
               </NativeSelect>
             </Field>
-            <Field label="Tanggal ujian" htmlFor="gen-exam" hint="JLPT umumnya Minggu pertama Juli dan Desember. Cek jlpt.jp.">
+            <Field label={tx("plan.tanggal_ujian")} htmlFor="gen-exam" hint={tx("plan.jlpt_umumnya_minggu_pertama_juli")}>
               <Input id="gen-exam" type="date" min={addDays(data.today, 1)} value={exam} onChange={(e) => change(setExam)(e.target.value)} />
             </Field>
           </div>
-          <Field label="Hari belajar">
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Hari belajar">
-              {DAYS.map((d, i) => (
+          <Field label={tx("plan.hari_belajar")}>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={tx("plan.hari_belajar")}>
+              {DAY_IDX.map((i) => dowShort(i)).map((d, i) => (
                 <button
                   key={d}
                   type="button"
@@ -136,10 +140,10 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
             </div>
           </Field>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Jam mulai" htmlFor="gen-start">
+            <Field label={tx("plan.jam_mulai")} htmlFor="gen-start">
               <Input id="gen-start" type="time" value={startTime} onChange={(e) => e.target.value && change(setStartTime)(e.target.value)} />
             </Field>
-            <Field label="Durasi sesi (menit)" htmlFor="gen-session">
+            <Field label={tx("plan.durasi_sesi_menit")} htmlFor="gen-session">
               <NativeSelect id="gen-session" value={session} onChange={(e) => change(setSession)(Number(e.target.value))}>
                 {[15, 25, 30, 45, 60, 90, 120].map((n) => (
                   <option key={n} value={n}>
@@ -148,7 +152,7 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
                 ))}
               </NativeSelect>
             </Field>
-            <Field label="Jeda (menit)" htmlFor="gen-break">
+            <Field label={tx("plan.jeda_menit")} htmlFor="gen-break">
               <NativeSelect id="gen-break" value={brk} onChange={(e) => change(setBrk)(Number(e.target.value))}>
                 {[0, 5, 10, 15, 20, 30].map((n) => (
                   <option key={n} value={n}>
@@ -159,7 +163,7 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
             </Field>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Intensitas" htmlFor="gen-int">
+            <Field label={tx("plan.intensitas")} htmlFor="gen-int">
               <NativeSelect
                 id="gen-int"
                 value={intensity}
@@ -176,7 +180,7 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
                 ))}
               </NativeSelect>
             </Field>
-            <Field label="Soal per hari" htmlFor="gen-daily">
+            <Field label={tx("plan.soal_per_hari")} htmlFor="gen-daily">
               <Input
                 id="gen-daily"
                 type="number"
@@ -186,18 +190,18 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
                 onChange={(e) => change(setDaily)(Math.max(5, Math.min(200, Number(e.target.value) || 5)))}
               />
             </Field>
-            <Field label="Mock exam tiap" htmlFor="gen-mock">
+            <Field label={tx("plan.mock_exam_tiap")} htmlFor="gen-mock">
               <NativeSelect id="gen-mock" value={mockEvery} onChange={(e) => change(setMockEvery)(Number(e.target.value))}>
                 {[1, 2, 3, 4].map((n) => (
                   <option key={n} value={n}>
-                    {n} minggu
+                    {n} {tx("plan.minggu")}
                   </option>
                 ))}
               </NativeSelect>
             </Field>
           </div>
-          <Field label="Materi prioritas (kosong = kanji, kosakata, tata bahasa, membaca)">
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Materi prioritas">
+          <Field label={tx("plan.materi_prioritas_kosong_kanji_kosakata")}>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={tx("plan.materi_prioritas")}>
               {SUBJECTS.map((s) => {
                 const st = kindStyle(s);
                 const on = focus.includes(s);
@@ -215,12 +219,12 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
               })}
             </div>
           </Field>
-          <Field label="Pengingat di file kalender (.ics)" htmlFor="gen-rem">
+          <Field label={tx("plan.pengingat_di_file_kalender_ics")} htmlFor="gen-rem">
             <NativeSelect id="gen-rem" value={reminder} onChange={(e) => setReminder(Number(e.target.value))}>
-              <option value={0}>Tanpa pengingat</option>
+              <option value={0}>{tx("plan.tanpa_pengingat")}</option>
               {[5, 10, 15, 30, 60].map((n) => (
                 <option key={n} value={n}>
-                  {n} menit sebelum sesi
+                  {n} {tx("plan.menit_sebelum_sesi")}
                 </option>
               ))}
             </NativeSelect>
@@ -228,7 +232,7 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
           <div className="flex flex-wrap gap-2 pt-1">
             <Button className="vk-red h-10 rounded-full border-transparent px-5 font-semibold" disabled={!days.length || busy !== null} onClick={() => void preview()} data-testid="gen-preview">
               {busy === "preview" ? <Loader2 className="animate-spin" /> : draft ? <RefreshCw /> : <Sparkles />}
-              {draft ? "Buat ulang draf" : "Buat draf jadwal"}
+              {draft ? tx("plan.buat_ulang_draf") : tx("plan.buat_draf_jadwal")}
             </Button>
           </div>
         </CardContent>
@@ -238,27 +242,25 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
         <CardContent className="space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="font-serif text-lg font-semibold">Draf Jadwal</h2>
-              <p className="text-muted-foreground text-xs">Belum tersimpan sampai kamu menekan Simpan rencana.</p>
+              <h2 className="font-serif text-lg font-semibold">{tx("plan.draf_jadwal")}</h2>
+              <p className="text-muted-foreground text-xs">{tx("plan.belum_tersimpan_sampai_kamu_menekan")}</p>
             </div>
           </div>
           <p className="flex gap-2 rounded-2xl border border-[#eedcb8] bg-[#fbf3e4]/80 p-3 text-xs text-[#6b4a10] dark:bg-amber-500/10 dark:text-amber-200">
             <Info className="mt-0.5 size-4 shrink-0" />
             <span>
-              Jadwal dibuat berbasis aturan, bukan AI: kategori dengan akurasi lebih rendah (minimal 10 jawaban) mendapat porsi lebih banyak, review SRS tiap hari
-              belajar, mock exam di hari belajar terakhir tiap minggu, dan minggu terakhir sebelum ujian hanya review plus mock penuh. Maksimal 16 minggu dijadwalkan
-              sekaligus.
+              {tx("plan.jadwal_dibuat_berbasis_aturan_bukan")}
             </span>
           </p>
           {!draft ? (
-            <p className="text-muted-foreground py-10 text-center text-sm">Atur preferensi lalu tekan Buat draf jadwal.</p>
+            <p className="text-muted-foreground py-10 text-center text-sm">{tx("plan.atur_preferensi_lalu_tekan_buat")}</p>
           ) : (
             <div className="space-y-4" data-testid="gen-draft">
               <p className="font-semibold">{draft.title}</p>
               <div className="grid grid-cols-3 gap-2 text-center">
-                <Mini label="Hari belajar" value={String(draft.study_days)} />
-                <Mini label="Total sesi" value={String(draft.total_items)} />
-                <Mini label="Total waktu" value={fmtMinutes(draft.total_minutes)} />
+                <Mini label={tx("plan.hari_belajar")} value={String(draft.study_days)} />
+                <Mini label={tx("plan.total_sesi")} value={String(draft.total_items)} />
+                <Mini label={tx("plan.total_waktu")} value={fmtMinutes(draft.total_minutes)} />
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {Object.entries(draft.by_kind).map(([k, n]) => (
@@ -269,17 +271,17 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
               </div>
               {Object.keys(draft.accuracy_used).length > 0 ? (
                 <p className="text-muted-foreground text-xs">
-                  Akurasi yang dipakai:{" "}
+                  {tx("plan.akurasi_yang_dipakai")}{" "}
                   {Object.entries(draft.accuracy_used)
                     .map(([k, v]) => `${kindStyle(k).label} ${v}%`)
                     .join(", ")}
                   .
                 </p>
               ) : (
-                <p className="text-muted-foreground text-xs">Belum ada kategori dengan 10 jawaban, jadi porsi kategori dibagi rata.</p>
+                <p className="text-muted-foreground text-xs">{tx("plan.belum_ada_kategori_dengan_10")}</p>
               )}
               <div>
-                <p className="mb-2 text-xs font-semibold">7 hari belajar pertama</p>
+                <p className="mb-2 text-xs font-semibold">{tx("plan.7_hari_belajar_pertama")}</p>
                 <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
                   {firstDays.map((d) => (
                     <li key={d} className="rounded-2xl border bg-white/70 p-2.5 dark:bg-white/5">
@@ -300,13 +302,13 @@ export function PlanGenerator({ data, onSaved }: { data: Planner; onSaved: (p: P
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button className="vk-red h-10 rounded-full border-transparent px-5 font-semibold" disabled={busy !== null} onClick={() => void save()} data-testid="gen-save">
-                  {busy === "save" ? <Loader2 className="animate-spin" /> : <CalendarCheck />} Simpan rencana
+                  {busy === "save" ? <Loader2 className="animate-spin" /> : <CalendarCheck />} {tx("plan.simpan_rencana")}
                 </Button>
                 <Button variant="outline" className={pill} onClick={() => setDraft(null)}>
-                  Batal
+                  {tx("plan.batal")}
                 </Button>
               </div>
-              {data.plan && <p className="text-muted-foreground text-xs">Rencana aktif sekarang akan dinonaktifkan dan diganti rencana ini.</p>}
+              {data.plan && <p className="text-muted-foreground text-xs">{tx("plan.rencana_aktif_sekarang_akan_dinonaktifka")}</p>}
             </div>
           )}
         </CardContent>
