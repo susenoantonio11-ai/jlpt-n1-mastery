@@ -10,6 +10,14 @@
   - Teks slogan yang tercetak di gambar dihapus (inpaint), karena slogan sekarang dirender sebagai teks asli.
   - Potongan tepi panel di kanan dipangkas.
 - Koi dan momiji sudah dilukis di gambar. Karena itu animasi koi CSS tidak dipakai lagi di halaman ini. Yang tersisa hanya daun momiji jatuh yang ringan (10 di desktop, 5 di HP). Animasinya mati saat `prefers-reduced-motion`.
+- Panel kanan disamakan dengan mockup antonio (Autumn Maple Manabi Login Scene). Ornamennya dipotong langsung dari mockup, lalu teks dan form di dalamnya dihapus. Hasilnya tiga file:
+  - `public/auth/login-panel-top.webp`: tepi emas, ranting momiji, dan seigaiha.
+  - `public/auth/login-panel-mid.webp`: latar polos dan tepi emas. Bagian ini direntang mengikuti tinggi layar.
+  - `public/auth/login-panel-bot.webp`: ombak merah, Fuji, pagoda, dan sakura.
+- Di HP dipakai versi tanpa lengkungan (`login-panel-*-mobile.webp`).
+- Lebar ornamen diatur oleh `--login-deco-w` (34.5vw, dibatasi 470 sampai 660px). Kolom panel lebarnya 0.84 kali nilai itu.
+- Di layar pendek (tinggi 880px ke bawah), form diperkecil proporsional dengan `zoom` agar tidak menabrak ornamen bawah.
+- Judul selalu ログイン / 新規登録 seperti di mockup. Untuk pembaca layar, judul dalam bahasa aktif ikut dibacakan.
 - Logo: `frontend/public/brand/manabi-mark.png`.
 
 ## Token desain
@@ -51,7 +59,7 @@ Semua class diawali `login-`, jadi halaman lain tidak terpengaruh.
 ```bash
 cd e2e && node login.mjs
 ```
-Hasil: 41/41 lulus. Tes ini mencakup:
-- Rasio 70%, panel penuh, dan tanpa scroll horizontal di 1440, 1280, tablet, dan HP.
+Hasil: 43/43 lulus. Tes ini mencakup:
+- Panel sekitar 30%, panel penuh, ornamen dari mockup, disclaimer tidak menabrak ornamen, dan tanpa scroll horizontal di 1440, 1280, tablet, dan HP.
 - Validasi, toggle password, info lupa kata sandi, error kredensial, login demo, dan "Ingat saya".
 - Ganti bahasa ke ja dan en: heading, `<html lang>`, validasi dan error ikut bahasa, tersimpan setelah reload, halaman register ikut bahasa, dan tidak ada request ke translator.

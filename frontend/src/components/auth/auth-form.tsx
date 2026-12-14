@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
-import { AlertCircle, Eye, EyeOff, Info, Lock, Mail, UserRound } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Info, Lock, LogIn, Mail, UserRound } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,7 +39,7 @@ function safeNext(raw: string | null): string {
 // Input di panel ivory: warna, border, dan fokus diatur token --login-* (globals.css, .login-shell).
 // Font 16px di mobile agar iOS tidak auto-zoom saat fokus, 14px mulai sm.
 const fieldInput =
-  "login-input h-[48px] rounded-[var(--login-radius-input)] pl-[44px] text-base shadow-none sm:text-sm md:text-sm focus-visible:ring-[3px]";
+  "login-input pl-[50px] text-base md:text-[16px] focus-visible:ring-[3px]";
 
 export function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
@@ -121,36 +121,33 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   return (
     <div className="flex flex-col">
-      <header className="mb-4 flex flex-col items-center text-center md:mb-5">
-        {/* Lambang baru MANABI (学び + buku), ukuran setara logo lama */}
+      <header className="mb-4 flex flex-col items-center text-center md:mb-6">
+        {/* Lambang MANABI (学び + buku), ukuran dan susunan mengikuti mockup login 70/30 */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/brand/manabi-mark.png"
           alt={t("brand.emblemAlt")}
           data-testid="auth-emblem"
-          className="mb-1 size-[var(--login-logo-size-sm)] object-contain drop-shadow-[0_4px_10px_rgb(150_40_40/0.16)] md:size-[var(--login-logo-size)]"
+          className="size-[var(--login-logo-size-sm)] object-contain md:size-[var(--login-logo-size)]"
         />
-        <p className="font-serif text-[29px] leading-[1.12] font-bold tracking-[2px] text-[var(--login-accent)] md:text-[35px]">MANABI</p>
+        <p className="auth-serif -mt-0.5 text-[34px] leading-[1.1] font-bold tracking-[2.5px] text-[var(--login-accent)] md:text-[44px]">
+          MANABI
+        </p>
         <p
           lang="ja"
           data-testid="auth-tagline"
-          className="auth-serif mt-[3px] mb-[5px] flex items-center justify-center gap-2.5 text-[13px] leading-tight font-bold tracking-[1px] text-[var(--login-accent-soft)] before:h-px before:w-7 before:bg-[var(--login-gold)] after:h-px after:w-7 after:bg-[var(--login-gold)] md:text-[15px]"
+          className="auth-serif mt-1 flex items-center justify-center gap-2.5 text-[15px] leading-tight font-bold tracking-[1px] text-[var(--login-accent-soft)] before:h-px before:w-9 before:bg-[var(--login-accent)]/80 after:h-px after:w-9 after:bg-[var(--login-accent)]/80 md:text-[17px] md:before:w-11 md:after:w-11"
         >
           学び続ける、成長する
         </p>
-        <h1
-          data-testid="auth-title"
-          className={cn("mt-1 font-bold text-[var(--login-text)]", locale === "ja" ? "auth-serif text-[28px] md:text-[32px]" : "font-serif text-[26px] md:text-[30px]")}
-          style={{ lineHeight: 1.2 }}
-        >
-          {t(isLogin ? "login.title" : "register.title")}
-        </h1>
-        {locale !== "ja" && (
-          <p lang="ja" className="auth-serif text-[13px] font-semibold tracking-[3px] text-[var(--login-accent-soft)]">
+        {/* Judul bergaya Jepang seperti mockup. Untuk pembaca layar, judul dalam bahasa aktif ikut dibacakan. */}
+        <h1 data-testid="auth-title" className="mt-4 font-bold text-[var(--login-text)]" style={{ lineHeight: 1.15 }}>
+          <span lang="ja" className="auth-serif text-[32px] tracking-[2px] md:text-[36px]">
             {t(isLogin ? "login.titleJa" : "register.titleJa")}
-          </p>
-        )}
-        <p data-testid="auth-welcome" className="mt-1 text-sm text-[var(--login-text-muted)]">
+          </span>
+          {locale !== "ja" && <span className="sr-only"> · {t(isLogin ? "login.title" : "register.title")}</span>}
+        </h1>
+        <p data-testid="auth-welcome" className="mt-0.5 text-[15px] text-[var(--login-text-muted)] md:text-base">
           {t(isLogin ? "login.welcome" : "register.welcome")}
         </p>
       </header>
@@ -162,7 +159,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </Alert>
       )}
 
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3.5 text-left" aria-busy={pending}>
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3 text-left" aria-busy={pending}>
         {!isLogin && (
           <Field id="display_name" label={t("fields.name")} error={fieldErrors.display_name} icon={<UserRound />}>
             <Input
@@ -221,15 +218,15 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </Field>
 
         {isLogin && (
-          <div className="-mt-1 mb-1.5 flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-3 text-[13px] sm:text-xs">
-              <label htmlFor="remember" className="flex min-h-10 cursor-pointer items-center gap-2 font-medium text-[var(--login-text)] select-none">
+          <div className="mb-2 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-3 text-[14px] md:text-[16px]">
+              <label htmlFor="remember" className="flex min-h-10 cursor-pointer items-center gap-2.5 font-medium text-[var(--login-text)] select-none">
                 <input
                   id="remember"
                   name="remember"
                   type="checkbox"
                   defaultChecked
-                  className="size-4 cursor-pointer rounded accent-[var(--login-accent)]"
+                  className="login-check"
                 />
                 {t("remember")}
               </label>
@@ -238,7 +235,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 onClick={() => setShowResetInfo((v) => !v)}
                 aria-expanded={showResetInfo}
                 aria-controls={resetInfoId}
-                className="min-h-10 rounded font-semibold text-[var(--login-accent)] underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-[var(--login-accent)]/40 focus-visible:outline-none"
+                className="min-h-10 rounded text-right font-semibold text-[var(--login-accent)] underline underline-offset-[3px] hover:text-[var(--login-accent-soft)] focus-visible:ring-2 focus-visible:ring-[var(--login-accent)]/40 focus-visible:outline-none"
               >
                 {t("forgot")}
               </button>
@@ -259,23 +256,23 @@ export function AuthForm({ mode }: { mode: Mode }) {
         <Button
           type="submit"
           disabled={pending}
-          className="login-button h-[50px] rounded-[var(--login-radius-input)] text-base font-bold text-white transition-all duration-200 hover:-translate-y-px active:translate-y-0 disabled:cursor-wait disabled:opacity-65"
+          className="login-button gap-3 text-[20px] font-semibold text-white md:text-[21px] [&_svg]:!size-6 transition-all duration-200 hover:-translate-y-px active:translate-y-0 disabled:cursor-wait disabled:opacity-65"
         >
-          {pending && <Spinner />}
+          {pending ? <Spinner /> : <LogIn aria-hidden />}
           {t(pending ? (isLogin ? "loading.login" : "loading.register") : isLogin ? "submit.login" : "submit.register")}
         </Button>
       </form>
 
-      <p className="mt-[19px] text-center text-[13px] font-medium text-[var(--login-text)]">
+      <p className="mt-5 text-center text-[15px] font-medium text-[var(--login-text)] md:text-base">
         {t(isLogin ? "switch.noAccount" : "switch.haveAccount")}{" "}
         <Link
           href={isLogin ? "/register" : "/login"}
-          className="font-semibold text-[var(--login-accent)] underline-offset-4 hover:underline"
+          className="font-bold text-[var(--login-accent)] underline-offset-4 hover:underline"
         >
           {t(isLogin ? "switch.toRegister" : "switch.toLogin")}
         </Link>
       </p>
-      <p className="mt-[13px] text-center text-[10px] leading-normal text-[var(--login-text-muted)]">
+      <p className="mx-auto mt-4 max-w-[285px] text-center text-[12.5px] leading-[1.55] text-[#6b6361] md:text-[13px]">
         {t("disclaimer")}
       </p>
     </div>
@@ -300,12 +297,15 @@ function Field({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-[7px]">
-      <Label htmlFor={id} className="text-[13px] font-semibold text-[var(--login-text)]">
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id} className="flex items-center gap-2 text-[15px] font-semibold text-[var(--login-text)] md:text-[17px]">
+        <span aria-hidden className="text-[var(--login-accent)] [&_svg]:size-[20px] [&_svg]:stroke-[2.2]">
+          {icon}
+        </span>
         {label}
       </Label>
       <div className="relative">
-        <span aria-hidden className="pointer-events-none absolute top-1/2 left-[14px] -translate-y-1/2 text-[var(--login-text-muted)] [&_svg]:size-[19px]">
+        <span aria-hidden className="pointer-events-none absolute top-1/2 left-[17px] -translate-y-1/2 text-[#77706d] [&_svg]:size-[19px]">
           {icon}
         </span>
         {children}

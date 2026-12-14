@@ -12,7 +12,8 @@ async function page(ctxOpts) {
   const ctx = await browser.newContext(ctxOpts);
   const p = await ctx.newPage();
   const errors = [];
-  p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  // Error dev-only Next "instant navigation" juga muncul di main, bukan bug halaman ini
+  p.on("console", (m) => m.type() === "error" && !m.text().includes("instant navigation") && errors.push(m.text()));
   p.on("pageerror", (e) => errors.push(String(e)));
   return { ctx, p, errors };
 }
@@ -64,10 +65,13 @@ async function page(ctxOpts) {
   const noHScroll = await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   const noVScroll = await p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight);
   check("desktop tanpa scroll horizontal/vertikal", noHScroll && noVScroll);
-  check("heading Masuk (default id)", await p.getByRole("heading", { name: "Masuk", exact: true }).isVisible());
+  check("heading ログイン + nama Masuk untuk pembaca layar", await p.getByRole("heading", { name: /ログイン.*Masuk/ }).isVisible());
   check("panorama baru", (await p.locator(".login-pano-image").evaluate((e) => getComputedStyle(e).backgroundImage)).includes("manabi-login-momiji"));
-  const ratio = await p.evaluate(() => document.querySelector("[data-testid=login-pano]").getBoundingClientRect().width / window.innerWidth);
-  check("desktop panorama ~70%", ratio > 0.68 && ratio < 0.72, ratio.toFixed(3));
+  const ratio = await p.evaluate(() => document.querySelector("[data-testid=login-panel]").getBoundingClientRect().width / window.innerWidth);
+  check("desktop panel ~30% (panorama ~70%)", ratio > 0.26 && ratio < 0.33, ratio.toFixed(3));
+  check("ornamen panel dari mockup", (await p.locator(".login-deco-bot").evaluate((e) => getComputedStyle(e).backgroundImage)).includes("login-panel-bot"));
+  const discBox = await p.getByText("bukan skor resmi JLPT").boundingBox();
+  check("disclaimer di atas ornamen bawah", discBox.y + discBox.height < 900 - 90, String(discBox.y));
   const panelBox = await p.getByTestId("login-panel").boundingBox();
   check("panel penuh tinggi dan sampai tepi kanan", panelBox.height >= 899 && Math.abs(panelBox.x + panelBox.width - 1440) < 1);
   check("peribahasa terlihat", await p.getByText("継続は力なり").locator("visible=true").first().isVisible());
@@ -139,7 +143,7 @@ async function page(ctxOpts) {
   await p.goto(`${BASE}/register`);
   await p.waitForTimeout(800);
   await p.screenshot({ path: `${OUT}/register-mobile.png`, fullPage: true });
-  check("register heading", await p.getByRole("heading", { name: "Daftar", exact: true }).isVisible());
+  check("register heading", await p.getByRole("heading", { name: /新規登録.*Daftar/ }).isVisible());
   check("mobile tanpa console error", errors.length === 0, errors.join(" | "));
   await ctx.close();
 }
