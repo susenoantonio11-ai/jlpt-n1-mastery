@@ -11,15 +11,12 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { Eye, Hash, Pause, PenLine, Play, RotateCcw, SkipBack, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 
 type StrokeData = { c: string; n: number; ref: number | null; ok: boolean; d: string[]; l: number[][] };
 type Pt = { x: number; y: number };
 
-const SPEEDS = [
-  { v: 1, label: "Normal" },
-  { v: 0.5, label: "Lambat" },
-  { v: 0.25, label: "Sangat lambat" },
-] as const;
+const SPEEDS = [{ v: 1 }, { v: 0.5 }, { v: 0.25 }] as const;
 const STROKE_MS = 650;
 const GAP_MS = 220;
 const VB = 109;
@@ -63,6 +60,7 @@ function useInView<T extends Element>() {
 const reduceMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 export function StrokeOrder({ char }: { char: string }) {
+  const { t: tx } = useI18n();
   const [boxRef, seen] = useInView<HTMLDivElement>();
   const res = useStrokeData(char, seen);
   const data = res?.data ?? null;
@@ -75,16 +73,15 @@ export function StrokeOrder({ char }: { char: string }) {
         <div className="bg-muted/40 mx-auto aspect-square w-full max-w-[280px] animate-pulse rounded-2xl" />
       ) : !data ? (
         <p className="text-muted-foreground text-sm" data-testid="vk-stroke-missing">
-          Data urutan coretan untuk 「{char}」 belum tersedia di KanjiVG.
+          {tx("cards2.data_urutan_coretan_untuk")}{char}{tx("cards2.belum_tersedia_di_kanjivg")}
         </p>
       ) : !data.ok && !forceShow ? (
         <div className="space-y-3 text-sm" data-testid="vk-stroke-unverified">
           <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-            Jumlah coretan di KanjiVG ({data.n}) berbeda dengan KANJIDIC2 ({data.ref ?? "?"}). Biasanya karena variasi bentuk
-            (misalnya 辶 bertitik satu atau dua). Animasi tidak diputar otomatis supaya tidak menyesatkan.
+            {tx("cards3.jumlah_coretan_di_kanjivg")}{data.n}{tx("cards3.berbeda_dengan_kanjidic2")}{data.ref ?? "?"}{tx("cards3.biasanya_karena_variasi_bentuk_misalnya")}
           </p>
           <Button variant="outline" size="sm" onClick={() => setForceShow(true)}>
-            <Eye className="size-4" /> Tetap lihat bentuk KanjiVG ({data.n} coretan)
+            <Eye className="size-4" /> Tetap lihat bentuk KanjiVG ({data.n} {tx("cards2.coretan")}
           </Button>
         </div>
       ) : (
@@ -102,20 +99,20 @@ export function StrokeOrder({ char }: { char: string }) {
                   mode === m ? "vk-red text-white shadow" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {m === "watch" ? "Lihat animasi" : "Latihan menulis"}
+                {m === "watch" ? tx("cards2.lihat_animasi") : tx("cards2.latihan_menulis")}
               </button>
             ))}
           </div>
           {mode === "watch" ? <Player data={data} /> : <Practice data={data} />}
           {!data.ok && (
             <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-              Bentuk KanjiVG, belum cocok dengan jumlah coretan KANJIDIC2.
+              {tx("cards2.bentuk_kanjivg_belum_cocok_dengan")}
             </p>
           )}
         </>
       )}
       <p className="text-muted-foreground mt-3 text-[11px]">
-        Data coretan:{" "}
+        {tx("cards2.data_coretan")}{" "}
         <a href="https://kanjivg.tagaini.net" target="_blank" rel="noreferrer" className="underline">
           KanjiVG
         </a>{" "}
@@ -137,6 +134,7 @@ function Grid() {
 /* ---------- mode lihat animasi ---------- */
 
 function Player({ data }: { data: StrokeData }) {
+  const { t: tx } = useI18n();
   const total = data.d.length;
   // step = jumlah coretan selesai, prog = progres coretan berikutnya (0..1)
   const [step, setStep] = useState(0);
@@ -217,7 +215,7 @@ function Player({ data }: { data: StrokeData }) {
         viewBox={`0 0 ${VB} ${VB}`}
         className="aspect-square w-full max-w-[280px] shrink-0 rounded-2xl border bg-[#fffdf9] dark:bg-white/5"
         role="img"
-        aria-label={`Urutan coretan ${data.c}, ${total} coretan`}
+        aria-label={tx("cards2.urutan_coretan_c_total_coretan", { c: data.c, total })}
         data-testid="vk-stroke-svg"
       >
         <Grid />
@@ -255,7 +253,7 @@ function Player({ data }: { data: StrokeData }) {
       <div className="w-full max-w-sm space-y-3">
         <div className="flex items-baseline justify-between">
           <span className="text-sm font-semibold" data-testid="vk-stroke-counter" aria-live="polite">
-            Coretan {shown} / {total}
+            {tx("cards2.coretan2")} {shown} / {total}
           </span>
           <span className="text-muted-foreground text-xs">{pct}%</span>
         </div>
@@ -265,20 +263,20 @@ function Player({ data }: { data: StrokeData }) {
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={toggle} data-testid="vk-stroke-play" className="vk-red text-white">
             {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
-            {playing ? "Jeda" : "Putar"}
+            {playing ? tx("cards2.jeda") : tx("cards2.putar")}
           </Button>
           <Button size="sm" variant="outline" onClick={replay} data-testid="vk-stroke-replay">
-            <RotateCcw className="size-4" /> Ulang
+            <RotateCcw className="size-4" /> {tx("cards2.ulang")}
           </Button>
-          <Button size="sm" variant="outline" onClick={() => jump(step - (prog > 0 ? 0 : 1))} aria-label="Coretan sebelumnya" data-testid="vk-stroke-prev">
+          <Button size="sm" variant="outline" onClick={() => jump(step - (prog > 0 ? 0 : 1))} aria-label={tx("cards2.coretan_sebelumnya")} data-testid="vk-stroke-prev">
             <SkipBack className="size-4" />
           </Button>
-          <Button size="sm" variant="outline" onClick={() => jump(step + 1)} aria-label="Coretan berikutnya" data-testid="vk-stroke-next">
+          <Button size="sm" variant="outline" onClick={() => jump(step + 1)} aria-label={tx("cards2.coretan_berikutnya")} data-testid="vk-stroke-next">
             <SkipForward className="size-4" />
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Kecepatan</span>
+          <span className="text-muted-foreground">{tx("cards2.kecepatan")}</span>
           {SPEEDS.map((s) => (
             <button
               key={s.v}
@@ -290,13 +288,13 @@ function Player({ data }: { data: StrokeData }) {
                 speed === s.v ? "border-[#c62835] bg-[#c62835]/10 font-semibold text-[#a3172a]" : "text-muted-foreground",
               )}
             >
-              {s.label}
+              {tx(`cards2.speed.${s.v}` as I18nKey)}
             </button>
           ))}
         </div>
         <label className="text-muted-foreground flex items-center gap-2 text-sm">
           <input type="checkbox" checked={numbers} onChange={(e) => setNumbers(e.target.checked)} className="accent-[#c62835]" />
-          <Hash className="size-3.5" /> Tampilkan nomor coretan
+          <Hash className="size-3.5" /> {tx("cards2.tampilkan_nomor_coretan")}
         </label>
       </div>
     </div>
@@ -308,6 +306,7 @@ function Player({ data }: { data: StrokeData }) {
 const TOL = 16; // toleransi titik awal/akhir dalam satuan viewBox 109
 
 function Practice({ data }: { data: StrokeData }) {
+  const { t: tx } = useI18n();
   const total = data.d.length;
   const [done, setDone] = useState(0);
   const [mistakes, setMistakes] = useState(0);
@@ -413,11 +412,10 @@ function Practice({ data }: { data: StrokeData }) {
       </svg>
       <div className="w-full max-w-sm space-y-3 text-sm">
         <p className="font-semibold" data-testid="vk-practice-counter">
-          {finished ? "Selesai!" : `Tulis coretan ke-${done + 1} dari ${total}`}
+          {finished ? tx("cards2.selesai") : tx("cards2.tulis_coretan_ke_n_dari", { n: done + 1, total })}
         </p>
         <p className="text-muted-foreground">
-          Tarik garis dengan jari atau mouse sesuai urutan. Yang dicek adalah titik awal, titik akhir, dan arah tiap coretan.
-          Bentuk lengkungan tidak dinilai.
+          {tx("cards2.tarik_garis_dengan_jari_atau")}
         </p>
         {feedback && (
           <p
@@ -429,26 +427,26 @@ function Practice({ data }: { data: StrokeData }) {
                 : "bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200",
             )}
           >
-            {feedback === "benar" && "Benar, lanjut ke coretan berikutnya."}
-            {feedback === "selesai" && `Kanji selesai dengan ${mistakes} kesalahan.`}
-            {feedback === "arah" && "Arahnya terbalik. Coba mulai dari ujung yang lain."}
-            {feedback === "salah" && "Belum tepat. Perhatikan posisi awal dan akhir coretan."}
+            {feedback === "benar" && tx("cards2.benar_lanjut_ke_coretan_berikutnya")}
+            {feedback === "selesai" && tx("cards2.kanji_selesai_dengan_mistakes_kesalahan", { mistakes })}
+            {feedback === "arah" && tx("cards2.arahnya_terbalik_coba_mulai_dari")}
+            {feedback === "salah" && tx("cards2.belum_tepat_perhatikan_posisi_awal")}
           </p>
         )}
         <p className="text-muted-foreground" data-testid="vk-practice-mistakes">
-          Kesalahan: {mistakes}
+          {tx("cards2.kesalahan")} {mistakes}
         </p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => setHint(true)} disabled={finished}>
-            <PenLine className="size-4" /> Petunjuk
+            <PenLine className="size-4" /> {tx("cards2.petunjuk")}
           </Button>
           <Button size="sm" variant="outline" onClick={reset} data-testid="vk-practice-reset">
-            <RotateCcw className="size-4" /> Mulai lagi
+            <RotateCcw className="size-4" /> {tx("cards2.mulai_lagi")}
           </Button>
         </div>
         <label className="text-muted-foreground flex items-center gap-2">
           <input type="checkbox" checked={guide} onChange={(e) => setGuide(e.target.checked)} className="accent-[#c62835]" />
-          Tampilkan bayangan kanji
+          {tx("cards2.tampilkan_bayangan_kanji")}
         </label>
       </div>
     </div>

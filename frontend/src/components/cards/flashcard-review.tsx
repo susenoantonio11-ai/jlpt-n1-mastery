@@ -17,17 +17,13 @@ import {
 } from "@/lib/card-schemas";
 import { z } from "zod";
 import { CardDetails, OriginBadge } from "./study-cards";
+import { tNow, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 
 const GRADES = [
-  {
-    grade: "again",
-    label: "Lupa",
-    hint: "ulang di sesi ini",
-    variant: "destructive" as const,
-  },
-  { grade: "hard", label: "Sulit", hint: "", variant: "outline" as const },
-  { grade: "good", label: "Ingat", hint: "", variant: "secondary" as const },
-  { grade: "easy", label: "Mudah", hint: "", variant: "default" as const },
+  { grade: "again", variant: "destructive" as const },
+  { grade: "hard", variant: "outline" as const },
+  { grade: "good", variant: "secondary" as const },
+  { grade: "easy", variant: "default" as const },
 ];
 
 export function FlashcardReview({
@@ -40,6 +36,7 @@ export function FlashcardReview({
   /** true = hanya kartu yang jatuh tempo (spaced repetition), tanpa kartu baru. */
   dueOnly?: boolean;
 }) {
+  const { t: tx } = useI18n();
   const [queue, setQueue] = useState<StudyCard[] | null>(null);
   const [done, setDone] = useState(0);
   const [total, setTotal] = useState(0);
@@ -56,7 +53,7 @@ export function FlashcardReview({
         setTotal(r.length);
       })
       .catch((e) => {
-        toast.error(e instanceof Error ? e.message : "Gagal memuat kartu");
+        toast.error(e instanceof Error ? e.message : tNow("cards2.gagal_memuat_kartu"));
         setQueue([]);
       });
   }, [kind, dueOnly]);
@@ -78,7 +75,7 @@ export function FlashcardReview({
       );
       if (g !== "again") setDone((d) => d + 1);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      toast.error(e instanceof Error ? e.message : tx("cards2.gagal_menyimpan"));
     } finally {
       setBusy(false);
     }
@@ -101,28 +98,27 @@ export function FlashcardReview({
   return (
     <div className="mx-auto max-w-xl">
       <Button variant="ghost" className="mb-4" onClick={onExit}>
-        <ArrowLeft /> Kembali ke daftar
+        <ArrowLeft /> {tx("cards2.kembali_ke_daftar")}
       </Button>
       {queue === null ? (
         <Loader2 className="mx-auto animate-spin" />
       ) : !card ? (
         <Card>
           <CardContent className="space-y-3 py-10 text-center">
-            <p className="text-lg font-medium">Sesi selesai</p>
+            <p className="text-lg font-medium">{tx("cards2.sesi_selesai")}</p>
             <p className="text-muted-foreground text-sm">
               {total
-                ? `${done} kartu dihafal. Kartu akan muncul lagi sesuai jadwal SM-2.`
-                : "Tidak ada kartu yang perlu dihafal sekarang."}
+                ? tx("cards2.done_kartu_dihafal_kartu_akan", { done })
+                : tx("cards2.tidak_ada_kartu_yang_perlu")}
             </p>
-            <Button onClick={onExit}>Kembali</Button>
+            <Button onClick={onExit}>{tx("cards2.kembali")}</Button>
           </CardContent>
         </Card>
       ) : (
         <>
           <Progress value={total ? (done / total) * 100 : 0} className="mb-3" />
           <p className="text-muted-foreground mb-2 text-center text-xs">
-            {done} dari {total} selesai. Spasi untuk membalik, 1 sampai 4 untuk
-            menilai.
+            {done} dari {total} {tx("cards2.selesai_spasi_untuk_membalik_1")}
           </p>
           <Card data-testid="flashcard">
             <CardContent className="flex min-h-64 flex-col items-center justify-center gap-3 py-8 text-center">
@@ -148,11 +144,11 @@ export function FlashcardReview({
                   <p className="text-lg">
                     {card.meaning_id ||
                       (typeof card.details.meaning_en === "string" && card.details.meaning_en) ||
-                      "Arti belum diisi"}
+                      tx("cards2.arti_belum_diisi")}
                   </p>
                   <CardDetails card={card} />
                   {card.note && (
-                    <p className="text-xs italic">Catatan: {card.note}</p>
+                    <p className="text-xs italic">{tx("cards2.catatan")} {card.note}</p>
                   )}
                   <Link
                     href={card.kind === "kanji" ? `/cards/kanji/${encodeURIComponent(card.term)}` : `/cards/word/${card.id}`}
@@ -160,7 +156,7 @@ export function FlashcardReview({
                     target="_blank"
                     data-testid="flashcard-detail"
                   >
-                    {card.kind === "kanji" ? "Lihat detail & urutan coretan" : "Lihat detail kata"}
+                    {card.kind === "kanji" ? tx("cards2.lihat_detail_urutan_coretan") : tx("cards2.lihat_detail_kata")}
                   </Link>
                 </div>
               ) : (
@@ -169,7 +165,7 @@ export function FlashcardReview({
                   onClick={() => setFlipped(true)}
                   data-testid="flip"
                 >
-                  Tampilkan jawaban
+                  {tx("cards2.tampilkan_jawaban")}
                 </Button>
               )}
             </CardContent>
@@ -183,7 +179,7 @@ export function FlashcardReview({
                   disabled={busy}
                   onClick={() => void grade(g.grade)}
                 >
-                  {i + 1}. {g.label}
+                  {i + 1}. {tx(`enum.grade.${g.grade}` as I18nKey)}
                 </Button>
               ))}
             </div>
