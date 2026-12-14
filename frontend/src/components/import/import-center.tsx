@@ -46,7 +46,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { I18nProvider, INTL_LOCALE, useI18n, type I18nKey, type TVars } from "@/lib/i18n/auth-i18n";
+import { I18nProvider, INTL_LOCALE, tNow, useI18n, type I18nKey, type TVars } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
 import {
   ACTIVE_STATUSES,
@@ -120,6 +120,7 @@ export function ImportCenter() {
 }
 
 function ImportCenterInner() {
+  const { t: tx } = useI18n();
   const { t } = useImpT();
   const router = useRouter();
   const pathname = usePathname();
@@ -191,7 +192,7 @@ function ImportCenterInner() {
       setGrammarJobs(g);
       setLoadError(null);
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : "Gagal memuat data import");
+      setLoadError(e instanceof Error ? e.message : tNow("imx.gagal_memuat_data_import"));
     }
   }, []);
 
@@ -219,10 +220,10 @@ function ImportCenterInner() {
         method: "PATCH",
         body: { folder_id: target || null, move_questions: true },
       });
-      toast.success(target ? "Dokumen dan soalnya dipindah ke folder" : "Dokumen dikeluarkan dari folder");
+      toast.success(target ? tx("imx.dokumen_dan_soalnya_dipindah_ke") : tx("imx.dokumen_dikeluarkan_dari_folder"));
       await reload();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal memindahkan");
+      toast.error(e instanceof Error ? e.message : tx("imx.gagal_memindahkan"));
     }
   }
 
@@ -241,9 +242,9 @@ function ImportCenterInner() {
     const added: Staged[] = files.map((f, i) => {
       const ext = extOf(f.name);
       let error: string | undefined;
-      if (!config.accepted_extensions.includes(ext)) error = "Format tidak didukung";
-      else if (f.size > config.max_upload_mb * 1024 * 1024) error = `Lebih dari ${config.max_upload_mb} MB`;
-      else if (f.size === 0) error = "File kosong";
+      if (!config.accepted_extensions.includes(ext)) error = tx("imx.format_tidak_didukung");
+      else if (f.size > config.max_upload_mb * 1024 * 1024) error = tx("imx.lebih_dari_max_upload_mb", { max_upload_mb: config.max_upload_mb });
+      else if (f.size === 0) error = tx("imx.file_kosong");
       return { key: `${Date.now()}-${i}-${f.name}`, file: f, error };
     });
     setStaged((old) => {
@@ -259,11 +260,11 @@ function ImportCenterInner() {
   async function startImport() {
     if (!config) return;
     if (!folderId) {
-      toast.error("Pilih atau buat folder dulu agar soal hasil import tersimpan rapi.");
+      toast.error(tx("imx.pilih_atau_buat_folder_dulu"));
       return;
     }
     if (config.upload_mode === "unavailable") {
-      toast.error("Upload belum tersedia: penyimpanan file belum terhubung.");
+      toast.error(tx("imx.upload_belum_tersedia_penyimpanan_file"));
       return;
     }
     const ready = staged.filter((s) => !s.error);
@@ -276,7 +277,7 @@ function ImportCenterInner() {
       try {
         userId = (await api("/users/me", meSchema)).id;
       } catch {
-        toast.error("Sesi login berakhir. Silakan login ulang.");
+        toast.error(tx("imx.sesi_login_berakhir_silakan_login"));
         setUploading(false);
         return;
       }
@@ -288,10 +289,10 @@ function ImportCenterInner() {
           config.upload_mode === "blob" && userId
             ? await uploadViaBlob(s.file, userId, folderId, (pct) => patchItem(s.key, { pct }))
             : await uploadDirect(s.file, folderId);
-        patchItem(s.key, { status: "done", pct: 100, docId: doc.id, note: doc.duplicate ? "File yang sama sudah pernah diupload" : undefined });
+        patchItem(s.key, { status: "done", pct: 100, docId: doc.id, note: doc.duplicate ? tx("imx.file_yang_sama_sudah_pernah") : undefined });
         uploaded.push(doc.id);
       } catch (e) {
-        patchItem(s.key, { status: "error", note: e instanceof Error ? e.message : "Upload gagal" });
+        patchItem(s.key, { status: "error", note: e instanceof Error ? e.message : tx("imx.upload_gagal") });
       }
     }
     setUploading(false);
@@ -308,12 +309,12 @@ function ImportCenterInner() {
     if (!deleteDoc) return;
     try {
       await api(`/imports/documents/${deleteDoc.id}`, null, { method: "DELETE" });
-      toast.success("Dokumen dihapus. Soal yang sudah disimpan tetap ada di Question Bank.");
+      toast.success(tx("imx.dokumen_dihapus_soal_yang_sudah"));
       setQueue((q) => q.filter((x) => x.docId !== deleteDoc.id));
       setDeleteDoc(null);
       await reload();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menghapus");
+      toast.error(e instanceof Error ? e.message : tx("imx.gagal_menghapus"));
     }
   }
 
@@ -1258,6 +1259,7 @@ function ProcessDialog({
   onClose: () => void;
   onStarted: (path: string) => void;
 }) {
+  const { t: tx } = useI18n();
   const ai = config.ai_configured;
   const [rights, setRights] = useState(false);
   const [useAi, setUseAi] = useState(ai && prefs.useAi);
@@ -1291,17 +1293,17 @@ function ProcessDialog({
           });
           gJob = g.id;
         } catch (e) {
-          toast.error(`Grammar belum bisa diproses: ${e instanceof Error ? e.message : "gagal"}`);
+          toast.error(tx("imx.grammar_belum_bisa_diproses_message", { message_gagal: e instanceof Error ? e.message : "gagal" }));
         }
       }
       if (qJob) {
-        if (gJob) toast.success("Ekstraksi grammar dimulai. Buka dari tab Hasil Ekstraksi untuk menjalankan dan mereviewnya.");
+        if (gJob) toast.success(tx("imx.ekstraksi_grammar_dimulai_buka_dari"));
         onStarted(`/import/jobs/${qJob}`);
       } else if (gJob) {
         onStarted(`/grammar/import/${gJob}`);
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal memulai proses");
+      toast.error(e instanceof Error ? e.message : tx("imx.gagal_memulai_proses"));
     } finally {
       setBusy(false);
     }
@@ -1311,21 +1313,21 @@ function ProcessDialog({
     <Dialog open={!!doc} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Proses dokumen</DialogTitle>
+          <DialogTitle>{tx("imx.proses_dokumen")}</DialogTitle>
           <DialogDescription className="break-all">{doc?.original_filename}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4 text-sm">
           <fieldset className="space-y-2">
-            <legend className="mb-1 font-medium">Yang diekstrak</legend>
+            <legend className="mb-1 font-medium">{tx("imx.yang_diekstrak")}</legend>
             <label className="flex items-start gap-2">
               <input type="checkbox" checked={questions} onChange={(e) => setQuestions(e.target.checked)} className="mt-1" />
-              <span>Soal latihan/ujian (beserta kosakata dan kanji di penjelasan tiap soal)</span>
+              <span>{tx("imx.soal_latihan_ujian_beserta_kosakata")}</span>
             </label>
             <label className="flex items-start gap-2">
               <input type="checkbox" checked={grammar} disabled={!ai} onChange={(e) => setGrammar(e.target.checked)} className="mt-1" />
               <span>
-                Pola grammar
-                <span className="text-muted-foreground block">{ai ? "Hasilnya direview dulu sebelum masuk Grammar Library." : "Butuh AI aktif di server."}</span>
+                {tx("imx.pola_grammar")}
+                <span className="text-muted-foreground block">{ai ? tx("imx.hasilnya_direview_dulu_sebelum_masuk") : tx("imx.butuh_ai_aktif_di_server")}</span>
               </span>
             </label>
           </fieldset>
@@ -1333,38 +1335,37 @@ function ProcessDialog({
           {questions &&
             (ai ? (
               <fieldset className="space-y-2">
-                <legend className="mb-1 font-medium">Metode deteksi soal</legend>
+                <legend className="mb-1 font-medium">{tx("imx.metode_deteksi_soal")}</legend>
                 <label className="flex items-start gap-2">
                   <input type="radio" name="engine" checked={useAi} onChange={() => setUseAi(true)} className="mt-1" />
                   <span>
-                    <span className="font-medium">Dengan AI ({config.ai_model})</span>
+                    <span className="font-medium">{tx("imx.withAi", { model: config.ai_model ?? "" })}</span>
                     <span className="text-muted-foreground block">
-                      Bisa membaca scan/foto (OCR), memahami tata letak yang tidak rapi, dan menyusun bacaan panjang.
+                      {tx("imx.bisa_membaca_scan_foto_ocr")}
                     </span>
                   </span>
                 </label>
                 <label className="flex items-start gap-2">
                   <input type="radio" name="engine" checked={!useAi} onChange={() => setUseAi(false)} className="mt-1" />
                   <span>
-                    <span className="font-medium">Tanpa AI (detektor pola teks)</span>
+                    <span className="font-medium">{tx("imx.tanpa_ai_detektor_pola_teks")}</span>
                     <span className="text-muted-foreground block">
-                      Cepat dan tidak mengirim data keluar. Hanya untuk dokumen berteks dengan penomoran soal yang rapi.
+                      {tx("imx.cepat_dan_tidak_mengirim_data")}
                     </span>
                   </span>
                 </label>
               </fieldset>
             ) : (
-              <p className="text-muted-foreground">AI belum aktif, jadi soal dideteksi dari pola teks. Halaman berupa scan akan dilewati.</p>
+              <p className="text-muted-foreground">{tx("imx.ai_belum_aktif_jadi_soal")}</p>
             ))}
 
           {questions && useAi && ai && (
             <label className="flex items-start gap-2">
               <input type="checkbox" checked={vision} onChange={(e) => setVision(e.target.checked)} className="mt-1" data-testid="vision-mode" />
               <span>
-                Dokumen berisi gambar penting (choukai, ilustrasi, grafik).
+                {tx("imx.dokumen_berisi_gambar_penting_choukai")}
                 <span className="text-muted-foreground block">
-                  Setiap halaman dibaca sebagai gambar. AI menandai lokasi gambar soal dan menjelaskan isinya, lalu gambarnya dipotong dan
-                  disimpan ke folder saat soal disimpan. Lebih lambat dan memakai kuota AI lebih banyak (satu permintaan per halaman).
+                  {tx("imx.setiap_halaman_dibaca_sebagai_gambar")}
                 </span>
               </span>
             </label>
@@ -1372,29 +1373,28 @@ function ProcessDialog({
 
           <label className="flex items-start gap-2">
             <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} className="mt-1" />
-            <span>Saya berhak memakai materi ini untuk belajar pribadi (milik sendiri, dibeli, atau diizinkan pemiliknya).</span>
+            <span>{tx("imx.saya_berhak_memakai_materi_ini")}</span>
           </label>
 
           {needsConsent && (
             <label className="flex items-start gap-2">
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1" />
               <span>
-                Saya setuju isi dokumen dikirim ke layanan AI. <span className="text-muted-foreground">{config.ai_data_notice}</span>
+                {tx("imx.saya_setuju_isi_dokumen_dikirim")} <span className="text-muted-foreground">{config.ai_data_notice}</span>
               </span>
             </label>
           )}
 
           <p className="text-muted-foreground text-xs">
-            Kunci jawaban hanya ditandai &quot;dari dokumen&quot; bila memang tertulis di dokumen. Bila tidak ada, AI boleh memberi saran yang
-            ditandai AI Suggested Answer (Requires Verification) dan tidak dianggap kunci resmi.
+            {tx("imx.kunci_jawaban_hanya_ditandai_dari")}
           </p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Batal
+            {tx("imx.batal")}
           </Button>
           <Button onClick={() => void start()} disabled={!canStart}>
-            {busy ? <Loader2 className="animate-spin" /> : <Play />} Mulai
+            {busy ? <Loader2 className="animate-spin" /> : <Play />} {tx("imx.mulai")}
           </Button>
         </DialogFooter>
       </DialogContent>
