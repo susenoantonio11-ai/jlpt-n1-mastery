@@ -567,48 +567,6 @@
   background-color: rgb(36 24 28 / 0.9);
 }
 
-/* ===== Practice Center (gion) =====
-   Dipakai bersama .manabi-omatsuri supaya warna, gradasi, dan bentuk sama dengan Kosakata & Kanji.
-   Di sini hanya permukaan tambahan khusus Practice Center. */
-.manabi-gion .gion-soft {
-  background-color: rgb(255 255 255 / 0.7);
-  border: 1px solid rgb(241 214 203 / 0.9);
-  box-shadow: 0 3px 10px rgb(100 40 35 / 0.05);
-}
-.dark .manabi-gion .gion-soft {
-  background-color: rgb(255 255 255 / 0.04);
-  border-color: rgb(255 255 255 / 0.08);
-  box-shadow: none;
-}
-.manabi-gion .gion-soft[aria-checked="true"],
-.manabi-gion .gion-soft[aria-pressed="true"] {
-  background-color: #fdeeea;
-  border-color: #e7a29b;
-}
-.dark .manabi-gion .gion-soft[aria-checked="true"],
-.dark .manabi-gion .gion-soft[aria-pressed="true"] {
-  background-color: rgb(224 80 91 / 0.14);
-  border-color: rgb(224 80 91 / 0.5);
-}
-.manabi-gion .gion-heading {
-  color: #a3172a;
-}
-.dark .manabi-gion .gion-heading {
-  color: #ffb3b9;
-}
-.manabi-gion [data-slot="native-select"],
-.manabi-gion select,
-.manabi-gion [data-slot="input"] {
-  background-color: rgb(255 255 255 / 0.9);
-  border-color: rgb(241 214 203 / 0.9);
-}
-.dark .manabi-gion [data-slot="native-select"],
-.dark .manabi-gion select,
-.dark .manabi-gion [data-slot="input"] {
-  background-color: rgb(36 24 28 / 0.9);
-  border-color: rgb(255 255 255 / 0.1);
-}
-
 /* ===== Kosakata & Kanji (omatsuri) =====
    Hanya di dalam .manabi-omatsuri. Ivory, cream, soft pink, vermilion, burgundy sesuai CSS antonio. */
 .manabi-omatsuri {
@@ -1563,3 +1521,132 @@ body:has(.manabi-glass) .manabi-topbar-menu {
   .manabi-analytics [data-print-only] { display: block !important; }
 }
 .manabi-analytics [data-print-only] { display: none; }
+
+/* ===== Practice Center MANABI (tema gion-festival) =====
+   Proporsi: --pc-hero-height = tinggi pemandangan di atas (40% layar), sisanya area kontrol.
+   Semua warna, radius dan posisi dekorasi halaman ini ada di token --pc-* di bawah. */
+.manabi-practice {
+  --pc-hero-height: 40vh;
+  --pc-accent: #b3202e;
+  --pc-title: #2a1a1e;
+  --pc-text: #4a383b;
+  --pc-muted: #7a6568;
+  --pc-card: rgb(255 251 248 / 0.84);
+  --pc-card-border: rgb(240 212 203 / 0.9);
+  --pc-tile-hover: rgb(255 255 255 / 0.95);
+  --pc-selected-bg: #fdebe7;
+  --pc-selected-border: #e59a93;
+  --pc-check-border: #d9b9b0;
+  --pc-icon-bg: rgb(252 232 228 / 0.95);
+  --pc-tag-bg: rgb(249 220 215 / 0.7);
+  --pc-track: #f1e2dc;
+  --pc-radius: 1rem;
+  --pc-radius-lg: 1.25rem;
+  --pc-shadow: 0 6px 18px rgb(120 50 45 / 0.07);
+  --pc-glow: rgb(255 248 244 / 0.92);
+  --pc-glow-soft: rgb(255 248 244 / 0.7);
+  --pc-scene-position: 30% top;
+  --pc-scene-position-lg: center top;
+  --pc-scene-height-mobile: 58vh;
+  --login-text: var(--pc-title);
+  --login-accent: var(--pc-accent);
+  overflow-x: clip;
+}
+.dark .manabi-practice {
+  --pc-accent: #ff9aa3;
+  --pc-title: #f6e9ea;
+  --pc-text: #d9c6c8;
+  --pc-muted: #b09a9d;
+  --pc-card: rgb(38 26 30 / 0.82);
+  --pc-card-border: rgb(255 255 255 / 0.09);
+  --pc-tile-hover: rgb(255 255 255 / 0.08);
+  --pc-selected-bg: rgb(224 80 91 / 0.16);
+  --pc-selected-border: rgb(224 80 91 / 0.55);
+  --pc-check-border: rgb(255 255 255 / 0.25);
+  --pc-icon-bg: rgb(255 255 255 / 0.08);
+  --pc-tag-bg: rgb(189 37 45 / 0.25);
+  --pc-track: rgb(255 255 255 / 0.12);
+  --pc-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
+  --pc-glow: rgb(26 16 19 / 0.85);
+  --pc-glow-soft: rgb(26 16 19 / 0.55);
+}
+/* Pemilih bahasa tetap berlatar putih, jadi teksnya tetap gelap di mode gelap. */
+.dark .manabi-practice .login-lang { --login-text: #2b2422; }
+.manabi-practice-scene {
+  background-size: cover;
+  background-position: var(--pc-scene-position, 30% top);
+}
+@media (min-width: 1024px) {
+  .manabi-practice-scene { left: var(--sb-width, 16rem) !important; background-position: var(--pc-scene-position-lg, center top); }
+}
+@media (max-width: 640px) {
+  .manabi-practice-scene { bottom: auto !important; height: var(--pc-scene-height-mobile, 58vh); }
+}
+.manabi-practice-fade {
+  background: linear-gradient(180deg, transparent 0%, transparent 34%, rgb(251 232 225 / 0.2) 46%, rgb(251 232 225 / 0.1) 100%);
+}
+@media (max-width: 640px) {
+  .manabi-practice-fade { bottom: auto !important; height: var(--pc-scene-height-mobile, 58vh); background: linear-gradient(180deg, transparent 50%, #fbe6de); }
+}
+.dark .manabi-practice-fade {
+  background: linear-gradient(180deg, rgb(24 15 18 / 0.35), rgb(24 15 18 / 0.72) 42%, rgb(24 15 18 / 0.9) 100%);
+}
+.manabi-practice-hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: calc(var(--pc-hero-height) - 5rem);
+}
+.manabi-practice .pc-hero-glow { position: relative; isolation: isolate; }
+.manabi-practice .pc-hero-glow::before {
+  content: "";
+  position: absolute;
+  inset: -26px -56px -20px -34px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 35% 55%, var(--pc-glow), var(--pc-glow-soft) 45%, transparent 72%);
+  filter: blur(2px);
+}
+.manabi-practice .pc-heading { color: var(--pc-accent); }
+.manabi-practice .pc-divider { height: 1px; margin: 1.1rem 0; background: var(--pc-card-border); }
+.manabi-practice .pc-card {
+  min-width: 0;
+  border: 1px solid var(--pc-card-border);
+  background: var(--pc-card);
+  border-radius: var(--pc-radius-lg);
+  box-shadow: var(--pc-shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.manabi-practice .pc-tile {
+  min-width: 0;
+  border: 1px solid var(--pc-card-border);
+  background: var(--pc-card);
+  border-radius: var(--pc-radius);
+  box-shadow: var(--pc-shadow);
+  transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+}
+.manabi-practice .pc-tile:hover { background: var(--pc-tile-hover); }
+.manabi-practice .pc-tile:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(179 32 46 / 0.3); }
+.manabi-practice .pc-tile[aria-checked="true"],
+.manabi-practice .pc-tile[aria-pressed="true"] {
+  background: var(--pc-selected-bg);
+  border: 1.5px solid var(--pc-selected-border);
+  box-shadow: 0 6px 18px rgb(179 32 46 / 0.1);
+}
+.manabi-practice [data-slot="native-select"],
+.manabi-practice [data-slot="input"] {
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  background-color: rgb(255 255 255 / 0.95);
+  border-color: var(--pc-card-border);
+}
+.dark .manabi-practice [data-slot="native-select"],
+.dark .manabi-practice [data-slot="input"] {
+  background-color: rgb(36 24 28 / 0.9);
+}
+.manabi-practice .pc-switch[data-state="unchecked"] { background: var(--pc-track); box-shadow: inset 0 0 0 1px var(--pc-card-border); }
+.manabi-practice .pc-switch[data-state="checked"] { background: linear-gradient(180deg, #cc3036, #b3202e); }
+@media (prefers-reduced-motion: reduce) {
+  .manabi-practice .pc-tile { transition: none; }
+}

@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival";
 
 type ThemeConfig = {
   image: string;
@@ -291,6 +291,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#fde7e0] dark:bg-[#1a1214]",
     particles: "leaves",
     count: 12,
+    scrollAway: true,
+  },
+  // Practice Center: "Dreamy Japanese Riverside Festival Panorama" bersih dari antonio (momiji, furin,
+  // sungai, jembatan, pagoda, kereta festival, pengunjung berkimono). ~40% atas pemandangan, bawahnya
+  // kabut krem dengan seigaiha. Posisi diatur lewat token --pc-scene-* di .manabi-practice-scene (globals.css).
+  "gion-festival": {
+    image: "/themes/gion-festival-background.webp",
+    imageClass: "manabi-practice-scene",
+    overlayClass: "manabi-practice-fade",
+    base: "bg-[#fbe6de] dark:bg-[#1a1214]",
+    particles: "leaves",
+    count: 10,
     scrollAway: true,
   },
 };
