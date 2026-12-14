@@ -97,7 +97,7 @@ export function VocabDetailDialog({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <section className="rounded-lg border p-3">
-                <h3 className="text-muted-foreground mb-1 text-xs font-semibold tracking-wide uppercase">{tx("kt.arti_indonesia")}</h3>
+                <h3 className="text-muted-foreground mb-1 text-xs font-semibold tracking-wide uppercase">{tx("kt.arti_indonesia_p")}</h3>
                 {d.meaning_id ? (
                   <p data-testid="meaning-id">
                     {d.meaning_id}

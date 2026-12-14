@@ -2427,7 +2427,8 @@
     "direview_hari_ini": "Reviewed today",
     "porsi_koleksi": "Collection share",
     "hari_ini": "Today",
-    "nWords": "{n} words"
+    "nWords": "{n} words",
+    "arti_indonesia_p": "Meaning (Indonesian)"
   },
   "attr": {
     "vocabLibrary": "Word list and JLPT levels: Jonathan Waller's list (tanos.co.uk) via open-anki-jlpt-decks (MIT). The levels are estimates because the JLPT has not published an official list since 2010. English meanings: JMdict (EDRDG, CC BY-SA 4.0). Example sentences and English translations: Tatoeba / Tanaka Corpus (CC BY 2.0 FR). Example readings come from automatic analysis (may be wrong). Indonesian meanings and translations are AI generated and need checking.",

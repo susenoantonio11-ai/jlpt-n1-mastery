@@ -2427,7 +2427,8 @@
     "direview_hari_ini": "Direview hari ini",
     "porsi_koleksi": "Porsi koleksi",
     "hari_ini": "Hari ini",
-    "nWords": "{n} kata"
+    "nWords": "{n} kata",
+    "arti_indonesia_p": "Arti (Indonesia)"
   },
   "attr": {
     "vocabLibrary": "Daftar kata dan level JLPT: daftar Jonathan Waller (tanos.co.uk) lewat open-anki-jlpt-decks (MIT). Level ini perkiraan karena JLPT tidak menerbitkan daftar resmi sejak 2010. Arti Inggris: JMdict (EDRDG, CC BY-SA 4.0). Contoh kalimat dan terjemahan Inggris: Tatoeba / Tanaka Corpus (CC BY 2.0 FR). Bacaan contoh dari analisis otomatis (bisa keliru). Arti dan terjemahan Indonesia dibuat AI, perlu dicek.",

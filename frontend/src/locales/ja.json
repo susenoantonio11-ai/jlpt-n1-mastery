@@ -2427,7 +2427,8 @@
     "direview_hari_ini": "今日復習済み",
     "porsi_koleksi": "コレクションの割合",
     "hari_ini": "今日",
-    "nWords": "{n} 語"
+    "nWords": "{n} 語",
+    "arti_indonesia_p": "意味(インドネシア語)"
   },
   "attr": {
     "vocabLibrary": "語彙リストとJLPTレベル: Jonathan Waller のリスト (tanos.co.uk) を open-anki-jlpt-decks (MIT) 経由で使用。JLPTは2010年以降公式リストを公開していないため、レベルは推定です。英語の意味: JMdict (EDRDG, CC BY-SA 4.0)。例文と英訳: Tatoeba / Tanaka Corpus (CC BY 2.0 FR)。例文の読みは自動解析によるもので、誤りがある場合があります。インドネシア語の意味と訳はAI生成のため確認が必要です。",
