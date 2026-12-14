@@ -551,6 +551,71 @@
   background-color: rgb(36 24 28 / 0.9);
 }
 
+/* ===== Document Import v2 (desa salju, 40% hero / 60% workspace) =====
+   Satu titik konfigurasi: --di-hero-ratio (pecahan tinggi layar untuk pemandangan, dihitung di area
+   konten kanan sidebar). Kelas permukaan yuki-* di atas tetap dipakai. */
+.manabi-import {
+  --di-hero-ratio: 0.4;
+  --di-workspace-ratio: calc(1 - var(--di-hero-ratio));
+  --di-shell-top: 5.5rem;
+  --di-content-max-width: 1440px;
+  --di-hero-position: 50% top;
+  --di-hero-position-mobile: 42% top;
+  --di-title: #2a1a22;
+  --di-text: #3a2a30;
+  --di-accent: #a3172a;
+  --di-glow: rgb(255 248 244 / 0.94);
+  --di-glow-soft: rgb(255 248 244 / 0.72);
+  --login-text: var(--di-title);
+  --login-accent: #bd252d;
+  overflow-x: clip;
+}
+.dark .manabi-import {
+  --di-title: #f6e9ea;
+  --di-text: #dccacc;
+  --di-accent: #ffb3b9;
+  --di-glow: rgb(26 16 19 / 0.82);
+  --di-glow-soft: rgb(26 16 19 / 0.5);
+}
+.manabi-import .login-lang select,
+.dark .manabi-import .login-lang select { background-color: #fff; }
+.dark .manabi-import .login-lang { --login-text: #2b2422; }
+.manabi-import-scene {
+  background-size: cover;
+  background-position: var(--di-hero-position, 50% top);
+}
+@media (min-width: 1024px) {
+  .manabi-import-scene, .manabi-import-fade { left: var(--sb-width, 16rem) !important; }
+}
+@media (max-width: 640px) {
+  .manabi-import-scene { bottom: auto !important; height: 62vh; background-position: var(--di-hero-position-mobile, 42% top); }
+}
+.manabi-import-fade {
+  background: linear-gradient(180deg, rgb(255 244 238 / 0.04) 0%, transparent 30%, rgb(251 230 222 / 0.2) 50%, rgb(251 230 222 / 0.12) 100%);
+}
+@media (max-width: 640px) {
+  .manabi-import-fade { bottom: auto !important; height: 62vh; background: linear-gradient(180deg, transparent 45%, #fbe6de); }
+}
+.dark .manabi-import-fade {
+  background: linear-gradient(180deg, rgb(24 15 20 / 0.4), rgb(24 15 20 / 0.72) 40%, rgb(24 15 20 / 0.9) 100%);
+}
+.manabi-import-hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: calc(100dvh * var(--di-hero-ratio) - var(--di-shell-top));
+}
+.manabi-import .di-hero-glow { position: relative; isolation: isolate; }
+.manabi-import .di-hero-glow::before {
+  content: "";
+  position: absolute;
+  inset: -40px -80px -32px 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, var(--di-glow) 0%, var(--di-glow) 52%, var(--di-glow-soft) 76%, transparent 100%);
+  filter: blur(2px);
+}
+
 /* ===== Question Bank (fuji-koi) =====
    Dipakai bersama .manabi-omatsuri supaya warna, gradasi, dan bentuk sama dengan Kosakata & Kanji.
    Di sini hanya kelas bantu khusus Question Bank. */

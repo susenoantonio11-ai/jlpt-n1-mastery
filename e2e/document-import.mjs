@@ -19,7 +19,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 950 }, locale: "id-ID", deviceScaleFactor: 1 });
 const page = await ctx.newPage();
 const errors = [];
-page.on("pageerror", (e) => errors.push(String(e)));
+page.on("pageerror", (e) => !/instant navigation/.test(String(e)) && errors.push(String(e)));
 page.on("console", (m) => m.type() === "error" && !/instant navigation/.test(m.text()) && errors.push(m.text()));
 const step = (s) => console.log("✓", s);
 const assert = (c, m) => { if (!c) throw new Error(m); };
@@ -33,7 +33,10 @@ await page.waitForURL("**/dashboard");
 await page.goto(`${B}/import`);
 await page.getByRole("heading", { name: "Document Import" }).waitFor();
 await page.getByText("ドキュメントのインポート").waitFor();
-assert(await page.locator('[data-scene="winter-momiji"]').count() === 1, "background desa salju momiji");
+assert(await page.locator('[data-scene="winter-village"]').count() === 1, "background desa salju (gambar bersih)");
+// 40/60: area kerja (tab) mulai di sekitar 40% tinggi layar
+const tabsTop = await page.getByRole("tablist").evaluate((e) => e.getBoundingClientRect().top / window.innerHeight);
+assert(tabsTop > 0.33 && tabsTop < 0.5, `workspace mulai di ${(tabsTop * 100).toFixed(1)}%`);
 assert(await page.locator(".manabi-omatsuri.manabi-yuki").count() === 1, "wrapper harus memakai token Kosakata & Kanji");
 assert(await page.evaluate(() => document.querySelector("h1")?.nextElementSibling?.getAttribute("data-testid")) === "import-title-ja", "terjemahan Jepang tepat di bawah judul");
 for (const t of ["Import Dokumen", "Riwayat Import", "Hasil Ekstraksi", "Pengaturan"]) await page.getByRole("tab", { name: t }).waitFor();
@@ -108,7 +111,7 @@ step("pengaturan tersimpan di browser setelah reload");
 // Mobile
 const m = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "id-ID", deviceScaleFactor: 1, storageState: await ctx.storageState() });
 const mp = await m.newPage();
-mp.on("pageerror", (e) => errors.push(String(e)));
+mp.on("pageerror", (e) => !/instant navigation/.test(String(e)) && errors.push(String(e)));
 await mp.goto(`${B}/import`);
 await mp.getByRole("heading", { name: "Document Import" }).waitFor();
 await mp.locator("[data-testid=import-stats] article").first().locator("p.font-bold").waitFor();
@@ -116,6 +119,19 @@ const overflow = await mp.evaluate(() => document.documentElement.scrollWidth - 
 assert(overflow <= 1, `tidak ada scroll horizontal halaman di HP (${overflow}px)`);
 await mp.screenshot({ path: `${out}/di-05-mobile-390.png`, fullPage: true });
 step("tampilan HP 390px tanpa scroll horizontal");
+
+// Pemilih bahasa id/en/ja
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.goto(`${B}/import`);
+await page.getByRole("tab", { name: "Import Dokumen" }).waitFor();
+await page.selectOption("#login-language", "en");
+await page.getByRole("tab", { name: "Import History" }).waitFor();
+await page.getByRole("button", { name: "Start Import" }).waitFor();
+await page.selectOption("#login-language", "ja");
+await page.getByRole("tab", { name: "インポート履歴" }).waitFor();
+await page.selectOption("#login-language", "id");
+await page.getByRole("tab", { name: "Riwayat Import" }).waitFor();
+step("pemilih bahasa id/en/ja");
 
 if (errors.length) { console.error("console errors:", errors); process.exitCode = 1; }
 await browser.close();
