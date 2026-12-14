@@ -1650,3 +1650,125 @@ body:has(.manabi-glass) .manabi-topbar-menu {
 @media (prefers-reduced-motion: reduce) {
   .manabi-practice .pc-tile { transition: none; }
 }
+
+/* ===== Mock Examination MANABI (tema samurai-torii) =====
+   Proporsi: --scene-height = tinggi pemandangan di atas (40% layar), --workspace-min-height = area kerja.
+   Warna, lebar konten, opasitas panel dan posisi pemandangan semua diatur dari token di bawah.
+   Dipakai bersama .manabi-samurai (kelas bantu samurai-soft/samurai-primary, juga dipakai halaman sesi). */
+.manabi-mock {
+  --scene-height: 40vh;
+  --workspace-min-height: 60vh;
+  --sidebar-width: var(--sb-width, 16rem);
+  --panel-opacity: 0.84;
+  --content-max-width: 1440px;
+  --hero-position: 78% top;
+  --hero-position-mobile: 70% top;
+  --hero-height-mobile: 56vh;
+  --maple-accent: #b3202e;
+  --brand-maroon: #8e2a2f;
+  --mx-content-max-width: var(--content-max-width);
+  --mx-title: #2a1a1e;
+  --mx-text: #4a383b;
+  --mx-muted: #7a6568;
+  --mx-panel: rgb(255 249 245 / var(--panel-opacity));
+  --mx-panel-border: rgb(240 212 203 / 0.9);
+  --mx-selected-bg: #fdebe7;
+  --mx-selected-border: #e59a93;
+  --mx-thead: rgb(244 230 220 / 0.75);
+  --mx-total-bg: #f9dcd7;
+  --mx-glow: rgb(255 246 241 / 0.92);
+  --mx-glow-soft: rgb(255 246 241 / 0.68);
+  --login-text: var(--mx-title);
+  --login-accent: var(--maple-accent);
+  overflow-x: clip;
+}
+.dark .manabi-mock {
+  --panel-opacity: 0.82;
+  --maple-accent: #ff9aa3;
+  --brand-maroon: #ffb3b9;
+  --mx-title: #f6e9ea;
+  --mx-text: #d9c6c8;
+  --mx-muted: #b09a9d;
+  --mx-panel: rgb(38 26 30 / var(--panel-opacity));
+  --mx-panel-border: rgb(255 255 255 / 0.09);
+  --mx-selected-bg: rgb(224 80 91 / 0.16);
+  --mx-selected-border: rgb(224 80 91 / 0.55);
+  --mx-thead: rgb(255 255 255 / 0.06);
+  --mx-total-bg: rgb(224 80 91 / 0.18);
+  --mx-glow: rgb(26 16 19 / 0.85);
+  --mx-glow-soft: rgb(26 16 19 / 0.55);
+}
+/* Pemilih bahasa tetap putih dengan teks gelap (aturan select .manabi-samurai tidak berlaku di sini) */
+.manabi-mock .login-lang select { background-color: #fff; }
+.dark .manabi-mock .login-lang { --login-text: #2b2422; }
+.dark .manabi-mock .login-lang select { background-color: #fff; }
+.manabi-mock-scene {
+  background-size: cover;
+  background-position: var(--hero-position, center top);
+}
+@media (min-width: 1024px) {
+  .manabi-mock-scene { left: var(--sb-width, 16rem) !important; }
+}
+@media (max-width: 640px) {
+  .manabi-mock-scene { bottom: auto !important; height: var(--hero-height-mobile, 56vh); background-position: var(--hero-position-mobile, 70% top); }
+}
+.manabi-mock-fade {
+  background: linear-gradient(180deg, transparent 0%, transparent 36%, rgb(251 229 220 / 0.22) 48%, rgb(251 229 220 / 0.12) 100%);
+}
+@media (max-width: 640px) {
+  .manabi-mock-fade { bottom: auto !important; height: var(--hero-height-mobile, 56vh); background: linear-gradient(180deg, transparent 50%, #fbe5dc); }
+}
+.dark .manabi-mock-fade {
+  background: linear-gradient(180deg, rgb(24 15 18 / 0.35), rgb(24 15 18 / 0.72) 42%, rgb(24 15 18 / 0.9) 100%);
+}
+.manabi-mock-hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: calc(var(--scene-height) - 5rem);
+}
+.manabi-mock .mx-hero-glow { position: relative; isolation: isolate; }
+.manabi-mock .mx-hero-glow::before {
+  content: "";
+  position: absolute;
+  inset: -26px -56px -20px -34px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 35% 55%, var(--mx-glow), var(--mx-glow-soft) 45%, transparent 72%);
+  filter: blur(2px);
+}
+.manabi-mock .mx-panel {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--mx-panel-border);
+  background: var(--mx-panel);
+  border-radius: 1.5rem;
+  box-shadow: 0 8px 24px rgb(120 50 45 / 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--mx-text);
+}
+.dark .manabi-mock .mx-panel { box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); }
+/* Seigaiha halus di pojok kanan atas panel */
+.manabi-mock .mx-wave::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 92px;
+  height: 46px;
+  pointer-events: none;
+  border-top-right-radius: 1.5rem;
+  --sg: rgb(201 120 110 / 0.18);
+  background: radial-gradient(circle at 50% 100%, transparent 38%, var(--sg) 39%, var(--sg) 44%, transparent 45%, transparent 56%, var(--sg) 57%, var(--sg) 62%, transparent 63%) 0 0 / 30px 15px;
+}
+.manabi-mock .mx-selected {
+  background: var(--mx-selected-bg);
+  border: 1.5px solid var(--mx-selected-border);
+}
+.manabi-mock .mx-thead { background: var(--mx-thead); color: var(--mx-muted); }
+.manabi-mock .mx-total { background: var(--mx-total-bg); color: var(--maple-accent); }
+.manabi-mock .mx-empty-icon { background: rgb(252 232 228 / 0.9); color: var(--maple-accent); }
+.dark .manabi-mock .mx-empty-icon { background: rgb(255 255 255 / 0.08); }
+.manabi-mock input[type="checkbox"]:focus-visible,
+.manabi-mock input[type="radio"]:focus-visible { outline: 2px solid var(--maple-accent); outline-offset: 2px; }
