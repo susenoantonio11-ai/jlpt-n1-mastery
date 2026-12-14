@@ -74,3 +74,8 @@ export function localizedList<T extends object, F extends keyof T>(prefix: strin
     return o;
   });
 }
+
+/** Locale Intl untuk bahasa aktif (format tanggal/angka di luar komponen). */
+export function activeIntl(): string {
+  return { id: "id-ID", en: "en-US", ja: "ja-JP" }[activeLocale];
+}
