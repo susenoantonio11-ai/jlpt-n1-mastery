@@ -39,8 +39,15 @@ export const MEDIA_MIME_BY_EXT: Record<string, string> = {
   jpeg: "image/jpeg",
   png: "image/png",
   webp: "image/webp",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
 };
 export const AUDIO_EXTS = ["mp3", "m4a", "wav", "ogg"];
+// Video hanya sebagai sumber transkripsi. Harus sama dengan VIDEO_MAX_MB di backend media_service.py.
+// Kuota Vercel Blob Hobby 1 GB, jadi batasnya sengaja kecil (MP3 60 menit hanya ~60 MB).
+export const VIDEO_EXTS = ["mp4", "webm", "mov"];
+export const VIDEO_MAX_MB = 250;
 export const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp"];
 export const MEDIA_MAX_MB = 150;
 export const IMAGE_MAX_MB = 15;

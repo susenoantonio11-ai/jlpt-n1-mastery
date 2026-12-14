@@ -9,6 +9,7 @@ import {
   ChevronRight,
   FileText,
   FileUp,
+  Film,
   Folder,
   FolderPlus,
   Headphones,
@@ -59,22 +60,26 @@ import {
   IMAGE_EXTS,
   IMAGE_MAX_MB,
   MEDIA_MAX_MB,
+  VIDEO_EXTS,
+  VIDEO_MAX_MB,
 } from "@/lib/upload-types";
-import { AudioPlayer, MediaImage } from "./audio-player";
+import { MediaImage } from "./audio-player";
 import { LiveTranscript } from "./live-transcript";
+import { TranscriptionPanel } from "./transcription/transcription-panel";
 import { useUploadMode } from "./media-picker";
 import { tNow, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 
 type Uploading = { key: string; name: string; pct: number; error?: string };
-type TabKey = "all" | "image" | "audio" | "document";
+type TabKey = "all" | "image" | "audio" | "video" | "document";
 type SortKey = "newest" | "oldest" | "name";
 
 const PAGE_SIZE = 8;
-// Video belum ada: backend Media Library hanya menyimpan audio dan gambar.
+// Video disimpan sebagai sumber transkripsi (AI Transcription & Topic Segmentation).
 const TABS: { key: TabKey; icon: typeof LayoutGrid }[] = [
   { key: "all", icon: LayoutGrid },
   { key: "image", icon: ImageIcon },
   { key: "audio", icon: Headphones },
+  { key: "video", icon: Film },
   { key: "document", icon: FileText },
 ];
 
@@ -138,11 +143,13 @@ export function MediaLibrary() {
     const items = files.map((f, i) => {
       const ext = extOf(f.name);
       const isAudio = AUDIO_EXTS.includes(ext);
+      const isVideo = VIDEO_EXTS.includes(ext);
+      const maxMb = isAudio ? MEDIA_MAX_MB : isVideo ? VIDEO_MAX_MB : IMAGE_MAX_MB;
       let error: string | undefined;
-      if (!isAudio && !IMAGE_EXTS.includes(ext))
+      if (!isAudio && !isVideo && !IMAGE_EXTS.includes(ext))
         error = tx("media.format_tidak_didukung");
-      else if (f.size > (isAudio ? MEDIA_MAX_MB : IMAGE_MAX_MB) * 1024 * 1024)
-        error = tx("media.maksimal_mb_mb", { mb: isAudio ? MEDIA_MAX_MB : IMAGE_MAX_MB });
+      else if (f.size > maxMb * 1024 * 1024)
+        error = tx("media.maksimal_mb_mb", { mb: maxMb });
       return {
         file: f,
         item: { key: `${Date.now()}-${i}`, name: f.name, pct: 0, error },
@@ -260,6 +267,7 @@ export function MediaLibrary() {
     all: allAssets.length + documents.length,
     image: allAssets.filter((a) => a.kind === "image").length,
     audio: allAssets.filter((a) => a.kind === "audio").length,
+    video: allAssets.filter((a) => a.kind === "video").length,
     document: documents.length,
   };
   const assets = allAssets
@@ -386,7 +394,9 @@ export function MediaLibrary() {
         multiple
         hidden
         data-testid="media-file-input"
-        accept={[...AUDIO_EXTS, ...IMAGE_EXTS].map((e) => `.${e}`).join(",")}
+        accept={[...AUDIO_EXTS, ...VIDEO_EXTS, ...IMAGE_EXTS]
+          .map((e) => `.${e}`)
+          .join(",")}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
           e.target.value = "";
@@ -711,13 +721,19 @@ export function MediaLibrary() {
                           ) : (
                             <span className="grid size-full place-items-center bg-[linear-gradient(135deg,#fbe3dc,#f6c9c0_55%,#e9a9a2)] dark:bg-[linear-gradient(135deg,#3a2228,#2a181c)]">
                               <span className="grid size-14 place-items-center rounded-2xl bg-white/85 text-[#bd252d] shadow-sm">
-                                <Headphones className="size-7" />
+                                {a.kind === "video" ? (
+                                  <Film className="size-7" />
+                                ) : (
+                                  <Headphones className="size-7" />
+                                )}
                               </span>
                             </span>
                           )}
                           <span className="absolute inset-x-0 bottom-0 flex items-end gap-2 bg-gradient-to-t from-black/70 via-black/35 to-transparent px-3 pt-8 pb-2.5 text-white">
                             {a.kind === "audio" ? (
                               <Music className="mb-0.5 size-4 shrink-0" />
+                            ) : a.kind === "video" ? (
+                              <Film className="mb-0.5 size-4 shrink-0" />
                             ) : (
                               <ImageIcon className="mb-0.5 size-4 shrink-0" />
                             )}
@@ -725,7 +741,7 @@ export function MediaLibrary() {
                               {a.title}
                             </span>
                             <span className="shrink-0 text-xs font-semibold">
-                              {a.kind === "audio" && a.duration_seconds
+                              {a.kind !== "image" && a.duration_seconds
                                 ? fmtDuration(a.duration_seconds)
                                 : fmtSize(a.size_bytes)}
                             </span>
@@ -777,6 +793,8 @@ export function MediaLibrary() {
                     <span className="grid size-9 place-items-center rounded-xl bg-white text-[#bd252d] shadow-sm">
                       {openAsset.kind === "audio" ? (
                         <Music className="size-4" />
+                      ) : openAsset.kind === "video" ? (
+                        <Film className="size-4" />
                       ) : (
                         <ImageIcon className="size-4" />
                       )}
@@ -801,49 +819,59 @@ export function MediaLibrary() {
                       {tx("media.tutup")}
                     </Button>
                   </div>
-                  {openAsset.kind === "audio" ? (
+                  {openAsset.kind === "image" ? (
                     <>
-                      <AudioPlayer assetId={openAsset.id} audioRef={audioRef} />
-                      <LiveTranscript
-                        asset={openAsset}
-                        audioRef={audioRef}
-                        onUpdated={(n) =>
-                          setData((d) =>
-                            d
-                              ? {
-                                  ...d,
-                                  assets: d.assets.map((x) =>
-                                    x.id === n.id ? n : x,
-                                  ),
-                                }
-                              : d,
-                          )
-                        }
-                      />
+                      <MediaImage assetId={openAsset.id} alt={openAsset.title} />
+                      {openAsset.transcript_ja && (
+                        <details>
+                          <summary className="cursor-pointer text-sm">
+                            {tx("media.skrip_audio")}
+                          </summary>
+                          <p className="mt-1 text-sm whitespace-pre-wrap" lang="ja">
+                            {openAsset.transcript_ja}
+                          </p>
+                        </details>
+                      )}
+                      <Button size="sm" variant="outline" asChild className="rounded-full">
+                        <Link href={`/media/chokai?asset=${openAsset.id}`}>
+                          {tr("media.createFrom.image")}
+                        </Link>
+                      </Button>
                     </>
                   ) : (
-                    <MediaImage assetId={openAsset.id} alt={openAsset.title} />
+                    <TranscriptionPanel
+                      key={openAsset.id}
+                      asset={openAsset}
+                      audioRef={audioRef}
+                      mediaTab={
+                        openAsset.kind === "audio" ? (
+                          <>
+                            <LiveTranscript
+                              asset={openAsset}
+                              audioRef={audioRef}
+                              onUpdated={(n) =>
+                                setData((d) =>
+                                  d
+                                    ? {
+                                        ...d,
+                                        assets: d.assets.map((x) =>
+                                          x.id === n.id ? n : x,
+                                        ),
+                                      }
+                                    : d,
+                                )
+                              }
+                            />
+                            <Button size="sm" variant="outline" asChild className="rounded-full">
+                              <Link href={`/media/chokai?asset=${openAsset.id}`}>
+                                {tr("media.createFrom.audio")}
+                              </Link>
+                            </Button>
+                          </>
+                        ) : null
+                      }
+                    />
                   )}
-                  {openAsset.kind === "image" && openAsset.transcript_ja && (
-                    <details>
-                      <summary className="cursor-pointer text-sm">
-                        {tx("media.skrip_audio")}
-                      </summary>
-                      <p className="mt-1 text-sm whitespace-pre-wrap" lang="ja">
-                        {openAsset.transcript_ja}
-                      </p>
-                    </details>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    asChild
-                    className="rounded-full"
-                  >
-                    <Link href={`/media/chokai?asset=${openAsset.id}`}>
-                      {tr(openAsset.kind === "audio" ? "media.createFrom.audio" : "media.createFrom.image")}
-                    </Link>
-                  </Button>
                 </div>
               )}
 
@@ -1013,7 +1041,8 @@ export function MediaLibrary() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {tx("media.ubah")} {editAsset?.kind === "audio" ? "audio" : "gambar"}
+              {tx("media.ubah")}{" "}
+              {editAsset ? tr(`media.kindLabel.${editAsset.kind}` as I18nKey) : ""}
             </DialogTitle>
             <DialogDescription>{editAsset?.filename}</DialogDescription>
           </DialogHeader>

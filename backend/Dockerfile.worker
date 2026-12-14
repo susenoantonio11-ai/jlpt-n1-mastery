@@ -1,0 +1,18 @@
+# Worker transkripsi MANABI (faster-whisper + Sentence Transformers) untuk VPS. BUKAN untuk Vercel.
+# Build dari folder backend:  docker build -f Dockerfile.worker -t manabi-worker .
+FROM python:3.13-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    HF_HOME=/models TOKENIZERS_PARALLELISM=false
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+# torch versi CPU dari index resmi PyTorch (tanpa library CUDA berukuran GB)
+RUN pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+COPY requirements.txt requirements-worker.txt ./
+RUN pip install -r requirements-worker.txt
+COPY app ./app
+RUN useradd --create-home --uid 10001 worker && mkdir -p /models /tmp/manabi-worker \
+    && chown -R worker /models /tmp/manabi-worker
+USER worker
+VOLUME ["/models"]
+# Worker dianggap sehat bila proses python masih hidup; status rinci ada di log dan di tabel transcription_jobs
+CMD ["python", "-m", "app.worker"]
