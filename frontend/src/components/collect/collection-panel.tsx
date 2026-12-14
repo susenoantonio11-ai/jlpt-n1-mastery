@@ -17,11 +17,13 @@ import {
   type CardCollection,
   type CollectKind,
 } from "@/lib/collect-schemas";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 const fmt = (s: string) => new Date(s).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
 
 /** Status belajar dan konteks tempat kata/kanji ini dikoleksi. Ditampilkan di halaman Library. */
 export function CollectionPanel({ collection, onChange }: { collection: CardCollection; onChange?: () => void }) {
+  const { t: tx } = useI18n();
   const [card, setCard] = useState<StudyCard>(collection.card);
   const [contexts, setContexts] = useState(collection.contexts);
 
@@ -30,7 +32,7 @@ export function CollectionPanel({ collection, onChange }: { collection: CardColl
       setCard(await api(`/cards/${card.id}`, cardSchema, { method: "PATCH", body }));
       onChange?.();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      toast.error(e instanceof Error ? e.message : tx("col.gagal_menyimpan"));
     }
   }
 
@@ -39,7 +41,7 @@ export function CollectionPanel({ collection, onChange }: { collection: CardColl
       await api(`/collect/contexts/${id}`, null, { method: "DELETE" });
       setContexts((xs) => xs.filter((x) => x.id !== id));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menghapus");
+      toast.error(e instanceof Error ? e.message : tx("col.gagal_menghapus"));
     }
   }
 
@@ -49,12 +51,12 @@ export function CollectionPanel({ collection, onChange }: { collection: CardColl
   return (
     <section className="space-y-3 rounded-md border p-3" data-testid="collection-panel">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm font-medium">Koleksi kamu</p>
+        <p className="text-sm font-medium">{tx("col.koleksi_kamu")}</p>
         <NativeSelect
           value={card.status}
           onChange={(e) => void patch({ status: e.target.value })}
           className="h-8 w-44 text-xs"
-          aria-label="Status belajar"
+          aria-label={tx("col.status_belajar")}
           data-testid="collection-status"
         >
           {Object.entries(STATUS_LABEL).map(([v, l]) => (
@@ -66,7 +68,7 @@ export function CollectionPanel({ collection, onChange }: { collection: CardColl
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label={card.bookmarked ? "Hapus bookmark" : "Bookmark"}
+          aria-label={card.bookmarked ? tx("col.hapus_bookmark") : tx("col.bookmark")}
           onClick={() => void patch({ bookmarked: !card.bookmarked })}
         >
           {card.bookmarked ? <BookmarkCheck className="text-primary" /> : <Bookmark />}
@@ -77,13 +79,13 @@ export function CollectionPanel({ collection, onChange }: { collection: CardColl
           </Badge>
         ))}
         <span className="text-muted-foreground ml-auto text-xs">
-          {card.srs ? `Direview ${card.srs.repetitions}x` : "Belum direview"} · status belajar bukan tanda isi sudah benar
+          {card.srs ? tx("col.reviewedN", { n: card.srs.repetitions }) : tx("col.notReviewed")} · {tx("col.statusNote")}
         </span>
       </div>
       {card.note && <p className="text-sm">📝 {card.note}</p>}
       {forms.length > 0 && (
         <p className="text-muted-foreground text-xs">
-          Bentuk yang pernah kamu temukan: <span lang="ja">{forms.join("、")}</span>
+          {tx("col.bentuk_yang_pernah_kamu_temukan")} <span lang="ja">{forms.join("、")}</span>
         </p>
       )}
       {typeof d.usage_id === "string" && d.usage_id && <p className="text-sm">{d.usage_id}</p>}
@@ -98,9 +100,9 @@ export function CollectionPanel({ collection, onChange }: { collection: CardColl
         </ul>
       )}
       <div>
-        <p className="text-muted-foreground mb-1 text-xs">Ditemukan di ({contexts.length})</p>
+        <p className="text-muted-foreground mb-1 text-xs">{tx("col.foundIn", { n: contexts.length })}</p>
         {contexts.length === 0 ? (
-          <p className="text-muted-foreground text-sm">Belum ada konteks. Seleksi kata ini di soal atau bacaan untuk menambahkannya.</p>
+          <p className="text-muted-foreground text-sm">{tx("col.belum_ada_konteks_seleksi_kata")}</p>
         ) : (
           <ul className="divide-y rounded-md border text-sm" data-testid="collection-contexts">
             {contexts.map((c) => (
@@ -114,7 +116,7 @@ export function CollectionPanel({ collection, onChange }: { collection: CardColl
                   {c.translation_id && (
                     <p className="text-muted-foreground">
                       {c.translation_id}
-                      {c.translation_origin === "ai_generated" && <span className="ml-1 text-xs text-amber-700">(AI, perlu dicek)</span>}
+                      {c.translation_origin === "ai_generated" && <span className="ml-1 text-xs text-amber-700">{tx("col.ai_perlu_dicek")}</span>}
                     </p>
                   )}
                   <p className="text-muted-foreground flex flex-wrap items-center gap-1 text-xs">
@@ -123,17 +125,17 @@ export function CollectionPanel({ collection, onChange }: { collection: CardColl
                     {c.selected_text && (
                       <>
                         {" "}
-                        · diseleksi: <span lang="ja">{c.selected_text}</span>
+                        · {tx("col.selected")} <span lang="ja">{c.selected_text}</span>
                       </>
                     )}
                     {c.question_id && (
                       <Link href={`/questions/${c.question_id}`} className="text-primary underline-offset-2 hover:underline">
-                        buka soal
+                        {tx("col.buka_soal")}
                       </Link>
                     )}
                   </p>
                 </div>
-                <Button size="icon-sm" variant="ghost" aria-label="Hapus konteks" onClick={() => void removeContext(c.id)}>
+                <Button size="icon-sm" variant="ghost" aria-label={tx("col.hapus_konteks")} onClick={() => void removeContext(c.id)}>
                   <Trash2 />
                 </Button>
               </li>
@@ -147,6 +149,7 @@ export function CollectionPanel({ collection, onChange }: { collection: CardColl
 
 /** Daftar kecil "Baru dikoleksi" di atas Library. Memuat ulang otomatis setelah ada entri baru disimpan. */
 export function RecentCollected({ kind }: { kind: CollectKind }) {
+  const { t: tx } = useI18n();
   const [items, setItems] = useState<{ card: StudyCard; sentence: string | null; source: string }[] | null>(null);
 
   useEffect(() => {
@@ -170,7 +173,7 @@ export function RecentCollected({ kind }: { kind: CollectKind }) {
   if (!items || items.length === 0) return null;
   return (
     <section className="mb-4" data-testid="recent-collected">
-      <p className="text-muted-foreground mb-1.5 text-xs font-medium">Baru dikoleksi</p>
+      <p className="text-muted-foreground mb-1.5 text-xs font-medium">{tx("col.baru_dikoleksi")}</p>
       <div className="flex gap-2 overflow-x-auto pb-1">
         {items.map(({ card, sentence, source }) => (
           <Link

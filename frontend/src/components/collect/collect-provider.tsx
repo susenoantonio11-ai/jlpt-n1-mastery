@@ -14,6 +14,7 @@ import {
 } from "@/lib/collect-schemas";
 import { cn } from "@/lib/utils";
 import { CollectDialog } from "./collect-dialog";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 /** Teks yang diseleksi user beserta kalimat aslinya dan sumbernya. */
 export type Captured = {
@@ -110,6 +111,7 @@ function readSelection(): Captured | null {
 
 /** Penyedia fitur koleksi: dengarkan seleksi teks Jepang di dalam CollectZone dan tampilkan toolbar kecil. */
 export function CollectProvider({ children }: { children: ReactNode }) {
+  const { t: tx } = useI18n();
   const [cap, setCap] = useState<Captured | null>(null);
   const [identRaw, setIdent] = useState<{ for: string; data: Identify } | null>(null);
   const [dialog, setDialog] = useState<OpenArgs | null>(null);
@@ -207,19 +209,19 @@ export function CollectProvider({ children }: { children: ReactNode }) {
           },
         },
       });
-      const open = { label: "Buka", onClick: () => (window.location.href = out.library_url) };
+      const open = { label: tx("col.buka"), onClick: () => (window.location.href = out.library_url) };
       if (out.status === "saved") {
         window.dispatchEvent(
           new CustomEvent(COLLECT_SAVED_EVENT, {
             detail: { card: out.card, created: true, action: "create", context_added: true, library_url: out.library_url },
           }),
         );
-        toast.success(out.notice, { description: `${out.card.term} tersimpan di Favorit.`, action: open });
+        toast.success(out.notice, { description: tx("col.term_tersimpan_di_favorit", { term: out.card.term }), action: open });
       } else {
-        toast.info(out.notice, { description: `${out.card.term} sudah ada di koleksimu, tidak disimpan dua kali.`, action: open });
+        toast.info(out.notice, { description: tx("col.term_sudah_ada_di_koleksimu", { term: out.card.term }), action: open });
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      toast.error(e instanceof Error ? e.message : tx("col.gagal_menyimpan"));
     }
   }
 
@@ -242,7 +244,7 @@ export function CollectProvider({ children }: { children: ReactNode }) {
       {cap && !dialog && (
         <div
           role="toolbar"
-          aria-label={`Koleksi teks ${cap.text}`}
+          aria-label={tx("col.koleksi_teks_text", { text: cap.text })}
           data-testid="collect-toolbar"
           data-text={cap.text}
           data-ready={ident ? "true" : undefined}
@@ -258,8 +260,8 @@ export function CollectProvider({ children }: { children: ReactNode }) {
             testid="collect-vocab"
             active={rec === "vocabulary"}
             onClick={() => act("vocabulary", "save")}
-            label="Kosakata"
-            title={rec === "vocabulary" ? `Disarankan: ${ident?.reason_id ?? ""}` : "Simpan ke Master Kotoba"}
+            label={tx("col.kosakata")}
+            title={rec === "vocabulary" ? tx("col.disarankan_reason_id", { reason_id: ident?.reason_id ?? "" }) : tx("col.simpan_ke_master_kotoba")}
           >
             <Languages />
           </ToolbarButton>
@@ -268,20 +270,20 @@ export function CollectProvider({ children }: { children: ReactNode }) {
             active={rec === "kanji"}
             disabled={!hasKanji}
             onClick={() => act("kanji", "save")}
-            label="Kanji"
-            title={hasKanji ? "Simpan ke Kanji Library" : "Seleksi tidak berisi kanji"}
+            label={tx("col.kanji")}
+            title={hasKanji ? tx("col.simpan_ke_kanji_library") : tx("col.seleksi_tidak_berisi_kanji")}
           >
             <BookOpenText />
           </ToolbarButton>
           <ToolbarButton
             testid="collect-favorite"
             onClick={() => void quickSave()}
-            label="Favorit"
-            title="Simpan cepat ke Favorit (tanpa AI). 保存済み bila baru, 言葉あり bila sudah ada."
+            label={tx("col.favorit")}
+            title={tx("col.simpan_cepat_ke_favorit_tanpa")}
           >
             <Star />
           </ToolbarButton>
-          <ToolbarButton testid="collect-explain" onClick={() => act(rec ?? "vocabulary", "explain")} label="Jelaskan" title="Jelaskan dengan AI">
+          <ToolbarButton testid="collect-explain" onClick={() => act(rec ?? "vocabulary", "explain")} label={tx("col.jelaskan")} title={tx("col.jelaskan_dengan_ai")}>
             <Sparkles />
           </ToolbarButton>
         </div>

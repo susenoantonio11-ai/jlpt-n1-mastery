@@ -29,7 +29,7 @@ import {
   type Preview,
   type WordMeaning,
 } from "@/lib/collect-schemas";
-import { useI18n } from "@/lib/i18n/auth-i18n";
+import { tNow, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
 import type { Captured } from "./collect-provider";
 
@@ -158,7 +158,7 @@ export function CollectDialog({
         setOrigin(o);
         if (p.duplicate) setDupOpen(true);
       })
-      .catch((e) => alive && setError(e instanceof Error ? e.message : "Gagal memuat"));
+      .catch((e) => alive && setError(e instanceof Error ? e.message : tNow("col.gagal_memuat")));
     return () => {
       alive = false;
     };
@@ -209,7 +209,7 @@ export function CollectDialog({
       .catch((err) => {
         if (!alive) return;
         setAiState("error");
-        setAiError(err instanceof Error ? err.message : "AI gagal");
+        setAiError(err instanceof Error ? err.message : tNow("col.ai_gagal"));
       });
     return () => {
       alive = false;
@@ -225,7 +225,7 @@ export function CollectDialog({
   async function save(action: "create" | "update" | "add_example" | "add_context") {
     if (!preview) return;
     if (action !== "add_context" && action !== "add_example" && !form.meaning_id.trim()) {
-      setError("Isi arti Indonesia dulu (atau tunggu AI selesai).");
+      setError(tx("col.isi_arti_indonesia_dulu_atau"));
       return;
     }
     setSaving(true);
@@ -272,20 +272,21 @@ export function CollectDialog({
     try {
       const out = await api("/collect", saveOutSchema, { method: "POST", body });
       window.dispatchEvent(new CustomEvent(COLLECT_SAVED_EVENT, { detail: out }));
-      const what = preview.kind === "kanji" ? "Kanji Library" : "Master Kotoba";
+      const what = preview.kind === "kanji" ? tx("col.kanji_library") : tx("col.master_kotoba");
+      const term = out.card.term;
       const msg = {
-        create: `${out.card.term} disimpan ke ${what}`,
-        update: `${out.card.term} diperbarui`,
-        add_example: `Contoh kalimat ditambahkan ke ${out.card.term}`,
-        add_context: out.context_added ? `Konteks baru ditambahkan ke ${out.card.term}` : "Konteks ini sudah tersimpan",
+        create: tNow("col.savedTo", { term, what }),
+        update: tNow("col.updated", { term }),
+        add_example: tNow("col.exampleAdded", { term }),
+        add_context: out.context_added ? tNow("col.contextAdded", { term }) : tNow("col.contextExists"),
       }[action];
-      toast.success(msg, { action: { label: "Buka", onClick: () => (window.location.href = out.library_url) } });
+      toast.success(msg, { action: { label: tNow("col.open"), onClick: () => (window.location.href = out.library_url) } });
       onClose();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setDupOpen(true);
       } else {
-        setError(e instanceof Error ? e.message : "Gagal menyimpan");
+        setError(e instanceof Error ? e.message : tx("col.gagal_menyimpan"));
       }
     } finally {
       setSaving(false);
@@ -303,11 +304,11 @@ export function CollectDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {mode === "explain" ? <Sparkles className="size-4" /> : kind === "kanji" ? <BookOpenText className="size-4" /> : <Languages className="size-4" />}
-            {mode === "explain" ? "Jelaskan dengan AI" : kind === "kanji" ? "Simpan ke Kanji Library" : "Simpan ke Master Kotoba"}
+            {mode === "explain" ? tx("col.jelaskan_dengan_ai") : kind === "kanji" ? tx("col.simpan_ke_kanji_library") : tx("col.simpan_ke_master_kotoba")}
           </DialogTitle>
           <DialogDescription>
             {tx("collect.selectedFrom", { src })}
-            {captured.source.label ? ` (${captured.source.label})` : ""}. Cek dan ubah isinya sebelum disimpan.
+            {captured.source.label ? ` (${captured.source.label})` : ""}. {tx("col.checkBefore")}
           </DialogDescription>
         </DialogHeader>
 
@@ -316,7 +317,7 @@ export function CollectDialog({
           <span lang="ja" className="bg-muted rounded px-2 py-1 text-lg font-medium" data-testid="collect-selected">
             {captured.text}
           </span>
-          <div className="ml-auto flex rounded-md border p-0.5" role="radiogroup" aria-label="Tujuan library">
+          <div className="ml-auto flex rounded-md border p-0.5" role="radiogroup" aria-label={tx("col.tujuan_library")}>
             {(["vocabulary", "kanji"] as const).map((k) => (
               <button
                 key={k}
@@ -331,8 +332,8 @@ export function CollectDialog({
                   kind === k ? "bg-primary text-primary-foreground" : "hover:bg-accent",
                 )}
               >
-                {k === "kanji" ? "Kanji" : "Kosakata"}
-                {identify?.recommended === k && " · disarankan"}
+                {k === "kanji" ? tx("col.kanji") : tx("col.kosakata")}
+                {identify?.recommended === k && tx("col.disarankan")}
               </button>
             ))}
           </div>
@@ -343,8 +344,8 @@ export function CollectDialog({
           </p>
         )}
         {kind === "kanji" && kanjiChars.length > 1 && (
-          <div className="flex flex-wrap items-center gap-1.5" aria-label="Pilih kanji">
-            <span className="text-muted-foreground text-xs">Pilih kanji:</span>
+          <div className="flex flex-wrap items-center gap-1.5" aria-label={tx("col.pilih_kanji2")}>
+            <span className="text-muted-foreground text-xs">{tx("col.pilih_kanji")}</span>
             {kanjiChars.map((c) => (
               <button
                 key={c}
@@ -362,13 +363,13 @@ export function CollectDialog({
 
         {captured.sentence && (
           <div className="bg-muted/40 rounded-md border p-3 text-sm">
-            <p className="text-muted-foreground mb-1 text-xs">Kalimat asli</p>
+            <p className="text-muted-foreground mb-1 text-xs">{tx("col.kalimat_asli")}</p>
             <p lang="ja" className="leading-relaxed" data-testid="collect-sentence">
               {captured.sentence}
             </p>
             {preview?.sentence_reading && (
               <p lang="ja" className="text-muted-foreground mt-1 text-xs">
-                {preview.sentence_reading} <span className="italic">(bacaan dari analisis morfologi)</span>
+                {preview.sentence_reading} <span className="italic">{tx("col.bacaan_dari_analisis_morfologi")}</span>
               </p>
             )}
           </div>
@@ -379,33 +380,33 @@ export function CollectDialog({
         {dup && dupOpen && (
           <div className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm dark:bg-amber-950/30" data-testid="collect-duplicate">
             <p className="flex items-center gap-2 font-medium">
-              <AlertTriangle className="size-4 text-amber-600" /> Item ini sudah ada di library kamu.
+              <AlertTriangle className="size-4 text-amber-600" /> {tx("col.item_ini_sudah_ada_di")}
             </p>
             <p className="text-muted-foreground mt-1">
               <span lang="ja">
                 {dup.card.term}
                 {dup.card.reading ? `（${dup.card.reading}）` : ""}
               </span>{" "}
-              {dup.card.meaning_id} · {STATUS_LABEL[dup.card.status]} · {dup.card.context_count} konteks
-              {dup.same_context && " · kalimat ini sudah tersimpan"}
+              {dup.card.meaning_id} · {STATUS_LABEL[dup.card.status]} · {tx("col.nContexts", { n: dup.card.context_count })}
+              {dup.same_context && ` · ${tx("col.sentenceSaved")}`}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               <Button size="sm" variant="outline" asChild>
                 <Link href={libUrl} onClick={onClose}>
-                  Buka entri
+                  {tx("col.buka_entri")}
                 </Link>
               </Button>
               <Button size="sm" variant="outline" disabled={saving} onClick={() => setDupOpen(false)} data-testid="dup-update">
-                Perbarui entri
+                {tx("col.perbarui_entri")}
               </Button>
               <Button size="sm" variant="outline" disabled={saving || !preview?.sentence || dup.same_context} onClick={() => void save("add_example")} data-testid="dup-add-example">
-                Tambah contoh kalimat
+                {tx("col.tambah_contoh_kalimat")}
               </Button>
               <Button size="sm" disabled={saving || dup.same_context} onClick={() => void save("add_context")} data-testid="dup-add-context">
-                Tambah konteks sumber
+                {tx("col.tambah_konteks_sumber")}
               </Button>
               <Button size="sm" variant="ghost" onClick={onClose}>
-                Batal
+                {tx("col.batal")}
               </Button>
             </div>
           </div>
@@ -419,19 +420,19 @@ export function CollectDialog({
               {/* data kamus */}
               <section className="rounded-md border p-3" data-testid="collect-dictionary">
                 <div className="mb-2 flex items-center gap-2">
-                  <p className="text-sm font-medium">Data kamus</p>
-                  <Badge variant="secondary">{d?.found ? `${d.source}` : `Tidak ada di ${d?.source}`}</Badge>
+                  <p className="text-sm font-medium">{tx("col.data_kamus")}</p>
+                  <Badge variant="secondary">{d?.found ? `${d.source}` : tx("col.notIn", { src: d?.source ?? "" })}</Badge>
                 </div>
                 {d?.found ? (
                   preview.kind === "kanji" ? (
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
-                      <Info label="Goresan" value={d.strokes ? String(d.strokes) : null} />
-                      <Info label="JLPT (perkiraan)" value={d.jlpt ? `N${d.jlpt}` : null} />
-                      <Info label="Radikal" value={d.radical ? `${d.radical.character ?? ""} ${d.radical.name_en ?? ""} (#${d.radical.number})` : null} />
-                      <Info label="Frekuensi" value={d.frequency ? `#${d.frequency}` : null} />
+                      <Info label={tx("col.goresan")} value={d.strokes ? String(d.strokes) : null} />
+                      <Info label={tx("col.jlpt_perkiraan")} value={d.jlpt ? `N${d.jlpt}` : null} />
+                      <Info label={tx("col.radikal")} value={d.radical ? `${d.radical.character ?? ""} ${d.radical.name_en ?? ""} (#${d.radical.number})` : null} />
+                      <Info label={tx("col.frekuensi")} value={d.frequency ? `#${d.frequency}` : null} />
                       {d.common_words.length > 0 && (
                         <div className="col-span-2 sm:col-span-4">
-                          <dt className="text-muted-foreground text-xs">Kata umum</dt>
+                          <dt className="text-muted-foreground text-xs">{tx("col.kata_umum")}</dt>
                           <dd lang="ja" className="text-sm">
                             {d.common_words
                               .slice(0, 6)
@@ -443,15 +444,15 @@ export function CollectDialog({
                     </dl>
                   ) : (
                     <p className="text-sm">
-                      {d.readings.join("、")} · {d.pos_label ?? "-"} · {d.jlpt ? `JLPT N${d.jlpt} (perkiraan)` : "level JLPT tidak ada di daftar"}
+                      {d.readings.join("、")} · {d.pos_label ?? "-"} · {d.jlpt ? tx("col.jlptEst", { n: d.jlpt }) : tx("col.jlptNone")}
                     </p>
                   )
                 ) : (
-                  <p className="text-muted-foreground text-sm">Kamus terbuka tidak punya entri ini. Bacaan dan arti di bawah perlu kamu cek sendiri.</p>
+                  <p className="text-muted-foreground text-sm">{tx("col.kamus_terbuka_tidak_punya_entri")}</p>
                 )}
                 {d && d.other_readings.length > 0 && (
                   <p className="text-muted-foreground mt-1 text-xs">
-                    Tulisan sama, kata lain (tidak digabung):{" "}
+                    {tx("col.tulisan_sama_kata_lain_tidak")}{" "}
                     {d.other_readings.map((o) => `${o.readings[0]} = ${o.meanings_en[0]}`).join(" · ")}
                   </p>
                 )}
@@ -460,52 +461,52 @@ export function CollectDialog({
               {/* AI */}
               <section className="space-y-3" data-testid="collect-ai">
                 <div className="flex items-center gap-2">
-                  <p className="text-sm font-medium">Isi entri</p>
-                  {aiState === "loading" && <Badge variant="outline">AI sedang menganalisis...</Badge>}
+                  <p className="text-sm font-medium">{tx("col.isi_entri")}</p>
+                  {aiState === "loading" && <Badge variant="outline">{tx("col.ai_sedang_menganalisis")}</Badge>}
                   {aiState === "done" && (
                     <Badge variant="outline" className="border-amber-400 text-amber-700" data-testid="collect-ai-label">
-                      Field bertanda AI: dibuat AI, perlu dicek
+                      {tx("col.field_bertanda_ai_dibuat_ai")}
                     </Badge>
                   )}
-                  {aiState === "error" && <Badge variant="outline">AI tidak tersedia: {aiError}</Badge>}
+                  {aiState === "error" && <Badge variant="outline">{tx("col.ai_tidak_tersedia")} {aiError}</Badge>}
                 </div>
                 {mode === "explain" && enrich?.context_meaning_id && (
                   <div className="bg-primary/5 rounded-md border p-3 text-sm" data-testid="collect-explanation">
-                    <p className="font-medium">Arti di kalimat ini</p>
+                    <p className="font-medium">{tx("col.arti_di_kalimat_ini")}</p>
                     <p>{enrich.context_meaning_id}</p>
                     {enrich.usage_id && <p className="text-muted-foreground mt-1">{enrich.usage_id}</p>}
                   </div>
                 )}
                 {enrich && enrich.uncertain.length > 0 && (
-                  <p className="text-xs text-amber-700">AI tidak yakin: {enrich.uncertain.join("; ")}</p>
+                  <p className="text-xs text-amber-700">{tx("col.ai_tidak_yakin")} {enrich.uncertain.join("; ")}</p>
                 )}
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <F label={preview.kind === "kanji" ? "Kanji" : "Kosakata (bentuk kamus)"} o={origin.term}>
+                  <F label={preview.kind === "kanji" ? tx("col.kanji") : tx("col.kosakata_bentuk_kamus")} o={origin.term}>
                     <Input lang="ja" value={form.term} onChange={(e) => set("term", e.target.value)} readOnly={preview.kind === "kanji"} />
                   </F>
                   {preview.kind === "vocabulary" ? (
-                    <F label="Bacaan (hiragana)" o={origin.reading}>
+                    <F label={tx("col.bacaan_hiragana")} o={origin.reading}>
                       <Input lang="ja" value={form.reading} onChange={(e) => set("reading", e.target.value)} data-testid="collect-reading" />
                     </F>
                   ) : (
-                    <F label="Onyomi" o={origin.onyomi}>
+                    <F label={tx("col.onyomi")} o={origin.onyomi}>
                       <Input lang="ja" value={form.onyomi} onChange={(e) => set("onyomi", e.target.value)} />
                     </F>
                   )}
                   {preview.kind === "kanji" && (
-                    <F label="Kunyomi" o={origin.kunyomi}>
+                    <F label={tx("col.kunyomi")} o={origin.kunyomi}>
                       <Input lang="ja" value={form.kunyomi} onChange={(e) => set("kunyomi", e.target.value)} />
                     </F>
                   )}
-                  <F label="Arti (Indonesia)" o={origin.meaning_id}>
+                  <F label={tx("col.arti_indonesia")} o={origin.meaning_id}>
                     <Input value={form.meaning_id} onChange={(e) => set("meaning_id", e.target.value)} data-testid="collect-meaning-id" />
                   </F>
-                  <F label="Meaning (English)" o={origin.meaning_en}>
+                  <F label={tx("col.meaning_english")} o={origin.meaning_en}>
                     <Input value={form.meaning_en} onChange={(e) => set("meaning_en", e.target.value)} data-testid="collect-meaning-en" />
                   </F>
                   {preview.kind === "vocabulary" && (
                     <>
-                      <F label="Kelas kata" o={origin.pos}>
+                      <F label={tx("col.kelas_kata")} o={origin.pos}>
                         <NativeSelect value={form.pos} onChange={(e) => set("pos", e.target.value)} className="w-full">
                           <option value="">-</option>
                           {POS_OPTIONS.map((p) => (
@@ -515,14 +516,14 @@ export function CollectDialog({
                           ))}
                         </NativeSelect>
                       </F>
-                      <F label="Romaji" o={origin.romaji}>
+                      <F label={tx("col.romaji")} o={origin.romaji}>
                         <Input value={form.romaji} onChange={(e) => set("romaji", e.target.value)} />
                       </F>
                     </>
                   )}
-                  <F label="Level JLPT (perkiraan)" o={origin.jlpt}>
+                  <F label={tx("col.level_jlpt_perkiraan")} o={origin.jlpt}>
                     <NativeSelect value={form.jlpt} onChange={(e) => set("jlpt", e.target.value)} className="w-full" data-testid="collect-jlpt">
-                      <option value="">Tidak diketahui</option>
+                      <option value="">{tx("col.tidak_diketahui")}</option>
                       {[1, 2, 3, 4, 5].map((n) => (
                         <option key={n} value={n}>
                           N{n}
@@ -533,29 +534,29 @@ export function CollectDialog({
                 </div>
                 {captured.sentence && (
                   <>
-                    <F label="Terjemahan kalimat asli" o={origin.translation}>
+                    <F label={tx("col.terjemahan_kalimat_asli")} o={origin.translation}>
                       <Textarea rows={2} value={form.translation} onChange={(e) => set("translation", e.target.value)} />
                     </F>
-                    <F label="Arti di kalimat ini" o={origin.context_meaning_id}>
+                    <F label={tx("col.arti_di_kalimat_ini")} o={origin.context_meaning_id}>
                       <Textarea rows={2} value={form.context_meaning_id} onChange={(e) => set("context_meaning_id", e.target.value)} />
                     </F>
                   </>
                 )}
-                <F label="Penjelasan pemakaian" o={origin.usage_id}>
+                <F label={tx("col.penjelasan_pemakaian")} o={origin.usage_id}>
                   <Textarea rows={2} value={form.usage_id} onChange={(e) => set("usage_id", e.target.value)} />
                 </F>
-                <F label="Contoh kalimat (satu per baris: kalimat | terjemahan)" o={origin.examples}>
+                <F label={tx("col.contoh_kalimat_satu_per_baris")} o={origin.examples}>
                   <Textarea lang="ja" rows={3} value={form.examples} onChange={(e) => set("examples", e.target.value)} />
                 </F>
                 {preview.kind === "vocabulary" && (
                   <div className="grid gap-3 sm:grid-cols-3">
-                    <F label="Kolokasi (kata | arti)" o={origin.collocations}>
+                    <F label={tx("col.kolokasi_kata_arti")} o={origin.collocations}>
                       <Textarea lang="ja" rows={3} value={form.collocations} onChange={(e) => set("collocations", e.target.value)} />
                     </F>
-                    <F label="Sinonim" o={origin.synonyms}>
+                    <F label={tx("col.sinonim")} o={origin.synonyms}>
                       <Textarea lang="ja" rows={3} value={form.synonyms} onChange={(e) => set("synonyms", e.target.value)} />
                     </F>
-                    <F label="Antonim" o={origin.antonyms}>
+                    <F label={tx("col.antonim")} o={origin.antonyms}>
                       <Textarea lang="ja" rows={3} value={form.antonyms} onChange={(e) => set("antonyms", e.target.value)} />
                     </F>
                   </div>
@@ -564,7 +565,7 @@ export function CollectDialog({
 
               {/* milik user */}
               <section className="grid gap-3 sm:grid-cols-3">
-                <F label="Status belajar">
+                <F label={tx("col.status_belajar")}>
                   <NativeSelect value={form.status} onChange={(e) => set("status", e.target.value)} className="w-full" data-testid="collect-status">
                     {Object.entries(STATUS_LABEL).map(([v, l]) => (
                       <option key={v} value={v}>
@@ -573,7 +574,7 @@ export function CollectDialog({
                     ))}
                   </NativeSelect>
                 </F>
-                <F label="Tingkat kesulitan">
+                <F label={tx("col.tingkat_kesulitan")}>
                   <NativeSelect value={form.difficulty} onChange={(e) => set("difficulty", e.target.value)} className="w-full">
                     <option value="">-</option>
                     {[1, 2, 3, 4, 5].map((n) => (
@@ -583,19 +584,19 @@ export function CollectDialog({
                     ))}
                   </NativeSelect>
                 </F>
-                <F label="Tag (pisah koma)">
+                <F label={tx("col.tag_pisah_koma")}>
                   <Input value={form.tags} onChange={(e) => set("tags", e.target.value)} placeholder="dokkai, N1" />
                 </F>
                 <div className="sm:col-span-3">
-                  <F label="Catatan pribadi">
+                  <F label={tx("col.catatan_pribadi")}>
                     <Textarea rows={2} value={form.note} onChange={(e) => set("note", e.target.value)} />
                   </F>
                 </div>
                 <label className="flex items-center gap-2 text-sm">
-                  <Switch checked={bookmarked} onCheckedChange={setBookmarked} /> Bookmark
+                  <Switch checked={bookmarked} onCheckedChange={setBookmarked} /> {tx("col.bookmark")}
                 </label>
                 <label className="flex items-center gap-2 text-sm sm:col-span-2">
-                  <Switch checked={verified} onCheckedChange={setVerified} data-testid="collect-verified" /> Saya sudah mengecek semua isinya
+                  <Switch checked={verified} onCheckedChange={setVerified} data-testid="collect-verified" /> {tx("col.saya_sudah_mengecek_semua_isinya")}
                 </label>
               </section>
             </div>
@@ -604,14 +605,14 @@ export function CollectDialog({
 
         <DialogFooter>
           {dup && !dupOpen && (
-            <p className="text-muted-foreground mr-auto self-center text-xs">Menyimpan akan memperbarui entri yang sudah ada.</p>
+            <p className="text-muted-foreground mr-auto self-center text-xs">{tx("col.menyimpan_akan_memperbarui_entri_yang")}</p>
           )}
           <Button variant="outline" onClick={onClose}>
-            Batal
+            {tx("col.batal")}
           </Button>
           {!(dup && dupOpen) && (
             <Button disabled={!preview || saving} onClick={() => void save(dup ? "update" : "create")} data-testid="collect-save">
-              {saving ? "Menyimpan..." : dup ? "Perbarui entri" : preview?.kind === "kanji" ? "Simpan ke Kanji Library" : "Simpan ke Master Kotoba"}
+              {saving ? tx("col.saving") : dup ? tx("col.perbarui_entri") : preview?.kind === "kanji" ? tx("col.simpan_ke_kanji_library") : tx("col.simpan_ke_master_kotoba")}
             </Button>
           )}
         </DialogFooter>
@@ -621,12 +622,15 @@ export function CollectDialog({
   );
 }
 
-const ORIGIN_TAG: Record<Origin, { label: string; cls: string }> = {
-  dictionary: { label: "Kamus", cls: "border-emerald-500 text-emerald-700" },
-  ai: { label: "AI, perlu dicek", cls: "border-amber-400 text-amber-700" },
-  user: { label: "Isian kamu", cls: "border-sky-400 text-sky-700" },
-  analyzer: { label: "Analisis otomatis", cls: "border-slate-400 text-slate-600" },
+const ORIGIN_CLS: Record<Origin, string> = {
+  dictionary: "border-emerald-500 text-emerald-700",
+  ai: "border-amber-400 text-amber-700",
+  user: "border-sky-400 text-sky-700",
+  analyzer: "border-slate-400 text-slate-600",
 };
+const ORIGIN_TAG = Object.fromEntries(
+  (Object.keys(ORIGIN_CLS) as Origin[]).map((o) => [o, { cls: ORIGIN_CLS[o], get label() { return tNow(`col.origin.${o}` as I18nKey); } }]),
+) as Record<Origin, { label: string; cls: string }>;
 
 function F({ label, o, children }: { label: string; o?: Origin; children: React.ReactNode }) {
   return (
