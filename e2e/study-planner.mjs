@@ -26,10 +26,12 @@ assert(r.ok(), `register ${r.status()}`);
 await page.goto(`${B}/planner`);
 await page.getByTestId("empty-create").waitFor();
 assert((await page.getByTestId("planner-title-ja").innerText()).includes("学習プランナー"), "judul JP");
-assert(await page.locator('[data-scene="oshogatsu"]').count() === 1, "tema oshogatsu");
+assert(await page.locator('[data-scene="hatsumode-night"]').count() === 1, "tema hatsumode-night");
+const tabsTop = await page.getByRole("tablist").evaluate((e) => e.getBoundingClientRect().top / window.innerHeight);
+assert(tabsTop > 0.33 && tabsTop < 0.5, `workspace mulai di ${(tabsTop * 100).toFixed(1)}%`);
 const stats = await page.getByTestId("planner-stat-value").allInnerTexts();
 assert(stats.length === 4 && stats[1] === "0" && stats[2] === "0", `statistik awal nyata ${stats}`);
-pass("halaman kosong: hero JP, tema Oshogatsu, 4 statistik bawah dari data nyata (0)");
+pass("halaman kosong: hero JP, tema Hatsumode, 40/60, 4 statistik bawah dari data nyata (0)");
 await page.screenshot({ path: `${out}/sp-01-empty-1440.png` });
 
 await page.getByTestId("empty-create").click();
@@ -110,6 +112,18 @@ assert(overflow <= 1, `overflow HP ${overflow}`);
 pass("tampilan HP tanpa scroll horizontal");
 await mp.screenshot({ path: `${out}/sp-08-mobile.png` });
 await mp.screenshot({ path: `${out}/sp-08b-mobile-full.png`, fullPage: true });
+
+// Pemilih bahasa id/en/ja (kerangka halaman)
+await page.goto(`${B}/planner`);
+await page.getByTestId("tab-beranda").waitFor();
+await page.selectOption("#login-language", "en");
+await page.getByRole("tab", { name: "Calendar Integration" }).waitFor();
+assert((await page.getByTestId("planner-stats").innerText()).includes("Study Streak"), "statistik en");
+await page.selectOption("#login-language", "ja");
+await page.getByRole("tab", { name: "カレンダー連携" }).waitFor();
+await page.selectOption("#login-language", "id");
+await page.getByRole("tab", { name: "Integrasi Kalender" }).waitFor();
+pass("pemilih bahasa id/en/ja");
 
 await browser.close();
 if (errors.length) { console.error("Console errors:", errors); process.exit(1); }

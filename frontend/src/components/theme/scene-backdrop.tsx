@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival" | "samurai-torii" | "tutor-autumn" | "winter-village";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival" | "samurai-torii" | "tutor-autumn" | "winter-village" | "hatsumode-night";
 
 type ThemeConfig = {
   image: string;
@@ -338,6 +338,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     particles: "snow",
     count: 36,
     leaves: 8,
+    scrollAway: true,
+  },
+  // Study Planner (Hatsumode malam, gambar bersih "Midnight Shrine Celebration Under Maple Leaves" dari antonio).
+  // Jam digital 00:00 di gambar asli sudah diganti jam analog dengan jarum tepat di angka 12 (permintaan antonio).
+  // Pemandangan malam di ~48% atas gambar, kabut ivory-peach dan seigaiha di bawahnya.
+  "hatsumode-night": {
+    image: "/themes/hatsumode-night-background.webp",
+    imageClass: "manabi-hatsumode-scene",
+    overlayClass: "manabi-hatsumode-fade",
+    base: "bg-[#fbe4da] dark:bg-[#180f14]",
+    particles: "leaves",
+    count: 12,
     scrollAway: true,
   },
 };

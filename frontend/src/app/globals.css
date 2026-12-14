@@ -616,6 +616,76 @@
   filter: blur(2px);
 }
 
+/* ===== Study Planner v2 (Hatsumode malam, 40% hero / 60% workspace) =====
+   Satu titik konfigurasi: --sp-hero-ratio (pecahan tinggi layar, dihitung di area konten kanan sidebar). */
+.manabi-hatsumode {
+  --sp-hero-ratio: 0.4;
+  --sp-workspace-ratio: calc(1 - var(--sp-hero-ratio));
+  --sp-shell-top: 5.5rem;
+  --sp-content-max-width: 1440px;
+  --sp-hero-position: 38% top;
+  --sp-hero-position-mobile: 30% top;
+  --sp-title: #2a1a22;
+  --sp-text: #3a2a30;
+  --sp-accent: #a3172a;
+  --sp-glow: rgb(255 246 240 / 0.94);
+  --sp-glow-soft: rgb(255 246 240 / 0.72);
+  --login-text: var(--sp-title);
+  --login-accent: #bd252d;
+  overflow-x: clip;
+}
+.dark .manabi-hatsumode {
+  --sp-title: #f6e9ea;
+  --sp-text: #dccacc;
+  --sp-accent: #ffb3b9;
+  --sp-glow: rgb(26 16 19 / 0.82);
+  --sp-glow-soft: rgb(26 16 19 / 0.5);
+}
+.manabi-hatsumode .login-lang select,
+.dark .manabi-hatsumode .login-lang select { background-color: #fff; }
+.dark .manabi-hatsumode .login-lang { --login-text: #2b2422; }
+.manabi-hatsumode-scene {
+  background-size: cover;
+  background-position: var(--sp-hero-position, 38% top);
+}
+@media (min-width: 1024px) {
+  .manabi-hatsumode-scene, .manabi-hatsumode-fade { left: var(--sb-width, 16rem) !important; }
+  /* Desktop: gambar selebar area konten dan digeser sedikit ke atas, supaya ema 謹賀新年 dan jam
+     berada di atas judul (judul duduk di lantai kuil, tidak menutupi papan dan jam). */
+  .manabi-hatsumode-scene {
+    background-size: 100% auto;
+    background-position: center calc((100vw - var(--sb-width, 16rem)) * var(--sp-hero-shift, -0.05));
+  }
+}
+@media (max-width: 640px) {
+  .manabi-hatsumode-scene { bottom: auto !important; height: 62vh; background-position: var(--sp-hero-position-mobile, 30% top); }
+}
+.manabi-hatsumode-fade {
+  background: linear-gradient(180deg, transparent 0%, transparent 34%, rgb(251 228 218 / 0.2) 52%, rgb(251 228 218 / 0.12) 100%);
+}
+@media (max-width: 640px) {
+  .manabi-hatsumode-fade { bottom: auto !important; height: 62vh; background: linear-gradient(180deg, transparent 45%, #fbe4da); }
+}
+.dark .manabi-hatsumode-fade {
+  background: linear-gradient(180deg, rgb(24 15 20 / 0.3), rgb(24 15 20 / 0.7) 36%, rgb(24 15 20) 58%);
+}
+.manabi-hatsumode-hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: calc(100dvh * var(--sp-hero-ratio) - var(--sp-shell-top));
+}
+.manabi-hatsumode .sp-hero-glow { position: relative; isolation: isolate; }
+.manabi-hatsumode .sp-hero-glow::before {
+  content: "";
+  position: absolute;
+  inset: -24px -64px -24px 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, var(--sp-glow) 0%, var(--sp-glow) 45%, var(--sp-glow-soft) 72%, transparent 100%);
+  filter: blur(2px);
+}
+
 /* ===== Question Bank (fuji-koi) =====
    Dipakai bersama .manabi-omatsuri supaya warna, gradasi, dan bentuk sama dengan Kosakata & Kanji.
    Di sini hanya kelas bantu khusus Question Bank. */
