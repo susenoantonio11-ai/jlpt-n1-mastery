@@ -62,7 +62,7 @@ def register_blob(body: AssetBlobIn, user: CurrentUser, db: DbSession):
 async def upload(user: CurrentUser, db: DbSession, file: UploadFile = File(...), title: str | None = Form(default=None),
                  folder_id: uuid.UUID | None = Form(default=None), duration_seconds: float | None = Form(default=None)):
     """Upload langsung (development/storage lokal). Di Vercel pakai client upload ke Blob."""
-    limit = svc.MEDIA_MAX_MB * 1024 * 1024
+    limit = max(svc.MEDIA_MAX_MB, svc.VIDEO_MAX_MB) * 1024 * 1024
     data = await file.read(limit + 1)
     if len(data) > limit:
         raise HTTPException(413, detail={"code": "file_too_large", "message": f"Ukuran file maksimal {svc.MEDIA_MAX_MB} MB"})

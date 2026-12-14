@@ -1,0 +1,7 @@
+# Worker transkripsi (BUKAN untuk Vercel). Dipasang di VPS/komputer worker bersama requirements.txt.
+# torch CPU dipasang terpisah di Dockerfile.worker dari index PyTorch CPU agar tidak mengunduh library CUDA.
+-r requirements.txt
+faster-whisper==1.2.1          # MIT, CTranslate2 (MIT), Silero VAD ONNX bawaan (MIT)
+sentence-transformers==6.3.0   # Apache-2.0
+numpy==2.5.5
+psutil==7.2.2

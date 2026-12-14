@@ -156,6 +156,22 @@ class ChatRole(StrEnum):
 class MediaKind(StrEnum):
     AUDIO = "audio"
     IMAGE = "image"
+    VIDEO = "video"  # sumber transkripsi (audio diekstrak worker dengan FFmpeg)
+
+
+class TranscriptionStatus(StrEnum):
+    """Status job transkripsi. queued -> extracting -> transcribing -> segmenting -> completed."""
+    QUEUED = "queued"
+    EXTRACTING = "extracting"
+    TRANSCRIBING = "transcribing"
+    SEGMENTING = "segmenting"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+TRANSCRIPTION_ACTIVE = (TranscriptionStatus.QUEUED, TranscriptionStatus.EXTRACTING,
+                        TranscriptionStatus.TRANSCRIBING, TranscriptionStatus.SEGMENTING)
 
 
 class StudyCardKind(StrEnum):
