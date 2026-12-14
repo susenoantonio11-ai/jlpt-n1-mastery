@@ -6,8 +6,9 @@ import id from "@/locales/id.json";
 import ja from "@/locales/ja.json";
 
 /**
- * i18n kecil untuk halaman login/register. Sumber teks satu-satunya adalah file locale lokal
- * (src/locales/*.json), jadi ganti bahasa instan, tanpa reload, dan tidak memanggil API apa pun.
+ * i18n kecil MANABI (login/register dan Analytics). Sumber teks satu-satunya adalah file locale
+ * lokal (src/locales/*.json), jadi ganti bahasa instan, tanpa reload, dan tidak memanggil API apa pun.
+ * Pilihan bahasa disimpan di localStorage "manabi.locale" dan dipakai bersama semua halaman ini.
  * Email/password tidak pernah melewati modul ini.
  */
 export const AUTH_LOCALES = ["id", "en", "ja"] as const;
@@ -43,7 +44,14 @@ function isLocale(v: unknown): v is AuthLocale {
   return typeof v === "string" && (AUTH_LOCALES as readonly string[]).includes(v);
 }
 
-type Ctx = { locale: AuthLocale; setLocale: (l: AuthLocale) => void; t: (key: AuthKey) => string };
+/** Nilai untuk placeholder {nama} di dalam teks locale. */
+export type TVars = Record<string, string | number>;
+type Ctx = { locale: AuthLocale; setLocale: (l: AuthLocale) => void; t: (key: AuthKey, vars?: TVars) => string };
+
+function interpolate(text: string, vars?: TVars): string {
+  if (!vars) return text;
+  return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+}
 const AuthI18nContext = createContext<Ctx | null>(null);
 
 export function AuthI18nProvider({ children }: { children: ReactNode }) {
@@ -85,7 +93,7 @@ export function AuthI18nProvider({ children }: { children: ReactNode }) {
       locale,
       setLocale,
       // Fallback ke Bahasa Indonesia lalu ke key-nya sendiri bila teks belum ada
-      t: (key) => lookup(DICTS[locale], key) ?? lookup(DICTS[DEFAULT_AUTH_LOCALE], key) ?? key,
+      t: (key, vars) => interpolate(lookup(DICTS[locale], key) ?? lookup(DICTS[DEFAULT_AUTH_LOCALE], key) ?? key, vars),
     }),
     [locale, setLocale],
   );
@@ -98,3 +106,11 @@ export function useAuthI18n(): Ctx {
   if (!ctx) throw new Error("useAuthI18n harus dipakai di dalam AuthI18nProvider");
   return ctx;
 }
+
+/** Nama umum (dipakai halaman selain login). */
+export const I18nProvider = AuthI18nProvider;
+export const useI18n = useAuthI18n;
+export type Locale = AuthLocale;
+export type I18nKey = AuthKey;
+/** Locale Intl untuk format angka dan tanggal. */
+export const INTL_LOCALE: Record<AuthLocale, string> = { id: "id-ID", en: "en-US", ja: "ja-JP" };

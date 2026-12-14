@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple";
 
 type ThemeConfig = {
   image: string;
@@ -279,6 +279,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#fff8f1] dark:bg-[#181012]",
     particles: "petals",
     count: 0,
+    scrollAway: true,
+  },
+  // Analytics: "Autumn Fuji Temple" bersih dari antonio. Gambar dirancang selebar layar: ~40% atas
+  // pemandangan (Fuji, pagoda, kuil, jembatan, lampion), bawahnya kabut krem dengan seigaiha dan momiji.
+  // Posisi dan proporsi diatur lewat token --an-scene-* di .manabi-analytics-scene (globals.css).
+  "fuji-temple": {
+    image: "/themes/fuji-temple-background.webp",
+    imageClass: "manabi-analytics-scene",
+    overlayClass: "manabi-analytics-fade",
+    base: "bg-[#fde7e0] dark:bg-[#1a1214]",
+    particles: "leaves",
+    count: 12,
     scrollAway: true,
   },
 };
