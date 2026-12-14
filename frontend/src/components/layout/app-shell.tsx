@@ -4,7 +4,8 @@ import { Suspense, useState, type ReactNode } from "react";
 import { Menu } from "lucide-react";
 import { CollectProvider } from "@/components/collect/collect-provider";
 import { useAuth } from "@/components/auth/auth-provider";
-import { ThemeToggle } from "@/components/common/theme-toggle";
+import { GlobalHeaderControls } from "@/components/common/global-header-controls";
+import { I18nProvider } from "@/lib/i18n/auth-i18n";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
@@ -18,6 +19,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
 
   return (
+    <I18nProvider>
     <CollectProvider>
     <div className="flex min-h-svh">
       <aside className="manabi-sidebar sticky top-0 isolate hidden h-svh shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r lg:flex">
@@ -52,10 +54,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             </SheetContent>
           </Sheet>
           <div className="flex-1" />
-          <div className="manabi-topbar-pill flex items-center gap-1 rounded-full">
-            <ThemeToggle />
-            <UserMenu className="lg:hidden" />
-          </div>
+          {/* Avatar akun hanya di layar kecil (di desktop ada di sidebar), diletakkan sebelum kontrol global
+              supaya pemilih bahasa + tema selalu berada di pojok kanan atas */}
+          <UserMenu className="lg:hidden" />
+          <GlobalHeaderControls />
         </header>
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
@@ -78,5 +80,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
     </div>
     </CollectProvider>
+    </I18nProvider>
   );
 }

@@ -1,6 +1,10 @@
 {
   "language": {
-    "label": "Bahasa"
+    "label": "Bahasa",
+    "theme": "Tema",
+    "themeLight": "Terang",
+    "themeDark": "Gelap",
+    "themeSystem": "Ikuti sistem"
   },
   "meta": {
     "login": "Masuk",

@@ -29,7 +29,6 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { LanguageSelect } from "@/components/auth/language-select";
 import { BrushLine, VkOrnaments } from "@/components/cards/vk-dashboard";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -344,9 +343,6 @@ function ImportCenterInner() {
       <div className="mx-auto w-full max-w-[var(--di-content-max-width)] pb-10">
         {/* 40% atas: pemandangan desa salju, judul duduk di dasarnya */}
         <header className="manabi-import-hero pb-5">
-          <div className="mb-auto flex justify-end pb-4">
-            <LanguageSelect />
-          </div>
           <div className="di-hero-glow w-fit max-w-full min-w-0">
             <div className="flex items-center gap-4">
               <span

@@ -1,6 +1,10 @@
 {
   "language": {
-    "label": "言語"
+    "label": "言語",
+    "theme": "テーマ",
+    "themeLight": "ライト",
+    "themeDark": "ダーク",
+    "themeSystem": "システムに合わせる"
   },
   "meta": {
     "login": "ログイン",

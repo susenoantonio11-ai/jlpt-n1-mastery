@@ -1,6 +1,10 @@
 {
   "language": {
-    "label": "Language"
+    "label": "Language",
+    "theme": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "Match system"
   },
   "meta": {
     "login": "Sign in",

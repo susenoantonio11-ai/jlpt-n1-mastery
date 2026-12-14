@@ -1,4 +1,4 @@
-import { LanguageSelect } from "@/components/auth/language-select";
+import { GlobalHeaderControls } from "@/components/common/global-header-controls";
 import { Proverb } from "@/components/auth/japan-scene";
 import { MomijiLeaves } from "@/components/theme/momiji-leaves";
 import { AuthI18nProvider } from "@/lib/i18n/auth-i18n";
@@ -35,7 +35,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
           <div aria-hidden className="login-deco-m-bot" />
           <div className="login-panel-scroll">
             <div className="login-panel-top">
-              <LanguageSelect />
+              <GlobalHeaderControls />
             </div>
             <div className="login-panel-body">
               <div className="auth-card-in login-form-wrap">{children}</div>

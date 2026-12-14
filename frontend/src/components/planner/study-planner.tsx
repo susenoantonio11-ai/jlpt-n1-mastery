@@ -25,7 +25,6 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { LanguageSelect } from "@/components/auth/language-select";
 import { BrushLine, VkOrnaments } from "@/components/cards/vk-dashboard";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Button } from "@/components/ui/button";
@@ -170,9 +169,6 @@ function StudyPlannerInner() {
       <div className="mx-auto w-full max-w-[var(--sp-content-max-width)]">
       {/* 40% atas: pemandangan Hatsumode malam (ema 謹賀新年 + jam analog tepat 12), judul di dasarnya */}
       <header className="manabi-hatsumode-hero pb-5">
-        <div className="mb-auto flex justify-end pb-4">
-          <LanguageSelect />
-        </div>
         <div className="sp-hero-glow w-fit max-w-full min-w-0">
           <div className="flex items-center gap-4">
             <span aria-hidden className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[72px]">

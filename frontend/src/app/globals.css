@@ -577,9 +577,6 @@
   --di-glow: rgb(26 16 19 / 0.82);
   --di-glow-soft: rgb(26 16 19 / 0.5);
 }
-.manabi-import .login-lang select,
-.dark .manabi-import .login-lang select { background-color: #fff; }
-.dark .manabi-import .login-lang { --login-text: #2b2422; }
 .manabi-import-scene {
   background-size: cover;
   background-position: var(--di-hero-position, 50% top);
@@ -641,9 +638,6 @@
   --sp-glow: rgb(26 16 19 / 0.82);
   --sp-glow-soft: rgb(26 16 19 / 0.5);
 }
-.manabi-hatsumode .login-lang select,
-.dark .manabi-hatsumode .login-lang select { background-color: #fff; }
-.dark .manabi-hatsumode .login-lang { --login-text: #2b2422; }
 .manabi-hatsumode-scene {
   background-size: cover;
   background-position: var(--sp-hero-position, 38% top);
@@ -842,8 +836,6 @@
   backdrop-filter: blur(var(--ai-panel-blur));
   -webkit-backdrop-filter: blur(var(--ai-panel-blur));
 }
-.manabi-tutor-v2 .login-lang select { background-color: #fff; }
-.dark .manabi-tutor-v2 .login-lang { --login-text: #2b2422; }
 .manabi-tutor-scene {
   background-size: cover;
   background-position: var(--ai-hero-position, 58% top);
@@ -995,27 +987,130 @@ body:has(.manabi-glass) .manabi-topbar {
   border-bottom-color: transparent;
   backdrop-filter: none;
 }
-body:has(.manabi-glass) .manabi-topbar-pill {
-  padding: 2px 6px;
-  background: rgb(255 250 251 / 0.78);
-  border: 1px solid rgb(255 255 255 / 0.85);
-  box-shadow: 0 8px 22px rgb(80 49 73 / 0.10);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-body:has(.manabi-glass) .manabi-topbar-menu {
+body:has(.manabi-glass) .manabi-topbar-menu,
+body:has(.manabi-glass) .manabi-topbar-user {
   border-radius: 9999px;
   background: rgb(255 250 251 / 0.82);
   box-shadow: 0 6px 18px rgb(37 51 74 / 0.12);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-.dark body:has(.manabi-glass) .manabi-topbar-menu {
+.dark body:has(.manabi-glass) .manabi-topbar-menu,
+.dark body:has(.manabi-glass) .manabi-topbar-user {
   background: rgb(30 29 39 / 0.8);
 }
-.dark body:has(.manabi-glass) .manabi-topbar-pill {
-  background: rgb(30 29 39 / 0.75);
-  border-color: rgb(255 255 255 / 0.08);
+
+/* ===== Kontrol global kanan atas: pemilih bahasa + pengganti tema =====
+   Satu komponen (components/common/global-header-controls.tsx) untuk topbar semua halaman dan
+   panel login/register. Semua ukuran dan warna lewat token --hc-* di bawah. */
+.manabi-header-controls {
+  --hc-height: 36px;
+  --hc-font: 12.5px;
+  --hc-flag: 16px;
+  --hc-chevron: 14px;
+  --hc-pad-x: 10px;
+  --hc-gap: 8px;
+  --hc-bg: rgb(255 250 246 / 0.86);
+  --hc-bg-hover: #fffdfb;
+  --hc-border: rgb(201 160 140 / 0.38);
+  --hc-text: #4a3430;
+  --hc-icon: #8a5f52;
+  --hc-accent: #c9232b;
+  --hc-shadow: 0 4px 14px rgb(120 60 50 / 0.1);
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--hc-gap);
+  min-width: 0;
+}
+.dark .manabi-header-controls {
+  --hc-bg: rgb(36 27 30 / 0.86);
+  --hc-bg-hover: #2f2326;
+  --hc-border: rgb(255 255 255 / 0.1);
+  --hc-text: #f1e4df;
+  --hc-icon: #d8b5ab;
+  --hc-shadow: 0 4px 14px rgb(0 0 0 / 0.3);
+}
+@media (max-width: 640px) {
+  .manabi-header-controls {
+    --hc-height: 34px;
+    --hc-font: 12px;
+    --hc-flag: 15px;
+    --hc-pad-x: 8px;
+    --hc-gap: 6px;
+  }
+}
+.manabi-lang {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.manabi-lang-flag {
+  position: absolute;
+  left: var(--hc-pad-x);
+  width: var(--hc-flag);
+  height: var(--hc-flag);
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08);
+  pointer-events: none;
+}
+.manabi-lang select {
+  height: var(--hc-height);
+  max-width: 11rem;
+  padding: 0 calc(var(--hc-pad-x) + var(--hc-chevron) + 4px) 0 calc(var(--hc-pad-x) + var(--hc-flag) + 7px);
+  border: 1px solid var(--hc-border);
+  border-radius: 999px;
+  background: var(--hc-bg);
+  box-shadow: var(--hc-shadow);
+  color: var(--hc-text);
+  font-size: var(--hc-font);
+  font-weight: 500;
+  line-height: 1;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: background-color 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.manabi-lang select:hover { background: var(--hc-bg-hover); }
+.manabi-lang select:focus-visible {
+  outline: none;
+  border-color: var(--hc-accent);
+  box-shadow: 0 0 0 3px rgb(201 35 43 / 0.18);
+}
+.manabi-lang select option { color: #2b2422; background: #fff; }
+.manabi-lang-chevron {
+  position: absolute;
+  right: var(--hc-pad-x);
+  width: var(--hc-chevron);
+  height: var(--hc-chevron);
+  color: var(--hc-icon);
+  pointer-events: none;
+}
+.manabi-theme-btn {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--hc-height);
+  height: var(--hc-height);
+  border: 1px solid var(--hc-border);
+  border-radius: 999px;
+  background: var(--hc-bg);
+  box-shadow: var(--hc-shadow);
+  color: var(--hc-icon);
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+.manabi-theme-btn:hover { background: var(--hc-bg-hover); color: var(--hc-accent); }
+.manabi-theme-btn:focus-visible {
+  outline: none;
+  border-color: var(--hc-accent);
+  box-shadow: 0 0 0 3px rgb(201 35 43 / 0.18);
 }
 /* Pola ombak seigaiha lembut di bawah sidebar (CSS murni) */
 .manabi-seigaiha {
@@ -1813,7 +1908,6 @@ a.manabi-logo:focus-visible { box-shadow: 0 0 0 2px rgb(181 72 62 / 0.45); }
 }
 .dark .manabi-analytics .an-card { box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); }
 /* Pemilih bahasa tetap berlatar putih, jadi teksnya tetap gelap di mode gelap. */
-.dark .manabi-analytics .login-lang { --login-text: #2b2422; }
 /* ornamen seigaiha tipis di pojok kanan atas kartu, seperti mockup */
 .manabi-analytics .an-wave {
   position: relative;
@@ -1907,7 +2001,6 @@ a.manabi-logo:focus-visible { box-shadow: 0 0 0 2px rgb(181 72 62 / 0.45); }
   --pc-glow-soft: rgb(26 16 19 / 0.55);
 }
 /* Pemilih bahasa tetap berlatar putih, jadi teksnya tetap gelap di mode gelap. */
-.dark .manabi-practice .login-lang { --login-text: #2b2422; }
 .manabi-practice-scene {
   background-size: cover;
   background-position: var(--pc-scene-position, 30% top);
@@ -2035,9 +2128,6 @@ a.manabi-logo:focus-visible { box-shadow: 0 0 0 2px rgb(181 72 62 / 0.45); }
   --mx-glow-soft: rgb(26 16 19 / 0.55);
 }
 /* Pemilih bahasa tetap putih dengan teks gelap (aturan select .manabi-samurai tidak berlaku di sini) */
-.manabi-mock .login-lang select { background-color: #fff; }
-.dark .manabi-mock .login-lang { --login-text: #2b2422; }
-.dark .manabi-mock .login-lang select { background-color: #fff; }
 .manabi-mock-scene {
   background-size: cover;
   background-position: var(--hero-position, center top);

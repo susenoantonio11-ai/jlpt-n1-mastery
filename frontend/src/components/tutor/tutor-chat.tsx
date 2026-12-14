@@ -25,7 +25,6 @@ import {
   Trash2,
   Type,
 } from "lucide-react";
-import { LanguageSelect } from "@/components/auth/language-select";
 import { CollectZone } from "@/components/collect/collect-provider";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -442,9 +441,6 @@ function TutorChatInner() {
       <div className="mx-auto w-full max-w-[var(--ai-content-max-width)]">
         {/* 40% atas: pemandangan momiji, judul + maskot duduk di dasarnya */}
         <header className="manabi-tutor-hero pb-4">
-          <div className="mb-auto flex justify-end pb-4">
-            <LanguageSelect />
-          </div>
           <div className="ai-hero-glow flex w-fit max-w-full min-w-0 items-center gap-3 sm:gap-4">
             <TutorMascot className="size-20 shrink-0 sm:size-28" />
             <div className="min-w-0">

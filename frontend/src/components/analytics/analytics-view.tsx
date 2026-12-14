@@ -26,7 +26,6 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { toast } from "sonner";
-import { LanguageSelect } from "@/components/auth/language-select";
 import { BrushLine } from "@/components/cards/vk-dashboard";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -156,9 +155,6 @@ function AnalyticsInner() {
       <SceneBackdrop theme="fuji-temple" />
 
       <header className="manabi-analytics-hero pb-4">
-        <div className="mb-auto flex justify-end pb-6" data-print-hide>
-          <LanguageSelect />
-        </div>
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="an-hero-glow min-w-0">
             <div className="flex items-center gap-4">

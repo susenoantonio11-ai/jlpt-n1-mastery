@@ -54,7 +54,18 @@ function interpolate(text: string, vars?: TVars): string {
 }
 const AuthI18nContext = createContext<Ctx | null>(null);
 
+/**
+ * Satu sumber bahasa untuk seluruh aplikasi. Provider dipasang sekali di AppShell dan di layout auth.
+ * Bila halaman membungkus dirinya lagi dengan provider ini, provider dalam hanya meneruskan konteks
+ * induk, jadi tidak pernah ada state bahasa terpisah per halaman.
+ */
 export function AuthI18nProvider({ children }: { children: ReactNode }) {
+  const parent = useContext(AuthI18nContext);
+  if (parent) return <>{children}</>;
+  return <RootI18nProvider>{children}</RootI18nProvider>;
+}
+
+function RootI18nProvider({ children }: { children: ReactNode }) {
   // Render server selalu "id" (default), lalu pilihan tersimpan dipulihkan setelah mount.
   const [locale, setLocaleState] = useState<AuthLocale>(DEFAULT_AUTH_LOCALE);
 

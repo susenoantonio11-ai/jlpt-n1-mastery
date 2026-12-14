@@ -26,7 +26,6 @@ import {
   Play,
   Settings2,
 } from "lucide-react";
-import { LanguageSelect } from "@/components/auth/language-select";
 import { BrushLine, VkOrnaments } from "@/components/cards/vk-dashboard";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -269,9 +268,6 @@ function MockExamInner() {
       <div className="mx-auto w-full max-w-[var(--mx-content-max-width)] pb-8">
         {/* 40% atas: pemandangan samurai dan torii, judul duduk di dasarnya */}
         <header className="manabi-mock-hero pb-5">
-          <div className="mb-auto flex justify-end pb-6">
-            <LanguageSelect />
-          </div>
           <div className="mx-hero-glow w-fit max-w-full min-w-0">
             <div className="flex items-center gap-4">
               <span aria-hidden className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[72px]">

@@ -52,7 +52,7 @@ export function UserMenu({ className }: { className?: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className={`h-9 gap-2 px-1.5 ${className ?? ""}`} aria-label="Menu akun">
+        <Button variant="ghost" className={`manabi-topbar-user h-9 gap-2 px-1.5 ${className ?? ""}`} aria-label="Menu akun">
           <Avatar className="size-7">
             <AvatarFallback className="text-xs">{initials}</AvatarFallback>
           </Avatar>
