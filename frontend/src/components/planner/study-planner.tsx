@@ -457,8 +457,8 @@ function Beranda({ p, onToggle, goTab }: { p: Planner; onToggle: (i: PlanItem) =
             <SectionTitle icon={<Settings />} title={tx("plan.preferensi_belajar")} />
             <div className="grid grid-cols-2 gap-2 text-sm">
               <Pref label={tx("plan.jam_mulai")} value={pr.start_time} />
-              <Pref label={tx("plan.durasi_sesi")} value={`${pr.session_minutes} menit`} />
-              <Pref label={tx("plan.jeda")} value={`${pr.break_minutes} menit`} />
+              <Pref label={tx("plan.durasi_sesi")} value={tx("plan.m", { m: pr.session_minutes ?? "-" })} />
+              <Pref label={tx("plan.jeda")} value={tx("plan.m", { m: pr.break_minutes ?? "-" })} />
               <Pref label={tx("plan.intensitas")} value={{ relaxed: tx("plan.santai"), normal: tx("plan.normal"), intensive: tx("plan.intensif") }[pr.intensity]} />
             </div>
             <Button variant="outline" size="sm" className="h-8 rounded-full bg-white/80" onClick={() => goTab("pengaturan")}>
