@@ -40,9 +40,10 @@ import { useI18n } from "@/lib/i18n/auth-i18n";
 const FILTER_KEYS = ["category", "status", "favorite", "recent", "source_document_id", "difficulty", "needs_review", "owned", "sort"] as const;
 
 function LevelTabs({ facets, level, onPick }: { facets: GrammarFacets | null; level: number; onPick: (n: number) => void }) {
+  const { t: tx } = useI18n();
   const by = new Map((facets?.levels ?? []).map((l) => [l.level, l]));
   return (
-    <div className="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-6" role="tablist" aria-label="Level JLPT" data-testid="level-tabs">
+    <div className="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-6" role="tablist" aria-label={tx("gr.level_jlpt")} data-testid="level-tabs">
       {[0, ...LEVELS].map((n) => {
         const s = by.get(n);
         const active = level === n;
@@ -62,7 +63,7 @@ function LevelTabs({ facets, level, onPick }: { facets: GrammarFacets | null; le
           >
             <div className="flex items-center gap-2">
               {n > 0 && <span className={cn("size-2.5 rounded-full", LEVEL_TONE[n].dot)} />}
-              <span className="font-semibold">{n === 0 ? "All Levels" : `N${n}`}</span>
+              <span className="font-semibold">{n === 0 ? tx("gr.all_levels") : `N${n}`}</span>
               <span className="text-muted-foreground ml-auto text-sm" data-testid="level-total">
                 {s?.total ?? "–"}
               </span>
@@ -71,7 +72,7 @@ function LevelTabs({ facets, level, onPick }: { facets: GrammarFacets | null; le
               <div className={cn("h-full", n === 0 ? "vk-red" : LEVEL_TONE[n].dot)} style={{ width: `${s?.progress_pct ?? 0}%` }} />
             </div>
             <p className="text-muted-foreground mt-1 text-[11px]">
-              {s?.mastered ?? 0} dikuasai · {s?.progress_pct ?? 0}%{s?.recent ? ` · +${s.recent} baru` : ""}
+              {s?.mastered ?? 0} {tx("gr.dikuasai")} {s?.progress_pct ?? 0}%{s?.recent ? tx("gr.recent_baru", { recent: s.recent }) : ""}
             </p>
           </button>
         );
@@ -81,6 +82,7 @@ function LevelTabs({ facets, level, onPick }: { facets: GrammarFacets | null; le
 }
 
 export function GrammarLibrary() {
+  const { t: tx } = useI18n();
   const { t: tr, locale } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
@@ -127,7 +129,7 @@ export function GrammarLibrary() {
           setFacets(f);
           setError(null);
         })
-        .catch((e) => setError(e instanceof Error ? e.message : "Gagal memuat"));
+        .catch((e) => setError(e instanceof Error ? e.message : tx("gr.gagal_memuat")));
     }, 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- filterQs mewakili params filter
@@ -163,11 +165,11 @@ export function GrammarLibrary() {
       setItems((xs) => (xs ?? []).map((x) => (x.id === g.id ? { ...x, state: st } : x)));
       if (detail?.id === g.id) setDetail({ ...detail, state: st });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal");
+      toast.error(e instanceof Error ? e.message : tx("gr.gagal"));
     }
   }
 
-  const levelName = level ? `N${level}` : "Semua Level";
+  const levelName = level ? `N${level}` : tx("gr.semua_level");
   const all = facets?.levels.find((l) => l.level === 0) ?? null;
   const pill =
     "h-11 border bg-white/90 px-5 font-semibold text-[#a3172a] shadow-sm hover:bg-white dark:bg-white/10 dark:text-[#ffb3b9]";
@@ -175,7 +177,7 @@ export function GrammarLibrary() {
     <Card className="gap-0 py-0">
       <CardContent className="space-y-3 p-3">
         <div className="flex items-center gap-2">
-          <h2 className="font-serif text-lg font-semibold text-[#2a1a22] dark:text-white">Daftar Grammar {level ? `N${level}` : ""}</h2>
+          <h2 className="font-serif text-lg font-semibold text-[#2a1a22] dark:text-white">{tx("gr.daftar_grammar")} {level ? `N${level}` : ""}</h2>
           <span className="text-muted-foreground text-xs">{items?.length ?? 0} pola</span>
         </div>
         <div className="relative">
@@ -186,9 +188,9 @@ export function GrammarLibrary() {
               setQ(e.target.value);
               setParam({ q: e.target.value || null });
             }}
-            placeholder="Cari pola, hiragana, romaji, arti, contoh"
+            placeholder={tx("gr.cari_pola_hiragana_romaji_arti")}
             className="pl-9"
-            aria-label="Cari grammar"
+            aria-label={tx("gr.cari_grammar")}
             data-testid="grammar-search"
           />
         </div>
@@ -200,8 +202,8 @@ export function GrammarLibrary() {
               <EmptyMedia variant="icon">
                 <BookOpenText />
               </EmptyMedia>
-              <EmptyTitle>Belum ada pola di {levelName}</EmptyTitle>
-              <EmptyDescription>Tambah manual atau import dokumen grammar.</EmptyDescription>
+              <EmptyTitle>{tx("gr.belum_ada_pola_di")} {levelName}</EmptyTitle>
+              <EmptyDescription>{tx("gr.tambah_manual_atau_import_dokumen")}</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : view === "list" ? (
@@ -225,9 +227,9 @@ export function GrammarLibrary() {
                   </button>
                   <div className="flex flex-col items-end gap-1">
                     <span className={cn("rounded px-1.5 text-[10px] font-bold", LEVEL_TONE[g.jlpt_level]?.badge)}>N{g.jlpt_level}</span>
-                    {g.level_needs_review && <span className="text-[10px] text-amber-700">cek level</span>}
+                    {g.level_needs_review && <span className="text-[10px] text-amber-700">{tx("gr.cek_level")}</span>}
                   </div>
-                  <Button size="icon" variant="ghost" className="size-7" aria-label="Favorit" onClick={() => void toggleFav(g)}>
+                  <Button size="icon" variant="ghost" className="size-7" aria-label={tx("gr.favorit2")} onClick={() => void toggleFav(g)}>
                     <Star className={cn("size-4", g.state.favorite && "fill-amber-400 text-amber-400")} />
                   </Button>
                 </div>
@@ -264,14 +266,14 @@ export function GrammarLibrary() {
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           <Button className="vk-red h-11 border-transparent px-5 font-semibold" onClick={() => setForm({ open: true, editing: null })} data-testid="add-grammar">
-            <Plus /> Tambah Grammar
+            <Plus /> {tx("gr.tambah_grammar")}
           </Button>
           <Button variant="outline" className={pill} onClick={() => setImportOpen(true)} data-testid="import-grammar">
-            <FileUp /> Import Dokumen
+            <FileUp /> {tx("gr.import_dokumen")}
           </Button>
           <Button variant="outline" className={pill} asChild>
             <Link href="/grammar/import">
-              <History /> Riwayat
+              <History /> {tx("gr.riwayat")}
             </Link>
           </Button>
           <Button
@@ -280,7 +282,7 @@ export function GrammarLibrary() {
             onClick={() => setShowFilter((s) => !s)}
             data-testid="toggle-filter"
           >
-            <SlidersHorizontal /> Filter
+            <SlidersHorizontal /> {tx("gr.filter")}
           </Button>
         </div>
       </header>
@@ -291,61 +293,61 @@ export function GrammarLibrary() {
       {showFilter && (
         <Card className="mb-4 rounded-3xl py-4">
           <CardContent className="grid gap-3 px-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Sel label="Kategori" value={params.get("category") ?? ""} onChange={(v) => setParam({ category: v })} testid="filter-category">
-              <option value="">Semua kategori</option>
+            <Sel label={tx("gr.kategori")} value={params.get("category") ?? ""} onChange={(v) => setParam({ category: v })} testid="filter-category">
+              <option value="">{tx("gr.semua_kategori")}</option>
               {facets?.categories.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
             </Sel>
-            <Sel label="Status belajar" value={params.get("status") ?? ""} onChange={(v) => setParam({ status: v })} testid="filter-status">
-              <option value="">Semua status</option>
+            <Sel label={tx("gr.status_belajar")} value={params.get("status") ?? ""} onChange={(v) => setParam({ status: v })} testid="filter-status">
+              <option value="">{tx("gr.semua_status")}</option>
               {Object.entries(STATUS_LABEL).map(([k, l]) => (
                 <option key={k} value={k}>
                   {l}
                 </option>
               ))}
             </Sel>
-            <Sel label="Dokumen sumber" value={params.get("source_document_id") ?? ""} onChange={(v) => setParam({ source_document_id: v })} testid="filter-document">
-              <option value="">Semua sumber</option>
+            <Sel label={tx("gr.dokumen_sumber")} value={params.get("source_document_id") ?? ""} onChange={(v) => setParam({ source_document_id: v })} testid="filter-document">
+              <option value="">{tx("gr.semua_sumber")}</option>
               {facets?.documents.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.filename} ({d.count})
                 </option>
               ))}
             </Sel>
-            <Sel label="Kesulitan" value={params.get("difficulty") ?? ""} onChange={(v) => setParam({ difficulty: v })}>
-              <option value="">Semua</option>
+            <Sel label={tx("gr.kesulitan")} value={params.get("difficulty") ?? ""} onChange={(v) => setParam({ difficulty: v })}>
+              <option value="">{tx("gr.semua")}</option>
               {[1, 2, 3, 4, 5].map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>
               ))}
             </Sel>
-            <Sel label="Kepemilikan" value={params.get("owned") ?? ""} onChange={(v) => setParam({ owned: v })}>
-              <option value="">Semua</option>
-              <option value="true">Milikku (import/manual)</option>
-              <option value="false">Contoh aplikasi</option>
+            <Sel label={tx("gr.kepemilikan")} value={params.get("owned") ?? ""} onChange={(v) => setParam({ owned: v })}>
+              <option value="">{tx("gr.semua")}</option>
+              <option value="true">{tx("gr.milikku_import_manual")}</option>
+              <option value="false">{tx("gr.contoh_aplikasi")}</option>
             </Sel>
-            <Sel label="Urutkan" value={params.get("sort") ?? ""} onChange={(v) => setParam({ sort: v })}>
-              <option value="">Level (N5 ke N1)</option>
-              <option value="recent">Baru ditambahkan</option>
-              <option value="studied">Terakhir dipelajari</option>
-              <option value="pattern">Bacaan (あ-ん)</option>
+            <Sel label={tx("gr.urutkan")} value={params.get("sort") ?? ""} onChange={(v) => setParam({ sort: v })}>
+              <option value="">{tx("gr.level_n5_ke_n1")}</option>
+              <option value="recent">{tx("gr.baru_ditambahkan")}</option>
+              <option value="studied">{tx("gr.terakhir_dipelajari")}</option>
+              <option value="pattern">{tx("gr.bacaan")}</option>
             </Sel>
             <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
               <Toggle on={params.get("favorite") === "true"} onClick={() => setParam({ favorite: params.get("favorite") ? null : "true" })} testid="filter-favorite">
-                ★ Favorit
+                {tx("gr.favorit")}
               </Toggle>
               <Toggle on={params.get("recent") === "true"} onClick={() => setParam({ recent: params.get("recent") ? null : "true" })}>
-                Baru 7 hari
+                {tx("gr.baru_7_hari")}
               </Toggle>
               <Toggle on={params.get("needs_review") === "true"} onClick={() => setParam({ needs_review: params.get("needs_review") ? null : "true" })}>
-                Needs Review
+                {tx("gr.needs_review")}
               </Toggle>
               <Button size="sm" variant="ghost" onClick={() => setParam(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])))}>
-                Reset
+                {tx("gr.reset")}
               </Button>
             </div>
           </CardContent>
@@ -355,10 +357,10 @@ export function GrammarLibrary() {
       {error && <p className="bg-card text-destructive mb-3 rounded-lg border px-3 py-2 text-sm">{error}</p>}
 
       <div className="mb-2 flex justify-end gap-1">
-        <Button size="sm" variant={view === "list" ? "default" : "outline"} className={cn(view === "list" && "vk-red border-transparent")} onClick={() => setView("list")} aria-label="Tampilan daftar">
+        <Button size="sm" variant={view === "list" ? "default" : "outline"} className={cn(view === "list" && "vk-red border-transparent")} onClick={() => setView("list")} aria-label={tx("gr.tampilan_daftar")}>
           <List />
         </Button>
-        <Button size="sm" variant={view === "cards" ? "default" : "outline"} className={cn(view === "cards" && "vk-red border-transparent")} onClick={() => setView("cards")} aria-label="Tampilan kartu" data-testid="view-cards">
+        <Button size="sm" variant={view === "cards" ? "default" : "outline"} className={cn(view === "cards" && "vk-red border-transparent")} onClick={() => setView("cards")} aria-label={tx("gr.tampilan_kartu")} data-testid="view-cards">
           <LayoutGrid />
         </Button>
       </div>
@@ -402,7 +404,7 @@ export function GrammarLibrary() {
           <div className={cn(!selected && "hidden lg:block")}>
             {selected && (
               <Button size="sm" variant="outline" className="mb-2 lg:hidden" onClick={() => setParam({ id: null })}>
-                <ArrowLeft /> Kembali ke daftar
+                <ArrowLeft /> {tx("gr.kembali_ke_daftar")}
               </Button>
             )}
             {detail && detail.id === openId ? (
@@ -424,20 +426,19 @@ export function GrammarLibrary() {
         </div>
       )}
 
-      <section aria-label="Ringkasan belajar" className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="grammar-stats">
-        <Stat icon={<BookOpenText className="size-6" />} label="Total Grammar" value={all?.total} />
-        <Stat icon={<Star className="size-6" />} label="Favorit Saya" value={all?.favorite} />
-        <Stat icon={<CheckCircle2 className="size-6" />} label="Sudah Dikuasai" value={all?.mastered} />
-        <Stat icon={<BarChart3 className="size-6" />} label="Progress Belajar" value={all ? `${all.progress_pct}%` : undefined} progress={all?.progress_pct} />
+      <section aria-label={tx("gr.ringkasan_belajar")} className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="grammar-stats">
+        <Stat icon={<BookOpenText className="size-6" />} label={tx("gr.total_grammar")} value={all?.total} />
+        <Stat icon={<Star className="size-6" />} label={tx("gr.favorit_saya")} value={all?.favorite} />
+        <Stat icon={<CheckCircle2 className="size-6" />} label={tx("gr.sudah_dikuasai")} value={all?.mastered} />
+        <Stat icon={<BarChart3 className="size-6" />} label={tx("gr.progress_belajar")} value={all ? `${all.progress_pct}%` : undefined} progress={all?.progress_pct} />
       </section>
 
       <Dialog open={importOpen} onOpenChange={setImportOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Import Dokumen Grammar</DialogTitle>
+            <DialogTitle>{tx("gr.import_dokumen_grammar")}</DialogTitle>
             <DialogDescription>
-              Pola grammar dideteksi dari dokumen, diberi perkiraan level N5 sampai N1, lalu kamu review sebelum masuk library. Kosakata, kanji, dan
-              kalimat contoh tidak dijadikan pola.
+              {tx("gr.pola_grammar_dideteksi_dari_dokumen")}
             </DialogDescription>
           </DialogHeader>
           <GrammarImportUploader />

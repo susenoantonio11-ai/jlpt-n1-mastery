@@ -20,23 +20,24 @@ import {
   type GrammarDraft,
 } from "@/lib/grammar-schemas";
 import { OriginBadge } from "./grammar-detail";
+import { useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 
 type TextKey = Exclude<keyof GrammarDraft, "similar" | "examples">;
-const FIELDS: { key: TextKey; label: string; long?: boolean; ja?: boolean }[] = [
-  { key: "reading", label: "Hiragana", ja: true },
-  { key: "romaji", label: "Romaji" },
-  { key: "category", label: "Kategori" },
-  { key: "meaning_id", label: "Arti (Indonesia)" },
-  { key: "meaning_en", label: "Meaning (English)" },
-  { key: "explanation_id", label: "Penjelasan (Indonesia)", long: true },
-  { key: "explanation_en", label: "Explanation (English)", long: true },
-  { key: "formation", label: "Rumus / pola bentuk", ja: true },
-  { key: "connections", label: "Jenis kata yang disambung" },
-  { key: "usage_notes", label: "Kondisi pemakaian", long: true },
-  { key: "nuance", label: "Nuansa", long: true },
-  { key: "formality", label: "Formalitas" },
-  { key: "common_mistakes", label: "Kesalahan umum", long: true },
-  { key: "exam_tips", label: "Tips ujian", long: true },
+const FIELDS: { key: TextKey; long?: boolean; ja?: boolean }[] = [
+  { key: "reading", ja: true },
+  { key: "romaji" },
+  { key: "category" },
+  { key: "meaning_id" },
+  { key: "meaning_en" },
+  { key: "explanation_id", long: true },
+  { key: "explanation_en", long: true },
+  { key: "formation", ja: true },
+  { key: "connections" },
+  { key: "usage_notes", long: true },
+  { key: "nuance", long: true },
+  { key: "formality" },
+  { key: "common_mistakes", long: true },
+  { key: "exam_tips", long: true },
 ];
 
 /** Editor isi pola (dipakai di tambah manual, edit, dan review import). origins: asal kolom untuk label. */
@@ -49,18 +50,19 @@ export function DraftEditor({
   onChange: (d: GrammarDraft) => void;
   origins?: Record<string, string>;
 }) {
+  const { t: tx } = useI18n();
   const set = <K extends keyof GrammarDraft>(k: K, v: GrammarDraft[K]) => onChange({ ...draft, [k]: v });
   return (
     <div className="space-y-3">
       <div className="space-y-1">
-        <Label htmlFor="g-pattern">Pola grammar *</Label>
+        <Label htmlFor="g-pattern">{tx("gr.pola_grammar")}</Label>
         <Input id="g-pattern" lang="ja" value={draft.pattern} onChange={(e) => set("pattern", e.target.value)} placeholder="～にほかならない" data-testid="field-pattern" />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {FIELDS.map((f) => (
           <div key={f.key} className={f.long ? "space-y-1 sm:col-span-2" : "space-y-1"}>
             <Label htmlFor={`g-${f.key}`} className="flex items-center gap-2">
-              {f.label} <OriginBadge origin={origins[f.key]} />
+              {tx(`gr.field.${f.key}` as I18nKey)} <OriginBadge origin={origins[f.key]} />
             </Label>
             {f.long ? (
               <Textarea id={`g-${f.key}`} rows={2} value={draft[f.key]} onChange={(e) => set(f.key, e.target.value)} data-testid={`field-${f.key}`} />
@@ -72,7 +74,7 @@ export function DraftEditor({
       </div>
       <div className="space-y-2">
         <Label className="flex items-center gap-2">
-          Contoh kalimat (minimal 3 disarankan) <OriginBadge origin={origins.examples} />
+          {tx("gr.contoh_kalimat_minimal_3_disarankan")} <OriginBadge origin={origins.examples} />
         </Label>
         {draft.examples.map((ex, i) => (
           <div key={i} className="space-y-1 rounded-md border p-2" data-testid="example-editor">
@@ -80,43 +82,43 @@ export function DraftEditor({
               <Input
                 lang="ja"
                 value={ex.ja}
-                placeholder="Kalimat Jepang (hiragana dibuat otomatis)"
+                placeholder={tx("gr.kalimat_jepang_hiragana_dibuat_otomatis")}
                 onChange={(e) => set("examples", draft.examples.map((x, j) => (j === i ? { ...x, ja: e.target.value, origin: "user" } : x)))}
               />
-              <Button size="icon" variant="ghost" aria-label="Hapus contoh" onClick={() => set("examples", draft.examples.filter((_, j) => j !== i))}>
+              <Button size="icon" variant="ghost" aria-label={tx("gr.hapus_contoh")} onClick={() => set("examples", draft.examples.filter((_, j) => j !== i))}>
                 <Trash2 />
               </Button>
             </div>
             <Input
               value={ex.id}
-              placeholder="Terjemahan Indonesia"
+              placeholder={tx("gr.terjemahan_indonesia")}
               onChange={(e) => set("examples", draft.examples.map((x, j) => (j === i ? { ...x, id: e.target.value, translation_origin: "user" } : x)))}
             />
             <Input
               value={ex.en}
-              placeholder="English translation"
+              placeholder={tx("gr.english_translation")}
               onChange={(e) => set("examples", draft.examples.map((x, j) => (j === i ? { ...x, en: e.target.value, translation_origin: "user" } : x)))}
             />
             <OriginBadge origin={ex.origin} />
           </div>
         ))}
         <Button size="sm" variant="outline" onClick={() => set("examples", [...draft.examples, { ja: "", id: "", en: "", origin: "user", translation_origin: "user" }])}>
-          <Plus /> Tambah contoh
+          <Plus /> {tx("gr.tambah_contoh")}
         </Button>
       </div>
       <div className="space-y-2">
-        <Label>Pola mirip dan perbedaannya</Label>
+        <Label>{tx("gr.pola_mirip_dan_perbedaannya")}</Label>
         {draft.similar.map((s, i) => (
           <div key={i} className="flex gap-2">
             <Input lang="ja" className="w-40" value={s.pattern} onChange={(e) => set("similar", draft.similar.map((x, j) => (j === i ? { ...x, pattern: e.target.value } : x)))} />
-            <Input value={s.difference_id} placeholder="Perbedaannya" onChange={(e) => set("similar", draft.similar.map((x, j) => (j === i ? { ...x, difference_id: e.target.value } : x)))} />
-            <Button size="icon" variant="ghost" aria-label="Hapus" onClick={() => set("similar", draft.similar.filter((_, j) => j !== i))}>
+            <Input value={s.difference_id} placeholder={tx("gr.perbedaannya")} onChange={(e) => set("similar", draft.similar.map((x, j) => (j === i ? { ...x, difference_id: e.target.value } : x)))} />
+            <Button size="icon" variant="ghost" aria-label={tx("gr.hapus")} onClick={() => set("similar", draft.similar.filter((_, j) => j !== i))}>
               <Trash2 />
             </Button>
           </div>
         ))}
         <Button size="sm" variant="outline" onClick={() => set("similar", [...draft.similar, { pattern: "", difference_id: "" }])}>
-          <Plus /> Tambah pola mirip
+          <Plus /> {tx("gr.tambah_pola_mirip")}
         </Button>
       </div>
     </div>
@@ -145,6 +147,7 @@ export function GrammarFormDialog({
   defaultLevel?: number;
   onSaved: (g: GrammarDetail) => void;
 }) {
+  const { t: tx } = useI18n();
   const fromDetail = (g: GrammarDetail): GrammarDraft => ({
     pattern: g.pattern,
     reading: g.reading,
@@ -178,7 +181,7 @@ export function GrammarFormDialog({
 
   async function runAssist(consent = false) {
     if (!draft.pattern.trim()) {
-      toast.error("Tulis polanya dulu, misalnya ～にほかならない");
+      toast.error(tx("gr.tulis_polanya_dulu_misalnya"));
       return;
     }
     setBusy("assist");
@@ -199,11 +202,11 @@ export function GrammarFormDialog({
       setAssisted({ draft: merged, fields: r.ai_fields.filter((f) => !(draft[f as keyof GrammarDraft] as string | unknown[])?.length).concat(draft.examples.length ? [] : ["examples"]), level: r.predicted_level, conf: r.level_confidence });
       if (r.predicted_level && !editing) setLevel(r.predicted_level);
       setConsentNeeded(false);
-      if (r.duplicate_of) toast.warning("Pola ini sudah ada di library. Menyimpan akan ditolak sebagai duplikat.");
-      else toast.success("Draft diisi AI. Periksa dulu sebelum disimpan.");
+      if (r.duplicate_of) toast.warning(tx("gr.pola_ini_sudah_ada_di"));
+      else toast.success(tx("gr.draft_diisi_ai_periksa_dulu"));
     } catch (e) {
       if (e instanceof ApiError && e.code === "ai_consent_required") setConsentNeeded(true);
-      else toast.error(e instanceof Error ? e.message : "AI Assist gagal");
+      else toast.error(e instanceof Error ? e.message : tx("gr.ai_assist_gagal"));
     } finally {
       setBusy(null);
     }
@@ -211,7 +214,7 @@ export function GrammarFormDialog({
 
   async function save() {
     if (!draft.pattern.trim()) {
-      toast.error("Pola wajib diisi");
+      toast.error(tx("gr.pola_wajib_diisi"));
       return;
     }
     setBusy("save");
@@ -220,12 +223,12 @@ export function GrammarFormDialog({
       const g = editing
         ? await api(`/grammar/${editing.id}`, grammarDetailSchema, { method: "PATCH", body })
         : await api("/grammar", grammarDetailSchema, { method: "POST", body });
-      toast.success(editing ? "Perubahan disimpan" : `${g.pattern} ditambahkan ke N${g.jlpt_level}`);
+      toast.success(editing ? tx("gr.perubahan_disimpan") : tx("gr.pattern_ditambahkan_ke_n_jlpt", { pattern: g.pattern, jlpt_level: g.jlpt_level }));
       emitGrammarChanged();
       onSaved(g);
       onOpenChange(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menyimpan");
+      toast.error(e instanceof Error ? e.message : tx("gr.gagal_menyimpan"));
     } finally {
       setBusy(null);
     }
@@ -235,14 +238,14 @@ export function GrammarFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{editing ? `Edit ${editing.pattern}` : "Tambah Grammar"}</DialogTitle>
+          <DialogTitle>{editing ? tx("gr.edit_pattern", { pattern: editing.pattern }) : tx("gr.tambah_grammar")}</DialogTitle>
           <DialogDescription>
-            Tulis polanya, lalu isi sendiri atau tekan AI Assist untuk membuat draft. Isi dari AI diberi label &quot;Dibuat AI, perlu dicek&quot;.
+            {tx("gr.tulis_polanya_lalu_isi_sendiri")}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">
-            <Label htmlFor="g-level">Level JLPT</Label>
+            <Label htmlFor="g-level">{tx("gr.level_jlpt")}</Label>
             <NativeSelect id="g-level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="w-28" data-testid="field-level">
               {LEVELS.map((n) => (
                 <option key={n} value={n}>
@@ -252,30 +255,30 @@ export function GrammarFormDialog({
             </NativeSelect>
           </div>
           <Button variant="secondary" onClick={() => void runAssist()} disabled={busy !== null} data-testid="grammar-assist">
-            {busy === "assist" ? <Loader2 className="animate-spin" /> : <Sparkles />} AI Assist
+            {busy === "assist" ? <Loader2 className="animate-spin" /> : <Sparkles />} {tx("gr.ai_assist")}
           </Button>
           {assisted?.level && (
             <span className="text-muted-foreground text-xs">
-              Perkiraan AI: N{assisted.level}
-              {assisted.conf != null && ` (keyakinan ${Math.round(assisted.conf * 100)}%)`}. JLPT tidak punya daftar grammar resmi.
+              {tx("gr.perkiraan_ai_n")}{assisted.level}
+              {assisted.conf != null && tx("gr.keyakinan_pct", { pct: Math.round(assisted.conf * 100) })}{tx("gr.jlpt_tidak_punya_daftar_grammar")}
             </span>
           )}
         </div>
         {consentNeeded && (
           <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
-            AI Assist mengirim pola dan isi draft ke layanan AI.{" "}
+            {tx("gr.ai_assist_mengirim_pola_dan")}{" "}
             <Button size="sm" variant="outline" onClick={() => void runAssist(true)}>
-              Setuju dan lanjutkan
+              {tx("gr.setuju_dan_lanjutkan")}
             </Button>
           </div>
         )}
         <DraftEditor draft={draft} onChange={setDraft} origins={origins} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Batal
+            {tx("gr.batal")}
           </Button>
           <Button onClick={() => void save()} disabled={busy !== null} data-testid="grammar-save">
-            {busy === "save" && <Loader2 className="animate-spin" />} Simpan
+            {busy === "save" && <Loader2 className="animate-spin" />} {tx("gr.simpan")}
           </Button>
         </DialogFooter>
       </DialogContent>

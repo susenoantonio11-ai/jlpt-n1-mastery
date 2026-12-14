@@ -7,18 +7,20 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { GrammarImportHistory, GrammarImportUploader } from "./grammar-import";
+import { useI18n } from "@/lib/i18n/auth-i18n";
 
 export function GrammarImportCenter() {
+  const { t: tx } = useI18n();
   const [tick, setTick] = useState(0);
   return (
     <>
       <PageHeader
-        title="Import Dokumen Grammar"
-        description="Upload materi grammar (PDF, DOCX, XLSX, PPTX, TXT, JPG, PNG). Pola dideteksi, diberi perkiraan level, lalu kamu review sebelum masuk library."
+        title={tx("gi.import_dokumen_grammar")}
+        description={tx("gi.upload_materi_grammar_pdf_docx")}
         actions={
           <Button asChild size="sm" variant="outline">
             <Link href="/grammar">
-              <ArrowLeft /> Grammar Library
+              <ArrowLeft /> {tx("gi.grammar_library")}
             </Link>
           </Button>
         }
@@ -28,7 +30,7 @@ export function GrammarImportCenter() {
           <GrammarImportUploader onJobDone={() => setTick((t) => t + 1)} />
         </CardContent>
       </Card>
-      <h2 className="mb-2 font-semibold">Riwayat import</h2>
+      <h2 className="mb-2 font-semibold">{tx("gi.riwayat_import")}</h2>
       <GrammarImportHistory refreshKey={tick} />
     </>
   );
