@@ -1104,3 +1104,50 @@ body:has(.manabi-glass) .manabi-topbar-menu {
     --scene-position: 47% 0%;
   }
 }
+
+/* ===== Koi berenang di sungai (halaman login) ===== */
+.koi-swim {
+  position: absolute;
+  left: -14%;
+  animation: koi-swim linear infinite;
+  /* sedikit kabur dan menyatu dengan air supaya terlihat di bawah permukaan */
+  filter: blur(0.35px) drop-shadow(0 3px 3px rgb(30 40 60 / 0.25));
+}
+.koi-swim-reverse {
+  animation-name: koi-swim-back;
+}
+.koi-swim-reverse .koi-body {
+  transform: scaleX(-1);
+}
+.koi-swim .koi-body {
+  animation: koi-wiggle 1.6s ease-in-out infinite;
+  transform-origin: 80% 50%;
+}
+.koi-swim-reverse .koi-body {
+  animation-name: koi-wiggle-back;
+}
+@keyframes koi-swim {
+  0% { left: -14%; translate: 0 0; }
+  50% { translate: 0 10px; }
+  100% { left: 110%; translate: 0 0; }
+}
+@keyframes koi-swim-back {
+  0% { left: 110%; translate: 0 0; }
+  50% { translate: 0 -10px; }
+  100% { left: -14%; translate: 0 0; }
+}
+@keyframes koi-wiggle {
+  0%, 100% { rotate: -3deg; }
+  50% { rotate: 3deg; }
+}
+@keyframes koi-wiggle-back {
+  0%, 100% { transform: scaleX(-1) rotate(-3deg); }
+  50% { transform: scaleX(-1) rotate(3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* berhenti di posisi masing-masing (delay negatif) alih-alih menumpuk */
+  .koi-swim,
+  .koi-swim .koi-body {
+    animation-play-state: paused;
+  }
+}
