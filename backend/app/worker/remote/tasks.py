@@ -1,0 +1,212 @@
+"""Antrean Celery + Redis di VPS. Satu proses worker (`--pool=solo`), satu job sekaligus.
+
+Alur satu job: lapor mulai -> unduh lewat MANABI -> pipeline (FFmpeg, VAD, faster-whisper, topik) ->
+kirim hasil -> hapus file sementara -> minta job tertunda berikutnya.
+
+Catatan desain:
+- `task_acks_late=False`: task di-ack saat diambil. Bila worker mati di tengah job, MANABI yang
+  memulihkannya (job tanpa progress 15 menit diantrekan ulang, dan job yatim dikirim ulang saat worker
+  menyala lewat /pending). Ini menghindari masalah visibility timeout Redis (default 1 jam) yang bisa
+  membuat job panjang diproses dua kali.
+- Deduplikasi per (job_id, run) dengan kunci Redis SET NX, sehingga kiriman ganda dari MANABI tidak
+  membuat task kedua.
+"""
+import logging
+import shutil
+import tempfile
+import time
+import traceback
+from pathlib import Path
+
+import httpx
+import redis
+from celery import Celery
+from celery.exceptions import SoftTimeLimitExceeded
+from celery.signals import worker_ready, worker_shutting_down
+
+from app.worker import audio as au
+from app.worker.core import (
+    JobSpec,
+    ModelPool,
+    PermanentError,
+    ResourceMonitor,
+    final_metrics,
+    run_pipeline,
+    sweep_tmp,
+)
+from app.worker.pipeline import Cancelled, Progress
+from app.worker.remote.client import (
+    CallbackError,
+    DownloadError,
+    ManabiClient,
+    StaleJob,
+)
+from app.worker.remote.settings import get_remote_settings
+
+log = logging.getLogger("manabi.worker.tasks")
+# httpx mencatat setiap URL pada level INFO, termasuk URL Blob bertanda tangan. Jangan sampai masuk log.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+cfg = get_remote_settings()
+
+celery_app = Celery("manabi_ai_worker", broker=cfg.redis_url)
+celery_app.conf.update(
+    task_serializer="json", accept_content=["json"], task_ignore_result=True, timezone="UTC", enable_utc=True,
+    task_default_queue="transcription", task_acks_late=False, worker_prefetch_multiplier=1,
+    task_time_limit=cfg.job_timeout_seconds, task_soft_time_limit=max(60, cfg.job_timeout_seconds - 120),
+    broker_transport_options={"visibility_timeout": cfg.job_timeout_seconds + 600},
+    broker_connection_retry_on_startup=True, worker_hijack_root_logger=False,
+)
+
+DEDUPE_TTL = 3 * 24 * 3600
+RUNNING_KEY = "manabi:running"
+_redis: redis.Redis | None = None
+_models: ModelPool | None = None
+_client: ManabiClient | None = None
+_stopping = False
+
+
+def rds() -> redis.Redis:
+    global _redis
+    if _redis is None:
+        _redis = redis.Redis.from_url(cfg.redis_url)
+    return _redis
+
+
+def client() -> ManabiClient:
+    global _client
+    if _client is None:
+        _client = ManabiClient(cfg)
+    return _client
+
+
+def models() -> ModelPool:
+    global _models
+    if _models is None:
+        _models = ModelPool(cfg)
+    return _models
+
+
+def enqueue(job: dict) -> bool:
+    """Masukkan job ke antrean bila (job_id, run) belum pernah diterima. True = job baru."""
+    key = f"manabi:job:{job['job_id']}:{job.get('run') or job['attempt']}"
+    if not rds().set(key, "1", nx=True, ex=DEDUPE_TTL):
+        return False
+    process_job.apply_async(args=[job])
+    return True
+
+
+@worker_ready.connect
+def _on_ready(**_):
+    sweep_tmp(cfg)
+    rds().delete(RUNNING_KEY)  # proses baru: tidak ada job yang sedang berjalan
+    pull_pending.apply_async()
+
+
+@worker_shutting_down.connect
+def _on_shutdown(**_):
+    global _stopping
+    _stopping = True
+
+
+@celery_app.task(name="manabi.pull_pending", ignore_result=True)
+def pull_pending():
+    """Minta MANABI job yang tertunda (worker baru menyala atau baru selesai satu job)."""
+    try:
+        running = [x.decode() for x in rds().smembers(RUNNING_KEY)]
+        jobs, wait = client().pending(running)
+    except (CallbackError, httpx.HTTPError) as e:
+        log.warning("Gagal mengambil job tertunda: %s", e)
+        pull_pending.apply_async(countdown=300)
+        return
+    n = sum(enqueue(j) for j in jobs)
+    if n:
+        log.info("%d job tertunda masuk antrean", n)
+    if wait:
+        # job yang sedang menunggu backoff retry: cek lagi sekali saat waktunya tiba (satu jadwal saja)
+        delay = min(max(int(wait), 30), 3600)
+        if rds().set("manabi:pull_scheduled", "1", nx=True, ex=max(delay - 5, 1)):
+            pull_pending.apply_async(countdown=delay)
+
+
+@celery_app.task(name="manabi.process_job", ignore_result=True)
+def process_job(job: dict):
+    job_id, attempt = job["job_id"], int(job["attempt"])
+    spec = JobSpec(job.get("language", "auto"), job.get("model", "small"), bool(job.get("enable_topics", True)))
+    if spec.model not in cfg.models:
+        log.warning("Job %s meminta model %s yang tidak dilayani worker ini", job_id, spec.model)
+        _safe_failed(job_id, attempt, "PROCESSING_FAILED", False, {})
+        return
+    api = client()
+    state = {"cancel": False}
+
+    def report(status: str, pct: int, msg: str) -> None:
+        try:
+            state["cancel"] = api.progress(job_id, attempt, status, pct, msg) or state["cancel"]
+        except (CallbackError, httpx.HTTPError) as e:
+            # progress tidak wajib sampai: job tetap jalan, hasil akhir punya retry sendiri
+            log.warning("Progress job %s tidak terkirim: %s", job_id, e)
+
+    progress = Progress(report=report, is_cancelled=lambda: state["cancel"] or _stopping,
+                        min_interval=cfg.progress_interval_seconds)
+    Path(cfg.tmp_dir).mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=f"job-{job_id}-", dir=cfg.tmp_dir))
+    timings: dict[str, float] = {}
+    mon = ResourceMonitor()
+    rds().sadd(RUNNING_KEY, job_id)
+    try:
+        with mon:
+            t0 = time.monotonic()
+            try:
+                progress("extracting", 1, "Job diambil worker", force=True)
+                progress.check()
+                progress("extracting", 2, "Mengunduh file sumber", force=True)
+                src = api.download(job_id, work / "source.bin")
+                timings["download_s"] = round(time.monotonic() - t0, 1)
+                progress.check()
+                segments, topics, meta = run_pipeline(cfg, models(), src, work, spec, progress, timings, t0)
+                progress("segmenting", 97, "Mengirim hasil ke MANABI", force=True)
+                metrics = final_metrics(timings, mon, t0, meta["duration"])
+                api.result(job_id, attempt, segments, topics, meta, metrics)
+                log.info("Job %s selesai: %d segmen, %d topik, %.0f dtk", job_id, len(segments), len(topics),
+                         metrics["total_s"])
+            except StaleJob:
+                log.info("Job %s percobaan %d sudah tidak berlaku, dihentikan", job_id, attempt)
+            except Cancelled:
+                code = "WORKER_SHUTDOWN" if _stopping and not state["cancel"] else "CANCELLED"
+                _safe_failed(job_id, attempt, code, False, {**timings, **mon.summary()})
+                log.info("Job %s berhenti (%s)", job_id, code)
+            except PermanentError as e:
+                _safe_failed(job_id, attempt, e.code, False, {**timings, **mon.summary()})
+                log.warning("Job %s gagal permanen: %s", job_id, e)
+            except DownloadError as e:
+                _safe_failed(job_id, attempt, e.code, e.retryable, {**timings, **mon.summary()})
+                log.warning("Job %s gagal unduh: %s", job_id, e)
+            except httpx.HTTPError as e:
+                _safe_failed(job_id, attempt, "DOWNLOAD_FAILED", True, {**timings, **mon.summary()})
+                log.warning("Job %s koneksi gagal: %s", job_id, type(e).__name__)
+            except au.AudioError as e:
+                _safe_failed(job_id, attempt, "MEDIA_INVALID", False, {**timings, **mon.summary()})
+                log.warning("Job %s file tidak valid: %s", job_id, e)
+            except SoftTimeLimitExceeded:
+                _safe_failed(job_id, attempt, "TIMEOUT", False, {**timings, **mon.summary()})
+                log.warning("Job %s melebihi batas waktu", job_id)
+            except CallbackError as e:
+                # hasil tidak bisa dikirim: MANABI akan memulihkan job lewat aturan heartbeat
+                log.error("Job %s: %s", job_id, e)
+            except Exception as e:  # noqa: BLE001
+                log.error("Job %s error tak terduga:\n%s", job_id, traceback.format_exc())
+                _safe_failed(job_id, attempt, "PROCESSING_FAILED", True,
+                             {**timings, **mon.summary(), "error_type": type(e).__name__})
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        rds().srem(RUNNING_KEY, job_id)
+    if not _stopping:
+        pull_pending.apply_async()
+
+
+def _safe_failed(job_id: str, attempt: int, code: str, retryable: bool, metrics: dict) -> None:
+    try:
+        client().failed(job_id, attempt, code, retryable, metrics)
+    except (StaleJob, CallbackError, httpx.HTTPError) as e:
+        log.warning("Laporan gagal untuk job %s tidak terkirim: %s", job_id, type(e).__name__)

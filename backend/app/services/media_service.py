@@ -22,6 +22,9 @@ from app.services.storage import StorageError, get_storage, media_prefix, safe_n
 
 MEDIA_MAX_MB = 150
 IMAGE_MAX_MB = 15
+# Video hanya sebagai sumber transkripsi. Kuota Vercel Blob Hobby hanya 1 GB (lewat batas = Blob terkunci
+# 30 hari), jadi batas video sengaja kecil. Untuk rekaman panjang lebih hemat upload audio (MP3 60 menit ~60 MB).
+VIDEO_MAX_MB = 250
 MAX_DEPTH = 5
 
 # ekstensi -> (jenis, mime). Harus sama dengan frontend/src/lib/upload-types.ts (MEDIA_MIME_BY_EXT)
@@ -30,6 +33,9 @@ MEDIA_TYPES: dict[str, tuple[MediaKind, str]] = {
     "m4a": (MediaKind.AUDIO, "audio/mp4"),
     "wav": (MediaKind.AUDIO, "audio/wav"),
     "ogg": (MediaKind.AUDIO, "audio/ogg"),
+    "mp4": (MediaKind.VIDEO, "video/mp4"),
+    "webm": (MediaKind.VIDEO, "video/webm"),
+    "mov": (MediaKind.VIDEO, "video/quicktime"),
     "jpg": (MediaKind.IMAGE, "image/jpeg"),
     "jpeg": (MediaKind.IMAGE, "image/jpeg"),
     "png": (MediaKind.IMAGE, "image/png"),
@@ -50,12 +56,14 @@ def _ext(name: str) -> str:
 def classify(filename: str) -> tuple[MediaKind, str]:
     t = MEDIA_TYPES.get(_ext(filename))
     if t is None:
-        raise _err(415, "unsupported_media", "Format tidak didukung. Audio: mp3, m4a, wav, ogg. Gambar: jpg, png, webp.")
+        raise _err(415, "unsupported_media",
+                   "Format tidak didukung. Audio: mp3, m4a, wav, ogg. Video: mp4, webm, mov. Gambar: jpg, png, webp.")
     return t
 
 
 def _limit(kind: MediaKind) -> int:
-    return (MEDIA_MAX_MB if kind == MediaKind.AUDIO else IMAGE_MAX_MB) * 1024 * 1024
+    mb = {MediaKind.AUDIO: MEDIA_MAX_MB, MediaKind.VIDEO: VIDEO_MAX_MB}.get(kind, IMAGE_MAX_MB)
+    return mb * 1024 * 1024
 
 
 def sniff_ok(data: bytes, mime: str) -> bool:
@@ -66,6 +74,9 @@ def sniff_ok(data: bytes, mime: str) -> bool:
         "audio/mp4": h[4:8] == b"ftyp",
         "audio/wav": h[:4] == b"RIFF" and h[8:12] == b"WAVE",
         "audio/ogg": h[:4] == b"OggS",
+        "video/mp4": h[4:8] == b"ftyp",
+        "video/quicktime": h[4:8] in (b"ftyp", b"moov", b"wide", b"mdat", b"free"),
+        "video/webm": h[:4] == b"\x1a\x45\xdf\xa3",
         "image/jpeg": h[:3] == b"\xff\xd8\xff",
         "image/png": h[:8] == b"\x89PNG\r\n\x1a\n",
         "image/webp": h[:4] == b"RIFF" and h[8:12] == b"WEBP",

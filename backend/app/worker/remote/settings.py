@@ -1,0 +1,42 @@
+"""Konfigurasi worker VPS (mode push + callback). Dibaca dari environment / file .env.worker."""
+from functools import lru_cache
+
+from pydantic import SecretStr
+
+from app.worker.config import WorkerSettings
+
+
+class RemoteSettings(WorkerSettings):
+    # MANABI: tujuan callback dan unduhan media. Tetap di sini, tidak pernah diambil dari isi request.
+    manabi_base_url: str = "https://manabi.nexstudio.id"
+    worker_api_token: SecretStr = SecretStr("")       # MANABI -> worker (Bearer di POST /v1/jobs)
+    manabi_callback_token: SecretStr = SecretStr("")  # worker -> MANABI (token berbeda)
+    # Host tujuan redirect unduhan yang diizinkan (akhiran). Vercel Blob private store.
+    media_allowed_host_suffixes: str = ".blob.vercel-storage.com"
+    allow_insecure_http: bool = False   # hanya untuk development lokal (http://localhost)
+
+    redis_url: str = "redis://redis:6379/0"
+    max_media_bytes: int = 300 * 1024 * 1024        # Media Library membatasi video 250 MB
+    download_timeout_seconds: int = 900
+    job_timeout_seconds: int = 6 * 3600
+    progress_interval_seconds: float = 20.0         # jarak minimal laporan progress ke MANABI
+    callback_attempts: int = 6                      # percobaan kirim hasil (backoff 2, 4, 8, ... dtk)
+
+    @property
+    def allowed_suffixes(self) -> list[str]:
+        return [h.strip().lower() for h in self.media_allowed_host_suffixes.split(",") if h.strip()]
+
+    def assert_ready(self) -> None:
+        for name in ("worker_api_token", "manabi_callback_token"):
+            v = getattr(self, name).get_secret_value()
+            if len(v) < 32:
+                raise RuntimeError(f"{name.upper()} wajib diisi (minimal 32 karakter, buat dengan openssl rand -hex 32)")
+        if self.worker_api_token.get_secret_value() == self.manabi_callback_token.get_secret_value():
+            raise RuntimeError("WORKER_API_TOKEN dan MANABI_CALLBACK_TOKEN tidak boleh sama")
+        if not self.manabi_base_url.startswith("https://") and not self.allow_insecure_http:
+            raise RuntimeError("MANABI_BASE_URL wajib https://")
+
+
+@lru_cache
+def get_remote_settings() -> RemoteSettings:
+    return RemoteSettings()

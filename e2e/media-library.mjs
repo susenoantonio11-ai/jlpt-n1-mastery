@@ -52,7 +52,7 @@ await page.getByTestId("media-file-input").setInputFiles([IMAGE, AUDIO]);
 await page.waitForFunction(() => document.querySelectorAll("[data-testid=asset-list] li").length === 2, null, { timeout: 30000 });
 const tabText = async (name) => (await page.getByRole("tab", { name: new RegExp(`^${name}`) }).textContent()).trim();
 assert((await tabText("Semua")).endsWith("2") && (await tabText("Gambar")).endsWith("1") && (await tabText("Audio")).endsWith("1"), "jumlah per tab harus dari data asli");
-assert(await page.getByRole("tab", { name: /^Video/ }).count() === 0, "tab Video tidak boleh ada karena backend belum mendukung video");
+assert((await tabText("Video")).endsWith("0"), "tab Video ada dan jumlahnya dari data asli");
 pass(3, "upload gambar + audio, kartu media dan jumlah tab sesuai data");
 
 await page.getByRole("tab", { name: /^Audio/ }).click();

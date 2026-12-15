@@ -1,0 +1,18 @@
+# HTTPS otomatis (Let's Encrypt) untuk domain worker. DNS A record harus sudah mengarah ke VPS.
+{$WORKER_DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 64KB
+	}
+	@allowed path /health /v1/jobs
+	handle @allowed {
+		reverse_proxy api:8000
+	}
+	handle {
+		respond 404
+	}
+	log {
+		output stdout
+		format console
+	}
+}

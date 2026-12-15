@@ -64,6 +64,11 @@ class LocalStorage:
         except FileNotFoundError as e:
             raise StorageError("File tidak ditemukan di storage") from e
 
+    def download_to(self, key: str, dst: Path) -> Path:
+        import shutil
+        shutil.copyfile(self.path_of(key), dst)
+        return dst
+
     def delete(self, key: str) -> None:
         try:
             self._path(key).unlink()
@@ -94,6 +99,17 @@ class VercelBlobStorage:
             return get_blob(key, access="private").body
         except BlobError as e:
             raise StorageError(f"Gagal membaca file dari Blob: {type(e).__name__}") from e
+
+    def download_to(self, key: str, dst: Path) -> Path:
+        """Unduh bertahap ke file (dipakai worker) agar video besar tidak dimuat utuh ke RAM."""
+        from vercel.blob.sync import BlobError, stream_blob
+        try:
+            with stream_blob(key, access="private") as dl, open(dst, "wb") as f:
+                for chunk in dl:
+                    f.write(chunk)
+        except BlobError as e:
+            raise StorageError(f"Gagal mengunduh file dari Blob: {type(e).__name__}") from e
+        return dst
 
     def delete(self, key: str) -> None:
         from vercel.blob.sync import BlobError, delete_blob

@@ -3,7 +3,7 @@ import { upload as blobUpload } from "@vercel/blob/client";
 import { api, ApiError } from "./api";
 import { extOf, MEDIA_MIME_BY_EXT, safeBlobName } from "./upload-types";
 
-export const mediaKindSchema = z.enum(["audio", "image"]);
+export const mediaKindSchema = z.enum(["audio", "image", "video"]);
 export type MediaKind = z.infer<typeof mediaKindSchema>;
 
 export const folderSchema = z.object({
@@ -109,13 +109,17 @@ export function fmtSize(b: number): string {
 /** Durasi audio dibaca di browser dari metadata file, agar backend tidak perlu mendekode audio. */
 export function audioDuration(file: File): Promise<number | null> {
   return new Promise((resolve) => {
+    const isVideo =
+      file.type.startsWith("video/") ||
+      ["mp4", "webm", "mov"].includes(extOf(file.name));
     if (
+      !isVideo &&
       !file.type.startsWith("audio/") &&
       !["mp3", "m4a", "wav", "ogg"].includes(extOf(file.name))
     )
       return resolve(null);
     const url = URL.createObjectURL(file);
-    const el = new Audio();
+    const el = isVideo ? document.createElement("video") : new Audio();
     const done = (v: number | null) => {
       URL.revokeObjectURL(url);
       resolve(v);

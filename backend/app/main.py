@@ -40,6 +40,12 @@ _max_body = settings.max_request_kb * 1024
 # Upload langsung (mode storage lokal) punya batas sendiri: ukuran file + overhead multipart
 UPLOAD_PATH_SUFFIX = "/imports/documents"
 _max_upload_body = settings.max_upload_mb * 1024 * 1024 + 64 * 1024
+# Upload langsung Media Library (mode lokal): audio/video, batas per jenis diperiksa endpoint
+MEDIA_UPLOAD_PATH_SUFFIX = "/media/assets/upload"
+_max_media_upload_body = 250 * 1024 * 1024 + 64 * 1024
+# Hasil transkripsi dari worker VPS (ratusan KB untuk rekaman 1 jam). Batas body Vercel Function 4,5 MB.
+WORKER_CALLBACK_PREFIX = f"{settings.api_v1_prefix}/internal/transcriptions/"
+_max_worker_body = 4 * 1024 * 1024
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -58,7 +64,10 @@ async def request_context(request: Request, call_next):
         return _error(403, "bad_origin", "Origin tidak diizinkan")
     # Tolak body berukuran besar sebelum dibaca (endpoint upload punya batas sendiri)
     length = request.headers.get("content-length")
-    limit = _max_upload_body if request.url.path.endswith(UPLOAD_PATH_SUFFIX) else _max_body
+    path = request.url.path
+    limit = (_max_upload_body if path.endswith(UPLOAD_PATH_SUFFIX)
+             else _max_media_upload_body if path.endswith(MEDIA_UPLOAD_PATH_SUFFIX)
+             else _max_worker_body if path.startswith(WORKER_CALLBACK_PREFIX) else _max_body)
     if length and length.isdigit() and int(length) > limit:
         return _error(413, "payload_too_large", "Ukuran request terlalu besar")
     # Request id dari klien disaring agar tidak bisa menyisipkan baris palsu ke log

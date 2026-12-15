@@ -1,6 +1,6 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
-import { MAX_UPLOAD_MB, MEDIA_MAX_MB, MEDIA_MIME_BY_EXT, MIME_BY_EXT } from "@/lib/upload-types";
+import { MAX_UPLOAD_MB, MEDIA_MAX_MB, MEDIA_MIME_BY_EXT, MIME_BY_EXT, VIDEO_MAX_MB } from "@/lib/upload-types";
 
 // Menerbitkan token upload Vercel Blob untuk browser (client upload), sehingga file besar tidak melewati
 // batas body 4,5 MB Vercel Function. Token hanya boleh menulis ke folder uploads/{userId}/ milik user yang
@@ -39,7 +39,8 @@ export async function POST(request: Request): Promise<NextResponse> {
         if (pathname.startsWith(`media/${userId}/`)) {
           return {
             allowedContentTypes: [...new Set(Object.values(MEDIA_MIME_BY_EXT))],
-            maximumSizeInBytes: MEDIA_MAX_MB * 1024 * 1024,
+            // batas per jenis diperiksa ulang backend saat registrasi (audio 150 MB, video 250 MB)
+            maximumSizeInBytes: Math.max(MEDIA_MAX_MB, VIDEO_MAX_MB) * 1024 * 1024,
             addRandomSuffix: true,
             validUntil: Date.now() + 30 * 60 * 1000,
           };

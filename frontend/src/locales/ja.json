@@ -1624,7 +1624,8 @@
       "all": "すべて",
       "image": "画像",
       "audio": "音声",
-      "document": "文書"
+      "document": "文書",
+      "video": "動画"
     },
     "createFrom": {
       "audio": "この音声から問題を作成",
@@ -1633,7 +1634,8 @@
     "showing": "{total} 件中 {from}–{to} 件を表示",
     "kindLabel": {
       "audio": "音声",
-      "image": "画像"
+      "image": "画像",
+      "video": "動画"
     },
     "pickTitle": "{label}を選択",
     "noneYet": "{label}はまだありません。先にアップロードしてください。"
@@ -2971,5 +2973,98 @@
       "srsDelay": "SM-2 の復習を先延ばしにすると、次の間隔の効果が下がります。",
       "patternShort": "{p} {n} 回中 {pct}%"
     }
+  },
+  "trx": {
+    "tabs": {
+      "media": "メディア",
+      "transcript": "文字起こし",
+      "topics": "トピック"
+    },
+    "settings": {
+      "title": "文字起こしの設定",
+      "language": "音声の言語",
+      "model": "Whisper モデル",
+      "lang": {
+        "auto": "自動検出",
+        "id": "インドネシア語",
+        "ja": "日本語"
+      },
+      "modelOpt": {
+        "small": "small（速い）",
+        "medium": "medium（高精度・遅い）"
+      },
+      "topics": "トピックの自動分割",
+      "topicsHint": "話題ごとに文字起こしをまとめ、タイトル・要約・キーワードを付けます。",
+      "start": "文字起こしを開始",
+      "restart": "もう一度文字起こし",
+      "privacy": "音声は MANABI 専用のワーカーでオープンソースモデル（faster-whisper）により処理されます。外部の AI サービスには送信されず、翻訳もされません。",
+      "queuedToast": "文字起こしをキューに追加しました"
+    },
+    "status": {
+      "title": "処理状況",
+      "queued": "待機中",
+      "extracting": "音声の抽出",
+      "transcribing": "文字起こし",
+      "segmenting": "トピック分割",
+      "completed": "完了",
+      "failed": "失敗",
+      "cancelled": "キャンセル済み",
+      "queuePos": "待ち順: {n}",
+      "workerOffline": "ワーカーはまだこのジョブを取得していません（停止中、または別のファイルを処理中）。ジョブはキューに保存され、自動で処理されます。",
+      "workerSeen": "ワーカーの最終稼働 {time}",
+      "cancel": "キャンセル",
+      "retry": "再試行",
+      "attempt": "{max} 回中 {n} 回目",
+      "detected": "検出された言語: {lang}",
+      "detectedLang": {
+        "id": "インドネシア語",
+        "ja": "日本語",
+        "mixed": "インドネシア語と日本語の混在",
+        "other": "その他の言語"
+      },
+      "took": "処理時間 {time}",
+      "cancelling": "ワーカーの停止を待っています"
+    },
+    "transcript": {
+      "empty": "まだ文字起こしがありません。メディアタブから開始してください。",
+      "search": "文字起こしを検索",
+      "matches": "{n} 件の区間が一致",
+      "noMatch": "一致する区間がありません。",
+      "export": "エクスポート",
+      "edit": "テキストを編集",
+      "save": "保存",
+      "cancel": "キャンセル",
+      "edited": "編集済み",
+      "lowConf": "信頼度低",
+      "jump": "{time} から再生",
+      "saved": "区間を保存しました",
+      "segments": "{n} 区間",
+      "original": "モデルの元のテキスト: {text}",
+      "confidence": "モデルの信頼度 {pct}%",
+      "follow": "再生に追従"
+    },
+    "topics": {
+      "empty": "まだトピックがありません。トピック分割を有効にして、もう一度文字起こししてください。",
+      "list": "トピック一覧",
+      "count": "{n} トピック",
+      "segCount": "{n} 区間",
+      "keywords": "キーワード",
+      "summary": "要約",
+      "related": "関連する区間",
+      "editTitle": "タイトルを編集",
+      "editSummary": "要約を編集",
+      "merge": "結合（{n}）",
+      "mergeHint": "連続する 2 つ以上のトピックにチェックを入れると結合できます。",
+      "split": "ここで分割",
+      "splitHint": "この区間から新しいトピックを始める",
+      "extractive": "タイトル・要約・キーワードはこの文字起こしの文から抽出したもので（抽出型）、録音にない情報は追加していません。",
+      "select": "結合するトピックを選択",
+      "merged": "トピックを結合しました",
+      "splitDone": "トピックを分割しました",
+      "edited": "編集済み",
+      "saved": "トピックを保存しました",
+      "play": "トピックを再生"
+    },
+    "loadFailed": "文字起こしデータを読み込めませんでした"
   }
 }
