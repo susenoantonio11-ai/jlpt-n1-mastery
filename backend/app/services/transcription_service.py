@@ -104,6 +104,7 @@ def retry_job(db: Session, user: User, job_id: uuid.UUID) -> TranscriptionJob:
         raise _err(409, "job_active", "Media ini sedang diproses oleh job lain")
     j.status, j.progress, j.error_message = TranscriptionStatus.QUEUED, 0, None
     j.cancel_requested, j.completed_at, j.worker_id = False, None, None
+    j.dispatched_at, j.last_dispatch_at = None, None
     j.attempts = 0  # retry manual memberi jatah percobaan baru
     j.available_at = _now()
     j.stage_message = "Diantrekan ulang"

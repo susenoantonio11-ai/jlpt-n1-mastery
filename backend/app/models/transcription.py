@@ -43,6 +43,11 @@ class TranscriptionJob(TimestampMixin, Base):
                                                    server_default=sa.func.now(),
                                                    comment="Job baru boleh diklaim setelah waktu ini (backoff retry)")
     worker_id: Mapped[str | None] = mapped_column(sa.String(80))
+    dispatched_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), comment="Kapan job terakhir diterima worker VPS (pola push), NULL = belum terkirim")
+    dispatch_attempts: Mapped[int] = mapped_column(sa.SmallInteger, nullable=False, default=0, server_default="0")
+    last_dispatch_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True),
+                                                              comment="Percobaan kirim terakhir (berhasil atau gagal)")
     heartbeat_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     started_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))

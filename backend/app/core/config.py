@@ -67,6 +67,19 @@ class Settings(BaseSettings):
     max_upload_mb: int = 25
     max_pages_per_document: int = 60
 
+    # Worker transkripsi di VPS (pola push + callback, lihat ai-worker/). Bila AI_WORKER_URL kosong, job
+    # tetap di tabel transcription_jobs untuk worker mode database (python -m app.worker, development).
+    ai_worker_url: str | None = None              # mis. https://ai-worker.nexstudio.id
+    ai_worker_token: SecretStr | None = None      # Bearer MANABI -> worker (POST /v1/jobs)
+    ai_worker_callback_token: SecretStr | None = None  # Bearer worker -> MANABI (/internal/transcriptions)
+    ai_worker_dispatch_timeout: float = 8.0
+    ai_worker_redispatch_seconds: int = 60        # jeda minimal kirim ulang job yang belum diterima worker
+    ai_worker_stale_seconds: int = 900            # tanpa progress selama ini = worker dianggap mati
+
+    @property
+    def remote_worker_enabled(self) -> bool:
+        return bool(self.ai_worker_url and self.ai_worker_token and self.ai_worker_callback_token)
+
     @field_validator("database_url")
     @classmethod
     def _normalize_db_url(cls, v: str) -> str:

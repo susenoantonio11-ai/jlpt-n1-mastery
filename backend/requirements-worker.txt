@@ -5,3 +5,5 @@ faster-whisper==1.2.1          # MIT, CTranslate2 (MIT), Silero VAD ONNX bawaan 
 sentence-transformers==6.3.0   # Apache-2.0
 numpy==2.5.5
 psutil==7.2.2
+# Mode push + callback di VPS (app.worker.remote): antrean internal Redis, tidak dibuka ke internet
+celery[redis]==5.7.0           # BSD-3-Clause

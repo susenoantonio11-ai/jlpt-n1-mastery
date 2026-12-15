@@ -1,8 +1,8 @@
 # MANABI Integration Audit: pembagian tugas Hostinger, Vercel/Neon, dan Awan
 
-Dokumen ini adalah deliverable Fase 0 dari `prompts/CLAUDE_CODE_MASTER_PROMPT.md` (audit dulu, belum coding). Isinya mencocokkan starter kit di folder ini dengan kondisi MANABI yang sebenarnya di produksi dan PR 67 (fitur transkripsi yang sudah dibangun tetapi worker-nya belum terpasang).
+Dokumen ini adalah deliverable Fase 0 dari `kit-referensi/prompts/CLAUDE_CODE_MASTER_PROMPT.md` (audit dulu, belum coding). Isinya mencocokkan starter kit di folder ini dengan kondisi MANABI yang sebenarnya di produksi dan PR 67 (fitur transkripsi yang sudah dibangun tetapi worker-nya belum terpasang).
 
-Tanggal audit: 15 Desember 2026. Status: **menunggu persetujuan antonio sebelum file produksi diubah**.
+Tanggal audit: 15 Desember 2026. Status: **disetujui antonio (push + callback) dan sudah diimplementasikan**. Panduan deploy: [`README.md`](README.md).
 
 ## 1. Temuan paling penting
 
@@ -78,7 +78,7 @@ Dengan pola **push + callback** dari kit, worker yang menganggur tidak menyentuh
 | 7 | Container `api` mengimpor `tasks.py` yang mengimpor faster-whisper dan sentence-transformers | RAM container API naik tanpa perlu | API hanya mengirim task berdasarkan nama (`send_task`) |
 | 8 | Hasil tidak memuat `original_text`, `confidence`, kata kunci, ringkasan | Tidak cocok dengan tabel PR 67 | Kontrak callback mengikuti skema PR 67 (bagian 5) |
 
-Kode di `worker/` dan `hostinger-integration/` disimpan **apa adanya sebagai referensi**. Worker produksi akan dibangun dari pipeline PR 67 dengan lapisan API, antrean, dan callback dari kit.
+Kode kit di `kit-referensi/worker/` dan `kit-referensi/hostinger-integration/` disimpan **apa adanya sebagai referensi**. Worker produksi akan dibangun dari pipeline PR 67 dengan lapisan API, antrean, dan callback dari kit.
 
 ## 5. Kontrak API yang diusulkan
 
@@ -90,14 +90,16 @@ Kode di `worker/` dan `hostinger-integration/` disimpan **apa adanya sebagai ref
 {
   "job_id": "uuid transcription_jobs.id",
   "media_id": "uuid media_assets.id",
-  "media_url": "https://<store>.private.blob.vercel-storage.com/...?<tanda tangan, TTL 2 jam>",
+  "run": "1.1797292235000000",
   "requested_language": "auto | id | ja",
   "model": "small | medium",
   "enable_topics": true
 }
 ```
 
-Balasan `202 {"job_id", "status": "queued", "task_id"}`. `job_id` yang sama dikirim dua kali tidak membuat task kedua.
+Balasan `202 {"job_id", "status": "queued" | "duplicate"}`. Pasangan `job_id` + `run` yang sama tidak membuat task kedua.
+
+Berbeda dengan kit, job **tidak membawa `media_url`**. Worker mengunduh lewat `GET https://manabi.nexstudio.id/api/worker-media?job={id}` dengan token callback, lalu diarahkan ke URL Blob bertanda tangan yang dibuat saat itu (berlaku 2 jam). Jadi URL tidak bisa kedaluwarsa selama job menunggu di antrean, dan alamat unduhan tidak pernah berasal dari isi request (tidak ada celah SSRF lewat job).
 
 ### Awan ke MANABI
 
@@ -105,7 +107,7 @@ Base URL tetap di environment worker `MANABI_CALLBACK_BASE=https://manabi.nexstu
 
 | Endpoint | Kapan | Isi | Balasan |
 |---|---|---|---|
-| `POST /{job_id}/progress` | Setiap ganti tahap, paling sering tiap 30 dtk | `status` (extracting/transcribing/segmenting), `progress`, `stage_message` | `{"cancel": false}` atau `true` |
+| `POST /{job_id}/progress` | Setiap ganti tahap, paling sering tiap 20 dtk | `status` (extracting/transcribing/segmenting), `progress`, `stage_message` | `{"cancel": false}` atau `true` |
 | `POST /{job_id}/result` | Selesai | segmen (start, end, text, language, confidence), topik (title, summary, keywords, start, end, segment_indexes, boundary_score), metadata, metrik | 2xx hanya setelah tersimpan. Duplikat = 200 tanpa menyimpan ulang |
 | `POST /{job_id}/failed` | Gagal | `error.code`, `error.message` aman, `retryable` | 200 |
 | `POST /pending` | Worker baru menyala | kosong | Daftar job yang belum terkirim, worker memasukkannya ke antrean |
@@ -119,15 +121,18 @@ Ukuran hasil: transkrip 60 menit sekitar 1.000 segmen, kira-kira 150 sampai 300 
 
 ## 6. File yang akan disentuh setelah disetujui
 
-- `backend/alembic/versions/..._8390f7f05722_...py` (PR 67, belum di produksi): tambah kolom `dispatched_at`, `dispatch_attempts`, `worker_task_id`. Bila PR 67 sudah di-merge lebih dulu, dibuat migration baru.
-- `backend/app/services/transcription_service.py`: dispatch, re-dispatch, simpan hasil dari callback.
-- `backend/app/api/v1/endpoints/transcriptions_internal.py` (baru): 4 endpoint callback.
-- `backend/app/core/config.py`: `AI_WORKER_URL`, `AI_WORKER_TOKEN`, `AI_WORKER_CALLBACK_TOKEN`, `BLOB_PRESIGN_TTL_SECONDS`.
-- Presign Blob dari backend Python (atau route Next.js internal bila SDK Python belum mendukung presign, dicek saat implementasi).
-- `ai-worker/service/` (baru): FastAPI + Celery + Redis + Caddy, memakai modul pipeline PR 67 tanpa `app.db`.
-- `ai-worker/deploy/docker-compose.yml`, `Caddyfile`, `.env.example` versi MANABI.
-- Test: otorisasi callback, idempotensi, cancel lewat balasan progress, re-dispatch, URL bertoken tidak masuk log, kontrak JSON.
-- `docs/28-transcription-topic-segmentation.md` bagian 6 diganti panduan Awan.
+Yang benar-benar diubah saat implementasi:
+
+- Migration baru `5d2c7a91e4b3` (setelah `8390f7f05722` PR 67): kolom `dispatched_at`, `dispatch_attempts`, `last_dispatch_at` di `transcription_jobs`.
+- `backend/app/services/transcription_dispatch.py` (baru): kirim job, kirim ulang, pemulihan job macet, `/pending`.
+- `backend/app/api/v1/endpoints/transcriptions_internal.py` (baru): `pending`, `locate`, `file` (dev), `progress`, `result`, `failed`.
+- `backend/app/schemas/transcription_worker.py` (baru): kontrak JSON kedua sisi dan kode error aman.
+- `backend/app/core/config.py`: `AI_WORKER_URL`, `AI_WORKER_TOKEN`, `AI_WORKER_CALLBACK_TOKEN`.
+- `frontend/src/app/api/worker-media/route.ts` (baru): SDK Python `vercel-blob` 0.6.4 tidak punya presign, jadi URL bertanda tangan dibuat di Next.js dengan `@vercel/blob` seperti `/api/media`.
+- `backend/app/worker/core.py` (baru, inti pipeline tanpa `app.db`), `runner.py` memakai inti itu, `backend/app/worker/remote/` (baru: API, Celery, klien HTTPS).
+- `ai-worker/docker-compose.yml`, `Caddyfile`, `.env.example`, `README.md`.
+- Test `backend/tests/test_transcription_remote.py`.
+- `docs/28-transcription-topic-segmentation.md` bagian 6 diberi catatan produksi.
 
 Yang **tidak** disentuh: auth, Media Library upload, frontend PR 67 (status dan viewer tetap sama), tabel lain, fitur transkrip Gemini lama.
 

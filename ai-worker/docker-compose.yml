@@ -1,0 +1,75 @@
+# Worker transkripsi MANABI di VPS Awan (pola push + callback). Jalankan dari folder ai-worker/:
+#   docker compose --env-file .env up -d --build
+# Hanya Caddy yang membuka port (80, 443). Redis dan API tidak bisa diakses dari internet.
+name: manabi-ai-worker
+
+x-worker-image: &worker-image
+  image: manabi-ai-worker:latest
+  env_file: .env
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    volumes: [redis_data:/data]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    <<: *worker-image
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.worker
+    command: ["uvicorn", "app.worker.remote.api:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers",
+              "--forwarded-allow-ips", "*"]
+    depends_on:
+      redis: { condition: service_healthy }
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    <<: *worker-image
+    # solo pool: satu proses, model Whisper dimuat sekali dan dipakai ulang, satu job sekaligus
+    command: ["celery", "-A", "app.worker.remote.tasks:celery_app", "worker", "--pool=solo", "--concurrency=1",
+              "-Q", "transcription", "--loglevel=INFO", "--without-gossip", "--without-mingle"]
+    depends_on:
+      redis: { condition: service_healthy }
+      api: { condition: service_started }
+    volumes:
+      - models:/models               # cache model Whisper + MiniLM (unduh sekali dari Hugging Face)
+      - worker_tmp:/tmp/manabi-worker
+    # VPS 4 vCPU / 8 GB: sisakan RAM untuk sistem, Redis, API, dan Caddy
+    mem_limit: ${WORKER_MEM_LIMIT:-6g}
+    cpus: ${WORKER_CPUS:-3.5}
+    stop_grace_period: 90s           # beri waktu melapor WORKER_SHUTDOWN agar job diantrekan ulang
+
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      WORKER_DOMAIN: ${WORKER_DOMAIN:-ai-worker.nexstudio.id}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  models:
+  worker_tmp:
+  caddy_data:
+  caddy_config:

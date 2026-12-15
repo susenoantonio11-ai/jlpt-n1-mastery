@@ -47,6 +47,7 @@ def recover_stale(db: Session, stale_seconds: int) -> int:
             j.status, j.completed_at = TranscriptionStatus.CANCELLED, now()
         elif j.attempts < j.max_attempts:
             j.status, j.progress, j.available_at = TranscriptionStatus.QUEUED, 0, now()
+            j.dispatched_at = None  # mode push: kirim ulang ke worker
             j.stage_message = "Worker berhenti di tengah proses, job diantrekan ulang"
         else:
             j.status, j.completed_at = TranscriptionStatus.FAILED, now()
@@ -76,7 +77,7 @@ def requeue(db: Session, job_id: uuid.UUID, message: str) -> None:
     """Kembalikan ke antrean tanpa menghitung percobaan (worker dimatikan dengan rapi)."""
     db.execute(update(TranscriptionJob).where(TranscriptionJob.id == job_id).values(
         status=TranscriptionStatus.QUEUED, progress=0, stage_message=message, available_at=now(),
-        attempts=TranscriptionJob.attempts - 1, worker_id=None))
+        attempts=TranscriptionJob.attempts - 1, worker_id=None, dispatched_at=None))
     db.commit()
 
 
@@ -87,7 +88,7 @@ def mark_failed(db: Session, job_id: uuid.UUID, message: str, retryable: bool, m
     j.metrics = {**(j.metrics or {}), **metrics}
     if retryable and j.attempts < j.max_attempts and not j.cancel_requested:
         delay = 60 * (2 ** (j.attempts - 1))  # 1, 2, 4 menit
-        j.status, j.progress = TranscriptionStatus.QUEUED, 0
+        j.status, j.progress, j.dispatched_at = TranscriptionStatus.QUEUED, 0, None
         j.available_at = now() + timedelta(seconds=delay)
         j.error_message = message[:2000]
         j.stage_message = f"Gagal sementara, dicoba ulang otomatis dalam {delay // 60} menit"

@@ -17,6 +17,7 @@ from app.schemas.transcription import (
     TranscriptionJobOut, TranscriptionOptions, TranscriptOut,
 )
 from app.services import transcript_export as ex
+from app.services import transcription_dispatch as dsp
 from app.services import transcription_service as svc
 from app.services.media_service import VIDEO_MAX_MB
 
@@ -39,17 +40,23 @@ def create(body: TranscriptionCreate, user: CurrentUser, db: DbSession, response
     db.commit()
     if not created:
         response.status_code = status.HTTP_200_OK
+    dsp.ensure_progress(db, job)  # kirim ke worker VPS (no-op tanpa AI_WORKER_URL)
     return svc.job_out(db, job)
 
 
 @router.get("", response_model=list[TranscriptionJobOut])
 def list_for_media(media_id: uuid.UUID, user: CurrentUser, db: DbSession):
-    return [svc.job_out(db, j) for j in svc.list_jobs(db, user, media_id)]
+    jobs = svc.list_jobs(db, user, media_id)
+    for j in jobs[:1]:  # hanya job terbaru yang mungkin masih aktif
+        dsp.ensure_progress(db, j)
+    return [svc.job_out(db, j) for j in jobs]
 
 
 @router.get("/{job_id}", response_model=TranscriptionJobOut)
 def get_job(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
-    return svc.job_out(db, svc.own_job(db, user, job_id))
+    j = svc.own_job(db, user, job_id)
+    dsp.ensure_progress(db, j)  # pulihkan job macet dan kirim ulang job yang belum diterima worker
+    return svc.job_out(db, j)
 
 
 @router.get("/{job_id}/result", response_model=TranscriptOut)
@@ -98,6 +105,7 @@ def patch_segment(job_id: uuid.UUID, segment_id: uuid.UUID, body: SegmentPatch, 
 def retry(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
     j = svc.retry_job(db, user, job_id)
     db.commit()
+    dsp.dispatch(db, j)
     return svc.job_out(db, j)
 
 

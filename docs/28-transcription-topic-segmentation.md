@@ -112,6 +112,8 @@ Media Library juga mendapat tab **Video**. Desain mengikuti token Kosakata & Kan
 
 ## 6. Instalasi dan konfigurasi worker
 
+> **Pembaruan 15 Des 2026:** produksi memakai **VPS Awan dengan pola push + callback** (disetujui antonio), bukan worker yang polling Neon. Panduan deploy ada di [`ai-worker/README.md`](../ai-worker/README.md) dan alasannya di [`ai-worker/MANABI_INTEGRATION_AUDIT.md`](../ai-worker/MANABI_INTEGRATION_AUDIT.md). Polling tiap 5 detik membuat compute Neon Free tidak pernah tidur (sekitar 182 dari kuota 100 CU-jam per bulan). Mode database di bawah ini tetap ada untuk development lokal (`AI_WORKER_URL` kosong).
+
 ### 6.1 Environment (`deploy/.env.worker`, contoh di `deploy/.env.worker.example`)
 
 | Variabel | Default | Fungsi |
@@ -130,7 +132,7 @@ Media Library juga mendapat tab **Video**. Desain mengikuti token Kosakata & Kan
 | `STALE_SECONDS` | `900` | Job dengan heartbeat lebih lama dianggap worker mati, diantrekan ulang |
 | `TOPIC_WINDOW`, `TOPIC_DEPTH_STD_FACTOR`, `TOPIC_MIN_DEPTH`, `TOPIC_MIN_SECONDS`, `TOPIC_MAX_SECONDS` | 4, 0.5, 0.10, 90, 1200 | Pengaman segmentasi topik |
 
-### 6.2 Deploy di VPS Hostinger KVM (Ubuntu)
+### 6.2 Deploy mode database di VPS (tidak dipakai di produksi, lihat catatan di atas)
 
 1. Beli VPS KVM di hPanel, pilih template **Ubuntu 24.04 with Docker** (atau Ubuntu biasa lalu `curl -fsSL https://get.docker.com | sh`).
 2. Masuk lewat SSH: `ssh root@IP_VPS`.

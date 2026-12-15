@@ -9,7 +9,6 @@ import os
 import shutil
 import signal
 import tempfile
-import threading
 import time
 import traceback
 from pathlib import Path
@@ -20,97 +19,55 @@ from app.db.session import SessionLocal
 from app.models import MediaAsset
 from app.services.storage import StorageError, get_storage
 from app.worker import audio as au
-from app.worker.asr import MODEL_RAM_MB, FasterWhisperEngine, SentenceEmbedder
 from app.worker.config import WorkerSettings, get_worker_settings
-from app.worker.jobs import (
-    cancel_requested, claim_next, mark_cancelled, mark_failed, recover_stale, report, requeue, save_result,
+from app.worker.core import (
+    JobSpec,
+    ModelPool,
+    PermanentError,
+    ResourceMonitor,
+    final_metrics,
+    run_pipeline,
 )
-from app.worker.pipeline import Cancelled, Progress, build_topics, transcribe_wav
+from app.worker.core import sweep_tmp as _sweep_tmp
+from app.worker.jobs import (
+    cancel_requested,
+    claim_next,
+    mark_cancelled,
+    mark_failed,
+    recover_stale,
+    report,
+    requeue,
+    save_result,
+)
+from app.worker.pipeline import Cancelled, Progress
 
 log = logging.getLogger("manabi.worker")
-
-
-class ResourceMonitor:
-    """Mengambil sampel RAM (RSS) dan CPU proses worker selama job berjalan."""
-
-    def __init__(self, interval: float = 2.0):
-        self.proc = psutil.Process()
-        self.interval = interval
-        self.peak_rss = 0
-        self.cpu_samples: list[float] = []
-        self._stop = threading.Event()
-        self._t: threading.Thread | None = None
-
-    def __enter__(self):
-        self.proc.cpu_percent(None)
-        self._t = threading.Thread(target=self._run, daemon=True)
-        self._t.start()
-        return self
-
-    def _run(self):
-        while not self._stop.wait(self.interval):
-            try:
-                self.peak_rss = max(self.peak_rss, self.proc.memory_info().rss)
-                self.cpu_samples.append(self.proc.cpu_percent(None))
-            except psutil.Error:
-                pass
-
-    def __exit__(self, *exc):
-        self._stop.set()
-        if self._t:
-            self._t.join(timeout=5)
-        self.peak_rss = max(self.peak_rss, self.proc.memory_info().rss)
-
-    def summary(self) -> dict:
-        try:
-            self.peak_rss = max(self.peak_rss, self.proc.memory_info().rss)
-        except psutil.Error:
-            pass
-        cpu = self.cpu_samples or [0.0]
-        return {"peak_rss_mb": round(self.peak_rss / 1048576, 1), "cpu_avg_percent": round(sum(cpu) / len(cpu), 1),
-                "cpu_max_percent": round(max(cpu), 1), "cpu_count": psutil.cpu_count()}
 
 
 class Worker:
     def __init__(self, cfg: WorkerSettings):
         self.cfg = cfg
-        self.engines: dict[str, FasterWhisperEngine] = {}
-        self.embedder: SentenceEmbedder | None = None
+        self.models = ModelPool(cfg)
         self.stopping = False
 
     # ---------------------------------------------------------------- resources
-    def engine(self, size: str) -> FasterWhisperEngine:
-        if size not in self.engines:
-            # hanya satu model Whisper di memori: lepaskan model lain sebelum memuat
-            self.engines.clear()
-            log.info("Memuat model Whisper %s (%s, %s)", size, self.cfg.whisper_device, self.cfg.whisper_compute_type)
-            self.engines[size] = FasterWhisperEngine(size, self.cfg.whisper_device, self.cfg.whisper_compute_type,
-                                                     self.cfg.whisper_cpu_threads, self.cfg.model_cache_dir,
-                                                     self.cfg.whisper_beam_size)
-        return self.engines[size]
+    @property
+    def engines(self):
+        return self.models.engines
 
-    def get_embedder(self) -> SentenceEmbedder:
-        if self.embedder is None:
-            log.info("Memuat model embedding %s", self.cfg.embedding_model)
-            self.embedder = SentenceEmbedder(self.cfg.embedding_model, self.cfg.model_cache_dir)
-        return self.embedder
+    @property
+    def embedder(self):
+        return self.models.embedder
+
+    @embedder.setter
+    def embedder(self, value):
+        self.models.embedder = value
 
     def ram_ok(self) -> bool:
-        need = max(MODEL_RAM_MB.get(m, 1500) for m in self.cfg.models)
-        loaded = any(self.engines)
-        avail = psutil.virtual_memory().available / 1048576
-        return avail >= self.cfg.min_free_ram_mb + (0 if loaded else need)
+        return self.models.ram_ok()
 
     def sweep_tmp(self) -> None:
-        root = Path(self.cfg.tmp_dir)
-        root.mkdir(parents=True, exist_ok=True)
-        limit = time.time() - self.cfg.tmp_max_age_hours * 3600
-        for p in root.iterdir():
-            try:
-                if p.stat().st_mtime < limit:
-                    shutil.rmtree(p, ignore_errors=True)
-            except OSError:
-                pass
+        _sweep_tmp(self.cfg)
 
     # ---------------------------------------------------------------- job
     def fetch_source(self, media: MediaAsset, work: Path) -> Path:
@@ -140,45 +97,11 @@ class Worker:
                     raise PermanentError("File media sumber sudah dihapus")
                 progress("extracting", 2, "Mengunduh file sumber", force=True)
                 src = self.fetch_source(media, work)
-                info = au.probe(src)
-                if info["duration"] > cfg.max_media_seconds:
-                    raise PermanentError(f"Durasi media melebihi batas {int(cfg.max_media_seconds // 60)} menit")
-                progress.check()
-                progress("extracting", 5, "Ekstraksi audio 16 kHz mono dengan FFmpeg", force=True)
-                wav = work / "audio_16k_mono.wav"
-                norm = au.extract_wav(src, wav, cfg.audio_normalize)
-                if src.parent == work:
-                    src.unlink(missing_ok=True)  # salinan unduhan tidak diperlukan lagi
-                timings["extract_s"] = round(time.monotonic() - t0, 1)
-
-                t1 = time.monotonic()
-                engine = self.engine(job.model_name)
-                timings["model_load_s"] = round(time.monotonic() - t1, 1)
-                t2 = time.monotonic()
-                segments, meta = transcribe_wav(wav, engine, job.language, progress, cfg.chunk_seconds,
-                                                cfg.vad_min_silence_ms, cfg.language_window_seconds)
-                timings["transcribe_s"] = round(time.monotonic() - t2, 1)
-                progress.check()
-
-                topics: list[dict] = []
-                if job.enable_topics and segments:
-                    progress("segmenting", 88, "Segmentasi topik (embedding + perubahan konteks)", force=True)
-                    t3 = time.monotonic()
-                    from app.services.topic_segmentation import SegmentationConfig
-                    topics = build_topics(segments, self.get_embedder(), SegmentationConfig(
-                        window=cfg.topic_window, depth_std_factor=cfg.topic_depth_std_factor,
-                        min_depth=cfg.topic_min_depth, min_topic_seconds=cfg.topic_min_seconds,
-                        max_topic_seconds=cfg.topic_max_seconds))
-                    timings["segment_s"] = round(time.monotonic() - t3, 1)
-                progress.check()
+                segments, topics, meta = run_pipeline(
+                    cfg, self.models, src, work, JobSpec(job.language, job.model_name, job.enable_topics),
+                    progress, timings, t0)
                 progress("segmenting", 97, "Menyimpan hasil", force=True)
-                meta.update({"audio": {**norm, "has_video": info["has_video"], "sample_rate": au.SR, "channels": 1},
-                             "model": {"whisper": job.model_name, "compute_type": cfg.whisper_compute_type,
-                                       "beam_size": cfg.whisper_beam_size,
-                                       "embedding": cfg.embedding_model if job.enable_topics else None},
-                             "worker_id": cfg.worker_id})
-                metrics = {**timings, **mon.summary(), "total_s": round(time.monotonic() - t0, 1),
-                           "realtime_factor": round((time.monotonic() - t0) / max(1.0, meta["duration"]), 3)}
+                metrics = final_metrics(timings, mon, t0, meta["duration"])
                 save_result(db, job, segments, topics, meta, metrics)
                 log.info("Job %s selesai: %d segmen, %d topik, %s", job.id, len(segments), len(topics), metrics)
             except Cancelled:
@@ -238,10 +161,6 @@ class Worker:
             except Exception:  # noqa: BLE001  koneksi DB putus, dsb: tunggu lalu lanjut
                 log.error("Loop worker error:\n%s", traceback.format_exc())
                 time.sleep(cfg.poll_seconds * 2)
-
-
-class PermanentError(RuntimeError):
-    pass
 
 
 def main() -> None:

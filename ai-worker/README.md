@@ -1,47 +1,153 @@
-> **Catatan MANABI (15 Des 2026):** di MANABI, peran "Hostinger" dalam kit ini dijalankan oleh Vercel (frontend + FastAPI), Neon (database), dan Vercel Blob (media). Hostinger hanya memegang domain dan DNS. Baca [`MANABI_INTEGRATION_AUDIT.md`](MANABI_INTEGRATION_AUDIT.md) untuk pembagian tugas yang berlaku. File kit di bawah disimpan apa adanya sebagai referensi.
+# MANABI AI Worker di VPS Awan
 
-# MANABI AI Worker — Awan VPS + Hostinger
+Worker transkripsi Media Library (faster-whisper + segmentasi topik) dengan pola **push + callback**. Pembagian tugas dan alasannya ada di [`MANABI_INTEGRATION_AUDIT.md`](MANABI_INTEGRATION_AUDIT.md). Starter kit asli antonio disimpan apa adanya di [`kit-referensi/`](kit-referensi/).
 
-Starter kit untuk memisahkan pemrosesan audio/video AI dari aplikasi utama MANABI.
+## Pembagian tugas
 
-## Arsitektur
+| Tempat | Tugas |
+|---|---|
+| Hostinger | DNS saja: `A ai-worker.nexstudio.id -> 217.217.46.230` (sudah dibuat 15 Des 2026) |
+| Vercel `jlpt-n1-api` (FastAPI) + Neon | Membuat job, mengirim job ke worker, menerima progress dan hasil di `/api/v1/internal/transcriptions/*`, menyimpan ke 5 tabel transkripsi |
+| Vercel `jlpt-n1-mastery` (Next.js) | UI, dan route `/api/worker-media` yang memberi worker URL Blob bertanda tangan (berlaku 2 jam) saat mengunduh |
+| VPS Awan (4 vCPU, 8 GB, 100 GB) | Caddy (HTTPS), API worker, Redis, Celery worker: unduh, FFmpeg, Silero VAD, faster-whisper, segmentasi topik, kirim hasil |
 
-- **Hostinger (tetap):** frontend, backend utama, autentikasi, database, Media Library, penyimpanan permanen, job status, dan UI.
-- **Awan VPS (worker):** menerima job, mengambil media dari URL HTTPS sementara, mengekstrak audio dengan FFmpeg, transkripsi Faster-Whisper, segmentasi topik opsional, lalu mengirim hasil ke callback Hostinger.
-- **Redis:** antrean internal di Awan; tidak diekspos ke internet.
+Worker **tidak** memegang `DATABASE_URL` maupun token Blob. Saat tidak ada job, worker tidak menghubungi MANABI sama sekali, sehingga compute Neon Free tetap bisa tidur.
 
-Worker tidak memerlukan akses langsung ke database MANABI. Hostinger tetap menjadi sumber kebenaran untuk pengguna, media, job, dan hasil.
+```
+Browser ── POST /api/v1/media/transcriptions ──► FastAPI (Vercel) ── simpan job ──► Neon
+                                                    │
+                                                    └─ POST https://ai-worker.nexstudio.id/v1/jobs (Bearer AI_WORKER_TOKEN)
+                                                                │
+VPS Awan: Caddy ─► API ─► Redis ─► Celery (satu job sekaligus)  ▼
+   1. POST /internal/transcriptions/{id}/progress   (mulai, lalu tiap tahap, balasan bisa berisi cancel)
+   2. GET  manabi.nexstudio.id/api/worker-media?job={id} ─► 302 ke URL Blob bertanda tangan ─► unduh
+   3. FFmpeg 16 kHz mono ─► VAD + chunk ─► faster-whisper ─► embedding MiniLM ─► topik
+   4. POST /internal/transcriptions/{id}/result     (atau /failed dengan kode error aman)
+   5. POST /internal/transcriptions/pending         (ambil job yang tertunda, lalu tidur)
+   Semua callback memakai Bearer MANABI_CALLBACK_TOKEN (token berbeda dari token job)
+```
 
-## Isi paket
+## Langkah deploy (dijalankan antonio di VPS)
 
-- `worker/`: FastAPI + Celery + Faster-Whisper + FFmpeg + segmentasi topik.
-- `deploy/`: Docker Compose, Dockerfile, konfigurasi Nginx contoh, firewall checklist.
-- `hostinger-integration/`: kontrak API, contoh integrasi backend generik, skema tabel referensi, dan contoh payload.
-- `prompts/CLAUDE_CODE_MASTER_PROMPT.md`: prompt utama untuk Claude Code agar memeriksa repository MANABI yang sebenarnya dan mengintegrasikan secara aman.
-- `docs/`: arsitektur, pembagian tugas, deployment, keamanan, pengujian, troubleshooting.
+Jangan kirim password, private key, atau isi `.env` ke chat.
 
-## Penting sebelum produksi
+### 1. Masuk dan siapkan server
 
-1. Kit ini **starter implementation**, bukan integrasi otomatis ke repository MANABI. Backend MANABI belum diketahui; Claude harus terlebih dahulu memeriksa stack, struktur, auth, database, dan storage aktual.
-2. Jangan mengirim password, private SSH key, token, `.env`, atau data pengguna ke Claude/chat.
-3. Ganti semua secret contoh dengan nilai acak yang kuat.
-4. Batasi akses worker API hanya dari Hostinger jika memungkinkan (firewall/IP allowlist/VPN).
-5. Gunakan HTTPS untuk callback dan URL media sementara. Terapkan allowlist domain URL media untuk mencegah SSRF.
-6. Simpan video asli dan hasil permanen di storage MANABI. Worker hanya menyimpan file sementara.
-7. Backup database dan media di lokasi terpisah dari VPS utama.
-8. Mulai dengan satu job aktif. Ukur RAM/CPU/waktu sebelum menaikkan concurrency.
+```bash
+ssh -p 20224 root@217.217.46.230
+apt update && apt upgrade -y
+apt install -y ca-certificates curl git ufw
+```
 
-## Jalankan lokal / di Awan
+### 2. Firewall
 
-Lihat `docs/DEPLOY_AWAN_UBUNTU24.md`. Jangan jalankan perintah deployment sebelum meninjau `.env`, firewall, domain, dan callback URL.
+**Penting:** SSH VPS ini memakai port **20224**, bukan 22. Izinkan port itu lebih dulu, kalau tidak kamu akan terkunci di luar.
 
-## Rekomendasi konfigurasi awal
+```bash
+ufw allow 20224/tcp
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw status verbose        # pastikan 20224 ada di daftar
+ufw enable
+```
 
-Untuk Awan 4 vCPU / 8 GB RAM:
-- `WHISPER_MODEL=small`
-- `WHISPER_COMPUTE_TYPE=int8`
-- `CELERY_CONCURRENCY=1`
-- `MAX_MEDIA_BYTES` disesuaikan dengan batas unggahan MANABI
-- topic segmentation aktif setelah baseline transkripsi lolos uji.
+Port 80 dipakai Let's Encrypt untuk membuat sertifikat HTTPS. Redis dan API worker tidak dibuka.
 
-Model `medium` bisa dicoba setelah benchmark RAM dan kecepatan; jangan mengasumsikan lebih cepat atau selalu lebih akurat untuk seluruh rekaman.
+### 3. Docker
+
+Ikuti panduan resmi [docs.docker.com/engine/install/ubuntu](https://docs.docker.com/engine/install/ubuntu/), atau versi singkat:
+
+```bash
+curl -fsSL https://get.docker.com | sh
+docker run --rm hello-world
+docker compose version
+```
+
+### 4. Ambil kode
+
+Repo bersifat private. Buat deploy key read-only:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/manabi_deploy -N ""
+cat ~/.ssh/manabi_deploy.pub
+```
+
+Tempel isi `.pub` di GitHub: repo `jlpt-n1-mastery` > Settings > Deploy keys > Add deploy key (jangan centang write access). Lalu:
+
+```bash
+GIT_SSH_COMMAND="ssh -i ~/.ssh/manabi_deploy" git clone git@github.com:susenoantonio11-ai/jlpt-n1-mastery.git /opt/manabi
+cd /opt/manabi
+git config core.sshCommand "ssh -i ~/.ssh/manabi_deploy"
+```
+
+Sebelum PR transkripsi di-merge, pakai branch PR-nya: `git checkout claude/project-thread-mxydhq`.
+
+### 5. Buat token dan isi `.env`
+
+```bash
+cd /opt/manabi/ai-worker
+cp .env.example .env
+openssl rand -hex 32     # salin hasil ke WORKER_API_TOKEN
+openssl rand -hex 32     # salin hasil ke MANABI_CALLBACK_TOKEN (harus berbeda)
+nano .env
+chmod 600 .env
+```
+
+### 6. Isi environment Vercel (project `jlpt-n1-api`)
+
+Di Vercel > `jlpt-n1-api` > Settings > Environment Variables (Production, tipe **Sensitive**):
+
+| Nama | Nilai |
+|---|---|
+| `AI_WORKER_URL` | `https://ai-worker.nexstudio.id` |
+| `AI_WORKER_TOKEN` | sama dengan `WORKER_API_TOKEN` di VPS |
+| `AI_WORKER_CALLBACK_TOKEN` | sama dengan `MANABI_CALLBACK_TOKEN` di VPS |
+
+Lalu redeploy `jlpt-n1-api`. Selama tiga variabel ini kosong, MANABI tidak mengirim job ke mana pun dan endpoint internal menjawab 404.
+
+### 7. Jalankan
+
+```bash
+cd /opt/manabi/ai-worker
+docker compose --env-file .env up -d --build     # build pertama 10 sampai 20 menit (torch CPU, faster-whisper)
+docker compose ps
+docker compose logs -f worker
+curl -fsS https://ai-worker.nexstudio.id/health   # {"status":"ok","queue":"ok"}
+```
+
+Job pertama mengunduh model Whisper `small` (sekitar 480 MB) dan MiniLM (sekitar 470 MB) ke volume `models`. Job berikutnya memakai cache.
+
+### 8. Uji
+
+1. Buka Media Library di manabi.nexstudio.id, unggah audio 2 sampai 5 menit, tekan transkripsi.
+2. Status di UI harus berubah: menunggu worker, ekstraksi, transkripsi, segmentasi, selesai.
+3. `docker compose logs worker` menampilkan waktu tiap tahap. Metrik lengkap (RAM puncak, CPU, `realtime_factor`) tersimpan di kolom `metrics` job.
+4. Setelah itu uji 30 dan 60 menit, satu per satu.
+
+## Operasional
+
+| Kebutuhan | Perintah |
+|---|---|
+| Update kode | `cd /opt/manabi && git pull && cd ai-worker && docker compose --env-file .env up -d --build` |
+| Rollback | `git checkout <commit sebelumnya>` lalu perintah build yang sama |
+| Log | `docker compose logs -f worker` (isi transkrip dan URL bertanda tangan tidak pernah dicatat) |
+| Restart | `docker compose restart worker`. Job yang sedang jalan dilaporkan `WORKER_SHUTDOWN` dan diantrekan ulang |
+| Ganti token | ubah `.env` dan env Vercel bersamaan, `docker compose up -d`, redeploy `jlpt-n1-api` |
+| Disk | `docker system df`. File sementara job dihapus setelah selesai atau gagal, sisa lebih dari 6 jam disapu otomatis |
+
+## Pemulihan otomatis
+
+- Worker mati saat job dibuat: job tetap antre. MANABI mengirim ulang saat UI menanyakan status (paling sering sekali per menit), dan worker meminta job tertunda setiap kali menyala.
+- Worker mati di tengah job: job yatim dikirim ulang saat worker menyala lagi. Job tanpa progress lebih dari 15 menit diantrekan ulang. Maksimal 3 percobaan.
+- Kiriman ganda dari MANABI diabaikan worker (kunci Redis per `job_id` dan `run`). Callback dari percobaan lama ditolak MANABI (409).
+- Gagal sementara (unduhan, error tak terduga) dicoba ulang otomatis setelah 1, 2, lalu 4 menit. File rusak, terlalu besar, atau terlalu panjang langsung ditandai gagal dengan pesan yang jelas.
+
+## Batasan yang perlu diketahui
+
+- Kecepatan dan RAM nyata faster-whisper di VPS ini belum diukur. Jangan menjanjikan waktu proses sebelum uji 5, 30, dan 60 menit.
+- Ambang segmentasi topik (`TOPIC_*`) dan akurasi (WER Indonesia, CER Jepang) belum dikalibrasi dengan rekaman MANABI.
+- Vercel Blob Hobby: penyimpanan 1 GB. Unduhan worker ikut dihitung transfer Blob.
+
+## Development lokal
+
+Mode database (tanpa VPS) tetap tersedia untuk development: `python -m app.worker` dari `backend/` dengan `AI_WORKER_URL` kosong. Lihat `docs/28-transcription-topic-segmentation.md`.
