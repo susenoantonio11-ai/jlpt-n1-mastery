@@ -1,0 +1,429 @@
+"""Learning Materials: materi belajar dari file nyata di Document Import dan Media Library.
+
+Prinsip:
+- Isi materi tidak pernah disalin. Soal, teks halaman, dan transkrip dibaca langsung dari tabel sumber
+  (questions, extraction_jobs.pages, transcripts / media_assets.transcript_segments). File tetap di object storage.
+- Registrasi idempotent: satu baris learning_materials per dokumen / file media (UNIQUE + ON CONFLICT DO NOTHING).
+  Dipanggil saat upload selesai dan saat daftar dibuka, jadi retry tidak pernah membuat duplikat.
+- Level JLPT hanya dari konfirmasi user atau level folder (media_folders.jlpt_level). Tidak pernah ditebak dari nama
+  file. Materi tanpa level tampil sebagai Unassigned.
+- Status dihitung dari isi yang benar-benar ada. Upload sukses belum berarti Ready: Ready berarti ada soal dengan
+  kunci jawaban, teks halaman hasil ekstraksi, atau transkrip yang bisa dipelajari.
+"""
+import re
+import uuid
+from collections import Counter
+from datetime import UTC, datetime
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.models import (
+    Document, ExamSession, ExtractionJob, MediaAsset, MediaFolder, Question, Transcript,
+    TranscriptionJob, TranscriptSegment, TranscriptTopic, User,
+)
+from app.models.enums import (
+    ExamKind, ExamStatus, ImportTarget, JobStatus, MediaKind, PracticeMode, TranscriptionStatus, VerificationStatus,
+)
+from app.models.learning_material import LearningMaterial
+from app.schemas.learning_materials import (
+    MaterialDetail, MaterialListOut, MaterialOut, MaterialPatch, ReaderPage, TranscriptLine, TranscriptSection, VocabItem,
+)
+from app.services import audit
+from app.services.question_service import visible_clause
+
+LEARNABLE_MEDIA = (MediaKind.AUDIO, MediaKind.VIDEO)
+JOB_ACTIVE = {JobStatus.QUEUED, JobStatus.EXTRACTING, JobStatus.DETECTING, JobStatus.STRUCTURING, JobStatus.ENRICHING}
+TRX_ACTIVE = {TranscriptionStatus.QUEUED, TranscriptionStatus.EXTRACTING, TranscriptionStatus.TRANSCRIBING,
+              TranscriptionStatus.SEGMENTING}
+MAX_SESSION_QUESTIONS = 200
+SECTION_LINES = 12
+PROGRESS_KEYS = {"view": str, "position": int, "total": int, "session_id": str}
+
+
+def _err(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status, detail={"code": code, "message": message})
+
+
+# ------------------------------------------------------------------ registrasi (idempotent)
+
+def register_document(db: Session, doc: Document) -> None:
+    db.execute(insert(LearningMaterial).values(id=uuid.uuid4(), owner_id=doc.owner_id, source_kind="document",
+                                               document_id=doc.id).on_conflict_do_nothing())
+
+
+def register_media(db: Session, asset: MediaAsset) -> None:
+    if asset.kind not in LEARNABLE_MEDIA:
+        return
+    db.execute(insert(LearningMaterial).values(id=uuid.uuid4(), owner_id=asset.owner_id, source_kind="media",
+                                               media_asset_id=asset.id).on_conflict_do_nothing())
+
+
+def sync(db: Session, user: User) -> None:
+    """Pastikan setiap dokumen aktif dan audio/video milik user punya baris materi (untuk file lama / retry)."""
+    missing_docs = select(Document.id).where(
+        Document.owner_id == user.id, Document.deleted_at.is_(None),
+        ~select(LearningMaterial.id).where(LearningMaterial.document_id == Document.id).exists())
+    for did in db.scalars(missing_docs):
+        db.execute(insert(LearningMaterial).values(id=uuid.uuid4(), owner_id=user.id, source_kind="document",
+                                                   document_id=did).on_conflict_do_nothing())
+    missing_media = select(MediaAsset.id).where(
+        MediaAsset.owner_id == user.id, MediaAsset.kind.in_(LEARNABLE_MEDIA),
+        ~select(LearningMaterial.id).where(LearningMaterial.media_asset_id == MediaAsset.id).exists())
+    for mid in db.scalars(missing_media):
+        db.execute(insert(LearningMaterial).values(id=uuid.uuid4(), owner_id=user.id, source_kind="media",
+                                                   media_asset_id=mid).on_conflict_do_nothing())
+    db.flush()
+
+
+# ------------------------------------------------------------------ pembacaan sumber
+
+def _folders(db: Session, user: User) -> dict[uuid.UUID, MediaFolder]:
+    return {f.id: f for f in db.scalars(select(MediaFolder).where(MediaFolder.owner_id == user.id))}
+
+
+def _folder_path(folders: dict[uuid.UUID, MediaFolder], fid: uuid.UUID | None) -> str | None:
+    if fid is None or fid not in folders:
+        return None
+    names, cur, seen = [], folders.get(fid), set()
+    while cur is not None and cur.id not in seen:
+        seen.add(cur.id)
+        names.insert(0, cur.name)
+        cur = folders.get(cur.parent_id) if cur.parent_id else None
+    return " / ".join(names)
+
+
+def _gradable_clause(user: User, include_unverified: bool):
+    from app.services.practice_service import _gradable
+    return _gradable(user, include_unverified)
+
+
+def _file_type(mime: str, kind: MediaKind | None = None) -> str:
+    if kind == MediaKind.VIDEO:
+        return "video"
+    if kind == MediaKind.AUDIO:
+        return "audio"
+    if mime == "application/pdf":
+        return "pdf"
+    if mime.startswith("image/"):
+        return "image"
+    return "document"
+
+
+PAGE_MARK = re.compile(r"^\[\[HALAMAN (\d+)\]\]\s*$", re.M)
+
+
+def _units_text(job: ExtractionJob | None) -> list[ReaderPage]:
+    """Teks per halaman dari unit ekstraksi. Penanda [[HALAMAN n]] dari document_reader dipakai sebagai batas halaman."""
+    if job is None:
+        return []
+    out = []
+    for u in job.pages or []:
+        text = (u.get("text") or "").strip()
+        if not text:
+            continue
+        pages = u.get("pages") or []
+        parts = PAGE_MARK.split(text)
+        # parts = [sebelum penanda pertama, n1, teks1, n2, teks2, ...]
+        head = parts[0].strip()
+        if head:
+            out.append(ReaderPage(page=pages[0] if pages else None, text=head))
+        for i in range(1, len(parts) - 1, 2):
+            body = parts[i + 1].strip()
+            if body:
+                out.append(ReaderPage(page=int(parts[i]), text=body))
+    return out
+
+
+class _Facts:
+    """Fakta isi per materi, dikumpulkan dengan sedikit query untuk banyak materi sekaligus."""
+
+    def __init__(self, db: Session, user: User, mats: list[LearningMaterial], include_unverified: bool):
+        doc_ids = [m.document_id for m in mats if m.document_id]
+        media_ids = [m.media_asset_id for m in mats if m.media_asset_id]
+        self.docs = {d.id: d for d in db.scalars(select(Document).where(Document.id.in_(doc_ids)))} if doc_ids else {}
+        self.assets = {a.id: a for a in db.scalars(select(MediaAsset).where(MediaAsset.id.in_(media_ids)))} \
+            if media_ids else {}
+        base = [visible_clause(user.id), Question.verification_status != VerificationStatus.REJECTED]
+        grad = _gradable_clause(user, include_unverified)
+
+        def per(col, ids, *extra):
+            if not ids:
+                return {}
+            return dict(db.execute(select(col, func.count()).where(col.in_(ids), *base, *extra).group_by(col)).all())
+
+        self.q_doc, self.g_doc = per(Question.source_document_id, doc_ids), per(Question.source_document_id, doc_ids, grad)
+        self.q_media, self.g_media = per(Question.audio_asset_id, media_ids), per(Question.audio_asset_id, media_ids, grad)
+        self.cat_doc = self._cats(db, Question.source_document_id, doc_ids, base)
+        self.cat_media = self._cats(db, Question.audio_asset_id, media_ids, base)
+        # Job ekstraksi: terbaru (status) dan yang punya teks halaman (reader)
+        self.job_latest: dict[uuid.UUID, ExtractionJob] = {}
+        self.job_text: dict[uuid.UUID, int] = {}
+        self.job_grammar: set[uuid.UUID] = set()
+        if doc_ids:
+            for j in db.scalars(select(ExtractionJob).where(ExtractionJob.document_id.in_(doc_ids))
+                                .order_by(ExtractionJob.created_at.desc())):
+                if j.target == ImportTarget.QUESTIONS:
+                    self.job_latest.setdefault(j.document_id, j)
+                else:
+                    self.job_grammar.add(j.document_id)
+                if j.document_id not in self.job_text:
+                    n = len(_units_text(j))
+                    if n:
+                        self.job_text[j.document_id] = n
+        # Transkrip: job worker (tabel transcripts) atau transkrip AI di media_assets.transcript_segments
+        self.trx_latest: dict[uuid.UUID, TranscriptionJob] = {}
+        self.trx_done: set[uuid.UUID] = set()
+        if media_ids:
+            for j in db.scalars(select(TranscriptionJob).where(TranscriptionJob.media_id.in_(media_ids))
+                                .order_by(TranscriptionJob.created_at.desc())):
+                self.trx_latest.setdefault(j.media_id, j)
+            self.trx_done = set(db.scalars(
+                select(Transcript.media_id).where(Transcript.media_id.in_(media_ids))
+                .where(select(TranscriptSegment.id).where(TranscriptSegment.transcript_id == Transcript.id).exists())))
+
+    @staticmethod
+    def _cats(db, col, ids, base) -> dict[uuid.UUID, str]:
+        if not ids:
+            return {}
+        rows = db.execute(select(col, Question.category, func.count()).where(col.in_(ids), *base)
+                          .group_by(col, Question.category)).all()
+        best: dict[uuid.UUID, tuple[int, str]] = {}
+        for sid, cat, n in rows:
+            if sid not in best or n > best[sid][0]:
+                best[sid] = (n, cat.value if hasattr(cat, "value") else str(cat))
+        return {k: v[1] for k, v in best.items()}
+
+
+def _status_document(f: _Facts, doc: Document) -> tuple[str, str | None, list[str], int, int, str | None]:
+    qn, gn = f.q_doc.get(doc.id, 0), f.g_doc.get(doc.id, 0)
+    text_units = f.job_text.get(doc.id, 0)
+    views = (["quiz"] if gn else []) + (["reader"] if text_units else [])
+    job = f.job_latest.get(doc.id)
+    category = f.cat_doc.get(doc.id) or ("grammar" if doc.id in f.job_grammar else None)
+    if views:
+        return "ready", None, views, qn, gn, category
+    if job is not None and job.status in JOB_ACTIVE:
+        return "processing", "Document is still being processed in Document Import.", [], qn, gn, category
+    if job is not None and job.status == JobStatus.FAILED:
+        return "failed", job.error_message or "Processing failed in Document Import.", [], qn, gn, category
+    if qn or (job is not None and job.status == JobStatus.AWAITING_REVIEW):
+        return ("needs_review", "Questions are waiting for review or a verified answer key in Document Import.",
+                [], qn, gn, category)
+    return "not_processed", "No extracted text or questions yet. Process this file in Document Import.", [], qn, gn, category
+
+
+def _status_media(f: _Facts, a: MediaAsset) -> tuple[str, str | None, list[str], int, int, str | None]:
+    qn, gn = f.q_media.get(a.id, 0), f.g_media.get(a.id, 0)
+    has_trx = a.id in f.trx_done or bool(a.transcript_segments)
+    views = (["quiz"] if gn else []) + (["transcript"] if has_trx else [])
+    job = f.trx_latest.get(a.id)
+    category = f.cat_media.get(a.id) or "listening"
+    if views:
+        return "ready", None, views, qn, gn, category
+    if job is not None and job.status in TRX_ACTIVE:
+        return "processing", job.stage_message or "Transcription is running.", [], qn, gn, category
+    if job is not None and job.status == TranscriptionStatus.FAILED:
+        return "failed", job.error_message or "Transcription failed.", [], qn, gn, category
+    if qn:
+        return "needs_review", "Questions from this audio do not have a verified answer key yet.", [], qn, gn, category
+    return "not_processed", "No transcript or questions yet. Transcribe it in Media Library.", [], qn, gn, category
+
+
+def _out(m: LearningMaterial, f: _Facts, folders: dict[uuid.UUID, MediaFolder]) -> MaterialOut | None:
+    if m.document_id:
+        doc = f.docs.get(m.document_id)
+        if doc is None or doc.deleted_at is not None:
+            return None
+        st, reason, views, qn, gn, cat = _status_document(f, doc)
+        title, fid, mime = doc.original_filename, doc.folder_id, doc.mime_type
+        ftype, pages, dur, src_id, src_updated = _file_type(mime), doc.page_count, None, doc.id, doc.updated_at
+    else:
+        a = f.assets.get(m.media_asset_id)
+        if a is None:
+            return None
+        st, reason, views, qn, gn, cat = _status_media(f, a)
+        title, fid, mime = a.title, a.folder_id, a.mime_type
+        ftype, pages, dur, src_id, src_updated = _file_type(mime, a.kind), None, a.duration_seconds, a.id, a.updated_at
+    folder_level = folders[fid].jlpt_level if fid and fid in folders else None
+    level = m.jlpt_level or folder_level
+    p = m.progress or {}
+    return MaterialOut(
+        id=m.id, title=title, source=m.source_kind, source_id=src_id, file_type=ftype, mime_type=mime, folder_id=fid,
+        folder_path=_folder_path(folders, fid), jlpt_level=level,
+        level_source="user" if m.jlpt_level else ("folder" if folder_level else None), folder_level=folder_level,
+        category=cat, status=st, status_reason=reason, views=views, question_count=qn, gradable_count=gn,
+        page_count=pages, duration_seconds=dur,
+        progress_position=p.get("position") if isinstance(p.get("position"), int) else None,
+        progress_total=p.get("total") if isinstance(p.get("total"), int) else None,
+        updated_at=max(m.updated_at, src_updated), last_opened_at=m.last_opened_at,
+    )
+
+
+def list_materials(db: Session, user: User, *, level: str | None = None, category: str | None = None,
+                   q: str | None = None, status: str | None = None, include_unverified: bool = False) -> MaterialListOut:
+    sync(db, user)
+    mats = list(db.scalars(select(LearningMaterial).where(LearningMaterial.owner_id == user.id)))
+    folders = _folders(db, user)
+    facts = _Facts(db, user, mats, include_unverified)
+    rows = [o for o in (_out(m, facts, folders) for m in mats) if o is not None]
+    # Penghitung level dan kategori dihitung sebelum filter level/kategori agar dropdown selalu lengkap
+    needle = (q or "").strip().lower()
+    if needle:
+        rows = [r for r in rows if needle in r.title.lower() or needle in (r.folder_path or "").lower()]
+    if status:
+        rows = [r for r in rows if r.status == status]
+    by_level = Counter(str(r.jlpt_level) for r in rows if r.jlpt_level)
+    unassigned = sum(1 for r in rows if not r.jlpt_level)
+    if level == "unassigned":
+        rows = [r for r in rows if not r.jlpt_level]
+    elif level and level.isdigit():
+        rows = [r for r in rows if r.jlpt_level == int(level)]
+    by_category = Counter(r.category for r in rows if r.category)
+    if category:
+        rows = [r for r in rows if r.category == category]
+    order = {"ready": 0, "needs_review": 1, "processing": 2, "not_processed": 3, "failed": 4}
+    rows.sort(key=lambda r: (order[r.status], -(r.last_opened_at or r.updated_at).timestamp()))
+    return MaterialListOut(items=rows, total=len(rows), by_level=dict(by_level), unassigned=unassigned,
+                           by_category=dict(by_category))
+
+
+def own(db: Session, user: User, mid: uuid.UUID) -> LearningMaterial:
+    m = db.get(LearningMaterial, mid)
+    if m is None or m.owner_id != user.id:
+        raise _err(404, "not_found", "Learning material not found")
+    return m
+
+
+def _material_out(db: Session, user: User, m: LearningMaterial, include_unverified: bool = False) -> MaterialOut:
+    out = _out(m, _Facts(db, user, [m], include_unverified), _folders(db, user))
+    if out is None:
+        raise _err(404, "not_found", "The source file of this material was deleted")
+    return out
+
+
+# ------------------------------------------------------------------ isi workspace
+
+def _sections_from_transcript(db: Session, asset: MediaAsset) -> list[TranscriptSection]:
+    tr = db.scalar(select(Transcript).where(Transcript.media_id == asset.id).order_by(Transcript.created_at.desc()).limit(1))
+    lines: list[TranscriptLine] = []
+    topics: list[TranscriptTopic] = []
+    if tr is not None:
+        lines = [TranscriptLine(start=s.start_time, end=s.end_time, text=s.text) for s in db.scalars(
+            select(TranscriptSegment).where(TranscriptSegment.transcript_id == tr.id)
+            .order_by(TranscriptSegment.sequence_number))]
+        topics = list(db.scalars(select(TranscriptTopic).where(TranscriptTopic.transcript_id == tr.id)
+                                 .order_by(TranscriptTopic.sequence_number)))
+    if not lines and asset.transcript_segments:
+        for s in asset.transcript_segments:
+            try:
+                start, end = float(s.get("start") or 0), float(s.get("end") or s.get("start") or 0)
+            except (TypeError, ValueError):
+                continue
+            text = (s.get("text_ja") or s.get("text") or "").strip()
+            if text:
+                lines.append(TranscriptLine(start=start, end=max(start, end), text=text))
+    if not lines:
+        return []
+    if topics:
+        out = []
+        for t in topics:
+            ls = [x for x in lines if t.start_time <= x.start < t.end_time or (x.start == t.end_time == x.end)]
+            if ls:
+                out.append(TranscriptSection(title=t.title, start=t.start_time, end=t.end_time, summary=t.summary or None,
+                                             lines=ls))
+        if out:
+            return out
+    # Tanpa topik: potong per beberapa baris agar navigator tetap rapi. Judul = rentang waktu (bukan karangan).
+    out = []
+    for i in range(0, len(lines), SECTION_LINES):
+        chunk = lines[i:i + SECTION_LINES]
+        out.append(TranscriptSection(title=f"Part {i // SECTION_LINES + 1}", start=chunk[0].start, end=chunk[-1].end,
+                                     lines=chunk))
+    return out
+
+
+def _vocab(asset: MediaAsset | None) -> list[VocabItem]:
+    out = []
+    for v in (asset.transcript_vocab or []) if asset is not None else []:
+        if isinstance(v, dict) and v.get("word"):
+            out.append(VocabItem(word=str(v["word"]), reading=v.get("reading"), meaning=v.get("meaning_id") or v.get("meaning")))
+    return out
+
+
+def _active_session(db: Session, user: User, m: LearningMaterial) -> ExamSession | None:
+    return db.scalar(select(ExamSession).where(
+        ExamSession.user_id == user.id, ExamSession.status == ExamStatus.IN_PROGRESS,
+        ExamSession.config["material_id"].astext == str(m.id)).order_by(ExamSession.started_at.desc()).limit(1))
+
+
+def detail(db: Session, user: User, mid: uuid.UUID, include_unverified: bool = False) -> MaterialDetail:
+    m = own(db, user, mid)
+    m.last_opened_at = datetime.now(UTC)
+    db.flush()
+    base = _material_out(db, user, m, include_unverified)
+    pages: list[ReaderPage] = []
+    sections: list[TranscriptSection] = []
+    asset = db.get(MediaAsset, m.media_asset_id) if m.media_asset_id else None
+    if m.document_id and "reader" in base.views:
+        for j in db.scalars(select(ExtractionJob).where(ExtractionJob.document_id == m.document_id)
+                            .order_by(ExtractionJob.created_at.desc())):
+            pages = _units_text(j)
+            if pages:
+                break
+    if asset is not None and "transcript" in base.views:
+        sections = _sections_from_transcript(db, asset)
+    sess = _active_session(db, user, m)
+    return MaterialDetail(**base.model_dump(), notes=m.notes, progress=m.progress or {}, pages=pages,
+                          sections=sections, vocabulary=_vocab(asset), media_asset_id=m.media_asset_id,
+                          document_id=m.document_id, active_session_id=sess.id if sess else None)
+
+
+def patch(db: Session, user: User, mid: uuid.UUID, body: MaterialPatch) -> LearningMaterial:
+    m = own(db, user, mid)
+    fields = body.model_fields_set
+    if "jlpt_level" in fields:
+        m.jlpt_level = body.jlpt_level
+        audit.record(db, "learning_material.level_confirmed", user.id, "learning_material", str(m.id),
+                     meta={"level": body.jlpt_level})
+    if "notes" in fields:
+        m.notes = (body.notes or "").strip() or None
+    if "progress" in fields and body.progress is not None:
+        clean = {k: v for k, v in body.progress.items() if k in PROGRESS_KEYS and isinstance(v, PROGRESS_KEYS[k])}
+        m.progress = {**(m.progress or {}), **clean}
+    db.flush()
+    return m
+
+
+def start_session(db: Session, user: User, mid: uuid.UUID, *, include_unverified: bool, restart: bool) -> tuple[ExamSession, bool]:
+    """Sesi belajar (mode Learning, umpan balik langsung) berisi soal materi ini, urut sesuai sumber.
+    Memakai mesin sesi Practice yang sama, jadi soal tidak digandakan. Sesi yang masih berjalan dilanjutkan."""
+    m = own(db, user, mid)
+    if not restart:
+        cur = _active_session(db, user, m)
+        if cur is not None:
+            return cur, True
+    src = Question.source_document_id == m.document_id if m.document_id else Question.audio_asset_id == m.media_asset_id
+    ids = list(db.scalars(select(Question.id).where(src, _gradable_clause(user, include_unverified))
+                          .order_by(Question.audio_start_ms.asc().nulls_last(), Question.source_page.asc().nulls_last(),
+                                    Question.code).limit(MAX_SESSION_QUESTIONS)))
+    if not ids:
+        raise _err(422, "no_questions", "This material has no questions with an answer key yet.")
+    title = _material_out(db, user, m, include_unverified).title
+    if restart:
+        for old in db.scalars(select(ExamSession).where(
+                ExamSession.user_id == user.id, ExamSession.status == ExamStatus.IN_PROGRESS,
+                ExamSession.config["material_id"].astext == str(m.id))):
+            old.status = ExamStatus.ABANDONED
+    s = ExamSession(user_id=user.id, kind=ExamKind.PRACTICE, mode=PracticeMode.LEARNING, status=ExamStatus.IN_PROGRESS,
+                    config={"material_id": str(m.id), "title": f"Material: {title}"[:160],
+                            "filters": {"include_unverified_keys": include_unverified}, "requested": len(ids)},
+                    total_questions=len(ids))
+    from app.services.practice_service import _store
+    s = _store(db, user, s, ids)
+    m.progress = {**(m.progress or {}), "view": "quiz", "session_id": str(s.id), "position": 0, "total": len(ids)}
+    db.flush()
+    return s, False
+
