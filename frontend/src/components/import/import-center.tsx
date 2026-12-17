@@ -568,7 +568,7 @@ function ImportCenterInner() {
                     icon={Images}
                     title={t("src_media")}
                     hint={t("src_media_h")}
-                    href={folderId ? `/media?folder=${folderId}` : "/media"}
+                    href={folderId ? `/resources/content-studio/files?folder=${folderId}` : "/resources/content-studio/files"}
                   />
                   <SourceButton
                     icon={ListChecks}

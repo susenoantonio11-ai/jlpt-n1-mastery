@@ -225,7 +225,7 @@ export function ChokaiImport() {
         description={tx("media2.upload_audio_isi_pilihan_dan")}
         actions={
           <Button variant="outline" asChild>
-            <Link href={folderId ? `/media?folder=${folderId}` : "/media"}>
+            <Link href={folderId ? `/resources/content-studio/files?folder=${folderId}` : "/resources/content-studio/files"}>
               {tx("media2.buka_media_library")}
             </Link>
           </Button>
@@ -238,7 +238,7 @@ export function ChokaiImport() {
           <p>{tx("media2.choukaiFullBody")}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" asChild>
-              <Link href={folderId ? `/media?folder=${folderId}` : "/media"}>{tx("media2.choukaiFullUpload")}</Link>
+              <Link href={folderId ? `/resources/content-studio/files?folder=${folderId}` : "/resources/content-studio/files"}>{tx("media2.choukaiFullUpload")}</Link>
             </Button>
             <Button size="sm" variant="outline" asChild>
               <Link href="/practice/choukai">{tx("media2.choukaiFullMaterials")}</Link>
@@ -369,7 +369,7 @@ export function ChokaiImport() {
                 <>
                   <div className="space-y-1">
                     <Label>{tx("media2.audio")}</Label>
-                    <MediaPicker
+                    <MediaPicker allowUpload
                       kind="audio"
                       folderId={folderId}
                       value={d.audio ? { ...d.audio, kind: "audio" } : null}
@@ -501,7 +501,7 @@ export function ChokaiImport() {
                   </fieldset>
                   <div className="space-y-1">
                     <Label>{tx("media2.gambar_soal_opsional")}</Label>
-                    <MediaPicker
+                    <MediaPicker allowUpload
                       kind="image"
                       folderId={folderId}
                       value={d.image}

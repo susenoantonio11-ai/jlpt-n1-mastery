@@ -23,7 +23,6 @@ import {
   Search,
   Send,
   Sparkles,
-  Upload,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
@@ -51,8 +50,7 @@ import {
   type KeyStatus,
   type PdfExtraction,
 } from "@/lib/choukai-schemas";
-import { meSchema, uploadDocument } from "@/lib/document-upload";
-import { documentSchema, importConfigSchema, type ImportDocument } from "@/lib/import-schemas";
+import { documentSchema, type ImportDocument } from "@/lib/import-schemas";
 import { mediaUrl } from "@/lib/media-schemas";
 import { useI18n } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
@@ -439,7 +437,7 @@ function AudioCard({ exam, busy, onRedetect }: { exam: ChoukaiExam; busy: boolea
           </Button>
           {published && <span className="text-muted-foreground text-xs">{t("studio.unpublishToRedetect")}</span>}
           <Button variant="ghost" asChild>
-            <Link href="/media">{t("studio.openMedia")}</Link>
+            <Link href="/resources/content-studio/files">{t("studio.openMedia")}</Link>
           </Button>
         </div>
       </CardContent>
@@ -474,16 +472,13 @@ function pageRanges(pages: number[]): string {
 
 function PdfCard({ examId, ext, onStarted }: { examId: string; ext: PdfExtraction | null; onStarted: (e: PdfExtraction) => void }) {
   const { t } = useI18n();
-  const [source, setSource] = useState<"upload" | "library">("upload");
   const [docs, setDocs] = useState<ImportDocument[]>([]);
   const [picked, setDocId] = useState<string>("");
   const [from, setFrom] = useState("1");
   const [to, setTo] = useState("");
   const [listeningOnly, setListeningOnly] = useState(true);
-  const [uploading, setUploading] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
   const [previewPage, setPreviewPage] = useState<number | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const docId = picked || ext?.document_id || "";
   const loadDocs = useCallback(
@@ -500,27 +495,6 @@ function PdfCard({ examId, ext, onStarted }: { examId: string; ext: PdfExtractio
   const chosen = docs.find((d) => d.id === docId);
   const pageCount = chosen?.page_count ?? ext?.page_count ?? null;
   const running = ext?.status === "queued" || ext?.status === "processing";
-
-  const upload = async (file: File) => {
-    if (file.type && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
-      toast.error(t("studio.pdfOnly"));
-      return;
-    }
-    setUploading(0);
-    try {
-      const cfg = await api("/imports/config", importConfigSchema);
-      const me = cfg.upload_mode === "blob" ? await api("/users/me", meSchema) : null;
-      const doc = await uploadDocument(file, cfg.upload_mode, me?.id ?? null, "", (n) => setUploading(n));
-      await loadDocs();
-      setDocId(doc.id);
-      toast.success(t("studio.pdfUploaded"));
-    } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : t("studio.uploadFailed"));
-    } finally {
-      setUploading(null);
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  };
 
   const start = async () => {
     if (!docId) return;
@@ -547,24 +521,13 @@ function PdfCard({ examId, ext, onStarted }: { examId: string; ext: PdfExtractio
     <Card className="rounded-3xl" data-testid="studio-pdf-card">
       <CardContent className="space-y-4 p-4 sm:p-5">
         <CardTitleRow n={2} title={t("studio.pdfTitle")} hint={t("studio.pdfHint")} />
-        <div className="grid grid-cols-2 gap-2">
-          {(["upload", "library"] as const).map((k) => (
-            <button key={k} type="button" onClick={() => setSource(k)}
-              className={cn("flex items-center gap-2 rounded-xl border px-3 py-2 text-sm",
-                source === k ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted")}>
-              {k === "upload" ? <Upload className="size-4" /> : <FileText className="size-4" />}
-              {k === "upload" ? t("studio.uploadPdf") : t("studio.fromLibrary")}
-            </button>
-          ))}
-        </div>
-        {source === "upload" ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <input ref={fileRef} type="file" accept="application/pdf,.pdf" className="max-w-full text-sm"
-              data-testid="studio-pdf-input" disabled={uploading != null}
-              onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
-            {uploading != null && <span className="text-muted-foreground text-xs">{t("studio.uploading", { n: uploading })}</span>}
-          </div>
-        ) : null}
+        {/* Upload PDF baru hanya lewat Content Studio (pusat upload). Di sini hanya memilih file yang sudah ada. */}
+        <p className="text-muted-foreground text-xs" data-testid="studio-pdf-upload-moved">
+          {t("studio.uploadMoved")}{" "}
+          <Link href="/resources/content-studio" className="text-primary font-semibold underline">
+            {t("studio.openContentStudio")}
+          </Link>
+        </p>
         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
           <label className="space-y-1 text-sm">
             <span className="text-muted-foreground text-xs">{t("studio.pdfFile")}</span>

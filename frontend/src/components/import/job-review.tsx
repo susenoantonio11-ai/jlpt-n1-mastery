@@ -54,7 +54,7 @@ type Filter = "pending" | "approved" | "rejected" | "all";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Menjalankan job langkah demi langkah dari browser (tanpa antrean di server). */
-function useJobRunner(jobId: string) {
+export function useJobRunner(jobId: string) {
   const [job, setJob] = useState<ImportJob | null>(null);
   const [running, setRunning] = useState(false);
   const [waitLeft, setWaitLeft] = useState(0);

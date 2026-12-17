@@ -7,6 +7,7 @@ from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.models.enums import MediaKind
 from app.schemas.media import (
     AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, CatalogItem, FolderIn, FolderOption, FolderOut, FolderPatch,
+    LibraryOut,
 )
 from app.services import media_service as svc
 from app.services.storage import StorageError, get_storage
@@ -24,6 +25,15 @@ def published(user: CurrentUser, db: DbSession, q: str | None = Query(default=No
               file_type: str | None = Query(default=None, pattern=r"^(pdf|document|image|audio|video)$")):
     """Katalog file dari materi yang sudah diterbitkan admin. Baca-saja; file dibuka lewat endpoint berizin."""
     return svc.published_catalog(db, user, q, file_type)
+
+
+@router.get("/library", response_model=LibraryOut)
+def library(user: CurrentUser, db: DbSession, level: int | None = Query(default=None, ge=1, le=5),
+            q: str | None = Query(default=None, max_length=80),
+            category: str | None = Query(default=None, pattern=r"^(kanji|vocabulary|grammar|reading|listening)$")):
+    """Media Library (semua user): kartu materi published per JLPT N5-N1 dengan jumlah soal per kategori.
+    Ringkasan saja: tidak ada teks soal, pilihan, kunci, atau transkrip di respons ini."""
+    return svc.jlpt_library(db, user, level, q, category)
 
 
 @router.get("/folders", response_model=list[FolderOption])

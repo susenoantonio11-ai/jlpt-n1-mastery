@@ -52,11 +52,14 @@ export function MediaPicker({
   value,
   onChange,
   folderId,
+  allowUpload = false,
 }: {
   kind: MediaKind;
   value: Selected;
   onChange: (v: Selected) => void;
   folderId?: string | null;
+  /** Upload file baru hanya di alat Content Studio. Modul lain memakai picker baca-saja (file yang sudah ada). */
+  allowUpload?: boolean;
 }) {
   const { t: tx } = useI18n();
   const [open, setOpen] = useState(false);
@@ -139,6 +142,8 @@ export function MediaPicker({
           <FolderOpen />{" "}
           {value ? tx("media.ganti_label", { label }) : tx("media.pilih_label_dari_media_library", { label })}
         </Button>
+        {allowUpload && (
+          <>
         <Button
           type="button"
           size="sm"
@@ -168,6 +173,8 @@ export function MediaPicker({
             if (f) void onFile(f);
           }}
         />
+          </>
+        )}
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg">
@@ -175,7 +182,7 @@ export function MediaPicker({
             <DialogTitle>{tx("media.pickTitle", { label })}</DialogTitle>
             <DialogDescription>
               {tx("media.file_dari")}{" "}
-              <Link href="/media" className="underline">
+              <Link href="/resources/content-studio/files" className="underline">
                 {tx("media.media_library")}
               </Link>{" "}
               milikmu.

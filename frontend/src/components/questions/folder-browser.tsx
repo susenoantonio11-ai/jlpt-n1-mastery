@@ -743,7 +743,7 @@ function FolderCard({
               <Pencil /> {tx("qb.ubah_nama_level")}
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href={`/media?folder=${f.id}`}>
+              <Link href={`/resources/content-studio/files?folder=${f.id}`}>
                 <Folder /> {tx("qb.buka_di_media_library")}
               </Link>
             </DropdownMenuItem>

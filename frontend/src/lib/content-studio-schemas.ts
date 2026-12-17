@@ -15,6 +15,18 @@ export const STAGES = [
 export type Stage = (typeof STAGES)[number];
 
 export const CATEGORIES = ["grammar", "vocabulary", "kanji", "reading", "listening"] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+/** Lima kategori internal MANABI (urutan baku JLPT: 漢字・言葉・文法・読解・聴解). Bukan section resmi JLPT. */
+export const JLPT_CATEGORIES: { id: Category; ja: string }[] = [
+  { id: "kanji", ja: "漢字" },
+  { id: "vocabulary", ja: "言葉" },
+  { id: "grammar", ja: "文法" },
+  { id: "reading", ja: "読解" },
+  { id: "listening", ja: "聴解" },
+];
+/** Level JLPT ditampilkan N5 -> N1 (nilai disimpan 5..1). */
+export const JLPT_LEVELS = [5, 4, 3, 2, 1] as const;
 export const ASSET_ROLES = ["primary_audio", "question_document", "answer_key", "transcript", "reference", "video_source"] as const;
 export type AssetRole = (typeof ASSET_ROLES)[number];
 
@@ -39,6 +51,10 @@ export const studioItemSchema = z.object({
   folder_path: z.string().nullable(),
   updated_at: z.string(),
   published_at: z.string().nullable(),
+  target_categories: z.array(z.string()).default([]),
+  category_counts: z.record(z.string(), z.number()).default({}),
+  out_of_scope_count: z.number().default(0),
+  level_source: z.enum(["admin", "folder"]).nullable().optional(),
 });
 export type StudioItem = z.infer<typeof studioItemSchema>;
 
@@ -73,6 +89,20 @@ export const studioDetailSchema = studioItemSchema.extend({
   published_by_name: z.string().nullable().optional(),
 });
 export type StudioDetail = z.infer<typeof studioDetailSchema>;
+
+export const processOutSchema = z.object({
+  item: studioDetailSchema,
+  started: z.array(
+    z.object({
+      kind: z.enum(["extraction", "transcription"]),
+      file_id: z.string(),
+      job_id: z.string().nullable().optional(),
+      status: z.enum(["started", "running", "skipped", "failed"]),
+      message: z.string().nullable().optional(),
+    }),
+  ),
+});
+export type ProcessOut = z.infer<typeof processOutSchema>;
 
 export const fileOptionSchema = z.object({
   source: z.enum(["document", "media"]),

@@ -136,6 +136,45 @@ class CatalogItem(BaseModel):
     published_at: datetime | None
 
 
+class LibrarySection(BaseModel):
+    """Ringkasan per section resmi JLPT (dihitung dari jumlah soal per kategori internal)."""
+    code: str
+    order: int
+    label_ja: str
+    label_en: str
+    count: int
+
+
+class LibraryCard(BaseModel):
+    """Satu kartu Media Library = satu materi/paket yang DITERBITKAN. Hanya metadata dan JUMLAH soal.
+    Sengaja TIDAK memuat teks soal, pilihan, kunci, pembahasan, atau transkrip (semua itu hanya di Learning Center)."""
+    material_id: uuid.UUID
+    title: str
+    description: str | None
+    jlpt_level: int
+    source_note: str | None
+    language: str | None
+    folder_path: str | None
+    asset_types: list[str]
+    file_count: int
+    question_total: int
+    category_counts: dict[str, int]
+    sections: list[LibrarySection]
+    views: list[str]
+    published_at: datetime | None
+
+
+class LibraryLevel(BaseModel):
+    level: int
+    count: int
+
+
+class LibraryOut(BaseModel):
+    mapping_version: str
+    levels: list[LibraryLevel]
+    items: list[LibraryCard]
+
+
 class BrowseOut(BaseModel):
     folder: FolderOut | None
     path: list[FolderCrumb]

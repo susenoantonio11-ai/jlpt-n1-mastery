@@ -178,8 +178,12 @@ class _Facts:
 
         self.q_doc, self.g_doc = per(Question.source_document_id, doc_ids), per(Question.source_document_id, doc_ids, grad)
         self.q_media, self.g_media = per(Question.audio_asset_id, media_ids), per(Question.audio_asset_id, media_ids, grad)
-        self.cat_doc = self._cats(db, Question.source_document_id, doc_ids, base)
-        self.cat_media = self._cats(db, Question.audio_asset_id, media_ids, base)
+        self.cc_doc = self._cat_counts(db, Question.source_document_id, doc_ids, base)
+        self.cc_media = self._cat_counts(db, Question.audio_asset_id, media_ids, base)
+        self.gc_doc = self._cat_counts(db, Question.source_document_id, doc_ids, [*base, grad])
+        self.gc_media = self._cat_counts(db, Question.audio_asset_id, media_ids, [*base, grad])
+        self.cat_doc = self._top(self.cc_doc)
+        self.cat_media = self._top(self.cc_media)
         # Job ekstraksi: terbaru (status) dan yang punya teks halaman (reader)
         self.job_latest: dict[uuid.UUID, ExtractionJob] = {}
         self.job_text: dict[uuid.UUID, int] = {}
@@ -207,16 +211,31 @@ class _Facts:
                 .where(select(TranscriptSegment.id).where(TranscriptSegment.transcript_id == Transcript.id).exists())))
 
     @staticmethod
-    def _cats(db, col, ids, base) -> dict[uuid.UUID, str]:
+    def _cat_counts(db, col, ids, where) -> dict[uuid.UUID, dict[str, int]]:
+        """Jumlah soal nyata per kategori internal untuk tiap file sumber."""
         if not ids:
             return {}
-        rows = db.execute(select(col, Question.category, func.count()).where(col.in_(ids), *base)
-                          .group_by(col, Question.category)).all()
-        best: dict[uuid.UUID, tuple[int, str]] = {}
-        for sid, cat, n in rows:
-            if sid not in best or n > best[sid][0]:
-                best[sid] = (n, cat.value if hasattr(cat, "value") else str(cat))
-        return {k: v[1] for k, v in best.items()}
+        out: dict[uuid.UUID, dict[str, int]] = {}
+        for sid, cat, n in db.execute(select(col, Question.category, func.count()).where(col.in_(ids), *where)
+                                      .group_by(col, Question.category)):
+            out.setdefault(sid, {})[cat.value if hasattr(cat, "value") else str(cat)] = n
+        return out
+
+    @staticmethod
+    def _top(counts: dict[uuid.UUID, dict[str, int]]) -> dict[uuid.UUID, str]:
+        return {sid: max(c.items(), key=lambda kv: kv[1])[0] for sid, c in counts.items() if c}
+
+    def category_counts(self, m: LearningMaterial, *, gradable: bool) -> dict[str, int]:
+        """Jumlah soal per kategori untuk satu materi (sumber utama + file paket). Dari record soal yang tersimpan."""
+        cd, cm = (self.gc_doc, self.gc_media) if gradable else (self.cc_doc, self.cc_media)
+        parts = [cd.get(m.document_id, {})] if m.document_id else [cm.get(m.media_asset_id, {})]
+        for la in self.pkg.get(m.id, []):
+            parts.append(cd.get(la.document_id, {}) if la.document_id else cm.get(la.media_asset_id, {}))
+        total: dict[str, int] = {}
+        for p in parts:
+            for k, v in p.items():
+                total[k] = total.get(k, 0) + v
+        return total
 
 
 def _status_document(f: _Facts, doc: Document) -> tuple[str, str | None, list[str], int, int, str | None]:

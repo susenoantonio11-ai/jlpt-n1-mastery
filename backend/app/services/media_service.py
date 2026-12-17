@@ -16,7 +16,7 @@ from app.models import Document, MediaAsset, MediaFolder, Question, User
 from app.models.enums import MediaKind
 from app.schemas.media import (
     AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, CatalogItem, FolderCrumb, FolderDocument, FolderIn, FolderOption, FolderOut,
-    FolderPatch, MaterialUse,
+    FolderPatch, LibraryCard, LibraryLevel, LibraryOut, LibrarySection, MaterialUse,
 )
 from app.services.question_service import visible_clause
 from app.services.storage import StorageError, get_storage, media_prefix, safe_name
@@ -268,6 +268,43 @@ def published_catalog(db: Session, user: User, q: str | None, file_type: str | N
                                    page_count=f.page_count, role=f.role, material_id=m.id, material_title=mo.title,
                                    jlpt_level=mo.jlpt_level, category=mo.category, published_at=m.published_at))
     return out
+
+
+def jlpt_library(db: Session, user: User, level: int | None, q: str | None,
+                 category: str | None) -> LibraryOut:
+    """Media Library: katalog informasi materi PUBLISHED, dikelompokkan JLPT N5-N1 dari level yang dipilih admin
+    di Content Studio (sumber kebenaran). Materi tanpa level tidak masuk library. Hanya ringkasan jumlah soal
+    (dari record soal yang tersimpan dan layak dikerjakan), tanpa isi soal."""
+    from app.models.learning_material import LearningMaterial
+    from app.services import jlpt_sections
+    from app.services import learning_material_service as lms
+    mats = list(db.scalars(select(LearningMaterial).where(
+        LearningMaterial.publish_status == "published", ~lms._package_children())
+        .order_by(LearningMaterial.published_at.desc().nulls_last())))
+    cards: list[LibraryCard] = []
+    if mats:
+        facts = lms._Facts(db, user, mats, include_unverified=False)
+        folders = lms._folders(db, user, {m.owner_id for m in mats})
+        for m in mats:
+            mo = lms._out(m, facts, folders)
+            if mo is None or not mo.jlpt_level:
+                continue
+            counts = {c: n for c, n in facts.category_counts(m, gradable=True).items() if n}
+            files = lms.package_files(db, m)
+            types = sorted({f.file_type for f in files})
+            cards.append(LibraryCard(
+                material_id=m.id, title=mo.title, description=m.description, jlpt_level=mo.jlpt_level,
+                source_note=m.source_note, language=m.language, folder_path=mo.folder_path, asset_types=types,
+                file_count=len(files), question_total=sum(counts.values()), category_counts=counts,
+                sections=[LibrarySection(**x) for x in jlpt_sections.section_counts(mo.jlpt_level, counts)],
+                views=list(mo.views), published_at=m.published_at))
+    levels = [LibraryLevel(level=lv, count=sum(1 for c in cards if c.jlpt_level == lv)) for lv in (5, 4, 3, 2, 1)]
+    needle = (q or "").strip().lower()
+    out = [c for c in cards if (level is None or c.jlpt_level == level)
+           and (not category or c.category_counts.get(category))
+           and (not needle or needle in c.title.lower() or needle in (c.source_note or "").lower()
+                or needle in (c.folder_path or "").lower())]
+    return LibraryOut(mapping_version=jlpt_sections.MAPPING_VERSION, levels=levels, items=out)
 
 
 def search_assets(db: Session, user: User, kind: MediaKind | None, q: str | None, limit: int) -> list[AssetOut]:

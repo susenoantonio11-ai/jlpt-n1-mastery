@@ -2298,3 +2298,52 @@ a.manabi-logo:focus-visible { box-shadow: 0 0 0 2px rgb(181 72 62 / 0.45); }
 .manabi-studio .cs-table tbody tr:last-child td { border-bottom: 0; }
 .manabi-studio .cs-table tbody tr:hover { background: var(--cs-soft); }
 .manabi-studio .cs-row-link:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(169 75 63 / 0.3); border-radius: 0.6rem; }
+/* Content Studio v2 (prototype Momiji): hero di atas latar Question Bank, tab pil, dropzone, level & kategori. */
+.manabi-studio.manabi-glass { --cs-card: rgb(255 251 245 / 0.9); }
+.dark .manabi-studio.manabi-glass { --cs-card: rgb(40 31 27 / 0.88); }
+.manabi-studio.manabi-glass .cs-card { backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); }
+.manabi-studio .cs-hero { padding: clamp(2.5rem, 6vw, 5.5rem) 0 1.5rem; }
+.manabi-studio .cs-hero-title { font-size: clamp(2.2rem, 4.2vw, 3.4rem); text-shadow: 0 1px 12px rgb(255 247 240 / 0.85); }
+.manabi-studio .cs-hero-sub { color: var(--cs-text); font-weight: 500; text-shadow: 0 1px 10px rgb(255 247 240 / 0.9); }
+.dark .manabi-studio .cs-hero-title, .dark .manabi-studio .cs-hero-sub { text-shadow: 0 1px 12px rgb(0 0 0 / 0.6); }
+.manabi-studio .cs-tabs { margin-top: 1.25rem; display: flex; gap: 0.6rem; overflow-x: auto; padding-bottom: 0.25rem; scrollbar-width: none; }
+.manabi-studio .cs-tab {
+  display: inline-flex; align-items: center; gap: 0.5rem; white-space: nowrap; height: 2.75rem; padding: 0 1.15rem;
+  border-radius: 0.9rem; border: 1px solid var(--cs-border); background: var(--cs-card); color: var(--cs-title);
+  font-size: 0.92rem; font-weight: 600; box-shadow: 0 4px 14px rgb(90 60 40 / 0.06); transition: background-color 0.2s, border-color 0.2s;
+}
+.manabi-studio .cs-tab:hover { border-color: var(--cs-accent); }
+.manabi-studio .cs-tab:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(169 75 63 / 0.3); }
+.manabi-studio .cs-tab-on { background: #a94b3f; border-color: #a94b3f; color: #fff; }
+.manabi-studio .cs-tab-badge { display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 0.35rem; border-radius: 999px; background: #b8473a; color: #fff; font-size: 0.72rem; font-weight: 700; }
+.manabi-studio .cs-tab-on .cs-tab-badge { background: #fff; color: #a94b3f; }
+.manabi-studio .cs-drop {
+  display: flex; width: 100%; flex-direction: column; align-items: center; gap: 0.25rem; padding: 2.25rem 1rem; text-align: center;
+  border: 2px dashed rgb(201 120 110 / 0.55); border-radius: 1.1rem; background: rgb(252 238 233 / 0.55); transition: background-color 0.2s, border-color 0.2s;
+}
+.dark .manabi-studio .cs-drop { background: rgb(255 255 255 / 0.04); }
+.manabi-studio .cs-drop:hover, .manabi-studio .cs-drop-active { border-color: var(--cs-accent); background: rgb(252 232 226 / 0.85); }
+.manabi-studio .cs-drop:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(169 75 63 / 0.3); }
+.manabi-studio .cs-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.65rem; border-radius: 999px; border: 1px solid var(--cs-border); background: var(--cs-card); font-size: 0.74rem; font-weight: 600; color: var(--cs-text); }
+.manabi-studio .cs-chip-on { border-color: var(--cs-accent); background: var(--cs-soft); color: var(--cs-accent); }
+.manabi-studio .cs-label { font-size: 0.9rem; font-weight: 600; color: var(--cs-title); }
+.manabi-studio .cs-level { display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; height: 2.5rem; border-radius: 999px; border: 1px solid var(--cs-border); background: var(--cs-card); font-weight: 700; color: var(--cs-title); transition: background-color 0.2s, border-color 0.2s; }
+.manabi-studio .cs-level:hover { border-color: var(--cs-accent); }
+.manabi-studio .cs-level:focus-visible, .manabi-studio .cs-cat:focus-within { outline: none; box-shadow: 0 0 0 3px rgb(169 75 63 / 0.25); }
+.manabi-studio .cs-level-on { background: #a94b3f; border-color: #a94b3f; color: #fff; }
+.manabi-studio .cs-cat { display: flex; align-items: flex-start; gap: 0.4rem; padding: 0.55rem 0.5rem; min-width: 0; overflow-wrap: anywhere; border-radius: 0.8rem; border: 1px solid var(--cs-border); background: var(--cs-card); cursor: pointer; transition: border-color 0.2s, background-color 0.2s; }
+.manabi-studio .cs-cat-on { border-color: rgb(169 75 63 / 0.55); background: rgb(252 238 233 / 0.7); }
+.dark .manabi-studio .cs-cat-on { background: rgb(255 255 255 / 0.08); }
+.manabi-studio .cs-check { width: 1rem; height: 1rem; flex-shrink: 0; accent-color: #a94b3f; }
+.manabi-studio .cs-step-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex-shrink: 0; border-radius: 999px; background: rgb(252 232 226 / 0.9); color: var(--cs-accent); }
+.dark .manabi-studio .cs-step-icon { background: rgb(255 255 255 / 0.08); }
+.manabi-studio .cs-level-tag { display: inline-flex; align-items: center; padding: 0.1rem 0.6rem; border-radius: 0.5rem; border: 1px solid rgb(169 75 63 / 0.35); background: rgb(252 238 233 / 0.8); color: #9c3f33; font-size: 0.75rem; font-weight: 700; }
+.dark .manabi-studio .cs-level-tag { background: rgb(255 255 255 / 0.08); color: var(--cs-accent); }
+.manabi-studio .cs-count { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0.5rem; border-radius: 999px; border: 1px solid var(--cs-border); background: var(--cs-card); font-size: 0.72rem; }
+.manabi-studio .cs-count b { color: var(--cs-accent); }
+.manabi-studio .cs-count-warn { border-color: rgb(217 119 6 / 0.5); background: rgb(254 243 199 / 0.6); }
+.manabi-studio .cs-icon-btn { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 0.6rem; color: var(--cs-muted); }
+.manabi-studio .cs-icon-btn:hover { background: var(--cs-soft); color: var(--cs-accent); }
+.manabi-studio .cs-lib-card { display: flex; flex-direction: column; padding: 1.1rem; border-radius: 1.1rem; border: 1px solid var(--cs-border); background: var(--cs-card); box-shadow: 0 4px 14px rgb(90 60 40 / 0.05); }
+.manabi-studio .cs-lib-cat { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; padding: 0.35rem 0.2rem; border-radius: 0.6rem; background: var(--cs-soft); color: var(--cs-title); }
+

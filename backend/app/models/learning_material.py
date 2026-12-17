@@ -16,7 +16,7 @@ import uuid
 from datetime import datetime
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -49,6 +49,10 @@ class LearningMaterial(TimestampMixin, Base):
     source_note: Mapped[str | None] = mapped_column(sa.String(255), comment="Sumber materi (buku, tahun, penerbit)")
     published_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     published_by: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="SET NULL"))
+    target_categories: Mapped[list[str] | None] = mapped_column(
+        ARRAY(sa.String(16)),
+        comment="Kategori target ekstraksi pilihan admin saat import (kanji/vocabulary/grammar/reading/listening). "
+                "Target klasifikasi, bukan jaminan isi. NULL = belum dipilih")
 
     __table_args__ = (
         sa.CheckConstraint("publish_status IN ('draft', 'published', 'unpublished', 'archived')",

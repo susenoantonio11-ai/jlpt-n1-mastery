@@ -334,7 +334,7 @@ export function LearningMaterials({
                             </button>
                           )}
                           {m.owned && <Link
-                            href={m.source === "document" ? "/import" : "/media"}
+                            href={m.source === "document" ? "/import" : "/resources/content-studio/files"}
                             className="text-[var(--pc-muted)] underline-offset-2 hover:underline"
                           >
                             {t("lm.openSource", { source: t(k(`lm.source_${m.source}`)) })}

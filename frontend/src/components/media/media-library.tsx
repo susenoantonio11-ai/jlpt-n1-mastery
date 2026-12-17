@@ -69,7 +69,6 @@ import { TranscriptionPanel } from "./transcription/transcription-panel";
 import { useUploadMode } from "./media-picker";
 import { tNow, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 import { useAuth } from "@/components/auth/auth-provider";
-import { PublishedCatalog } from "./published-catalog";
 
 type Uploading = { key: string; name: string; pct: number; error?: string };
 type TabKey = "all" | "image" | "audio" | "video" | "document";
@@ -456,7 +455,6 @@ export function MediaLibrary() {
           </ul>
         )}
 
-        <PublishedCatalog />
 
         {/* Folder */}
         <section
