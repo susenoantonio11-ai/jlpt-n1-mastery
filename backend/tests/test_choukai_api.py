@@ -141,3 +141,46 @@ def test_authorization_and_delete_keeps_media(client, local_storage, db):
     assert client.delete(f"/api/v1/choukai/exams/{exam['id']}").status_code == 204
     assert client.get(f"/api/v1/choukai/exams/{exam['id']}").status_code == 404
     assert client.get(f"/api/v1/media/assets/{media['id']}").status_code == 200   # audio tetap ada
+
+
+def test_learning_exam_views_and_score(client, local_storage, db):
+    register(client)
+    tpl = _template(client)
+    segs, truth = build_exam()
+    media = _audio_with_transcript(client, db, segs)
+    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}).json()
+    learn = client.get(f"/api/v1/choukai/exams/{exam['id']}/learning").json()
+    assert len(learn["questions"]) == 36
+    q = learn["questions"][0]
+    assert q["mondai_number"] == 1 and q["question_number"] == 1
+    assert [s["text"] for s in q["segments"]][0] == "1番"
+    assert all(q["audio_start"] - 0.05 <= s["start_time"] < q["audio_end"] for s in q["segments"])
+    # Exam Mode: tanpa transkrip, kunci, pembahasan
+    view = client.get(f"/api/v1/choukai/exams/{exam['id']}/exam").json()
+    assert len(view["questions"]) == 36 and view["time_limit_seconds"] >= 60
+    assert set(view["questions"][0]) == {"id", "mondai_number", "question_number", "audio_start", "audio_end",
+                                         "option_count"}
+    first, second = exam["sections"][0]["questions"][:2]
+    client.patch(f"/api/v1/choukai/questions/{first['id']}", json={"correct_option": 2, "answer_source": "verified"})
+    client.patch(f"/api/v1/choukai/questions/{second['id']}", json={"correct_option": 3, "answer_source": "verified"})
+    r = client.post(f"/api/v1/choukai/exams/{exam['id']}/score",
+                    json={"answers": {first["id"]: 2, second["id"]: 1, view["questions"][5]["id"]: 4}})
+    assert r.status_code == 200, r.text
+    sc = r.json()
+    assert sc["total"] == 36 and sc["answered"] == 3 and sc["correct"] == 1 and sc["with_key"] == 2
+    assert sc["accuracy"] == 0.5
+    results = {x["id"]: x["result"] for x in sc["questions"]}
+    assert results[first["id"]] == "correct" and results[second["id"]] == "wrong"
+    assert results[view["questions"][5]["id"]] == "no_key"
+    assert client.post(f"/api/v1/choukai/exams/{exam['id']}/score",
+                       json={"answers": {first["id"]: 9}}).status_code == 422
+
+
+def test_exam_mode_blocked_until_structure_complete(client, local_storage, db):
+    register(client)
+    tpl = _template(client)
+    segs, _ = build_exam(skip={(4, 9)})
+    media = _audio_with_transcript(client, db, segs)
+    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}).json()
+    assert client.get(f"/api/v1/choukai/exams/{exam['id']}/exam").status_code == 409
+    assert client.get(f"/api/v1/choukai/exams/{exam['id']}/learning").status_code == 200

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Response, status
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.choukai import (
     ChoukaiDetectIn, ChoukaiExamCreate, ChoukaiExamOut, ChoukaiExamSummary, ChoukaiQuestionOut, ChoukaiQuestionPatch,
-    ChoukaiTemplateIn, ChoukaiTemplateOut,
+    ChoukaiTemplateIn, ChoukaiTemplateOut, ExamViewOut, LearningViewOut, ScoreIn, ScoreOut,
 )
 from app.services import choukai_service as svc
 
@@ -85,3 +85,20 @@ def patch_question(question_id: uuid.UUID, body: ChoukaiQuestionPatch, user: Cur
     db.commit()
     db.refresh(q)
     return q
+
+
+@router.get("/exams/{exam_id}/learning", response_model=LearningViewOut)
+def learning(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    return svc.learning_view(db, user, exam_id)
+
+
+@router.get("/exams/{exam_id}/exam", response_model=ExamViewOut)
+def exam_mode(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    """Isi Exam Mode tanpa transkrip, kunci, atau pembahasan."""
+    return svc.exam_view(db, user, exam_id)
+
+
+@router.post("/exams/{exam_id}/score", response_model=ScoreOut)
+def score(exam_id: uuid.UUID, body: ScoreIn, user: CurrentUser, db: DbSession):
+    """Nilai jawaban setelah submit. Kunci dan pembahasan baru dikirim di sini."""
+    return svc.score(db, user, exam_id, body)

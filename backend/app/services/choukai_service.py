@@ -11,12 +11,13 @@ from fastapi import HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import MediaAsset, Transcript, TranscriptionJob, TranscriptSegment, User
+from app.models import MediaAsset, Transcript, TranscriptionJob, TranscriptSegment, TranscriptTopic, User
 from app.models.choukai import ChoukaiExam, ChoukaiQuestion, ChoukaiSection, ChoukaiTemplate
 from app.models.enums import MediaKind, TranscriptionStatus
 from app.schemas.choukai import (
     ChoukaiDetectIn, ChoukaiExamCreate, ChoukaiExamOut, ChoukaiExamSummary, ChoukaiQuestionPatch, ChoukaiTemplateIn,
-    ChoukaiTemplateOut,
+    ChoukaiTemplateOut, ExamClipOut, ExamViewOut, LearningQuestionOut, LearningSegmentOut, LearningViewOut, ScoreIn,
+    ScoreOut, ScoreQuestionOut, ScoreSectionOut,
 )
 from app.services import choukai_structure as cs
 from app.services.media_service import own_asset
@@ -247,3 +248,85 @@ def exam_out(e: ChoukaiExam) -> ChoukaiExamOut:
     out = ChoukaiExamOut.model_validate(e)
     out.review_count = sum(1 for s in e.sections for q in s.questions if q.needs_review or q.status == "missing")
     return out
+
+
+# ------------------------------------------------------------------------------------- mode belajar/ujian
+
+def _ordered_questions(exam: ChoukaiExam) -> list[tuple[ChoukaiSection, ChoukaiQuestion]]:
+    return [(s, q) for s in exam.sections for q in s.questions]
+
+
+def _sections_brief(exam: ChoukaiExam) -> list[dict]:
+    return [{"mondai_number": s.mondai_number, "question_count": s.question_count} for s in exam.sections]
+
+
+def learning_view(db: Session, user: User, exam_id: uuid.UUID) -> LearningViewOut:
+    """Learning Mode: klip, transkrip per soal, topik, kunci dan pembahasan (bila ada)."""
+    exam = own_exam(db, user, exam_id)
+    segs: list[TranscriptSegment] = []
+    topics: list[TranscriptTopic] = []
+    if exam.transcript_id:
+        segs = list(db.scalars(select(TranscriptSegment).where(TranscriptSegment.transcript_id == exam.transcript_id)
+                               .order_by(TranscriptSegment.start_time)))
+        topics = list(db.scalars(select(TranscriptTopic).where(TranscriptTopic.transcript_id == exam.transcript_id)
+                                 .order_by(TranscriptTopic.start_time)))
+    out = []
+    for s, q in _ordered_questions(exam):
+        item = LearningQuestionOut(
+            id=q.id, mondai_number=s.mondai_number, question_number=q.question_number, audio_start=q.audio_start,
+            audio_end=q.audio_end, speech_end=q.speech_end, question_text=q.question_text,
+            option_count=q.option_count, correct_option=q.correct_option, answer_source=q.answer_source,
+            explanation=q.explanation)
+        if q.audio_start is not None and q.audio_end is not None:
+            a, b = q.audio_start, q.audio_end
+            item.segments = [LearningSegmentOut(start_time=g.start_time, end_time=g.end_time, text=g.text)
+                             for g in segs if g.start_time >= a - 0.05 and g.start_time < b]
+            item.topics = [t.title for t in topics if t.start_time < b and t.end_time > a]
+        out.append(item)
+    return LearningViewOut(exam_id=exam.id, media_id=exam.media_id, title=exam.title, status=exam.status,
+                           sections=_sections_brief(exam), questions=out)
+
+
+def exam_view(db: Session, user: User, exam_id: uuid.UUID) -> ExamViewOut:
+    """Exam Mode: dibatasi di server, hanya klip. Butuh struktur lengkap (ready/published)."""
+    exam = own_exam(db, user, exam_id)
+    if exam.status not in ("ready", "published"):
+        raise _err(409, "choukai_exam_not_ready",
+                   "Struktur materi belum lengkap. Tinjau soal yang hilang sebelum memakai Exam Mode.")
+    clips = [ExamClipOut(id=q.id, mondai_number=s.mondai_number, question_number=q.question_number,
+                         audio_start=q.audio_start, audio_end=q.audio_end, option_count=q.option_count)
+             for s, q in _ordered_questions(exam) if q.audio_start is not None and q.audio_end is not None]
+    span = (clips[-1].audio_end - clips[0].audio_start) if clips else 0.0
+    # Waktu ujian = panjang audio dari soal pertama sampai akhir + 10% cadangan, dibulatkan ke menit
+    limit = max(60, int(((span * 1.1) // 60 + 1) * 60))
+    return ExamViewOut(exam_id=exam.id, media_id=exam.media_id, title=exam.title, total_duration=exam.total_duration,
+                       time_limit_seconds=limit, sections=_sections_brief(exam), questions=clips)
+
+
+def score(db: Session, user: User, exam_id: uuid.UUID, body: ScoreIn) -> ScoreOut:
+    exam = own_exam(db, user, exam_id)
+    qs, secs = [], {}
+    for s, q in _ordered_questions(exam):
+        sel = body.answers.get(q.id)
+        if sel is not None and not 1 <= sel <= q.option_count:
+            raise _err(422, "invalid_answer", f"Jawaban Mondai {s.mondai_number} soal {q.question_number} tidak sah")
+        if sel is None:
+            res = "unanswered"
+        elif q.correct_option is None:
+            res = "no_key"
+        else:
+            res = "correct" if sel == q.correct_option else "wrong"
+        qs.append(ScoreQuestionOut(id=q.id, mondai_number=s.mondai_number, question_number=q.question_number,
+                                   selected=sel, correct_option=q.correct_option, answer_source=q.answer_source,
+                                   result=res, explanation=q.explanation))
+        st = secs.setdefault(s.mondai_number, ScoreSectionOut(mondai_number=s.mondai_number, total=0, correct=0,
+                                                              answered=0, with_key=0))
+        st.total += 1
+        st.answered += sel is not None
+        st.correct += res == "correct"
+        st.with_key += q.correct_option is not None
+    with_key = sum(s.with_key for s in secs.values())
+    correct = sum(s.correct for s in secs.values())
+    return ScoreOut(total=len(qs), answered=sum(s.answered for s in secs.values()), correct=correct,
+                    with_key=with_key, accuracy=round(correct / with_key, 4) if with_key else None,
+                    sections=list(secs.values()), questions=qs)

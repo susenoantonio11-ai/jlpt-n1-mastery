@@ -125,3 +125,89 @@ class ChoukaiQuestionPatch(BaseModel):
         if self.audio_start is not None and self.audio_end is not None and self.audio_end <= self.audio_start:
             raise ValueError("audio_end harus lebih besar dari audio_start")
         return self
+
+
+# ------------------------------------------------------------------------------------- mode belajar/ujian
+
+class LearningSegmentOut(BaseModel):
+    start_time: float
+    end_time: float
+    text: str
+
+
+class LearningQuestionOut(BaseModel):
+    id: uuid.UUID
+    mondai_number: int
+    question_number: int
+    audio_start: float | None
+    audio_end: float | None
+    speech_end: float | None
+    question_text: str | None
+    option_count: int
+    correct_option: int | None
+    answer_source: str
+    explanation: str | None
+    topics: list[str] = []
+    segments: list[LearningSegmentOut] = []
+
+
+class LearningViewOut(BaseModel):
+    exam_id: uuid.UUID
+    media_id: uuid.UUID
+    title: str
+    status: str
+    sections: list[dict]                 # [{mondai_number, question_count}]
+    questions: list[LearningQuestionOut]
+
+
+class ExamClipOut(BaseModel):
+    """Isi Exam Mode: hanya klip dan jumlah pilihan. Tanpa transkrip, kunci, atau pembahasan."""
+    id: uuid.UUID
+    mondai_number: int
+    question_number: int
+    audio_start: float
+    audio_end: float
+    option_count: int
+
+
+class ExamViewOut(BaseModel):
+    exam_id: uuid.UUID
+    media_id: uuid.UUID
+    title: str
+    total_duration: float | None
+    time_limit_seconds: int
+    sections: list[dict]
+    questions: list[ExamClipOut]
+
+
+class ScoreIn(BaseModel):
+    answers: dict[uuid.UUID, int | None] = Field(default_factory=dict)
+
+
+class ScoreQuestionOut(BaseModel):
+    id: uuid.UUID
+    mondai_number: int
+    question_number: int
+    selected: int | None
+    correct_option: int | None
+    answer_source: str
+    result: Literal["correct", "wrong", "unanswered", "no_key"]
+    explanation: str | None
+
+
+class ScoreSectionOut(BaseModel):
+    mondai_number: int
+    total: int
+    correct: int
+    answered: int
+    with_key: int
+
+
+class ScoreOut(BaseModel):
+    total: int
+    answered: int
+    correct: int
+    with_key: int
+    accuracy: float | None             # benar / soal berkunci; None bila belum ada kunci sama sekali
+    sections: list[ScoreSectionOut]
+    questions: list[ScoreQuestionOut]
