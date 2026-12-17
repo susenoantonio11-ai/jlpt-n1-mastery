@@ -17,9 +17,24 @@ export type ChoukaiTemplate = z.infer<typeof templateSchema>;
 export const examStatusSchema = z.enum(["processing", "failed", "needs_review", "ready", "published"]);
 export type ChoukaiStatus = z.infer<typeof examStatusSchema>;
 
+export const choiceSchema = z.object({ position: z.number(), text: z.string() });
+export type Choice = z.infer<typeof choiceSchema>;
+export const keyStatusSchema = z.enum(["verified_pdf", "manually_verified", "missing", "uncertain"]);
+export type KeyStatus = z.infer<typeof keyStatusSchema>;
+export const formTypeSchema = z.enum(["number", "descriptive"]);
+export type FormType = z.infer<typeof formTypeSchema>;
+
 export const questionSchema = z.object({
   id: z.string(),
   question_number: z.number(),
+  sub_number: z.number().default(0),
+  instruction: z.string().nullable().default(null),
+  form_type: formTypeSchema.default("number"),
+  options: z.array(choiceSchema).default([]),
+  key_status: keyStatusSchema.default("missing"),
+  source_page: z.number().nullable().default(null),
+  key_page: z.number().nullable().default(null),
+  extraction_confidence: z.number().nullable().default(null),
   status: z.enum(["detected", "missing", "corrected"]),
   marker_start: z.number().nullable(),
   audio_start: z.number().nullable(),
@@ -103,6 +118,11 @@ export const learningQuestionSchema = z.object({
   id: z.string(),
   mondai_number: z.number(),
   question_number: z.number(),
+  sub_number: z.number().default(0),
+  instruction: z.string().nullable().default(null),
+  form_type: formTypeSchema.default("number"),
+  options: z.array(choiceSchema).default([]),
+  key_status: keyStatusSchema.default("missing"),
   audio_start: z.number().nullable(),
   audio_end: z.number().nullable(),
   speech_end: z.number().nullable(),
@@ -130,9 +150,14 @@ export const examClipSchema = z.object({
   id: z.string(),
   mondai_number: z.number(),
   question_number: z.number(),
+  sub_number: z.number().default(0),
   audio_start: z.number(),
   audio_end: z.number(),
   option_count: z.number(),
+  form_type: formTypeSchema.default("number"),
+  instruction: z.string().nullable().default(null),
+  question_text: z.string().nullable().default(null),
+  options: z.array(choiceSchema).default([]),
 });
 export type ExamClip = z.infer<typeof examClipSchema>;
 
@@ -167,6 +192,8 @@ export const scoreSchema = z.object({
       id: z.string(),
       mondai_number: z.number(),
       question_number: z.number(),
+      sub_number: z.number().default(0),
+      options: z.array(choiceSchema).default([]),
       selected: z.number().nullable(),
       correct_option: z.number().nullable(),
       answer_source: z.string(),
@@ -240,3 +267,59 @@ export function parseClock(text: string): number {
   if (!parts.length || parts.length > 3 || parts.some((p) => p === "" || Number.isNaN(Number(p)))) return NaN;
   return parts.reduce((acc, p) => acc * 60 + Number(p), 0);
 }
+
+/** "3番" atau "3番 質問2" (sub-soal dalam satu nomor yang berbagi klip audio). */
+export function questionLabel(q: { question_number: number; sub_number?: number }): string {
+  return `${q.question_number}番${q.sub_number ? ` 質問${q.sub_number}` : ""}`;
+}
+
+/** Teks pilihan ke-n bila ada (pilihan deskriptif dari PDF), selain itu kosong. */
+export function choiceText(options: Choice[] | undefined, position: number): string {
+  return options?.find((o) => o.position === position)?.text ?? "";
+}
+
+/** Deteksi file soal (PDF) Choukai Studio. */
+export const pdfExtractionSchema = z.object({
+  id: z.string(),
+  status: z.enum(["queued", "processing", "completed", "failed"]),
+  stage: z.string().nullable(),
+  progress: z.number(),
+  document_id: z.string().nullable(),
+  document_name: z.string().nullable(),
+  page_from: z.number(),
+  page_to: z.number().nullable(),
+  page_count: z.number().nullable(),
+  listening_only: z.boolean(),
+  engine: z.string().nullable(),
+  pages: z.array(
+    z.object({
+      page: z.number(),
+      method: z.string(),
+      kind: z.string(),
+      chars: z.number(),
+      confidence: z.number().nullable(),
+    }),
+  ),
+  key_page: z.number().nullable(),
+  mondai: z.array(
+    z.object({ mondai: z.number(), option_count: z.number().nullable(), page: z.number().nullable(), listed: z.number() }),
+  ),
+  items: z.number(),
+  keys: z.number(),
+  anomalies: z.array(
+    z.object({
+      code: z.string(),
+      message: z.string(),
+      mondai: z.number().nullable().optional(),
+      question: z.number().nullable().optional(),
+    }),
+  ),
+  reconcile: z
+    .object({ filled: z.number(), keyed: z.number(), kept_manual: z.number() })
+    .passthrough()
+    .nullable(),
+  error_message: z.string().nullable(),
+  started_at: z.string().nullable(),
+  completed_at: z.string().nullable(),
+});
+export type PdfExtraction = z.infer<typeof pdfExtractionSchema>;

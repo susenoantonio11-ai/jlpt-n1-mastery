@@ -9,6 +9,7 @@ import {
   BookOpen,
   Check,
   ChevronRight,
+  Layers,
   Loader2,
   Pencil,
   Play,
@@ -34,6 +35,7 @@ import {
   examSchema,
   kanjiNumber,
   OPTION_LABELS,
+  questionLabel,
   parseClock,
   questionSchema,
   type ChoukaiExam,
@@ -132,6 +134,9 @@ export function ChoukaiDetail() {
         description={`${t("choukai.detectedOf", { n: exam.detected_questions, total: exam.total_questions })} · ${clock(exam.total_duration)}`}
         actions={<>
           <StatusBadge status={exam.status} />
+          <Button variant="secondary" asChild data-testid="open-studio">
+            <Link href={`/practice/choukai/${id}/studio`}><Layers className="size-4" /> Choukai Studio</Link>
+          </Button>
           {exam.status === "processing" || exam.status === "failed" ? (
             <Button variant="outline" disabled><BookOpen className="size-4" /> Learning Mode</Button>
           ) : (
@@ -254,9 +259,9 @@ function QuestionRow({ q, locked, editing, onEdit, onPreview, onSaved }: {
   const flagged = q.status === "missing" || q.needs_review;
   return (
     <div className={cn("rounded-xl border px-3 py-2", flagged && "border-amber-300 bg-amber-50/60 dark:bg-amber-950/20")}
-      data-testid={`row-${q.question_number}`}>
+      data-testid={`row-${q.question_number}${q.sub_number ? `-${q.sub_number}` : ""}`}>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <span className="w-14 font-semibold">{q.question_number}番</span>
+        <span className="w-20 font-semibold">{questionLabel(q)}</span>
         <span className="text-muted-foreground w-32 tabular-nums">
           {q.status === "missing" ? t("choukai.missing") : `${clock(q.audio_start)}–${clock(q.audio_end)}`}
         </span>

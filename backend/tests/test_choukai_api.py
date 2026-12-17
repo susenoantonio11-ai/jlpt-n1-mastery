@@ -171,8 +171,10 @@ def test_learning_exam_views_and_score(client, local_storage, db):
     # Exam Mode: tanpa transkrip, kunci, pembahasan
     view = client.get(f"/api/v1/choukai/exams/{exam['id']}/exam").json()
     assert len(view["questions"]) == 36 and view["time_limit_seconds"] >= 60
-    assert set(view["questions"][0]) == {"id", "mondai_number", "question_number", "audio_start", "audio_end",
-                                         "option_count"}
+    # Lembar soal boleh memuat instruksi dan teks pilihan, tetapi tidak pernah kunci, transkrip, atau pembahasan
+    assert set(view["questions"][0]) == {"id", "mondai_number", "question_number", "sub_number", "audio_start",
+                                         "audio_end", "option_count", "form_type", "instruction", "question_text",
+                                         "options"}
     first, second = exam["sections"][0]["questions"][:2]
     client.patch(f"/api/v1/choukai/questions/{first['id']}", json={"correct_option": 2, "answer_source": "verified"})
     client.patch(f"/api/v1/choukai/questions/{second['id']}", json={"correct_option": 3, "answer_source": "verified"})

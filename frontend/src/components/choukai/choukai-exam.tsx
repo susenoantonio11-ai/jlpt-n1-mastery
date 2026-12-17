@@ -30,6 +30,7 @@ import {
   examViewSchema,
   kanjiNumber,
   OPTION_LABELS,
+  questionLabel,
   type ChoukaiScore,
   type ExamView,
 } from "@/lib/choukai-schemas";
@@ -192,7 +193,7 @@ export function ChoukaiExamMode() {
                 Mondai {current.mondai_number} — 問題{kanjiNumber(current.mondai_number)}
               </h2>
               <p className="text-muted-foreground font-serif text-xl">
-                {kanjiNumber(current.question_number)}番 ({current.question_number}番)
+                {kanjiNumber(current.question_number)}番 ({questionLabel(current)})
               </p>
             </div>
             <div className="w-full max-w-xs space-y-2">
@@ -220,6 +221,25 @@ export function ChoukaiExamMode() {
             </label>
           </div>
 
+          {(current.instruction || current.question_text || current.options.length > 0) && (
+            <section className="bg-card/70 space-y-3 rounded-2xl border p-4" data-testid="question-paper" lang="ja">
+              {current.instruction && (
+                <p className="text-muted-foreground whitespace-pre-wrap text-sm leading-relaxed">{current.instruction}</p>
+              )}
+              {current.question_text && <p className="whitespace-pre-wrap leading-relaxed">{current.question_text}</p>}
+              {current.options.length > 0 && (
+                <ol className="space-y-1.5">
+                  {current.options.map((o) => (
+                    <li key={o.position} className="flex gap-3 text-base leading-relaxed">
+                      <span className="text-primary w-5 shrink-0 font-semibold">{o.position}</span>
+                      <span className="whitespace-pre-wrap">{o.text}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          )}
+
           <section className="rounded-2xl border p-4" aria-label={t("choukai.answerSheet")}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h3 className="flex items-center gap-2 font-serif text-xl font-semibold">
@@ -240,7 +260,7 @@ export function ChoukaiExamMode() {
                   <div
                     key={q.id}
                     className={cn("rounded-xl border bg-card/70 transition", active && "border-primary ring-primary/30 ring-2")}
-                    data-testid={`sheet-${q.mondai_number}-${q.question_number}`}
+                    data-testid={`sheet-${q.mondai_number}-${q.question_number}${q.sub_number ? `-${q.sub_number}` : ""}`}
                   >
                     <button
                       type="button"
@@ -249,9 +269,10 @@ export function ChoukaiExamMode() {
                         active ? "bg-primary/10 text-primary" : "bg-muted/50")}
                     >
                       {q.question_number}
+                      {q.sub_number ? <span className="text-xs font-normal">-{q.sub_number}</span> : null}
                       {marked.has(q.id) && <Bookmark className="fill-primary text-primary size-3.5" />}
                     </button>
-                    <div className="p-2" role="radiogroup" aria-label={`${q.question_number}番`}>
+                    <div className="p-2" role="radiogroup" aria-label={questionLabel(q)}>
                       {Array.from({ length: q.option_count }, (_, k) => k + 1).map((opt) => (
                         <label key={opt}
                           className={cn("flex cursor-pointer items-center justify-between rounded-md px-2 py-1 text-sm",
@@ -357,7 +378,7 @@ function ExamResult({ id, title, result, onRetry }: { id: string; title: string;
                     q.result === "unanswered" && "bg-muted text-muted-foreground")}>
                   {q.result === "correct" && <CheckCircle2 className="size-3" />}
                   {q.result === "wrong" && <XCircle className="size-3" />}
-                  {q.question_number}番 {q.selected ? OPTION_LABELS[q.selected - 1] : "–"}
+                  {questionLabel(q)} {q.selected ? OPTION_LABELS[q.selected - 1] : "–"}
                   {q.correct_option && q.result === "wrong" ? ` → ${OPTION_LABELS[q.correct_option - 1]}` : ""}
                 </span>
               ))}

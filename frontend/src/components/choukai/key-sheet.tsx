@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { api, ApiError } from "@/lib/api";
-import { examSchema, kanjiNumber, OPTION_LABELS, type ChoukaiExam } from "@/lib/choukai-schemas";
+import { examSchema, kanjiNumber, OPTION_LABELS, questionLabel, type ChoukaiExam } from "@/lib/choukai-schemas";
 import { useI18n } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
 import { ProcessingText } from "./choukai-materials";
@@ -87,9 +87,9 @@ export function KeySheet({ exam, onSaved }: { exam: ChoukaiExam; onSaved: (e: Ch
                 return (
                   <label key={q.id} className={cn("flex items-center gap-1 rounded-lg border px-2 py-1 text-xs",
                     v != null ? "border-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30" : "bg-muted/40")}>
-                    <span className="w-7 font-medium tabular-nums">{q.question_number}番</span>
-                    <select aria-label={`Mondai ${s.mondai_number} ${q.question_number}番`} value={v ?? ""}
-                      data-testid={`key-${s.mondai_number}-${q.question_number}`}
+                    <span className="w-16 font-medium tabular-nums">{questionLabel(q)}</span>
+                    <select aria-label={`Mondai ${s.mondai_number} ${questionLabel(q)}`} value={v ?? ""}
+                      data-testid={`key-${s.mondai_number}-${q.question_number}${q.sub_number ? `-${q.sub_number}` : ""}`}
                       onChange={(e) => setKeys((k) => ({ ...k, [q.id]: e.target.value ? Number(e.target.value) : null }))}
                       className="bg-transparent">
                       <option value="">–</option>

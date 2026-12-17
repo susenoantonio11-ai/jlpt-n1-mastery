@@ -12,7 +12,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, ApiError } from "@/lib/api";
-import { clock, kanjiNumber, learningViewSchema, OPTION_LABELS, type LearningView } from "@/lib/choukai-schemas";
+import {
+  choiceText,
+  clock,
+  kanjiNumber,
+  learningViewSchema,
+  OPTION_LABELS,
+  questionLabel,
+  type LearningView,
+} from "@/lib/choukai-schemas";
 import { useI18n } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
 import { ClipPlayerBar } from "./clip-player-bar";
@@ -125,14 +133,18 @@ export function ChoukaiLearningMode() {
           <SaveIndicator state={session.saveState} />
           {clip ? (
             <ClipPlayerBar audioRef={audioRef} mediaId={view.media_id}
-              label={`Mondai ${q.mondai_number} · ${q.question_number}番 · ${clock(clip.start)}–${clock(clip.end)}`} player={player} />
+              label={`Mondai ${q.mondai_number} · ${questionLabel(q)} · ${clock(clip.start)}–${clock(clip.end)}`} player={player} />
           ) : (
             <Alert><AlertDescription>{t("choukai.clipMissing")}</AlertDescription></Alert>
           )}
           <div className="rounded-2xl border p-4">
             <p className="text-primary mb-1 font-serif text-lg font-semibold">{t("choukai.question")}</p>
-            <p className="text-muted-foreground mb-3 text-sm">（{DEFAULT_PROMPT}）</p>
-            {q.question_text && <p className="mb-3 font-medium">{q.question_text}</p>}
+            {q.instruction ? (
+              <p className="text-muted-foreground mb-3 whitespace-pre-wrap text-sm leading-relaxed" lang="ja">{q.instruction}</p>
+            ) : (
+              <p className="text-muted-foreground mb-3 text-sm">（{DEFAULT_PROMPT}）</p>
+            )}
+            {q.question_text && <p className="mb-3 whitespace-pre-wrap font-medium" lang="ja">{q.question_text}</p>}
             <div className="space-y-1.5" role="radiogroup">
               {Array.from({ length: q.option_count }, (_, k) => k + 1).map((opt) => {
                 const isPicked = choice === opt;
@@ -141,10 +153,13 @@ export function ChoukaiLearningMode() {
                   <label key={opt} className={cn("flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-sm",
                     isPicked && "bg-primary/10 font-semibold",
                     revealed && isCorrect && "bg-emerald-50 dark:bg-emerald-950/40")}>
-                    <span className="flex items-center gap-2">
-                      <input type="radio" name={`learn-${q.id}`} checked={isPicked} className="accent-primary size-4"
+                    <span className="flex items-start gap-2">
+                      <input type="radio" name={`learn-${q.id}`} checked={isPicked} className="accent-primary mt-1 size-4"
                         onChange={() => session.choose(q.id, opt)} />
-                      {OPTION_LABELS[opt - 1]}
+                      <span className="w-4 shrink-0">{OPTION_LABELS[opt - 1]}</span>
+                      {choiceText(q.options, opt) && (
+                        <span className="whitespace-pre-wrap font-normal" lang="ja">{choiceText(q.options, opt)}</span>
+                      )}
                     </span>
                     {revealed && isCorrect && <CheckCircle2 className="size-4 text-emerald-600" />}
                     {revealed && isPicked && q.correct_option != null && !isCorrect && <XCircle className="text-destructive size-4" />}

@@ -134,6 +134,8 @@ def _apply_detection(db: Session, exam: ChoukaiExam, template: ChoukaiTemplate, 
     result = cs.detect_structure(_segments(db, tr), _engine_template(template),
                                  cs.DetectionConfig(include_marker_in_clip=include_marker),
                                  audio_duration=media.duration_seconds)
+    from app.services import choukai_studio as studio
+    saved = studio.snapshot(exam)           # isi soal (teks, pilihan, kunci) tidak ikut hilang saat deteksi ulang
     for sec in list(exam.sections):        # ganti struktur lama (cascade menghapus soal)
         exam.sections.remove(sec)
     db.flush()
@@ -154,6 +156,7 @@ def _apply_detection(db: Session, exam: ChoukaiExam, template: ChoukaiTemplate, 
                 boundary_confidence=q.boundary_confidence, overall_confidence=q.overall_confidence,
                 needs_review=q.needs_review, ai_original=original,
                 option_count=option_counts.get(s.mondai, 4)))   # JLPT N1 Mondai 4: pilihan 1–3
+    studio.restore(exam, saved)
     exam.template_id = template.id
     exam.transcript_id = tr.id
     exam.total_questions = result.total_expected
@@ -286,6 +289,18 @@ def patch_question(db: Session, user: User, question_id: uuid.UUID, body: Chouka
         raise _err(422, "invalid_clip", "audio_start dan audio_end harus diisi berpasangan dan end > start")
     if exam.total_duration and end is not None and end > exam.total_duration + 0.5:
         raise _err(422, "invalid_clip", "audio_end melewati durasi audio")
+    from app.services import choukai_studio as studio
+    if "options" in data:
+        data["options"] = [{"position": i + 1, "text": (o.get("text") or "").strip()} for i, o in
+                           enumerate(data["options"] or [])]
+        if any(o["text"] for o in data["options"]):
+            data.setdefault("option_count", len(data["options"]))
+            if data["option_count"] != len(data["options"]):
+                raise _err(422, "invalid_option", "Jumlah teks pilihan harus sama dengan jumlah pilihan")
+        else:
+            data["options"] = []
+    elif "option_count" in data and q.options and data["option_count"] != len(q.options):
+        raise _err(422, "invalid_option", "Ubah teks pilihan bersama jumlah pilihan")
     option_count = data.get("option_count", q.option_count)
     correct = data.get("correct_option", q.correct_option)
     if correct is not None and correct > option_count:
@@ -294,11 +309,13 @@ def patch_question(db: Session, user: User, question_id: uuid.UUID, body: Chouka
         q.audio_start, q.audio_end = start, end
         q.status = "corrected"
         q.corrected_at = _now()
-    for k in ("question_text", "option_count", "correct_option", "answer_source", "explanation"):
+    for k in ("question_text", "option_count", "explanation", "instruction", "form_type", "options"):
         if k in data:
             setattr(q, k, data[k])
-    if q.correct_option is not None and q.answer_source == "unavailable":
-        q.answer_source = "ai_suggested"    # kunci tanpa sumber jelas tidak dianggap resmi
+    if "correct_option" in data or "key_status" in data or "answer_source" in data:
+        status = data.get("key_status") or {"verified": "manually_verified", "ai_suggested": "uncertain"}.get(
+            data.get("answer_source") or "", "uncertain" if "correct_option" in data else q.key_status)
+        studio.set_key(q, correct, status)
     if body.mark_reviewed and q.audio_start is not None:
         q.needs_review = False
     db.flush()
@@ -336,8 +353,8 @@ def set_keys(db: Session, user: User, exam_id: uuid.UUID, keys: dict[uuid.UUID, 
             raise _err(422, "invalid_question", "Soal tidak termasuk materi ini")
         if opt is not None and not 1 <= opt <= q.option_count:
             raise _err(422, "invalid_option", f"Kunci soal {q.question_number} melebihi jumlah pilihan")
-        q.correct_option = opt
-        q.answer_source = "unavailable" if opt is None else source
+        from app.services import choukai_studio as studio
+        studio.set_key(q, opt, "manually_verified" if source == "verified" else "uncertain")
     db.flush()
     if exam.status == "published":
         _sync_to_bank(db, user, exam)
@@ -399,8 +416,11 @@ def _sync_to_bank(db: Session, user: User, exam: ChoukaiExam) -> None:
             db.add(q)
         keyed = cq.correct_option is not None and cq.answer_source in _ANSWER_ORIGIN
         q.question_type = f"choukai_mondai_{s.mondai_number}"
-        q.prompt_ja = f"{exam.title} ・ 問題{s.mondai_number} {cq.question_number}番"
-        q.stem_ja = (cq.question_text or "").strip() or "音声を聞いて、最もよいものを一つ選んでください。"
+        sub = f" 質問{cq.sub_number}" if cq.sub_number else ""
+        q.prompt_ja = f"{exam.title} ・ 問題{s.mondai_number} {cq.question_number}番{sub}"
+        q.stem_ja = "\n".join(x.strip() for x in (cq.instruction, cq.question_text) if x and x.strip()) \
+            or "音声を聞いて、最もよいものを一つ選んでください。"
+        texts = {int(o["position"]): (o.get("text") or "").strip() for o in (cq.options or [])}
         q.passage_ja = _clip_script(db, exam, cq.audio_start, cq.audio_end)   # skrip, dibuka setelah menjawab
         q.audio_asset_id = exam.media_id
         q.audio_start_ms = int(round(cq.audio_start * 1000))
@@ -412,7 +432,7 @@ def _sync_to_bank(db: Session, user: User, exam: ChoukaiExam) -> None:
         q.deleted_at = None
         db.flush()
         # Opsi A..F mengikuti jumlah opsi soal; kunci hanya bila ada (AI_SUGGESTED ditandai, bukan resmi)
-        want = {pos: (OPTION_LABELS[pos - 1], keyed and pos == cq.correct_option)
+        want = {pos: (texts.get(pos) or OPTION_LABELS[pos - 1], keyed and pos == cq.correct_option)
                 for pos in range(1, cq.option_count + 1)}
         current = {o.position: o for o in q.options}
         for pos, o in list(current.items()):
@@ -533,7 +553,9 @@ def learning_view(db: Session, user: User, exam_id: uuid.UUID) -> LearningViewOu
     out = []
     for s, q in _ordered_questions(exam):
         item = LearningQuestionOut(
-            id=q.id, mondai_number=s.mondai_number, question_number=q.question_number, audio_start=q.audio_start,
+            id=q.id, mondai_number=s.mondai_number, question_number=q.question_number, sub_number=q.sub_number,
+            instruction=q.instruction, form_type=q.form_type, options=q.options or [], key_status=q.key_status,
+            audio_start=q.audio_start,
             audio_end=q.audio_end, speech_end=q.speech_end, question_text=q.question_text,
             option_count=q.option_count, correct_option=q.correct_option, answer_source=q.answer_source,
             explanation=q.explanation)
@@ -555,7 +577,9 @@ def exam_view(db: Session, user: User, exam_id: uuid.UUID) -> ExamViewOut:
         raise _err(409, "choukai_exam_not_ready",
                    "Struktur materi belum lengkap. Tinjau soal yang hilang sebelum memakai Exam Mode.")
     clips = [ExamClipOut(id=q.id, mondai_number=s.mondai_number, question_number=q.question_number,
-                         audio_start=q.audio_start, audio_end=q.audio_end, option_count=q.option_count)
+                         sub_number=q.sub_number, audio_start=q.audio_start, audio_end=q.audio_end,
+                         option_count=q.option_count, form_type=q.form_type, instruction=q.instruction,
+                         question_text=q.question_text, options=q.options or [])
              for s, q in _ordered_questions(exam) if q.audio_start is not None and q.audio_end is not None]
     limit = _time_limit(exam)
     return ExamViewOut(exam_id=exam.id, media_id=exam.media_id, title=exam.title, total_duration=exam.total_duration,
@@ -570,11 +594,12 @@ def _score(exam: ChoukaiExam, answers: dict[uuid.UUID, int | None]) -> ScoreOut:
             sel = None                        # pilihan di luar jumlah opsi (opsi dikurangi setelah dijawab)
         if sel is None:
             res = "unanswered"
-        elif q.correct_option is None:
-            res = "no_key"
+        elif q.correct_option is None or q.answer_source != "verified":
+            res = "no_key"                    # kunci belum diverifikasi tidak dipakai menilai
         else:
             res = "correct" if sel == q.correct_option else "wrong"
         qs.append(ScoreQuestionOut(id=q.id, mondai_number=s.mondai_number, question_number=q.question_number,
+                                   sub_number=q.sub_number, options=q.options or [],
                                    selected=sel, correct_option=q.correct_option, answer_source=q.answer_source,
                                    result=res, explanation=q.explanation))
         st = secs.setdefault(s.mondai_number, ScoreSectionOut(mondai_number=s.mondai_number, total=0, correct=0,
@@ -582,7 +607,7 @@ def _score(exam: ChoukaiExam, answers: dict[uuid.UUID, int | None]) -> ScoreOut:
         st.total += 1
         st.answered += sel is not None
         st.correct += res == "correct"
-        st.with_key += q.correct_option is not None
+        st.with_key += q.correct_option is not None and q.answer_source == "verified"
     with_key = sum(s.with_key for s in secs.values())
     correct = sum(s.correct for s in secs.values())
     return ScoreOut(total=len(qs), answered=sum(s.answered for s in secs.values()), correct=correct,
