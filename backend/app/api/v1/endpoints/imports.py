@@ -3,7 +3,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile, status
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.core.config import get_settings
 from app.schemas.imports import (
     ApproveIn, ApproveOut, BlobRegisterIn, CandidateData, CandidateList, CandidateOut, DocumentMoveIn, DocumentOut,
@@ -32,7 +32,7 @@ def list_documents(user: CurrentUser, db: DbSession, folder_id: uuid.UUID | None
 
 
 @router.post("/documents", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
-async def upload_document(user: CurrentUser, db: DbSession, file: UploadFile = File(...), filename: str | None = Form(default=None),
+async def upload_document(user: AdminUser, db: DbSession, file: UploadFile = File(...), filename: str | None = Form(default=None),
                           folder_id: uuid.UUID | None = Form(default=None)):
     limit = get_settings().max_upload_mb * 1024 * 1024
     data = await file.read(limit + 1)
@@ -44,7 +44,7 @@ async def upload_document(user: CurrentUser, db: DbSession, file: UploadFile = F
 
 
 @router.post("/documents/blob", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
-def register_blob(body: BlobRegisterIn, user: CurrentUser, db: DbSession):
+def register_blob(body: BlobRegisterIn, user: AdminUser, db: DbSession):
     doc, dup = svc.register_blob(db, user, body.pathname, body.filename, body.folder_id)
     db.commit()
     return svc.document_out(db, user, doc, duplicate=dup)
@@ -57,7 +57,7 @@ def candidate_figure(cid: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.patch("/documents/{doc_id}", response_model=DocumentOut)
-def move_document(doc_id: uuid.UUID, body: DocumentMoveIn, user: CurrentUser, db: DbSession):
+def move_document(doc_id: uuid.UUID, body: DocumentMoveIn, user: AdminUser, db: DbSession):
     doc = svc.move_document(db, user, doc_id, body.folder_id, body.move_questions)
     db.commit()
     return svc.document_out(db, user, doc)
@@ -85,14 +85,14 @@ def document_file(doc_id: uuid.UUID, user: CurrentUser, db: DbSession, download:
 
 
 @router.delete("/documents/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_document(doc_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def delete_document(doc_id: uuid.UUID, user: AdminUser, db: DbSession):
     svc.delete_document(db, user, doc_id)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/documents/{doc_id}/jobs", response_model=JobOut, status_code=status.HTTP_201_CREATED)
-def start_job(doc_id: uuid.UUID, body: StartJobIn, user: CurrentUser, db: DbSession):
+def start_job(doc_id: uuid.UUID, body: StartJobIn, user: AdminUser, db: DbSession):
     job = svc.start_job(db, user, doc_id, use_ai=body.use_ai, ai_consent=body.ai_consent, vision=body.vision)
     db.commit()
     job, doc = svc.own_job(db, user, job.id)
@@ -106,14 +106,14 @@ def get_job(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.post("/jobs/{job_id}/step", response_model=JobOut)
-def step_job(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def step_job(job_id: uuid.UUID, user: AdminUser, db: DbSession):
     svc.step(db, user, job_id)
     job, doc = svc.own_job(db, user, job_id)
     return svc.job_out(db, job, doc)
 
 
 @router.post("/jobs/{job_id}/cancel", response_model=JobOut)
-def cancel_job(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def cancel_job(job_id: uuid.UUID, user: AdminUser, db: DbSession):
     svc.cancel_job(db, user, job_id)
     db.commit()
     job, doc = svc.own_job(db, user, job_id)
@@ -126,21 +126,21 @@ def list_candidates(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.patch("/candidates/{cid}", response_model=CandidateOut)
-def edit_candidate(cid: uuid.UUID, body: CandidateData, user: CurrentUser, db: DbSession):
+def edit_candidate(cid: uuid.UUID, body: CandidateData, user: AdminUser, db: DbSession):
     c = svc.edit_candidate(db, user, cid, body)
     db.commit()
     return svc.candidate_out(db, user, c)
 
 
 @router.post("/candidates/approve", response_model=ApproveOut)
-def approve(body: ApproveIn, user: CurrentUser, db: DbSession):
+def approve(body: ApproveIn, user: AdminUser, db: DbSession):
     out = svc.approve(db, user, body.ids, body.tags)
     db.commit()
     return out
 
 
 @router.post("/candidates/reject")
-def reject(body: RejectIn, user: CurrentUser, db: DbSession):
+def reject(body: RejectIn, user: AdminUser, db: DbSession):
     n = svc.reject(db, user, body.ids)
     db.commit()
     return {"rejected": n}

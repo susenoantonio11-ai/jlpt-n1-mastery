@@ -7,6 +7,10 @@ Prinsip:
   Dipanggil saat upload selesai dan saat daftar dibuka, jadi retry tidak pernah membuat duplikat.
 - Level JLPT hanya dari konfirmasi user atau level folder (media_folders.jlpt_level). Tidak pernah ditebak dari nama
   file. Materi tanpa level tampil sebagai Unassigned.
+- Visibilitas (Content Studio): pemilik melihat materinya sendiri (kecuali archived); user lain hanya melihat materi
+  publish_status = published, baca-saja. Progres/catatan user non-pemilik disimpan di learning_material_user_states.
+- Paket multi-file: file tambahan (learning_material_assets) ikut dihitung soal dan dibuka di workspace, dan tidak
+  tampil lagi sebagai materi terpisah di Learning Center.
 - Status dihitung dari isi yang benar-benar ada. Upload sukses belum berarti Ready: Ready berarti ada soal dengan
   kunci jawaban, teks halaman hasil ekstraksi, atau transkrip yang bisa dipelajari.
 """
@@ -16,7 +20,7 @@ from collections import Counter
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -27,9 +31,10 @@ from app.models import (
 from app.models.enums import (
     ExamKind, ExamStatus, ImportTarget, JobStatus, MediaKind, PracticeMode, TranscriptionStatus, VerificationStatus,
 )
-from app.models.learning_material import LearningMaterial
+from app.models.learning_material import LearningMaterial, LearningMaterialAsset, LearningMaterialUserState
 from app.schemas.learning_materials import (
-    MaterialDetail, MaterialListOut, MaterialOut, MaterialPatch, ReaderPage, TranscriptLine, TranscriptSection, VocabItem,
+    MaterialDetail, MaterialListOut, MaterialOut, MaterialPatch, PackageFile, ReaderPage, TranscriptLine,
+    TranscriptSection, VocabItem,
 )
 from app.services import audit
 from app.services.question_service import visible_clause
@@ -80,8 +85,9 @@ def sync(db: Session, user: User) -> None:
 
 # ------------------------------------------------------------------ pembacaan sumber
 
-def _folders(db: Session, user: User) -> dict[uuid.UUID, MediaFolder]:
-    return {f.id: f for f in db.scalars(select(MediaFolder).where(MediaFolder.owner_id == user.id))}
+def _folders(db: Session, user: User, owner_ids: set[uuid.UUID] | None = None) -> dict[uuid.UUID, MediaFolder]:
+    owners = {user.id} | (owner_ids or set())
+    return {f.id: f for f in db.scalars(select(MediaFolder).where(MediaFolder.owner_id.in_(owners)))}
 
 
 def _folder_path(folders: dict[uuid.UUID, MediaFolder], fid: uuid.UUID | None) -> str | None:
@@ -141,8 +147,24 @@ class _Facts:
     """Fakta isi per materi, dikumpulkan dengan sedikit query untuk banyak materi sekaligus."""
 
     def __init__(self, db: Session, user: User, mats: list[LearningMaterial], include_unverified: bool):
-        doc_ids = [m.document_id for m in mats if m.document_id]
-        media_ids = [m.media_asset_id for m in mats if m.media_asset_id]
+        self.user_id = user.id
+        mids = [m.id for m in mats]
+        # File paket (selain sumber utama) per materi
+        self.pkg: dict[uuid.UUID, list[LearningMaterialAsset]] = {}
+        if mids:
+            for la in db.scalars(select(LearningMaterialAsset).where(LearningMaterialAsset.material_id.in_(mids))
+                                 .order_by(LearningMaterialAsset.position, LearningMaterialAsset.created_at)):
+                self.pkg.setdefault(la.material_id, []).append(la)
+        # Progres user pada materi milik orang lain
+        others = [m.id for m in mats if m.owner_id != user.id]
+        self.states: dict[uuid.UUID, LearningMaterialUserState] = {}
+        if others:
+            self.states = {st.material_id: st for st in db.scalars(select(LearningMaterialUserState).where(
+                LearningMaterialUserState.user_id == user.id, LearningMaterialUserState.material_id.in_(others)))}
+        pkg_all = [la for las in self.pkg.values() for la in las]
+        doc_ids = list({m.document_id for m in mats if m.document_id} | {la.document_id for la in pkg_all if la.document_id})
+        media_ids = list({m.media_asset_id for m in mats if m.media_asset_id}
+                         | {la.media_asset_id for la in pkg_all if la.media_asset_id})
         self.docs = {d.id: d for d in db.scalars(select(Document).where(Document.id.in_(doc_ids)))} if doc_ids else {}
         self.assets = {a.id: a for a in db.scalars(select(MediaAsset).where(MediaAsset.id.in_(media_ids)))} \
             if media_ids else {}
@@ -233,6 +255,33 @@ def _status_media(f: _Facts, a: MediaAsset) -> tuple[str, str | None, list[str],
 
 
 def _out(m: LearningMaterial, f: _Facts, folders: dict[uuid.UUID, MediaFolder]) -> MaterialOut | None:
+    out = _out_base(m, f, folders)
+    if out is None:
+        return None
+    # Soal dari file paket (mis. PDF soal untuk audio) ikut dihitung; sumber utama tetap menentukan status proses.
+    extra_q = extra_g = 0
+    for la in f.pkg.get(m.id, []):
+        if la.document_id:
+            extra_q += f.q_doc.get(la.document_id, 0)
+            extra_g += f.g_doc.get(la.document_id, 0)
+        else:
+            extra_q += f.q_media.get(la.media_asset_id, 0)
+            extra_g += f.g_media.get(la.media_asset_id, 0)
+    upd: dict = {"package_count": len(f.pkg.get(m.id, []))}
+    if extra_q or extra_g:
+        upd.update(question_count=out.question_count + extra_q, gradable_count=out.gradable_count + extra_g)
+        if extra_g and "quiz" not in out.views:
+            upd.update(views=["quiz", *out.views], status="ready", status_reason=None)
+    if m.owner_id != f.user_id:
+        st = f.states.get(m.id)
+        p = (st.progress if st else None) or {}
+        upd.update(owned=False, last_opened_at=st.last_opened_at if st else None,
+                   progress_position=p.get("position") if isinstance(p.get("position"), int) else None,
+                   progress_total=p.get("total") if isinstance(p.get("total"), int) else None)
+    return out.model_copy(update=upd)
+
+
+def _out_base(m: LearningMaterial, f: _Facts, folders: dict[uuid.UUID, MediaFolder]) -> MaterialOut | None:
     if m.document_id:
         doc = f.docs.get(m.document_id)
         if doc is None or doc.deleted_at is not None:
@@ -250,7 +299,12 @@ def _out(m: LearningMaterial, f: _Facts, folders: dict[uuid.UUID, MediaFolder]) 
     folder_level = folders[fid].jlpt_level if fid and fid in folders else None
     level = m.jlpt_level or folder_level
     p = m.progress or {}
+    if m.title:
+        title = m.title
+    if m.category:
+        cat = m.category
     return MaterialOut(
+        publish_status=m.publish_status, description=m.description, source_note=m.source_note,
         id=m.id, title=title, source=m.source_kind, source_id=src_id, file_type=ftype, mime_type=mime, folder_id=fid,
         folder_path=_folder_path(folders, fid), jlpt_level=level,
         level_source="user" if m.jlpt_level else ("folder" if folder_level else None), folder_level=folder_level,
@@ -265,8 +319,8 @@ def _out(m: LearningMaterial, f: _Facts, folders: dict[uuid.UUID, MediaFolder]) 
 def list_materials(db: Session, user: User, *, level: str | None = None, category: str | None = None,
                    q: str | None = None, status: str | None = None, include_unverified: bool = False) -> MaterialListOut:
     sync(db, user)
-    mats = list(db.scalars(select(LearningMaterial).where(LearningMaterial.owner_id == user.id)))
-    folders = _folders(db, user)
+    mats = visible_materials(db, user)
+    folders = _folders(db, user, {m.owner_id for m in mats})
     facts = _Facts(db, user, mats, include_unverified)
     rows = [o for o in (_out(m, facts, folders) for m in mats) if o is not None]
     # Penghitung level dan kategori dihitung sebelum filter level/kategori agar dropdown selalu lengkap
@@ -290,15 +344,43 @@ def list_materials(db: Session, user: User, *, level: str | None = None, categor
                            by_category=dict(by_category))
 
 
+def _package_children():
+    """Sumber file yang sudah menjadi file tambahan di paket lain: tidak ditampilkan sebagai materi terpisah."""
+    # Pakai EXISTS (bukan IN) supaya kolom NULL tidak membuat seluruh kondisi bernilai NULL
+    return or_(
+        select(LearningMaterialAsset.id).where(LearningMaterialAsset.document_id == LearningMaterial.document_id).exists(),
+        select(LearningMaterialAsset.id).where(
+            LearningMaterialAsset.media_asset_id == LearningMaterial.media_asset_id).exists())
+
+
+def visible_materials(db: Session, user: User) -> list[LearningMaterial]:
+    """Learning Center: materi milik sendiri (bukan archived) + materi published milik orang lain."""
+    return list(db.scalars(select(LearningMaterial).where(
+        or_(
+            (LearningMaterial.owner_id == user.id) & (LearningMaterial.publish_status != "archived"),
+            LearningMaterial.publish_status == "published",
+        ),
+        ~_package_children())))
+
+
 def own(db: Session, user: User, mid: uuid.UUID) -> LearningMaterial:
+    """Materi yang boleh dibuka user: miliknya sendiri, atau materi published (baca-saja). Selain itu 404 (anti-IDOR)."""
     m = db.get(LearningMaterial, mid)
-    if m is None or m.owner_id != user.id:
+    if m is None or (m.owner_id != user.id and m.publish_status != "published"):
         raise _err(404, "not_found", "Learning material not found")
     return m
 
 
+def _state(db: Session, user: User, m: LearningMaterial):
+    """Tempat menyimpan progres/catatan: baris materi untuk pemilik, learning_material_user_states untuk user lain."""
+    if m.owner_id == user.id:
+        return m
+    db.execute(insert(LearningMaterialUserState).values(user_id=user.id, material_id=m.id).on_conflict_do_nothing())
+    return db.get(LearningMaterialUserState, (user.id, m.id))
+
+
 def _material_out(db: Session, user: User, m: LearningMaterial, include_unverified: bool = False) -> MaterialOut:
-    out = _out(m, _Facts(db, user, [m], include_unverified), _folders(db, user))
+    out = _out(m, _Facts(db, user, [m], include_unverified), _folders(db, user, {m.owner_id}))
     if out is None:
         raise _err(404, "not_found", "The source file of this material was deleted")
     return out
@@ -361,7 +443,8 @@ def _active_session(db: Session, user: User, m: LearningMaterial) -> ExamSession
 
 def detail(db: Session, user: User, mid: uuid.UUID, include_unverified: bool = False) -> MaterialDetail:
     m = own(db, user, mid)
-    m.last_opened_at = datetime.now(UTC)
+    st = _state(db, user, m)
+    st.last_opened_at = datetime.now(UTC)
     db.flush()
     base = _material_out(db, user, m, include_unverified)
     pages: list[ReaderPage] = []
@@ -376,23 +459,52 @@ def detail(db: Session, user: User, mid: uuid.UUID, include_unverified: bool = F
     if asset is not None and "transcript" in base.views:
         sections = _sections_from_transcript(db, asset)
     sess = _active_session(db, user, m)
-    return MaterialDetail(**base.model_dump(), notes=m.notes, progress=m.progress or {}, pages=pages,
+    return MaterialDetail(**base.model_dump(), notes=st.notes, progress=st.progress or {}, pages=pages,
                           sections=sections, vocabulary=_vocab(asset), media_asset_id=m.media_asset_id,
-                          document_id=m.document_id, active_session_id=sess.id if sess else None)
+                          document_id=m.document_id, active_session_id=sess.id if sess else None,
+                          package=package_files(db, m))
+
+
+def package_files(db: Session, m: LearningMaterial) -> list[PackageFile]:
+    """Sumber utama + file paket, tanpa path storage (hanya id untuk dibuka lewat endpoint yang memeriksa izin)."""
+    out: list[PackageFile] = []
+    links = [(None, "primary", m.document_id, m.media_asset_id)] + [
+        (la.id, la.role, la.document_id, la.media_asset_id) for la in db.scalars(
+            select(LearningMaterialAsset).where(LearningMaterialAsset.material_id == m.id)
+            .order_by(LearningMaterialAsset.position, LearningMaterialAsset.created_at))]
+    for link_id, role, did, aid in links:
+        if did:
+            d = db.get(Document, did)
+            if d is None or d.deleted_at is not None:
+                continue
+            out.append(PackageFile(link_id=link_id, source="document", file_id=d.id, role=role, title=d.original_filename,
+                                   file_type=_file_type(d.mime_type), mime_type=d.mime_type, size_bytes=d.size_bytes,
+                                   page_count=d.page_count))
+        elif aid:
+            a = db.get(MediaAsset, aid)
+            if a is None:
+                continue
+            out.append(PackageFile(link_id=link_id, source="media", file_id=a.id, role=role, title=a.title,
+                                   file_type=_file_type(a.mime_type, a.kind), mime_type=a.mime_type,
+                                   size_bytes=a.size_bytes, duration_seconds=a.duration_seconds))
+    return out
 
 
 def patch(db: Session, user: User, mid: uuid.UUID, body: MaterialPatch) -> LearningMaterial:
     m = own(db, user, mid)
     fields = body.model_fields_set
+    if "jlpt_level" in fields and m.owner_id != user.id:
+        raise _err(403, "forbidden", "The JLPT level of a published material is set by the admin in Content Studio")
+    st = _state(db, user, m)
     if "jlpt_level" in fields:
         m.jlpt_level = body.jlpt_level
         audit.record(db, "learning_material.level_confirmed", user.id, "learning_material", str(m.id),
                      meta={"level": body.jlpt_level})
     if "notes" in fields:
-        m.notes = (body.notes or "").strip() or None
+        st.notes = (body.notes or "").strip() or None
     if "progress" in fields and body.progress is not None:
         clean = {k: v for k, v in body.progress.items() if k in PROGRESS_KEYS and isinstance(v, PROGRESS_KEYS[k])}
-        m.progress = {**(m.progress or {}), **clean}
+        st.progress = {**(st.progress or {}), **clean}
     db.flush()
     return m
 
@@ -406,6 +518,13 @@ def start_session(db: Session, user: User, mid: uuid.UUID, *, include_unverified
         if cur is not None:
             return cur, True
     src = Question.source_document_id == m.document_id if m.document_id else Question.audio_asset_id == m.media_asset_id
+    pkg = list(db.scalars(select(LearningMaterialAsset).where(LearningMaterialAsset.material_id == m.id)))
+    pdocs = [la.document_id for la in pkg if la.document_id]
+    pmedia = [la.media_asset_id for la in pkg if la.media_asset_id]
+    if pdocs:
+        src = or_(src, Question.source_document_id.in_(pdocs))
+    if pmedia:
+        src = or_(src, Question.audio_asset_id.in_(pmedia))
     ids = list(db.scalars(select(Question.id).where(src, _gradable_clause(user, include_unverified))
                           .order_by(Question.audio_start_ms.asc().nulls_last(), Question.source_page.asc().nulls_last(),
                                     Question.code).limit(MAX_SESSION_QUESTIONS)))
@@ -423,7 +542,8 @@ def start_session(db: Session, user: User, mid: uuid.UUID, *, include_unverified
                     total_questions=len(ids))
     from app.services.practice_service import _store
     s = _store(db, user, s, ids)
-    m.progress = {**(m.progress or {}), "view": "quiz", "session_id": str(s.id), "position": 0, "total": len(ids)}
+    st = _state(db, user, m)
+    st.progress = {**(st.progress or {}), "view": "quiz", "session_id": str(s.id), "position": 0, "total": len(ids)}
     db.flush()
     return s, False
 

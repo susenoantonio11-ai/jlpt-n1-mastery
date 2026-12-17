@@ -29,6 +29,12 @@ export const materialSchema = z.object({
   progress_total: z.number().nullable(),
   updated_at: z.string(),
   last_opened_at: z.string().nullable(),
+  // Content Studio: materi published milik admin tampil baca-saja (owned=false)
+  publish_status: z.enum(["draft", "published", "unpublished", "archived"]).default("draft"),
+  owned: z.boolean().default(true),
+  description: z.string().nullable().optional(),
+  source_note: z.string().nullable().optional(),
+  package_count: z.number().default(0),
 });
 export type Material = z.infer<typeof materialSchema>;
 
@@ -40,6 +46,20 @@ export const materialListSchema = z.object({
   by_category: z.record(z.string(), z.number()),
 });
 export type MaterialList = z.infer<typeof materialListSchema>;
+
+export const packageFileSchema = z.object({
+  link_id: z.string().nullable(),
+  source: z.enum(["document", "media"]),
+  file_id: z.string(),
+  role: z.string(),
+  title: z.string(),
+  file_type: z.enum(["pdf", "document", "image", "audio", "video"]),
+  mime_type: z.string(),
+  size_bytes: z.number().nullable().optional(),
+  duration_seconds: z.number().nullable().optional(),
+  page_count: z.number().nullable().optional(),
+});
+export type PackageFile = z.infer<typeof packageFileSchema>;
 
 const lineSchema = z.object({ start: z.number(), end: z.number(), text: z.string() });
 export const materialDetailSchema = materialSchema.extend({
@@ -53,6 +73,7 @@ export const materialDetailSchema = materialSchema.extend({
   media_asset_id: z.string().nullable(),
   document_id: z.string().nullable(),
   active_session_id: z.string().nullable(),
+  package: z.array(packageFileSchema).default([]),
 });
 export type MaterialDetail = z.infer<typeof materialDetailSchema>;
 

@@ -30,6 +30,8 @@ export type NavLink = {
   href: string;
   icon: LucideIcon;
   match?: string[];
+  /** Hanya tampil untuk role admin dari sesi backend. Hanya UX: backend tetap menolak API admin (403). */
+  adminOnly?: boolean;
 };
 
 export type NavGroup = {
@@ -74,10 +76,17 @@ export const NAV: NavEntry[] = [
     icon: FolderOpen,
     defaultOpen: false,
     items: [
-      // Question Bank tidak tampil di sidebar (permintaan user). Route /questions, API, data, dan komponennya
-      // tetap utuh: dibuka dari Learning Center, Learning Workspace, Document Import, dan tautan lama.
-      { id: "import", href: "/import", icon: FileUp },
-      { id: "media", href: "/media", icon: FolderOpen },
+      // Tepat dua item. Content Studio (admin only) menggantikan menu Document Import: alur import, review,
+      // proses, dan publish ada di sana (route lama /import, /grammar/import, /media/chokai tetap ada, khusus admin).
+      // Question Bank tidak tampil di sidebar (permintaan user); route /questions, API, dan data tetap utuh.
+      {
+        id: "contentStudio",
+        href: "/resources/content-studio",
+        icon: FileUp,
+        adminOnly: true,
+        match: ["/import", "/grammar/import", "/media/chokai"],
+      },
+      { id: "media", href: "/media", icon: FolderOpen, match: ["/resources/media-library"] },
     ],
   },
   {
@@ -98,5 +107,17 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
 
 /** Aktif bila path sama atau berada di bawah href (nested route), atau di bawah salah satu `match`. */
 export function isNavActive(path: string, link: NavLink): boolean {
+  // /media/chokai milik Content Studio, jadi Media Library tidak ikut aktif di sana
+  if (link.id === "media" && under(path, "/media/chokai")) return false;
   return [link.href, ...(link.match ?? [])].some((p) => under(path, p));
+}
+
+/** Menu sesuai role sesi. Grup yang kosong setelah difilter disembunyikan. */
+export function navFor(role: string | undefined): NavEntry[] {
+  const isAdmin = role === "admin";
+  return NAV.flatMap((e): NavEntry[] => {
+    if (e.kind === "link") return e.adminOnly && !isAdmin ? [] : [e];
+    const items = e.items.filter((l) => !l.adminOnly || isAdmin);
+    return items.length ? [{ ...e, items }] : [];
+  });
 }

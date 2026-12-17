@@ -7,7 +7,7 @@ dan backend memeriksa ulang pemilik path, ukuran, tipe, dan magic bytes sebelum 
 """
 from fastapi import APIRouter, HTTPException, Request
 
-from app.api.deps import CurrentUser
+from app.api.deps import AdminUser, CurrentUser
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
 from app.schemas.uploads import PresignIn, PresignOut
@@ -24,7 +24,7 @@ def _err(status: int, code: str, message: str) -> HTTPException:
 
 @router.post("/presign", response_model=PresignOut)
 @limiter.limit("60/minute")
-def presign(request: Request, body: PresignIn, user: CurrentUser):
+def presign(request: Request, body: PresignIn, user: AdminUser):
     s = get_settings()
     if s.resolved_storage_backend != "s3":
         raise _err(400, "s3_disabled", "Upload langsung ke object storage belum dikonfigurasi di server")

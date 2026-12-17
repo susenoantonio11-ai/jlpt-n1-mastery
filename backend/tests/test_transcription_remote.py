@@ -14,7 +14,7 @@ from pydantic import SecretStr
 from app.core.config import get_settings
 from app.models import TranscriptionJob
 from app.services import transcription_dispatch as dsp
-from tests.conftest import register
+from tests.conftest import register_admin as register
 from tests.test_transcriptions import (  # noqa: F401
     FakeEmbedder,
     FakeEngine,

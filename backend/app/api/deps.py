@@ -49,3 +49,15 @@ def require_role(*roles: UserRole):
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail={"code": "forbidden", "message": "Akses ditolak"})
         return user
     return checker
+
+
+def require_admin(user: CurrentUser) -> User:
+    """RBAC admin: role dibaca dari baris users (via token tepercaya), bukan dari payload/query browser.
+    Dipakai di SEMUA operasi pembuatan konten: import, upload, proses, retry, review, verifikasi, publish."""
+    if user.role != UserRole.ADMIN:
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            detail={"code": "admin_required", "message": "Admin access required"})
+    return user
+
+
+AdminUser = Annotated[User, Depends(require_admin)]

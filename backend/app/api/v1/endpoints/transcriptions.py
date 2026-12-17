@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Response, status
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.schemas.transcription import (
     SegmentOut, SegmentPatch, TopicMerge, TopicOut, TopicPatch, TopicsOut, TopicSplit, TranscriptionCreate,
     TranscriptionJobOut, TranscriptionOptions, TranscriptOut,
@@ -34,7 +34,7 @@ def options(user: CurrentUser, db: DbSession):
 
 
 @router.post("", response_model=TranscriptionJobOut, status_code=status.HTTP_202_ACCEPTED)
-def create(body: TranscriptionCreate, user: CurrentUser, db: DbSession, response: Response):
+def create(body: TranscriptionCreate, user: AdminUser, db: DbSession, response: Response):
     """Antrekan transkripsi. Bila media sudah punya job aktif, job itu dikembalikan (200)."""
     job, created = svc.create_job(db, user, body)
     db.commit()
@@ -71,7 +71,7 @@ def topics(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.patch("/{job_id}/topics/{topic_id}", response_model=TopicOut)
-def patch_topic(job_id: uuid.UUID, topic_id: uuid.UUID, body: TopicPatch, user: CurrentUser, db: DbSession):
+def patch_topic(job_id: uuid.UUID, topic_id: uuid.UUID, body: TopicPatch, user: AdminUser, db: DbSession):
     svc.patch_topic(db, user, job_id, topic_id, body)
     db.commit()
     tr = svc.transcript_of(db, user, job_id)
@@ -79,7 +79,7 @@ def patch_topic(job_id: uuid.UUID, topic_id: uuid.UUID, body: TopicPatch, user: 
 
 
 @router.post("/{job_id}/topics/merge", response_model=TopicsOut)
-def merge(job_id: uuid.UUID, body: TopicMerge, user: CurrentUser, db: DbSession):
+def merge(job_id: uuid.UUID, body: TopicMerge, user: AdminUser, db: DbSession):
     svc.merge_topics(db, user, job_id, body.topic_ids)
     db.commit()
     tr = svc.transcript_of(db, user, job_id)
@@ -87,7 +87,7 @@ def merge(job_id: uuid.UUID, body: TopicMerge, user: CurrentUser, db: DbSession)
 
 
 @router.post("/{job_id}/topics/{topic_id}/split", response_model=TopicsOut)
-def split(job_id: uuid.UUID, topic_id: uuid.UUID, body: TopicSplit, user: CurrentUser, db: DbSession):
+def split(job_id: uuid.UUID, topic_id: uuid.UUID, body: TopicSplit, user: AdminUser, db: DbSession):
     svc.split_topic(db, user, job_id, topic_id, body.segment_id)
     db.commit()
     tr = svc.transcript_of(db, user, job_id)
@@ -95,14 +95,14 @@ def split(job_id: uuid.UUID, topic_id: uuid.UUID, body: TopicSplit, user: Curren
 
 
 @router.patch("/{job_id}/segments/{segment_id}", response_model=SegmentOut)
-def patch_segment(job_id: uuid.UUID, segment_id: uuid.UUID, body: SegmentPatch, user: CurrentUser, db: DbSession):
+def patch_segment(job_id: uuid.UUID, segment_id: uuid.UUID, body: SegmentPatch, user: AdminUser, db: DbSession):
     s = svc.patch_segment(db, user, job_id, segment_id, body.text)
     db.commit()
     return SegmentOut.model_validate(s)
 
 
 @router.post("/{job_id}/retry", response_model=TranscriptionJobOut)
-def retry(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def retry(job_id: uuid.UUID, user: AdminUser, db: DbSession):
     j = svc.retry_job(db, user, job_id)
     db.commit()
     dsp.dispatch(db, j)
@@ -110,7 +110,7 @@ def retry(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.post("/{job_id}/cancel", response_model=TranscriptionJobOut)
-def cancel(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def cancel(job_id: uuid.UUID, user: AdminUser, db: DbSession):
     j = svc.cancel_job(db, user, job_id)
     db.commit()
     return svc.job_out(db, j)

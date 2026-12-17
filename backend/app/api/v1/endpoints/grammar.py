@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import APIRouter, Query, Response, status
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.models.enums import CollectionStatus
 from app.schemas.grammar import (
     AssistIn, AssistOut, CandidateOut, CandidatePatchIn, GrammarApproveIn, GrammarApproveOut, GrammarCreateIn,
@@ -54,7 +54,7 @@ def import_history(user: CurrentUser, db: DbSession):
 
 
 @router.post("/imports/jobs", response_model=GrammarJobOut, status_code=status.HTTP_201_CREATED)
-def start_import(body: GrammarStartIn, user: CurrentUser, db: DbSession):
+def start_import(body: GrammarStartIn, user: AdminUser, db: DbSession):
     job, reused = gimp.start(db, user, body.document_id, ai_consent=body.ai_consent, vision=body.vision, force=body.force)
     db.commit()
     return gimp.get_job(db, user, job.id, reused=reused)
@@ -66,13 +66,13 @@ def get_import(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.post("/imports/jobs/{job_id}/step", response_model=GrammarJobOut)
-def step_import(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def step_import(job_id: uuid.UUID, user: AdminUser, db: DbSession):
     gimp.step(db, user, job_id)
     return gimp.get_job(db, user, job_id)
 
 
 @router.post("/imports/jobs/{job_id}/cancel", response_model=GrammarJobOut)
-def cancel_import(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def cancel_import(job_id: uuid.UUID, user: AdminUser, db: DbSession):
     gimp.cancel(db, user, job_id)
     db.commit()
     return gimp.get_job(db, user, job_id)
@@ -84,21 +84,21 @@ def import_candidates(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.patch("/imports/candidates/{cid}", response_model=CandidateOut)
-def patch_candidate(cid: uuid.UUID, body: CandidatePatchIn, user: CurrentUser, db: DbSession):
+def patch_candidate(cid: uuid.UUID, body: CandidatePatchIn, user: AdminUser, db: DbSession):
     out = gimp.patch_candidate(db, user, cid, body)
     db.commit()
     return out
 
 
 @router.post("/imports/approve", response_model=GrammarApproveOut)
-def approve_candidates(body: GrammarApproveIn, user: CurrentUser, db: DbSession):
+def approve_candidates(body: GrammarApproveIn, user: AdminUser, db: DbSession):
     out = gimp.approve(db, user, body.items)
     db.commit()
     return out
 
 
 @router.post("/imports/reject")
-def reject_candidates(body: GrammarRejectIn, user: CurrentUser, db: DbSession):
+def reject_candidates(body: GrammarRejectIn, user: AdminUser, db: DbSession):
     n = gimp.reject(db, user, body.ids)
     db.commit()
     return {"rejected": n}

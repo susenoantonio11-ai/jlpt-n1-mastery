@@ -1,6 +1,8 @@
 import uuid
 from datetime import datetime
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import MediaKind
@@ -79,6 +81,8 @@ class AssetOut(BaseModel):
     note: str | None
     created_at: datetime
     question_count: int = 0
+    # Dependensi Content Studio: materi yang memakai file ini (sumber utama atau file paket)
+    used_in: list["MaterialUse"] = []
 
 
 class MediaBrief(BaseModel):
@@ -95,6 +99,13 @@ class MediaBrief(BaseModel):
     transcript_origin: str | None = None
 
 
+class MaterialUse(BaseModel):
+    material_id: uuid.UUID
+    title: str | None
+    publish_status: str
+    role: str
+
+
 class FolderDocument(BaseModel):
     """Dokumen soal yang diimport ke folder ini."""
     id: uuid.UUID
@@ -104,6 +115,25 @@ class FolderDocument(BaseModel):
     page_count: int | None
     question_count: int
     created_at: datetime
+    used_in: list[MaterialUse] = []
+
+
+class CatalogItem(BaseModel):
+    """File dari materi yang DITERBITKAN (Media Library untuk semua user). Tanpa path storage."""
+    source: Literal["document", "media"]
+    file_id: uuid.UUID
+    title: str
+    file_type: str
+    mime_type: str
+    size_bytes: int | None
+    duration_seconds: float | None
+    page_count: int | None
+    role: str
+    material_id: uuid.UUID
+    material_title: str
+    jlpt_level: int | None
+    category: str | None
+    published_at: datetime | None
 
 
 class BrowseOut(BaseModel):
@@ -140,3 +170,6 @@ class AssetLocation(BaseModel):
     mime_type: str
     filename: str
     url: str | None = None  # URL GET bertanda tangan (backend s3), berumur pendek
+
+
+AssetOut.model_rebuild()

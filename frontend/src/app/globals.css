@@ -2242,3 +2242,59 @@ a.manabi-logo:focus-visible { box-shadow: 0 0 0 2px rgb(181 72 62 / 0.45); }
 .dark .manabi-mock .mx-empty-icon { background: rgb(255 255 255 / 0.08); }
 .manabi-mock input[type="checkbox"]:focus-visible,
 .manabi-mock input[type="radio"]:focus-visible { outline: 2px solid var(--maple-accent); outline-offset: 2px; }
+
+/* ===== Resources Studio: Content Studio (admin) =====
+   Tema Momiji yang tenang untuk alat kerja: krem hangat, merah bata lembut, hijau zaitun, kontras lembut.
+   Semua warna lewat token --cs-* supaya mode gelap cukup mengganti token. */
+.manabi-studio {
+  --cs-card: #fffbf5;
+  --cs-border: #e8dcd0;
+  --cs-soft: #f1e6dd;
+  --cs-title: #3a302a;
+  --cs-text: #4d423b;
+  --cs-muted: #85766b;
+  --cs-accent: #a94b3f;
+  color: var(--cs-text);
+}
+.dark .manabi-studio {
+  --cs-card: rgb(40 31 27 / 0.92);
+  --cs-border: rgb(255 255 255 / 0.1);
+  --cs-soft: rgb(255 255 255 / 0.08);
+  --cs-title: #f4ebe4;
+  --cs-text: #ddd0c6;
+  --cs-muted: #b3a397;
+  --cs-accent: #f0a294;
+}
+.manabi-studio .cs-eyebrow { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--cs-muted); }
+.manabi-studio .cs-title { font-family: var(--font-serif, serif); font-size: clamp(1.9rem, 3vw, 2.6rem); font-weight: 700; line-height: 1.15; color: var(--cs-title); }
+.manabi-studio .cs-sub { margin-top: 0.35rem; font-size: 0.95rem; color: var(--cs-muted); }
+.manabi-studio .cs-h2 { font-size: 1.15rem; font-weight: 700; color: var(--cs-title); }
+.manabi-studio .cs-card { border: 1px solid var(--cs-border); background: var(--cs-card); border-radius: 1.1rem; box-shadow: 0 4px 14px rgb(90 60 40 / 0.05); }
+.manabi-studio .cs-stat { display: flex; flex-direction: column; gap: 0.6rem; border: 1px solid var(--cs-border); background: var(--cs-card); border-radius: 1rem; padding: 0.9rem 1rem; transition: border-color 0.2s, background-color 0.2s; }
+.manabi-studio .cs-stat:hover { border-color: var(--cs-accent); }
+.manabi-studio .cs-stat[aria-pressed="true"] { border-color: var(--cs-accent); background: var(--cs-soft); }
+.manabi-studio .cs-stat:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(169 75 63 / 0.3); }
+.manabi-studio .cs-stat-label { font-size: 0.8rem; color: var(--cs-muted); }
+.manabi-studio .cs-stat-value { font-size: 1.9rem; font-weight: 700; line-height: 1; color: var(--cs-title); font-variant-numeric: tabular-nums; }
+.manabi-studio .cs-primary,
+.manabi-studio .cs-ghost,
+[data-testid="cs-wizard"] .cs-primary,
+[data-testid="cs-wizard"] .cs-ghost {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; height: 2.5rem; padding: 0 1.1rem;
+  border-radius: 0.8rem; font-size: 0.875rem; font-weight: 600; white-space: nowrap; transition: filter 0.2s, background-color 0.2s;
+}
+.manabi-studio .cs-primary, [data-testid="cs-wizard"] .cs-primary { background: #a94b3f; color: #fff; }
+.manabi-studio .cs-primary:hover:not(:disabled), [data-testid="cs-wizard"] .cs-primary:hover:not(:disabled) { filter: brightness(1.06); }
+.manabi-studio .cs-primary:disabled, .manabi-studio .cs-ghost:disabled,
+[data-testid="cs-wizard"] .cs-primary:disabled { cursor: not-allowed; opacity: 0.5; }
+.manabi-studio .cs-ghost { border: 1px solid var(--cs-border); background: var(--cs-card); color: var(--cs-text); }
+[data-testid="cs-wizard"] .cs-ghost { border: 1px solid #e8dcd0; }
+.manabi-studio .cs-ghost:hover:not(:disabled) { background: var(--cs-soft); }
+.manabi-studio .cs-primary:focus-visible, .manabi-studio .cs-ghost:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(169 75 63 / 0.3); }
+.manabi-studio .cs-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex-shrink: 0; border-radius: 0.7rem; background: var(--cs-soft); color: var(--cs-accent); }
+.manabi-studio .cs-empty { border: 1px dashed var(--cs-border); border-radius: 1rem; padding: 2rem 1rem; text-align: center; font-size: 0.9rem; color: var(--cs-muted); }
+.manabi-studio .cs-table th { padding: 0.6rem 0.75rem; text-align: left; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cs-muted); border-bottom: 1px solid var(--cs-border); }
+.manabi-studio .cs-table td { padding: 0.75rem; border-bottom: 1px solid var(--cs-border); vertical-align: middle; }
+.manabi-studio .cs-table tbody tr:last-child td { border-bottom: 0; }
+.manabi-studio .cs-table tbody tr:hover { background: var(--cs-soft); }
+.manabi-studio .cs-row-link:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(169 75 63 / 0.3); border-radius: 0.6rem; }

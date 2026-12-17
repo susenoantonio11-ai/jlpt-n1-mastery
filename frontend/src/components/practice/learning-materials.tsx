@@ -283,7 +283,7 @@ export function LearningMaterials({
                         </span>
                       </span>
                       <span className="mt-0.5 block truncate text-xs text-[var(--pc-text)]">
-                        {t(k(`lm.source_${m.source}`))} / {m.folder_path ?? t("lm.noFolder")}
+                        {m.owned ? `${t(k(`lm.source_${m.source}`))} / ${m.folder_path ?? t("lm.noFolder")}` : t("lm.publishedLibrary")}
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--pc-muted)]">
                         <span
@@ -295,6 +295,11 @@ export function LearningMaterials({
                         >
                           {m.jlpt_level ? `N${m.jlpt_level}` : t("lm.unassigned")}
                         </span>
+                        {m.publish_status === "published" && (
+                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-px font-semibold text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200" data-testid="lm-published">
+                            {t("lm.published")}
+                          </span>
+                        )}
                         {meta.join(" • ")}
                         {m.progress_total ? <span>· {t("lm.progress", { pos: Math.min((m.progress_position ?? 0) + 1, m.progress_total), total: m.progress_total })}</span> : null}
                       </span>
@@ -305,7 +310,7 @@ export function LearningMaterials({
                               {t("lm.notReadyHint", { reason: m.status_reason })}
                             </span>
                           )}
-                          {levelEdit === m.id ? (
+                          {!m.owned ? null : levelEdit === m.id ? (
                             <NativeSelect
                               aria-label={t("lm.confirmLevel")}
                               className="h-8! w-auto"
@@ -328,12 +333,12 @@ export function LearningMaterials({
                               {t("lm.confirmLevel")}
                             </button>
                           )}
-                          <Link
+                          {m.owned && <Link
                             href={m.source === "document" ? "/import" : "/media"}
                             className="text-[var(--pc-muted)] underline-offset-2 hover:underline"
                           >
                             {t("lm.openSource", { source: t(k(`lm.source_${m.source}`)) })}
-                          </Link>
+                          </Link>}
                         </span>
                       )}
                     </span>
