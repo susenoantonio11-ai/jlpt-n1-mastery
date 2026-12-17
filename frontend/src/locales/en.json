@@ -195,7 +195,7 @@
     "subtitle": "Learn vocabulary, kanji, grammar, reading, and listening with your own question bank. Only questions with an answer key can be scored.",
     "modeTitle": "Learning Mode",
     "modeTitleJa": "学習モード",
-    "mode_learning": "Learn",
+    "mode_learning": "Study",
     "mode_exam": "Exam",
     "mode_review": "Review",
     "mode_random": "Random",
@@ -3316,7 +3316,7 @@
     "levelAll": "All Levels ({n})",
     "levelOption": "N{n} ({count})",
     "levelUnassigned": "Unassigned ({n})",
-    "categoryLabel": "Category",
+    "categoryLabel": "Learning Category",
     "categoryAll": "All categories",
     "searchLabel": "Search",
     "searchPlaceholder": "Search material or folder…",
@@ -3355,7 +3355,8 @@
     "openSource": "Open in {source}",
     "progress": "Progress {pos}/{total}",
     "listLabel": "Learning materials list",
-    "rules": "Levels come from the folder or your confirmation, never from the file name. Only Ready materials can be opened."
+    "rules": "Levels come from the folder or your confirmation, never from the file name. Only Ready materials can be opened.",
+    "startHint": "Pick a material, or start a session with the selected Learning Mode."
   },
   "lw": {
     "title": "Learning Workspace",

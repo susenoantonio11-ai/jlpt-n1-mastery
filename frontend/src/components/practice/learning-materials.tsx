@@ -33,20 +33,25 @@ const STATUS_TONE: Record<Material["status"], string> = {
 export function LearningMaterials({
   level,
   onLevel,
-  categories,
+  category,
+  onCategory,
   includeUnverified,
+  practice,
 }: {
   level: number | null;
   onLevel: (l: number | null) => void;
-  categories: Category[];
+  /** Learning Category: satu sumber untuk materi dan soal latihan (null = semua kategori). */
+  category: Category | null;
+  onCategory: (c: Category | null) => void;
   includeUnverified: boolean;
+  /** Tanpa materi dipilih, Start Learning memulai sesi dari mode belajar yang dipilih (Study/Random/Review/Bookmarks). */
+  practice: { ready: boolean; busy: boolean; start: () => void };
 }) {
   const { t, locale } = useI18n();
   const router = useRouter();
   const [unassigned, setUnassigned] = useState(false);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [category, setCategory] = useState("");
   const [data, setData] = useState<{ key: string; list: MaterialList | null; error: boolean } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -58,8 +63,7 @@ export function LearningMaterials({
     return () => clearTimeout(id);
   }, [query]);
 
-  // Kategori: pilihan di panel ini, atau satu kategori yang dicentang di Learning Category
-  const effCategory = category || (categories.length === 1 ? categories[0] : "");
+  const effCategory = category ?? "";
   const params = new URLSearchParams();
   if (unassigned) params.set("level", "unassigned");
   else if (level) params.set("level", String(level));
@@ -112,7 +116,11 @@ export function LearningMaterials({
   }
 
   function start() {
-    if (!current || current.status !== "ready" || busy) return;
+    if (!current) {
+      practice.start();
+      return;
+    }
+    if (current.status !== "ready" || busy) return;
     setBusy(true);
     router.push(`/practice/materials/${current.id}${includeUnverified ? "?ai_keys=1" : ""}`);
     setTimeout(() => setBusy(false), 8000);
@@ -132,7 +140,12 @@ export function LearningMaterials({
       </h2>
       <p className="mt-0.5 text-xs text-[var(--pc-muted)]">{t("lm.subtitle")}</p>
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,11rem)_minmax(0,10rem)_minmax(0,1fr)]">
+      <div className="mt-3 grid gap-x-2 gap-y-1 text-xs font-semibold text-[var(--pc-accent)] max-sm:hidden sm:grid-cols-[minmax(0,11rem)_minmax(0,11rem)_minmax(0,1fr)]" aria-hidden>
+        <span>{t("lm.levelLabel")}</span>
+        <span>{t("lm.categoryLabel")}</span>
+        <span>{t("lm.searchLabel")}</span>
+      </div>
+      <div className="mt-1 grid gap-2 sm:grid-cols-[minmax(0,11rem)_minmax(0,11rem)_minmax(0,1fr)]">
         <label className="sr-only" htmlFor="lm-level">
           {t("lm.levelLabel")}
         </label>
@@ -154,8 +167,17 @@ export function LearningMaterials({
         <label className="sr-only" htmlFor="lm-category">
           {t("lm.categoryLabel")}
         </label>
-        <NativeSelect id="lm-category" className="w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">{effCategory && !category ? t(k(`practice.cat_${effCategory}`)) : t("lm.categoryAll")}</option>
+        <NativeSelect
+          id="lm-category"
+          data-testid="lm-category"
+          className="w-full"
+          value={effCategory}
+          onChange={(e) => {
+            setSelected(null);
+            onCategory((e.target.value || null) as Category | null);
+          }}
+        >
+          <option value="">{t("lm.categoryAll")}</option>
           {(["vocabulary", "kanji", "grammar", "reading", "listening"] as const).map((c) => (
             <option key={c} value={c}>
               {t(k(`practice.cat_${c}`))}
@@ -325,16 +347,16 @@ export function LearningMaterials({
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-[var(--pc-muted)]" aria-live="polite" data-testid="lm-count">
-          {current && current.status !== "ready" ? t("lm.selectHint") : matchText}
+          {current && current.status !== "ready" ? t("lm.selectHint") : current ? matchText : `${matchText} · ${t("lm.startHint")}`}
         </p>
         <button
           type="button"
           onClick={start}
-          disabled={!current || current.status !== "ready" || busy}
+          disabled={current ? current.status !== "ready" || busy : !practice.ready}
           data-testid="lm-start"
           className="vk-red inline-flex h-11 items-center justify-center gap-2 rounded-full px-7 text-base font-bold text-white shadow-[0_10px_22px_rgb(178_34_42/0.24)] transition-[filter] hover:brightness-105 focus-visible:ring-4 focus-visible:ring-[var(--pc-accent)]/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55"
         >
-          {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+          {busy || practice.busy ? <Loader2 className="size-4 animate-spin" /> : null}
           {current?.progress_total ? t("lm.continue") : t("lm.start")} <ArrowRight className="size-4" />
         </button>
       </div>

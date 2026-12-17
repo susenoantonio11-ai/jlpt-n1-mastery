@@ -3316,7 +3316,7 @@
     "levelAll": "全レベル ({n})",
     "levelOption": "N{n} ({count})",
     "levelUnassigned": "レベル未設定 ({n})",
-    "categoryLabel": "カテゴリ",
+    "categoryLabel": "学習カテゴリ",
     "categoryAll": "全カテゴリ",
     "searchLabel": "検索",
     "searchPlaceholder": "教材名・フォルダ名で検索…",
@@ -3355,7 +3355,8 @@
     "openSource": "{source}で開く",
     "progress": "進捗 {pos}/{total}",
     "listLabel": "学習教材一覧",
-    "rules": "レベルはフォルダかあなたの確認から決まり、ファイル名からは推測しません。準備完了の教材だけ開けます。"
+    "rules": "レベルはフォルダかあなたの確認から決まり、ファイル名からは推測しません。準備完了の教材だけ開けます。",
+    "startHint": "教材を選ぶか、選んだ学習モードで始めましょう。"
   },
   "lw": {
     "title": "学習ワークスペース",
