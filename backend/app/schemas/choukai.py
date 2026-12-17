@@ -1,0 +1,127 @@
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class TemplateSectionIn(BaseModel):
+    mondai: int = Field(ge=1, le=20)
+    question_count: int = Field(ge=1, le=50)
+
+
+class ChoukaiTemplateIn(BaseModel):
+    code: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9][a-z0-9\-_.]*$")
+    title: str = Field(min_length=1, max_length=160)
+    jlpt_level: int | None = Field(default=None, ge=1, le=5)
+    source_year: int | None = Field(default=None, ge=1984, le=2100)
+    sections: list[TemplateSectionIn] = Field(min_length=1, max_length=20)
+
+
+class ChoukaiTemplateOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    code: str
+    title: str
+    jlpt_level: int | None
+    source_year: int | None
+    sections: list[TemplateSectionIn]
+    total_questions: int
+    is_system: bool = False
+
+
+class ChoukaiExamCreate(BaseModel):
+    media_id: uuid.UUID
+    template_id: uuid.UUID
+    title: str | None = Field(default=None, max_length=160)
+    include_marker_in_clip: bool = True
+
+
+class ChoukaiDetectIn(BaseModel):
+    template_id: uuid.UUID | None = None
+    include_marker_in_clip: bool = True
+
+
+class AnomalyOut(BaseModel):
+    code: str
+    message: str
+    time: float | None = None
+    mondai: int | None = None
+    question: int | None = None
+
+
+class ChoukaiQuestionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    question_number: int
+    status: str
+    marker_start: float | None
+    audio_start: float | None
+    audio_end: float | None
+    speech_end: float | None
+    marker_text: str | None
+    marker_confidence: float
+    sequence_confidence: float
+    boundary_confidence: float
+    overall_confidence: float
+    needs_review: bool
+    question_text: str | None
+    option_count: int
+    correct_option: int | None
+    answer_source: str
+    explanation: str | None
+    corrected_at: datetime | None
+
+
+class ChoukaiSectionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    mondai_number: int
+    question_count: int
+    status: str
+    start_time: float | None
+    end_time: float | None
+    example_start: float | None
+    marker_confidence: float
+    questions: list[ChoukaiQuestionOut]
+
+
+class ChoukaiExamSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    media_id: uuid.UUID
+    template_id: uuid.UUID
+    title: str
+    jlpt_level: int | None
+    status: str
+    total_duration: float | None
+    total_questions: int
+    detected_questions: int
+    review_count: int = 0
+    detected_at: datetime | None
+    published_at: datetime | None
+    created_at: datetime
+
+
+class ChoukaiExamOut(ChoukaiExamSummary):
+    transcript_id: uuid.UUID | None
+    anomalies: list[AnomalyOut]
+    sections: list[ChoukaiSectionOut]
+
+
+class ChoukaiQuestionPatch(BaseModel):
+    """Koreksi manual. Field yang tidak dikirim tidak diubah."""
+    audio_start: float | None = Field(default=None, ge=0)
+    audio_end: float | None = Field(default=None, gt=0)
+    question_text: str | None = Field(default=None, max_length=4000)
+    option_count: int | None = Field(default=None, ge=2, le=6)
+    correct_option: int | None = Field(default=None, ge=1, le=6)
+    answer_source: Literal["verified", "ai_suggested", "unavailable"] | None = None
+    explanation: str | None = Field(default=None, max_length=8000)
+    mark_reviewed: bool = True
+
+    @model_validator(mode="after")
+    def _clip(self):
+        if self.audio_start is not None and self.audio_end is not None and self.audio_end <= self.audio_start:
+            raise ValueError("audio_end harus lebih besar dari audio_start")
+        return self

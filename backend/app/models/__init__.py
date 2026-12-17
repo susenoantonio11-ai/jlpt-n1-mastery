@@ -13,3 +13,4 @@ from app.models.kanji_library import (  # noqa: F401
 from app.models.media import MediaAsset, MediaFolder  # noqa: F401
 from app.models.user import AuditLog, RefreshToken, User, UserSettings  # noqa: F401
 from app.models.transcription import Transcript, TranscriptionJob, TranscriptSegment, TranscriptTopic, TopicSegment  # noqa: F401
+from app.models.choukai import ChoukaiExam, ChoukaiQuestion, ChoukaiSection, ChoukaiTemplate  # noqa: F401
