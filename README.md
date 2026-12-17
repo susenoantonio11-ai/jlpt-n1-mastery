@@ -19,7 +19,7 @@ frontend, backend, PostgreSQL, object storage S3 (Garage), Redis, dan AI worker 
 
 - Frontend: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn/ui (Radix), Recharts, Zod
 - Backend: Python 3.13, FastAPI, SQLAlchemy 2, Alembic, Pydantic 2, PyJWT, pwdlib (Argon2id), slowapi
-- Database: PostgreSQL 16 + pgvector + pg_trgm (hanya metadata)
+- Database: PostgreSQL 18 + pgvector + pg_trgm (hanya metadata)
 - File user: object storage S3-compatible (Garage) dengan upload langsung bertanda tangan dan URL unduh berumur pendek
 - Antrean: Redis + Celery untuk AI worker (faster-whisper)
 - Deploy: Docker Compose di VPS Awan (`docker-compose.production.yml` + Caddy). Lihat [docs/29-vps-awan-production.md](docs/29-vps-awan-production.md)

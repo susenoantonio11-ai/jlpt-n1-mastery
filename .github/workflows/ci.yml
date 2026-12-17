@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       db:
-        image: pgvector/pgvector:pg16   # sama dengan docker-compose.production.yml (VPS Awan)
+        image: pgvector/pgvector:pg18   # sama dengan produksi VPS Awan (PostgreSQL 18)
         env:
           POSTGRES_USER: jlpt
           POSTGRES_PASSWORD: jlpt_dev_password
@@ -45,7 +45,7 @@ jobs:
       - name: validasi compose VPS Awan dan skrip deploy
         run: |
           cp deploy/.env.production.example .env.ci
-          sed -i -e 's/^PGDATA_VOLUME=$/PGDATA_VOLUME=ci_pgdata/' -e 's/=$/=ci-placeholder/' .env.ci
+          sed -i -e 's/=$/=ci-placeholder/' .env.ci
           docker compose -f docker-compose.production.yml --env-file .env.ci config --quiet
           sh -n deploy/backup.sh && sh -n deploy/garage-init.sh && sh -n backend/scripts/start.sh
 

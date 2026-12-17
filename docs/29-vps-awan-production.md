@@ -43,32 +43,57 @@ Bucket selalu private. Tanpa tanda tangan dari backend, Garage menolak semua req
 3. Ambil kode di `/opt/manabi` (lihat bagian rekonsiliasi di bawah bila ada perubahan lokal).
 4. `cp deploy/.env.production.example .env.production`, isi semua nilai langsung di VPS. Secret dibuat dengan
    `openssl rand -hex 32`, masing-masing berbeda.
-5. Isi `PGDATA_VOLUME` dengan nama volume Postgres yang sekarang dipakai:
+5. Isi `PGDATA_VOLUME` dengan nama volume Postgres yang sekarang dipakai (`manabi_postgres18_data`):
    `docker inspect manabi-postgres --format '{{range .Mounts}}{{.Name}} {{end}}'`.
-   Samakan `POSTGRES_IMAGE` dengan versi yang berjalan (`docker exec manabi-postgres postgres --version`).
-   Volume ditandai `external`, jadi compose tidak akan pernah membuat volume kosong atau menghapusnya.
+   dan `PGDATA_MOUNT` dengan Destination mount-nya. Samakan `POSTGRES_IMAGE` dengan versi yang berjalan
+   (sekarang PostgreSQL 18, `pgvector/pgvector:pg18`). Volume ditandai `external`, jadi compose tidak pernah
+   membuat volume kosong atau menghapusnya.
 
 ## 3. Cutover dari container lama
 
-Urutan ini menjaga data. Container backup frontend (`manabi-frontend-backup-20261217`) dibiarkan sampai upload
-terbukti jalan.
+Kondisi VPS per 17 Des 2026 (hasil pemeriksaan read-only): PostgreSQL 18.7 di `manabi-postgres` (volume
+`manabi_postgres18_data`, sudah lepas dari Neon), backend `manabi-backend-new` dengan `STORAGE_BACKEND=s3` yang
+masih mengarah ke **Cloudflare R2** (bukan VPS), Caddy terpisah untuk `manabi.nexstudio.id` dan domain worker,
+stack `ai-worker` terpisah, plus container uji (`manabi-frontend-test`, `manabi-frontend-backend-test`,
+`manabi-backend`). Backup sebelum cutover: `/opt/manabi-backups/db/pre-s3-2026-12-17.dump` (3,1 MB, terbaca).
 
-1. Backup dulu: `docker exec manabi-postgres pg_dump -U <user> -d <db> -Fc > /opt/manabi-backups/db/pre-cutover.dump`
-   lalu cek `pg_restore --list` atas file itu.
-2. Nyalakan object storage saja: `docker compose -f docker-compose.production.yml --env-file .env.production up -d garage`
-3. `./deploy/garage-init.sh 60G`, salin access key yang tampil ke `.env.production` (`S3_ACCESS_KEY_ID`,
-   `S3_SECRET_ACCESS_KEY`).
-4. Hentikan container lama (`manabi-backend-new`, `manabi-frontend`, `manabi-postgres`) dengan `docker stop`.
-   Jangan `docker rm -v` dan jangan hapus volume.
-5. `docker compose ... up -d --build` (semua service). Postgres naik di atas volume lama.
-6. Migrasi skema hanya bila ada revisi baru dan setelah backup:
-   `docker compose ... run --rm backend alembic current` lalu `... alembic upgrade head`.
-7. CORS bucket dan uji storage: `docker compose ... run --rm backend python -m scripts.s3_setup`.
-8. Pindahkan file lama ke Garage (sumber tidak dihapus):
-   `docker compose ... run --rm backend python -m scripts.migrate_storage_to_s3` (dry-run), lalu `--apply`.
-   File lama di Vercel Blob butuh `BLOB_READ_WRITE_TOKEN` sementara di environment perintah ini saja.
-9. Uji: login, upload audio di Media Library, putar, upload dokumen, transkripsi satu audio pendek.
-10. Bila gagal: `docker compose ... down` (tanpa `-v`), `docker start` container lama. Data Postgres tetap di volume.
+Urutan ini menjaga data. Container backup (`manabi-frontend-backup-20261217`, `manabi-backend-new-backup-20261217`)
+dibiarkan sampai upload terbukti jalan.
+
+1. DNS: tambah A record `files.manabi.nexstudio.id` ke `217.217.46.230`.
+2. Backup baru tepat sebelum cutover:
+   `docker exec manabi-postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > /opt/manabi-backups/db/pre-cutover.dump`
+   lalu `pg_restore --list` atas file itu.
+3. Isi `.env.production` (bagian 2). Ambil Destination mount lama untuk `PGDATA_MOUNT`.
+4. Nyalakan object storage saja: `docker compose -f docker-compose.production.yml --env-file .env.production up -d garage`
+5. `./deploy/garage-init.sh 60G`, salin access key yang tampil ke `.env.production`.
+6. Salin file dari R2 ke Garage dengan key yang sama (metadata di Postgres tidak perlu diubah karena
+   `storage_backend` tetap `s3` dan key tidak berubah). Kredensial R2 dibaca dari env backend lama, tidak ditampilkan:
+   ```
+   docker run --rm --network manabi_default \
+     -e RCLONE_CONFIG_R2_TYPE=s3 -e RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
+     -e RCLONE_CONFIG_R2_ENDPOINT="$(docker exec manabi-backend-new printenv S3_ENDPOINT_URL)" \
+     -e RCLONE_CONFIG_R2_ACCESS_KEY_ID="$(docker exec manabi-backend-new printenv S3_ACCESS_KEY_ID)" \
+     -e RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$(docker exec manabi-backend-new printenv S3_SECRET_ACCESS_KEY)" \
+     -e RCLONE_CONFIG_G_TYPE=s3 -e RCLONE_CONFIG_G_PROVIDER=Other -e RCLONE_CONFIG_G_ENDPOINT=http://garage:3900 \
+     -e RCLONE_CONFIG_G_REGION=garage -e RCLONE_CONFIG_G_ACCESS_KEY_ID=... -e RCLONE_CONFIG_G_SECRET_ACCESS_KEY=... \
+     rclone/rclone:1 copy "r2:$(docker exec manabi-backend-new printenv S3_BUCKET)" g:manabi-files --checksum --progress
+   ```
+   File lama yang masih `vercel_blob` atau `local` dipindah dengan `scripts.migrate_storage_to_s3` (langkah 10).
+7. Hentikan container lama dengan `docker stop` (BUKAN `docker rm -v`, volume tidak dihapus): `caddy`,
+   `manabi-frontend`, `manabi-backend-new`, `manabi-backend`, `manabi-frontend-test`,
+   `manabi-frontend-backend-test`, stack `ai-worker` (api, worker, redis), lalu `manabi-postgres` paling akhir.
+8. `docker compose -f docker-compose.production.yml --env-file .env.production up -d --build`. Postgres naik di
+   atas volume lama. Cek: `docker compose ... exec db psql -U jlpt -d jlpt_n1 -c 'select count(*) from users'`
+   harus sama dengan sebelum cutover.
+9. Migrasi skema hanya bila ada revisi baru dan setelah backup:
+   `docker compose ... run --rm backend alembic current`, lalu `... alembic upgrade head`.
+10. `docker compose ... run --rm backend python -m scripts.s3_setup` (uji storage + CORS), lalu
+    `... python -m scripts.migrate_storage_to_s3` (dry-run) dan `--apply` bila ada file lama non-s3.
+11. Uji: login, upload audio di Media Library, putar, upload dokumen, transkripsi satu audio pendek.
+12. Bila gagal: `docker compose ... down` (tanpa `-v`), lalu `docker start` container lama. Data Postgres tetap di
+    volume, file tetap di R2 (rclone hanya menyalin).
+13. Setelah 1 sampai 2 minggu stabil: hapus container uji dan backup, cabut kredensial R2 dan Vercel Blob.
 
 ## 4. Backup dan pemulihan
 
