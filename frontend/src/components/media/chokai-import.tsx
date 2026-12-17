@@ -231,6 +231,21 @@ export function ChokaiImport() {
           </Button>
         }
       />
+      <Alert className="border-primary/40 bg-primary/5 mb-4" data-testid="full-audio-hint">
+        <Headphones />
+        <AlertTitle>{tx("media2.choukaiFullTitle")}</AlertTitle>
+        <AlertDescription>
+          <p>{tx("media2.choukaiFullBody")}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" asChild>
+              <Link href={folderId ? `/media?folder=${folderId}` : "/media"}>{tx("media2.choukaiFullUpload")}</Link>
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/practice/choukai">{tx("media2.choukaiFullMaterials")}</Link>
+            </Button>
+          </div>
+        </AlertDescription>
+      </Alert>
       <Alert className="mb-4">
         <Headphones />
         <AlertTitle>{tx("media2.cara_pakai")}</AlertTitle>

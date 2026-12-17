@@ -162,6 +162,7 @@ def _apply_detection(db: Session, exam: ChoukaiExam, template: ChoukaiTemplate, 
                        "question": a.question} for a in result.anomalies]
     exam.status = result.status
     exam.detected_at = _now()
+    db.flush()     # soal Choukai harus tersimpan sebelum Question Bank merujuknya (choukai_question_id)
 
 
 def create_exam(db: Session, user: User, body: ChoukaiExamCreate) -> ChoukaiExam:
@@ -201,7 +202,7 @@ def _auto_publish(db: Session, user: User, exam: ChoukaiExam) -> None:
 def auto_enroll(db: Session, user: User, media: MediaAsset) -> ChoukaiExam | None:
     """Audio choukai utuh (>= 15 menit) yang baru diupload langsung masuk alur otomatis:
     transkripsi -> deteksi Mondai/soal -> Question Bank. Aman dipanggil berulang."""
-    if media.kind != MediaKind.AUDIO or (media.duration_seconds or 0) < AUTO_MIN_SECONDS:
+    if media.kind not in (MediaKind.AUDIO, MediaKind.VIDEO) or (media.duration_seconds or 0) < AUTO_MIN_SECONDS:
         return None
     if db.scalar(select(ChoukaiExam.id).where(ChoukaiExam.media_id == media.id)) is not None:
         return None
@@ -212,7 +213,7 @@ def enroll_existing(db: Session, user: User) -> int:
     """Daftarkan audio panjang milik user yang belum menjadi materi Choukai (mis. diupload sebelum fitur ini)."""
     taken = select(ChoukaiExam.media_id)
     assets = db.scalars(select(MediaAsset).where(
-        MediaAsset.owner_id == user.id, MediaAsset.kind == MediaKind.AUDIO,
+        MediaAsset.owner_id == user.id, MediaAsset.kind.in_((MediaKind.AUDIO, MediaKind.VIDEO)),
         MediaAsset.duration_seconds >= AUTO_MIN_SECONDS, MediaAsset.id.not_in(taken))).all()
     for a in assets:
         create_exam(db, user, ChoukaiExamCreate(media_id=a.id))
@@ -255,6 +256,7 @@ def redetect(db: Session, user: User, exam_id: uuid.UUID, body: ChoukaiDetectIn)
     template = readable_template(db, user, body.template_id or exam.template_id)
     media = own_asset(db, user, exam.media_id)
     _apply_detection(db, exam, template, _latest_transcript(db, user, media), media, body.include_marker_in_clip)
+    _auto_publish(db, user, exam)      # hasil lengkap langsung masuk Question Bank, sama seperti alur otomatis
     db.flush()
     return exam
 
@@ -376,7 +378,7 @@ def _clip_script(db: Session, exam: ChoukaiExam, start: float, end: float) -> st
         return None
     texts = db.scalars(select(TranscriptSegment.text).where(
         TranscriptSegment.transcript_id == exam.transcript_id,
-        TranscriptSegment.start_time >= start - 0.05, TranscriptSegment.start_time < end)
+        TranscriptSegment.end_time > start + 1.0, TranscriptSegment.start_time < end)
         .order_by(TranscriptSegment.start_time)).all()
     return "\n".join(t.strip() for t in texts if t and t.strip()) or None
 
@@ -535,8 +537,9 @@ def learning_view(db: Session, user: User, exam_id: uuid.UUID) -> LearningViewOu
             explanation=q.explanation)
         if q.audio_start is not None and q.audio_end is not None:
             a, b = q.audio_start, q.audio_end
+            # segmen yang tumpang tindih dengan klip (Whisper sering memulai segmen di jeda sebelum 「N番」)
             item.segments = [LearningSegmentOut(start_time=g.start_time, end_time=g.end_time, text=g.text)
-                             for g in segs if g.start_time >= a - 0.05 and g.start_time < b]
+                             for g in segs if g.end_time > a + 1.0 and g.start_time < b]
             item.topics = [t.title for t in topics if t.start_time < b and t.end_time > a]
         out.append(item)
     return LearningViewOut(exam_id=exam.id, media_id=exam.media_id, title=exam.title, status=exam.status,

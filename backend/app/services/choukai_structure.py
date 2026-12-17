@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 # ---------------------------------------------------------------------------------------------- template
 
@@ -77,6 +77,9 @@ class DetectionConfig:
     high_threshold: float = 0.85
     min_question_seconds: float = 8.0     # klip lebih pendek dari ini mencurigakan
     max_question_seconds: float = 360.0   # klip lebih panjang dari ini mencurigakan (mungkin penanda hilang)
+    # Waktu penanda di tengah segmen hanya taksiran (±1,5 detik pada audio asli 2015). Batas soal dimajukan sedikit
+    # supaya kata 「N番」 tidak terpotong; yang ikut hanya ujung jeda menjawab soal sebelumnya.
+    lead_in_seconds: float = 1.5
 
 
 # ----------------------------------------------------------------------------------------- normalisasi
@@ -163,11 +166,20 @@ class Marker:
         return round(c, 3)
 
 
+_CHARS_PER_SECOND = 7.0   # kecepatan bicara narator JLPT (karakter Jepang per detik), untuk menaksir posisi di segmen
+
+
 def _seg_time(seg: dict, offset: int, length: int) -> float:
+    """Taksir waktu sebuah posisi karakter di dalam segmen. Whisper sering memasukkan jeda menjawab (10–20 detik) ke
+    dalam segmen yang sama dengan penanda berikutnya ("…ですか [jeda] 3番会社で…"). Bila segmen jauh lebih panjang dari
+    waktu bicaranya, jeda itu ditaruh sebelum penanda: penanda diukur mundur dari akhir segmen."""
     start, end = float(seg["start_time"]), float(seg["end_time"])
     if length <= 0 or end <= start:
         return start
-    return round(start + (end - start) * (offset / length), 3)
+    linear = start + (end - start) * (offset / length)
+    if offset > 0 and (end - start) - length / _CHARS_PER_SECOND > 3.0:
+        linear = max(linear, end - (length - offset) / _CHARS_PER_SECOND)
+    return round(min(linear, end), 3)
 
 
 def _position_score(norm: str, start: int, end: int) -> float:
@@ -186,6 +198,50 @@ def _position_score(norm: str, start: int, end: int) -> float:
     return 0.3           # menempel di tengah kalimat: kemungkinan besar 一番 = "paling"
 
 
+# Kalimat instruksi resmi yang hanya muncul tepat setelah penanda Mondai ("問題1では、まず質問を聞いてください…").
+_INSTRUCTION_RE = re.compile(
+    r"(?:では|は)?[\s、。,]*(?:まず|最初に)?\s*(?:質問を聞いて|話を聞いて|問題用紙|選択肢|メモを?と|"
+    r"内容を聞いて|全体として|返事を聞いて|最もよいもの|最も良いもの|練習しましょう)")
+
+
+def _instruction_follows(segments: list[dict], i: int, norm: str, end: int) -> bool:
+    """Apakah teks tepat setelah penanda (segmen yang sama + segmen berikutnya s.d. ~25 detik) berupa instruksi Mondai.
+    Transkripsi nyata sering menggabungkan 「問題1」 dengan instruksinya dalam satu kalimat, kadang tanpa tanda baca."""
+    tail = norm[end:end + 60]
+    t0 = float(segments[i]["end_time"])
+    for seg in segments[i + 1:i + 4]:
+        if float(seg["start_time"]) - t0 > 25:
+            break
+        tail += " " + normalize_text(seg.get("text") or "")
+    if _INSTRUCTION_RE.match(tail[:80].lstrip()) and not re.match(r"\s*は(?!\s*問題用紙)", tail):
+        return True
+    # "問題1問題1では…" / "問題3 問題3では…": hanya bila langsung disusul jeda, "では", atau pengulangan 問題
+    return bool(re.match(r"\s*(?:では|[、。]|問題|$)|\s", tail)) and bool(
+        re.search(r"質問を聞いて|話を聞いて|問題用紙", tail[:40]))
+
+
+# Kalimat pembuka soal: "N番 大学で男の学生と女の学生が話しています" / "インタビューをしています"
+_SCENE_RE = re.compile(r"話しています|話をしています|話していました|インタビューをしています|説明しています|聞いています")
+# "最も良いものは3番です" (pengumuman jawaban contoh) dan "1番2番 問題用紙に…" (instruksi) bukan awal soal
+_ANSWER_AFTER = re.compile(r"^\s*(?:です|でした|ですから|だ|か)")
+_INSTRUCTION_AFTER = re.compile(r"^\s*(?:[0-9]{1,2}\s*番|問題用紙|は問題用紙|の問題)")
+
+
+def _question_context(segments: list[dict], i: int, norm: str, start: int, end: int, score: float) -> float:
+    """Sesuaikan skor penanda soal dengan konteks kalimat di sekitarnya (transkrip nyata jarang bertanda baca)."""
+    after = norm[end:end + 60]
+    if _ANSWER_AFTER.match(after) or _INSTRUCTION_AFTER.match(after):
+        return 0.1
+    tail = after
+    if not after.strip() and i + 1 < len(segments):    # penanda di akhir segmen: lihat kalimat berikutnya
+        tail += " " + normalize_text(segments[i + 1].get("text") or "")[:50]
+    prev = normalize_text(segments[i - 1].get("text") or "") if i > 0 and start == 0 else ""
+    if (_SCENE_RE.search(tail[:60]) or norm[max(0, start - 6):start].rstrip().endswith("始めます")
+            or prev.rstrip("。 ").endswith("始めます")):
+        return max(score, 0.9)
+    return score
+
+
 def find_markers(segments: list[dict]) -> list[Marker]:
     out: list[Marker] = []
     for i, seg in enumerate(segments):
@@ -199,8 +255,11 @@ def find_markers(segments: list[dict]) -> list[Marker]:
             if num is None:
                 continue
             mondai_spans.append((m.start(), m.end()))
+            score = _position_score(norm, m.start(), m.end())
+            if score < 0.9 and _instruction_follows(segments, i, norm, m.end()):
+                score = 0.9                                # 問題Nでは、まず質問を聞いて… = penanda Mondai yang sah
             found.append(Marker("mondai", num, _seg_time(seg, m.start(), len(norm)), i, raw, m.group(0),
-                                _position_score(norm, m.start(), m.end()), conf))
+                                score, conf))
         for m in _QUESTION_RE.finditer(norm):
             if norm[m.end():m.end() + 1] in _NOT_MARKER_SUFFIX:
                 continue
@@ -209,8 +268,10 @@ def find_markers(segments: list[dict]) -> list[Marker]:
             num = parse_number(m.group("num"))
             if num is None or num < 1:
                 continue
+            score = _question_context(segments, i, norm, m.start(), m.end(),
+                                      _position_score(norm, m.start(), m.end()))
             found.append(Marker("question", num, _seg_time(seg, m.start(), len(norm)), i, raw, m.group(0),
-                                _position_score(norm, m.start(), m.end()), conf))
+                                score, conf))
         for m in _EXAMPLE_RE.finditer(norm):
             score = _position_score(norm, m.start(), m.end())
             if score >= 0.75:
@@ -317,6 +378,11 @@ def _accept_markers(markers: list[Marker], tpl: ChoukaiTemplate, anomalies: list
                 continue
             if mk.number == current:
                 continue                                   # narator mengulang nama Mondai: bukan Mondai baru
+            if mk.position_score < 0.5:
+                anomalies.append(Anomaly("weak_mondai_marker",
+                                         f"Kata 問題{mk.number} di tengah kalimat, bukan penanda Mondai",
+                                         mk.time, mk.number))
+                continue
             if current is not None and order.index(mk.number) < order.index(current):
                 anomalies.append(Anomaly("mondai_out_of_order",
                                          f"問題{mk.number} muncul setelah 問題{current}, diabaikan",
@@ -383,11 +449,20 @@ def _accept_markers(markers: list[Marker], tpl: ChoukaiTemplate, anomalies: list
             continue                                       # mundur: hampir pasti 一番 = "paling"
         expected = last_q + 1
         if n == expected:
-            if mk.position_score < 0.5:
-                continue                                   # di tengah kalimat: abaikan, tunggu penanda yang jelas
+            if mk.position_score < 0.85:
+                if n < 2 or mk.position_score <= 0.1 or not mk.matched[:1].isdigit():
+                    if mk.position_score < 0.5:
+                        continue                           # 一番 = "paling", jawaban contoh, atau instruksi
+                    state[current]["questions"][n] = _Accepted(mk, _sequence_conf(mk))
+                    last_q = n
+                    continue
+                # Nomor berikutnya yang tepat (2番, 3番, …) di dalam Mondai yang sedang berjalan: urutan adalah
+                # bukti kuat walau transkrip menempelkannya ke kalimat lain ("…ですか3番会社で…").
+                mk = replace(mk, position_score=0.85)
             state[current]["questions"][n] = _Accepted(mk, _sequence_conf(mk))
             last_q = n
-        else:
+            continue
+        if True:
             if mk.position_score < 0.75:
                 continue                                   # lompatan nomor hanya dipercaya dari penanda yang jelas
             anomalies.append(Anomaly("question_skipped",
@@ -457,8 +532,8 @@ def detect_structure(segments: list[dict], template: ChoukaiTemplate,
                 continue
             mk = acc.marker
             nxt = next_point(mk.time)
-            end = nxt if nxt is not None else media_end
-            audio_start = mk.time
+            end = max(nxt - cfg.lead_in_seconds, mk.time + 0.5) if nxt is not None else media_end
+            audio_start = max(0.0, mk.time - cfg.lead_in_seconds)
             if not cfg.include_marker_in_clip:
                 after = next((float(s["start_time"]) for s in segs[mk.segment_index + 1:]
                               if float(s["start_time"]) < end), None)

@@ -1713,7 +1713,11 @@
       "empty": "All choices must be filled in",
       "dup": "Some choices are identical"
     },
-    "uploadFailed": "upload failed"
+    "uploadFailed": "upload failed",
+    "choukaiFullTitle": "Have one full choukai recording (e.g. 60 minutes)?",
+    "choukaiFullBody": "No need to cut it per question. Upload the full audio (15 minutes or longer) to a Media Library folder: it is transcribed, Mondai and question numbers are detected, and each question goes to the Question Bank as a clip of the same audio. This page is only for audio already cut per question.",
+    "choukaiFullUpload": "Upload full audio in Media Library",
+    "choukaiFullMaterials": "View Choukai materials"
   },
   "gr": {
     "dikuasai": "mastered ·",

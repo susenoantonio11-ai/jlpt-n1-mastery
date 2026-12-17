@@ -54,7 +54,7 @@ def test_create_exam_detects_structure_and_publishes(client, local_storage, db):
     assert exam["status"] == "ready" and exam["detected_questions"] == 36 and exam["review_count"] == 0
     assert [len(s["questions"]) for s in exam["sections"]] == [6, 7, 6, 14, 3]
     q21 = exam["sections"][1]["questions"][0]
-    assert q21["question_number"] == 1 and q21["audio_start"] == pytest.approx(truth[(2, 1)], abs=0.01)
+    assert q21["question_number"] == 1 and q21["audio_start"] == pytest.approx(truth[(2, 1)] - 1.5, abs=0.01)  # lead-in 1,5 detik
     assert exam["total_duration"] == pytest.approx(segs[-1]["end_time"] + 5)
     # satu audio = satu materi
     again = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"], "auto_publish": False})
@@ -362,5 +362,10 @@ def test_upload_runs_full_pipeline_automatically(client, local_storage, db):
     av = client.get("/api/v1/practice/availability").json()
     assert av["by_category"]["listening"] == 36 and av["by_level"]["1"] == 36
     # Audio lama (sebelum fitur ini) didaftarkan lewat enroll; audio pendek tetap dilewati
+    # Hapus materi lalu daftar ulang: semua soal Question Bank terhubung lagi, tidak ada yang yatim/ganda
+    assert client.delete(f"/api/v1/choukai/exams/{exam['id']}").status_code == 204
+    again = [e for e in client.post("/api/v1/choukai/enroll").json() if e["media_id"] == media["id"]][0]
+    assert again["question_bank_count"] == 36
+    assert client.get(f"/api/v1/questions?folder_id={folder['id']}&category=listening").json()["total"] == 36
     assert [e["media_id"] for e in client.post("/api/v1/choukai/enroll").json()] == [media["id"]]
     assert short["id"] not in [e["media_id"] for e in client.get("/api/v1/choukai/exams").json()]
