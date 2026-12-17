@@ -2,7 +2,7 @@
 # Deploy otomatis MANABI di VPS Awan dari Git, dengan rollback. Tanpa Coolify, tanpa secret di GitHub:
 # VPS sendiri yang menarik commit terbaru (pull-based), jadi tidak perlu membuka SSH untuk GitHub Actions.
 #
-#   manabi-deploy.sh check      deploy hanya jika ada commit baru di BRANCH yang CI-nya hijau (untuk timer)
+#   manabi-deploy.sh check      deploy hanya jika ada commit baru di BRANCH yang CI-nya hijau (timer tiap 1 menit)
 #   manabi-deploy.sh deploy     deploy commit terbaru BRANCH sekarang (CI tetap harus hijau, FORCE=1 melewati)
 #   manabi-deploy.sh rollback   kembali ke image commit sebelumnya (tanpa build)
 #   manabi-deploy.sh status     tampilkan commit yang sedang jalan dan sebelumnya
@@ -52,10 +52,14 @@ ci_green() {
   # Semua check run commit ini selesai dan sukses (repo publik: API tanpa token).
   sha="$1"
   json=$(curl -fsS "https://api.github.com/repos/$REPO/commits/$sha/check-runs?per_page=100") || return 1
-  total=$(printf '%s' "$json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total_count"])')
+  # Hanya check GitHub Actions (backend, frontend, deploy-config). Check pihak lain (mis. sisa integrasi
+  # Vercel yang sudah dijeda) tidak boleh menahan deploy VPS.
+  total=$(printf '%s' "$json" | python3 -c '
+import json,sys
+print(sum(1 for r in json.load(sys.stdin)["check_runs"] if r["app"]["slug"]=="github-actions"))')
   bad=$(printf '%s' "$json" | python3 -c '
 import json,sys
-runs=json.load(sys.stdin)["check_runs"]
+runs=[r for r in json.load(sys.stdin)["check_runs"] if r["app"]["slug"]=="github-actions"]
 print(sum(1 for r in runs if r["status"]!="completed" or r["conclusion"] not in ("success","skipped","neutral")))')
   [ "$total" -gt 0 ] && [ "$bad" -eq 0 ]
 }
@@ -153,6 +157,23 @@ deploy_to() {
   log "SELESAI: $SUFFIX sekarang menjalankan $tag"
 }
 
+# Setelah deploy sukses, pasang versi terbaru skrip ini dan unit systemd dari repo (berlaku di siklus berikutnya)
+self_update() {
+  if ! cmp -s "$SRC/deploy/manabi-deploy.sh" /usr/local/bin/manabi-deploy.sh; then
+    install -m 755 "$SRC/deploy/manabi-deploy.sh" /usr/local/bin/manabi-deploy.sh.new &&
+      mv /usr/local/bin/manabi-deploy.sh.new /usr/local/bin/manabi-deploy.sh && log "skrip deploy diperbarui"
+  fi
+  changed=0
+  for u in manabi-deploy.service manabi-deploy.timer; do
+    if ! cmp -s "$SRC/deploy/systemd/$u" "/etc/systemd/system/$u"; then
+      cp "$SRC/deploy/systemd/$u" "/etc/systemd/system/$u"; changed=1
+    fi
+  done
+  if [ "$changed" = 1 ]; then
+    systemctl daemon-reload && systemctl restart manabi-deploy.timer && log "unit systemd diperbarui"
+  fi
+}
+
 build() {
   tag="$1"
   log "build image $tag"
@@ -185,6 +206,7 @@ case "$cmd" in
     build "$tag"
     deploy_to "$tag" "$(current)"
     prune_images
+    self_update
     ;;
   rollback)
     prev=$(previous); [ -n "$prev" ] || die "belum ada versi sebelumnya"

@@ -130,8 +130,8 @@ Workflow GitHub `db-backup.yml` hanya untuk Neon (masa transisi). Postgres VPS s
 ## 5a. Deploy otomatis dari Git dan rollback
 
 `deploy/manabi-deploy.sh` berjalan di VPS (pull-based, tanpa secret di GitHub, tanpa Coolify, tidak menyentuh port
-80/443). Timer systemd memanggil `check` setiap 5 menit. Jika `main` punya commit baru dan semua check CI GitHub
-untuk commit itu hijau, skrip akan:
+80/443). Timer systemd memanggil `check` setiap 1 menit (cek murah: `git fetch` lalu keluar bila tidak ada commit baru). Jika
+`main` punya commit baru dan semua check GitHub Actions untuk commit itu hijau, skrip akan:
 
 1. checkout commit itu di `/opt/manabi-next/src` (bukan `/opt/manabi`), build image bertag 12 karakter hash commit;
 2. jika ada revisi Alembic baru: backup database ke `/opt/manabi-backups/db/pre-deploy-*.dump`, lalu migrasi;

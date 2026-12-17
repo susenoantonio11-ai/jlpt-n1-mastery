@@ -1,10 +1,10 @@
 [Unit]
-Description=MANABI: cek commit baru setiap 5 menit
+Description=MANABI: cek commit baru setiap 1 menit (deploy segera setelah merge + CI hijau)
 
 [Timer]
 OnBootSec=3min
-OnUnitActiveSec=5min
-RandomizedDelaySec=30s
+OnUnitActiveSec=1min
+AccuracySec=5s
 
 [Install]
 WantedBy=timers.target
