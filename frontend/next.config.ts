@@ -14,6 +14,14 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   output: "standalone",
   poweredByHeader: false,
+  experimental: {
+    // Proxy Next 16 (src/proxy.ts) memotong body request di 10 MB secara default, sehingga field file pada
+    // upload multipart hilang dan backend menjawab 422. Upload produksi kini langsung ke object storage,
+    // tetapi batas ini tetap dinaikkan untuk mode lokal dan agar sama dengan yang berjalan di VPS.
+    proxyClientMaxBodySize: "260mb",
+    // Rewrite /api/* ke backend: beri waktu untuk upload dan ekstraksi yang lama (ms)
+    proxyTimeout: 300000,
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -97,7 +97,10 @@ dibiarkan sampai upload terbukti jalan.
 
 ## 4. Backup dan pemulihan
 
-`deploy/backup.sh` (cron harian disarankan):
+`deploy/backup.sh` (cron harian disarankan). Per 17 Des 2026 sudah ada cron pg_dump harian di VPS yang
+menulis ke `/opt/manabi/backups` (rotasi 14 hari). Jangan menjalankan dua backup DB sekaligus: setelah cutover,
+ganti cron itu dengan `backup.sh all` (atau set `BACKUP_DIR` agar sama), supaya dump DB, mirror bucket, dan
+salinan offsite dikelola satu skrip.
 
 ```
 15 3 * * *  cd /opt/manabi && ./deploy/backup.sh all >> /var/log/manabi-backup.log 2>&1
@@ -120,13 +123,19 @@ Workflow GitHub `db-backup.yml` hanya untuk Neon (masa transisi). Postgres VPS s
 - Log: `docker compose ... logs -f backend worker`. URL bertanda tangan tidak dicatat di log worker.
 - Update aplikasi: `git pull` (setelah perubahan lokal di-commit), `docker compose ... up -d --build`, migrasi manual.
 
-## 6. Rekonsiliasi perubahan lokal di VPS
+## 6. Catatan bug upload 422 (Desember 2026)
+
+Penyebabnya proxy Next 16 (`src/proxy.ts`) yang memotong body request di 10 MB, sehingga field `file` hilang dan
+FastAPI menjawab 422. Perbaikannya ada di `frontend/next.config.ts` (`experimental.proxyClientMaxBodySize`,
+`proxyTimeout`). Dengan alur S3, upload file tidak lagi lewat Next maupun backend.
+
+## 7. Rekonsiliasi perubahan lokal di VPS
 
 Perubahan yang dulu dibuat langsung di `/opt/manabi` harus masuk repo dulu sebelum `git pull`:
 `git status`, `git diff > /root/manabi-vps-$(date +%F).patch`, bandingkan dengan `main`, lalu commit ke branch.
 Jangan `git reset`, `git checkout -- .`, `git restore`, atau `git clean` di VPS.
 
-## 7. Yang belum diuji di server sungguhan
+## 8. Yang belum diuji di server sungguhan
 
 Alur S3 diuji dengan server S3 tiruan (moto) di test otomatis dan e2e browser. Perilaku khusus Garage (form POST,
 CORS bucket, perintah `garage-init.sh`) baru terverifikasi saat deploy pertama di VPS.
