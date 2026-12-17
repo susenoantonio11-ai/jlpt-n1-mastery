@@ -1,0 +1,9 @@
+[Unit]
+Description=MANABI: deploy commit baru dari Git jika CI hijau
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/manabi-deploy.sh check
+Nice=10

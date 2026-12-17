@@ -47,7 +47,8 @@ jobs:
           cp deploy/.env.production.example .env.ci
           sed -i -e 's/=$/=ci-placeholder/' .env.ci
           docker compose -f docker-compose.production.yml --env-file .env.ci config --quiet
-          sh -n deploy/backup.sh && sh -n deploy/garage-init.sh && sh -n backend/scripts/start.sh
+          sh -n deploy/backup.sh && sh -n deploy/garage-init.sh && sh -n deploy/manabi-deploy.sh && sh -n backend/scripts/start.sh
+          python3 -m py_compile deploy/staging_smoke.py
 
   frontend:
     runs-on: ubuntu-latest

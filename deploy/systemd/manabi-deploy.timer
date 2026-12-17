@@ -1,0 +1,10 @@
+[Unit]
+Description=MANABI: cek commit baru setiap 5 menit
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

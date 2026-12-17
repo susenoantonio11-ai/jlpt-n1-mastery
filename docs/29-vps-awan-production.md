@@ -125,7 +125,32 @@ Workflow GitHub `db-backup.yml` hanya untuk Neon (masa transisi). Postgres VPS s
   (dry-run), `--orphans --apply --min-age-hours 24` untuk menghapus. Jalankan mingguan.
 - Rate limiter memakai Redis, jadi `WEB_CONCURRENCY=2` aman.
 - Log: `docker compose ... logs -f backend worker`. URL bertanda tangan tidak dicatat di log worker.
-- Update aplikasi: `git pull` (setelah perubahan lokal di-commit), `docker compose ... up -d --build`, migrasi manual.
+- Update aplikasi: otomatis lewat `deploy/manabi-deploy.sh` (lihat bagian 5a).
+
+## 5a. Deploy otomatis dari Git dan rollback
+
+`deploy/manabi-deploy.sh` berjalan di VPS (pull-based, tanpa secret di GitHub, tanpa Coolify, tidak menyentuh port
+80/443). Timer systemd memanggil `check` setiap 5 menit. Jika `main` punya commit baru dan semua check CI GitHub
+untuk commit itu hijau, skrip akan:
+
+1. checkout commit itu di `/opt/manabi-next/src` (bukan `/opt/manabi`), build image bertag 12 karakter hash commit;
+2. jika ada revisi Alembic baru: backup database ke `/opt/manabi-backups/db/pre-deploy-*.dump`, lalu migrasi;
+3. mengganti `manabi-backend-prod`, menunggu health; lalu `manabi-frontend-prod`; lalu worker;
+4. bila health gagal, container dikembalikan otomatis ke image sebelumnya dan deploy dibatalkan.
+
+Pasang sekali:
+
+```sh
+install -m 755 /opt/manabi-next/src/deploy/manabi-deploy.sh /usr/local/bin/manabi-deploy.sh
+cp /opt/manabi-next/src/deploy/systemd/manabi-deploy.* /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now manabi-deploy.timer
+```
+
+Perintah manual: `manabi-deploy.sh status`, `manabi-deploy.sh deploy` (sekarang), `manabi-deploy.sh rollback`
+(kembali ke versi sebelumnya tanpa build). Log: `journalctl -u manabi-deploy`. Rollback tidak membatalkan migrasi
+database, jadi migrasi harus kompatibel ke belakang (tambah kolom dulu, hapus belakangan).
+
+Uji ujung ke ujung setelah deploy: `deploy/staging_smoke.py` (lihat docstring), membuat akun uji sendiri.
 
 ## 6. Catatan bug upload 422 (Desember 2026)
 
@@ -141,5 +166,7 @@ Jangan `git reset`, `git checkout -- .`, `git restore`, atau `git clean` di VPS.
 
 ## 8. Yang belum diuji di server sungguhan
 
-Alur S3 diuji dengan server S3 tiruan (moto) di test otomatis dan e2e browser. Perilaku khusus Garage (form POST,
-CORS bucket, perintah `garage-init.sh`) baru terverifikasi saat deploy pertama di VPS.
+Sudah diuji di staging VPS (17 Desember 2026, `staging.manabi.nexstudio.id`): upload form POST ke Garage, CORS
+bucket, signed GET dan Range, transkripsi oleh worker, e2e browser Media Library, dan ketahanan restart. Dua temuan
+langsung diperbaiki: Garage mewajibkan field `bucket` di form POST, dan route `/api/media` butuh `API_ORIGIN` saat
+runtime (kini dibawa image frontend). Yang belum: segmentasi topik dengan audio di atas 3 menit.
