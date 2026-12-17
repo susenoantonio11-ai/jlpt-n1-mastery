@@ -54,7 +54,8 @@ import { bankSummarySchema, type BankSummary } from "@/lib/question-schemas";
 import type { Category } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
-const CATS: Category[] = ["kanji", "vocabulary", "grammar", "reading", "listening"];
+// Urutan Learning Center / Exam Center: Kosakata, Kanji, Tata Bahasa, Membaca, lalu Choukai (Listening)
+const CATS: Category[] = ["vocabulary", "kanji", "grammar", "reading", "listening"];
 const LEVELS = [1, 2, 3, 4, 5] as const;
 const DIFFS = [1, 2, 3, 4, 5] as const;
 /** Batas jumlah soal per sesi dari API (PracticeCreate.count le=100). */
@@ -72,6 +73,8 @@ const MODE_ICON: Record<Mode, typeof BookOpen> = {
 };
 
 const k = (s: string) => s as I18nKey;
+const PILL =
+  "bg-card/90 text-primary hover:bg-card inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium shadow-sm";
 const pct = (a: number, b: number) => (b ? Math.round((a * 100) / b) : 0);
 
 /**
@@ -79,15 +82,25 @@ const pct = (a: number, b: number) => (b ? Math.round((a * 100) / b) : 0);
  * Semua angka dari API yang sudah ada: /practice/availability, /practice/count, /practice/sessions,
  * /questions/bank-summary. Sesi dibuat lewat POST /practice/sessions seperti sebelumnya.
  */
-export function PracticeCenter() {
+export type PracticeVariant = "learning" | "exam";
+
+/**
+ * Satu komponen untuk dua menu:
+ * - "learning" (Learning Center, dulu Practice Center, /practice): mode Belajar, Review, Acak, Bookmark.
+ * - "exam" (Exam Center, /exam): mode Ujian saja, dengan timer, level JLPT, kategori, dan jumlah soal.
+ * Engine sesi, API, dan halaman sesi (/practice/session/[id]) tetap sama untuk keduanya.
+ */
+export function PracticeCenter({ variant = "learning" }: { variant?: PracticeVariant }) {
   return (
     <I18nProvider>
-      <PracticeCenterInner />
+      <PracticeCenterInner variant={variant} />
     </I18nProvider>
   );
 }
 
-function PracticeCenterInner() {
+function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
+  const isExam = variant === "exam";
+  const modes = PRACTICE_MODES.filter((m) => (isExam ? m.value === "exam" : m.value !== "exam"));
   const { t, locale } = useI18n();
   const nf = new Intl.NumberFormat(INTL_LOCALE[locale]);
   const fmt = (n: number) => nf.format(n);
@@ -98,7 +111,7 @@ function PracticeCenterInner() {
   const qCat = params.get("category");
   const qLevel = Number(params.get("level"));
   const [mode, setMode] = useState<Mode>(
-    PRACTICE_MODES.some((m) => m.value === qMode) ? (qMode as Mode) : "learning",
+    isExam ? "exam" : modes.some((m) => m.value === qMode) ? (qMode as Mode) : "learning",
   );
   const [cats, setCats] = useState<Category[]>(CATS.includes(qCat as Category) ? [qCat as Category] : []);
   const [level, setLevel] = useState<number | null>(qLevel >= 1 && qLevel <= 5 ? qLevel : null);
@@ -137,13 +150,13 @@ function PracticeCenterInner() {
 
   useEffect(() => {
     api("/practice/sessions?limit=20", sessionBriefSchema.array())
-      .then((r) => setHistory(r.filter((s) => s.mode !== "mock")))
+      .then((r) => setHistory(r.filter((s) => s.mode !== "mock" && (s.mode === "exam") === isExam)))
       .catch(() => setHistory([]));
     // Progres "Sudah Dikerjakan" memakai ringkasan Question Bank yang sama
     api("/questions/bank-summary", bankSummarySchema)
       .then(setBank)
       .catch(() => setBank(null));
-  }, [reloadKey]);
+  }, [reloadKey, isExam]);
 
   const filters = { categories: cats, difficulty: diff, level, include_unverified_keys: unverified };
   const filterKey = JSON.stringify([mode, filters, { mode, count: 1, filters }, reloadKey]);
@@ -240,21 +253,37 @@ function PracticeCenterInner() {
             </span>
             <div className="min-w-0">
               <h1 className="font-serif text-3xl leading-tight font-semibold text-[var(--pc-title)] sm:text-[44px]">
-                {t("practice.title")}
+                {t(isExam ? "practice.examTitle" : "practice.title")}
               </h1>
               <p lang="ja" data-testid="practice-title-ja" className="flex items-center gap-3 text-[var(--pc-accent)]">
                 <span className="font-serif-jp text-lg font-semibold tracking-[0.12em] whitespace-nowrap sm:text-xl">
-                  {t("practice.titleJa")}
+                  {t(isExam ? "practice.examTitleJa" : "practice.titleJa")}
                 </span>
                 <BrushLine className="h-3 w-20 shrink-0 sm:w-40" />
               </p>
             </div>
           </div>
-          <p className="mt-2.5 max-w-md text-sm font-medium text-[var(--pc-text)] sm:text-[15px]">{t("practice.subtitle")}</p>
-          <Link href="/practice/choukai" data-testid="choukai-entry"
-            className="bg-card/90 text-primary hover:bg-card mt-3 inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium shadow-sm">
-            <Headphones className="size-4" /> {t("choukai.entry")}
-          </Link>
+          <p className="mt-2.5 max-w-md text-sm font-medium text-[var(--pc-text)] sm:text-[15px]">{t(isExam ? "practice.examSubtitle" : "practice.subtitle")}</p>
+          {/* Choukai Studio dan flashcard Kosakata & Kanji sekarang diakses dari Learning Center */}
+          <nav aria-label={t("practice.toolsTitle")} className="mt-3 flex flex-wrap items-center gap-2" data-testid="learning-tools">
+            <Link href="/practice/choukai" data-testid="choukai-entry" className={PILL}>
+              <Headphones className="size-4" /> {isExam ? t("choukai.entry") : t("practice.toolChoukaiStudio")}
+            </Link>
+            {isExam ? (
+              <Link href="/practice" data-testid="to-learning-center" className={PILL}>
+                <BookOpen className="size-4" /> {t("practice.toLearningCenter")}
+              </Link>
+            ) : (
+              <>
+                <Link href="/cards" data-testid="cards-entry" className={PILL}>
+                  <Layers className="size-4" /> {t("practice.toolCards")}
+                </Link>
+                <Link href="/exam" data-testid="to-exam-center" className={PILL}>
+                  <GraduationCap className="size-4" /> {t("nav.item.exam")}
+                </Link>
+              </>
+            )}
+          </nav>
         </div>
       </header>
 
@@ -286,39 +315,44 @@ function PracticeCenterInner() {
       )}
 
       {/* 60% bawah: semua kontrol latihan */}
-      <section aria-labelledby="mode-title" className="pc-controls">
-        <SectionTitle id="mode-title" icon={<ListChecks className="size-6" />} ja={t("practice.modeTitleJa")}>
-          {t("practice.modeTitle")}
-        </SectionTitle>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5 lg:gap-3.5" role="radiogroup" aria-label={t("practice.modeTitle")}>
-          {PRACTICE_MODES.map((m) => {
-            const Icon = MODE_ICON[m.value];
-            const on = mode === m.value;
-            return (
-              <button
-                key={m.value}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => setMode(m.value)}
-                className="pc-tile flex flex-col justify-start p-3 text-left sm:px-4 sm:py-3.5"
-              >
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[17px] font-bold text-[var(--pc-title)]">
-                  <Icon className={cn("size-5 shrink-0", on ? "text-[var(--pc-accent)]" : "text-[var(--pc-accent)]/75")} aria-hidden />
-                  {t(k(`practice.mode_${m.value}`))}
-                  {locale !== "ja" && (
-                    <span lang="ja" className="text-xs font-medium text-[var(--pc-muted)]">
-                      {MODE_JA[m.value]}
+      <section aria-labelledby={isExam ? undefined : "mode-title"} aria-label={isExam ? t("practice.examTitle") : undefined} className="pc-controls">
+        {/* Exam Center hanya punya mode Ujian, jadi pilihan mode disembunyikan */}
+        {!isExam && (
+          <>
+            <SectionTitle id="mode-title" icon={<ListChecks className="size-6" />} ja={t("practice.modeTitleJa")}>
+              {t("practice.modeTitle")}
+            </SectionTitle>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 lg:gap-3.5" role="radiogroup" aria-label={t("practice.modeTitle")}>
+              {modes.map((m) => {
+                const Icon = MODE_ICON[m.value];
+                const on = mode === m.value;
+                return (
+                  <button
+                    key={m.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setMode(m.value)}
+                    className="pc-tile flex flex-col justify-start p-3 text-left sm:px-4 sm:py-3.5"
+                  >
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[17px] font-bold text-[var(--pc-title)]">
+                      <Icon className={cn("size-5 shrink-0", on ? "text-[var(--pc-accent)]" : "text-[var(--pc-accent)]/75")} aria-hidden />
+                      {t(k(`practice.mode_${m.value}`))}
+                      {locale !== "ja" && (
+                        <span lang="ja" className="text-xs font-medium text-[var(--pc-muted)]">
+                          {MODE_JA[m.value]}
+                        </span>
+                      )}
                     </span>
-                  )}
-                </span>
-                <span className="mt-1.5 block text-[13px] leading-snug text-[var(--pc-text)]">{t(k(`practice.modeDesc_${m.value}`))}</span>
-              </button>
-            );
-          })}
-        </div>
+                    <span className="mt-1.5 block text-[13px] leading-snug text-[var(--pc-text)]">{t(k(`practice.modeDesc_${m.value}`))}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-        <div className="pc-divider" aria-hidden />
+            <div className="pc-divider" aria-hidden />
+          </>
+        )}
 
         <SectionTitle icon={<Tag className="size-6" />} ja={t("practice.catTitleJa")}>
           {t("practice.catTitle")}
@@ -428,7 +462,7 @@ function PracticeCenterInner() {
             <p className="text-xs text-[var(--pc-muted)]">{t("practice.diffNote")}</p>
           </fieldset>
 
-          <div className={cn("grid content-start gap-3", mode === "exam" && "grid-cols-2 md:col-span-2 lg:col-span-1")}>
+          <div className={cn("grid content-start gap-3", mode === "exam" && "sm:grid-cols-2 md:col-span-2 lg:col-span-1 lg:grid-cols-1")}>
             <div className="space-y-2">
               <Label htmlFor="count" className="pc-heading flex items-center gap-2 text-lg font-bold">
                 <ScrollText className="size-5" aria-hidden /> {t("practice.countTitle")}
@@ -487,7 +521,7 @@ function PracticeCenterInner() {
             disabled={busy || !pool}
             className="vk-red inline-flex h-13 items-center justify-center gap-2.5 rounded-full px-9 text-lg font-bold text-white shadow-[0_10px_22px_rgb(178_34_42/0.28)] transition-[filter,transform] hover:brightness-105 focus-visible:ring-4 focus-visible:ring-[var(--pc-accent)]/30 focus-visible:outline-none active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55"
           >
-            {busy ? <Loader2 className="size-5 animate-spin" /> : <Play className="size-5" />} {t("practice.start")}
+            {busy ? <Loader2 className="size-5 animate-spin" /> : <Play className="size-5" />} {t(isExam ? "practice.startExam" : "practice.start")}
           </button>
         </div>
 

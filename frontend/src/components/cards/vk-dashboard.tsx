@@ -505,7 +505,7 @@ export function VkOrnaments() {
   ];
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden opacity-90 dark:opacity-30">
-      <div className="vk-seigaiha absolute bottom-0 left-0 h-56 w-[min(520px,70vw)] lg:left-64" />
+      <div className="vk-seigaiha absolute bottom-0 left-0 h-56 w-[min(520px,70vw)] lg:left-[var(--sb-width)]" />
       {leaves.map((l, i) => (
         <svg
           key={i}

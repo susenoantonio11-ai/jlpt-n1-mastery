@@ -43,7 +43,7 @@ import { WeeklyActivityChart } from "./weekly-activity-chart";
 
 function useDT() {
   const { t, locale } = useI18n();
-  return { d: (k: string, v?: TVars) => t(`dash.${k}` as I18nKey, v), locale, intl: INTL_LOCALE[locale] };
+  return { t, d: (k: string, v?: TVars) => t(`dash.${k}` as I18nKey, v), locale, intl: INTL_LOCALE[locale] };
 }
 
 const timeFmt = (tz: string, intl: string) =>
@@ -75,7 +75,7 @@ function greeting(tz: string) {
 }
 
 export function DashboardView() {
-  const { d, locale, intl } = useDT();
+  const { t, d, locale, intl } = useDT();
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -366,7 +366,7 @@ export function DashboardView() {
                 href="/practice"
                 className="text-primary font-medium underline-offset-4 hover:underline"
               >
-                Practice Center
+                {t("nav.item.learning")}
               </Link>
               .
             </p>

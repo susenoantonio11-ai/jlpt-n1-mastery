@@ -229,7 +229,7 @@ export function KanjiLibraryPage() {
       <VkOrnaments />
 
       {/* Hero tanpa kotak seperti Grammar Library supaya pemandangan tidak tertutup */}
-      <header className="mb-6 pt-[150px] sm:pt-[230px] lg:pt-[calc((100vw-16rem)*0.25-3.5rem)]">
+      <header className="mb-6 pt-[150px] sm:pt-[230px] lg:pt-[calc((100vw-var(--sb-width))*0.25-3.5rem)]">
         <div className="min-w-0">
           <div className="flex items-center gap-4">
             <span aria-hidden className="vk-red grid size-16 shrink-0 place-items-center rounded-2xl text-white sm:size-[76px]">
