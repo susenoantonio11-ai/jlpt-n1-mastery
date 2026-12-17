@@ -203,7 +203,8 @@ export const attemptSchema = attemptSummarySchema.extend({
 });
 export type Attempt = z.infer<typeof attemptSchema>;
 
-export const OPTION_LABELS = ["A", "B", "C", "D", "E", "F"];
+/** Label pilihan seperti lembar jawaban JLPT (1–4). Nilai tersimpan tetap posisi 1..n. */
+export const OPTION_LABELS = ["1", "2", "3", "4", "5", "6"];
 const KANJI_NUM = ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
 
 /** 1 -> 一, 14 -> 十四 (untuk judul 問題一 dan 一番). */

@@ -10,7 +10,8 @@ from tests.test_choukai_structure import TEMPLATE, build_exam
 
 MP3 = b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\x00" * 2000
 N1_2015 = {"code": "jlpt-n1-listening-2015", "title": "JLPT N1 Listening 2015", "jlpt_level": 1, "source_year": 2015,
-           "sections": [{"mondai": s.mondai, "question_count": s.question_count} for s in TEMPLATE.sections]}
+           "sections": [{"mondai": s.mondai, "question_count": s.question_count,
+                         "option_count": 3 if s.mondai == 4 else 4} for s in TEMPLATE.sections]}
 
 
 @pytest.fixture
@@ -53,6 +54,9 @@ def test_create_exam_detects_structure_and_publishes(client, local_storage, db):
     exam = r.json()
     assert exam["status"] == "ready" and exam["detected_questions"] == 36 and exam["review_count"] == 0
     assert [len(s["questions"]) for s in exam["sections"]] == [6, 7, 6, 14, 3]
+    # Pilihan mengikuti template: Mondai 4 (即時応答) hanya 1–3
+    assert {q["option_count"] for q in exam["sections"][3]["questions"]} == {3}
+    assert {q["option_count"] for q in exam["sections"][0]["questions"]} == {4}
     q21 = exam["sections"][1]["questions"][0]
     assert q21["question_number"] == 1 and q21["audio_start"] == pytest.approx(truth[(2, 1)] - 1.5, abs=0.01)  # lead-in 1,5 detik
     assert exam["total_duration"] == pytest.approx(segs[-1]["end_time"] + 5)
@@ -299,7 +303,7 @@ def test_publish_to_question_bank_and_practice_listening(client, local_storage, 
     q1 = next(q for q in rows if q.choukai_question_id == uuid.UUID(first["id"]))
     assert q1.category == "listening" and q1.audio_start_ms == round(first["audio_start"] * 1000)
     assert q1.audio_end_ms == round(first["audio_end"] * 1000) and q1.passage_ja.startswith("1番")
-    assert [o.text_ja for o in q1.options] == ["A", "B", "C", "D"] and q1.options[1].is_correct
+    assert [o.text_ja for o in q1.options] == ["1", "2", "3", "4"] and q1.options[1].is_correct
     # Practice Center: hanya kunci terverifikasi, kecuali kunci AI diizinkan
     av = client.get("/api/v1/practice/availability").json()
     assert av["by_category"]["listening"] == 1 and av["listening_without_key"] == 35
@@ -356,7 +360,7 @@ def test_upload_runs_full_pipeline_automatically(client, local_storage, db):
     assert av["by_category"].get("listening", 0) == 0 and av["listening_without_key"] == 36
     # Isi kunci resmi sekaligus -> langsung bisa dipakai Practice Center
     ids = [q["id"] for s in exam["sections"] for q in s["questions"]]
-    r = client.put(f"/api/v1/choukai/exams/{exam['id']}/keys", json={"keys": {i: 1 + k % 4 for k, i in enumerate(ids)}})
+    r = client.put(f"/api/v1/choukai/exams/{exam['id']}/keys", json={"keys": {i: 1 + k % 3 for k, i in enumerate(ids)}})
     assert r.status_code == 200, r.text
     assert r.json()["question_bank_keyed"] == 36
     av = client.get("/api/v1/practice/availability").json()

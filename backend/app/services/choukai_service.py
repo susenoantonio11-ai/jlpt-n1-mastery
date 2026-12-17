@@ -26,7 +26,7 @@ from app.schemas.choukai import (
 from app.services import choukai_structure as cs
 from app.services.media_service import own_asset, own_folder
 
-OPTION_LABELS = ("A", "B", "C", "D", "E", "F")
+OPTION_LABELS = ("1", "2", "3", "4", "5", "6")   # seperti lembar jawaban JLPT
 
 
 def _err(status: int, code: str, message: str) -> HTTPException:
@@ -137,6 +137,7 @@ def _apply_detection(db: Session, exam: ChoukaiExam, template: ChoukaiTemplate, 
     for sec in list(exam.sections):        # ganti struktur lama (cascade menghapus soal)
         exam.sections.remove(sec)
     db.flush()
+    option_counts = {int(x["mondai"]): int(x.get("option_count") or 4) for x in (template.sections or [])}
     for s in result.sections:
         section = ChoukaiSection(mondai_number=s.mondai, question_count=s.expected_questions, status=s.status,
                                  start_time=s.start_time, end_time=s.end_time, example_start=s.example_start,
@@ -151,7 +152,8 @@ def _apply_detection(db: Session, exam: ChoukaiExam, template: ChoukaiTemplate, 
                 next_marker_start=q.next_marker_start, marker_text=q.marker_text, marker_raw=q.marker_raw,
                 marker_confidence=q.marker_confidence, sequence_confidence=q.sequence_confidence,
                 boundary_confidence=q.boundary_confidence, overall_confidence=q.overall_confidence,
-                needs_review=q.needs_review, ai_original=original))
+                needs_review=q.needs_review, ai_original=original,
+                option_count=option_counts.get(s.mondai, 4)))   # JLPT N1 Mondai 4: pilihan 1–3
     exam.template_id = template.id
     exam.transcript_id = tr.id
     exam.total_questions = result.total_expected
