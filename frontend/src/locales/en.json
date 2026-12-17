@@ -602,6 +602,7 @@
     "storageLine": "Storage: ",
     "st_unavail": "not connected",
     "st_blob": "Vercel Blob (private)",
+    "st_s3": "VPS Awan object storage (private)",
     "st_server": "server",
     "delTitle": "Delete document?",
     "delBody": "The file \"{name}\" and its unsaved question candidates will be deleted. Questions already in the Question Bank are kept.",

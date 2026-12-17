@@ -1,9 +1,22 @@
-# HTTPS otomatis (Let's Encrypt) untuk domain di env DOMAIN. Redirect HTTP ke HTTPS juga otomatis.
-# Domain harus sudah mengarah (DNS A record) ke IP server sebelum stack dijalankan.
+# HTTPS otomatis (Let's Encrypt). DNS A record DOMAIN dan FILES_DOMAIN harus mengarah ke IP VPS Awan.
 {$DOMAIN} {
 	encode zstd gzip
-	# Caddy membuang X-Forwarded-For kiriman klien (tidak tepercaya) lalu mengisi IP asli,
-	# sehingga rate limit di backend memakai IP pengunjung yang benar.
+	# Caddy membuang X-Forwarded-For kiriman klien lalu mengisi IP asli, sehingga rate limit memakai IP benar.
 	reverse_proxy frontend:3000
 	header -Server
+}
+
+# Host publik object storage (Garage S3 API). Bucket tetap private: tanpa URL bertanda tangan dari backend
+# semua request ditolak Garage. Upload langsung browser memakai form POST bertanda tangan (batas di policy).
+{$FILES_DOMAIN} {
+	request_body {
+		max_size 300MB
+	}
+	reverse_proxy garage:3900 {
+		# Header Host dipertahankan: tanda tangan S3 mengikat host publik ini
+		header_up Host {host}
+	}
+	header -Server
+	header Strict-Transport-Security "max-age=31536000"
+	header X-Content-Type-Options nosniff
 }

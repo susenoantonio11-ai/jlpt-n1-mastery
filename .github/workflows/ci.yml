@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       db:
-        image: pgvector/pgvector:pg18
+        image: pgvector/pgvector:pg18   # sama dengan produksi VPS Awan (PostgreSQL 18)
         env:
           POSTGRES_USER: jlpt
           POSTGRES_PASSWORD: jlpt_dev_password
@@ -32,6 +32,22 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
+      # Model SQLAlchemy dan migrasi Alembic harus sinkron (tidak ada perubahan skema yang lupa dibuat migrasinya)
+      - name: alembic check
+        env:
+          DATABASE_URL: postgresql+psycopg://jlpt:jlpt_dev_password@localhost:5432/jlpt_n1_test
+        run: python -m alembic upgrade head && python -m alembic check
+
+  deploy-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: validasi compose VPS Awan dan skrip deploy
+        run: |
+          cp deploy/.env.production.example .env.ci
+          sed -i -e 's/=$/=ci-placeholder/' .env.ci
+          docker compose -f docker-compose.production.yml --env-file .env.ci config --quiet
+          sh -n deploy/backup.sh && sh -n deploy/garage-init.sh && sh -n backend/scripts/start.sh
 
   frontend:
     runs-on: ubuntu-latest

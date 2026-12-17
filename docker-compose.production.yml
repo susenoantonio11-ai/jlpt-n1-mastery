@@ -1,9 +1,15 @@
-# Stack production untuk SATU server (VPS) dengan HTTPS otomatis via Caddy.
-# Pemakaian:
-#   cp deploy/.env.production.example .env.production   # isi semua nilai
+# Stack produksi MANABI di VPS Awan: SEMUA komponen di satu server.
+#   frontend (Next.js) + backend (FastAPI) + PostgreSQL (metadata) + Garage (object storage S3 untuk SEMUA
+#   file user) + Redis (antrean worker dan rate limiter) + AI worker (faster-whisper) + Caddy (HTTPS).
+#
+# Pemakaian (lihat docs/29-vps-awan-production.md untuk langkah lengkap dan cutover dari container lama):
+#   cp deploy/.env.production.example .env.production      # isi semua nilai, JANGAN commit
 #   docker compose -f docker-compose.production.yml --env-file .env.production up -d --build
-# Hanya Caddy yang membuka port ke internet (80/443). Database dan backend hanya ada di jaringan internal.
-name: jlpt-n1-mastery
+#
+# Hanya Caddy yang membuka port ke internet (80/443). Postgres, Garage, Redis, backend, dan worker hanya ada
+# di jaringan internal. Migrasi database TIDAK jalan otomatis (RUN_MIGRATIONS=false): jalankan manual
+# setelah backup, lihat docs/29.
+name: manabi
 
 x-restart: &restart
   restart: unless-stopped
@@ -11,45 +17,90 @@ x-restart: &restart
     driver: json-file
     options: { max-size: "10m", max-file: "5" }
 
+x-s3-env: &s3-env
+  STORAGE_BACKEND: s3
+  S3_ENDPOINT_URL: http://garage:3900
+  S3_PUBLIC_ENDPOINT_URL: https://${FILES_DOMAIN:?FILES_DOMAIN wajib diisi}
+  S3_BUCKET: ${S3_BUCKET:-manabi-files}
+  S3_REGION: garage
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID wajib diisi (lihat deploy/garage-init.sh)}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY wajib diisi}
+
 services:
   db:
     <<: *restart
-    image: pgvector/pgvector:pg16
+    # Samakan dengan versi PostgreSQL yang sudah berjalan (cek: docker exec manabi-postgres postgres --version).
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18}
     environment:
-      POSTGRES_USER: jlpt
+      POSTGRES_USER: ${POSTGRES_USER:-jlpt}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
-      POSTGRES_DB: jlpt_n1
+      POSTGRES_DB: ${POSTGRES_DB:-jlpt_n1}
     volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./backups:/backups
+      # Image Postgres 18 menyimpan data di /var/lib/postgresql/18/docker (mount di /var/lib/postgresql).
+      # Samakan dengan Destination mount container lama: docker inspect manabi-postgres --format '{{json .Mounts}}'
+      - pgdata:${PGDATA_MOUNT:-/var/lib/postgresql}
+      - ${BACKUP_DIR:-/opt/manabi-backups}/db:/backups
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U jlpt -d jlpt_n1"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       retries: 10
+    shm_size: 256m
+    mem_limit: 1g
+
+  garage:
+    <<: *restart
+    # Garage: object storage S3-compatible ringan (AGPL-3.0). MinIO edisi komunitas sudah tidak dikembangkan.
+    image: ${GARAGE_IMAGE:-dxflrs/garage:v2.1.0}
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?GARAGE_RPC_SECRET wajib diisi (openssl rand -hex 32)}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?GARAGE_ADMIN_TOKEN wajib diisi}
+    volumes:
+      - ./deploy/garage.toml:/etc/garage.toml:ro
+      - garage_meta:/var/lib/garage/meta
+      - garage_data:/var/lib/garage/data
     mem_limit: 512m
+
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "192mb", "--maxmemory-policy", "noeviction"]
+    volumes: [redis_data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    mem_limit: 256m
 
   backend:
     <<: *restart
     build: ./backend
     environment:
+      <<: *s3-env
       ENVIRONMENT: production
-      DATABASE_URL: postgresql+psycopg://jlpt:${POSTGRES_PASSWORD}@db:5432/jlpt_n1
+      RUN_MIGRATIONS: "false"
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-jlpt}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-jlpt_n1}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY wajib diisi}
       PROXY_SHARED_SECRET: ${PROXY_SHARED_SECRET:?PROXY_SHARED_SECRET wajib diisi}
       COOKIE_SECURE: "true"
       CORS_ORIGINS: https://${DOMAIN:?DOMAIN wajib diisi}
-      # Backend hanya bisa dijangkau dari jaringan internal compose dan wajib membawa PROXY_SHARED_SECRET
+      # Aman karena backend hanya bisa dijangkau dari jaringan internal dan wajib membawa PROXY_SHARED_SECRET
       FORWARDED_ALLOW_IPS: "*"
-      AI_PROVIDER: ${AI_PROVIDER:-none}
+      RATE_LIMIT_STORAGE_URI: redis://redis:6379/1
+      AI_PROVIDER: ${AI_PROVIDER:-auto}
+      AI_MODEL: ${AI_MODEL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      STORAGE_BACKEND: local
-      STORAGE_LOCAL_DIR: /app/storage
-    volumes:
-      - uploads:/app/storage
+      # Worker transkripsi di stack yang sama: dikirim lewat jaringan internal, tidak dibuka ke internet
+      AI_WORKER_URL: http://worker-api:8000
+      AI_WORKER_TOKEN: ${WORKER_API_TOKEN:?WORKER_API_TOKEN wajib diisi}
+      AI_WORKER_CALLBACK_TOKEN: ${MANABI_CALLBACK_TOKEN:?MANABI_CALLBACK_TOKEN wajib diisi}
     depends_on:
-      db:
-        condition: service_healthy
-    mem_limit: 512m
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      garage: { condition: service_started }
+    mem_limit: 1g
 
   frontend:
     <<: *restart
@@ -58,17 +109,65 @@ services:
       args:
         API_ORIGIN: http://backend:8000
     environment:
+      API_ORIGIN: http://backend:8000
       PROXY_SHARED_SECRET: ${PROXY_SHARED_SECRET}
     depends_on:
-      backend:
-        condition: service_healthy
-    mem_limit: 384m
+      backend: { condition: service_healthy }
+    mem_limit: 512m
+
+  worker-api:
+    <<: *restart
+    image: manabi-ai-worker:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    command: ["uvicorn", "app.worker.remote.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment: &worker-env
+      MANABI_BASE_URL: https://${DOMAIN}
+      WORKER_API_TOKEN: ${WORKER_API_TOKEN}
+      MANABI_CALLBACK_TOKEN: ${MANABI_CALLBACK_TOKEN}
+      MANABI_PROXY_SECRET: ${PROXY_SHARED_SECRET}
+      MEDIA_ALLOWED_HOST_SUFFIXES: ${FILES_DOMAIN}
+      REDIS_URL: redis://redis:6379/0
+      WORKER_ID: ${WORKER_ID:-awan-1}
+      WORKER_MODELS: ${WORKER_MODELS:-small,medium}
+      WHISPER_COMPUTE_TYPE: int8
+      MODEL_CACHE_DIR: /models
+      HF_HOME: /models
+      LOG_LEVEL: INFO
+    depends_on:
+      redis: { condition: service_healthy }
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    <<: *restart
+    image: manabi-ai-worker:latest
+    # solo pool: model Whisper dimuat sekali, satu job sekaligus
+    command: ["celery", "-A", "app.worker.remote.tasks:celery_app", "worker", "--pool=solo", "--concurrency=1",
+              "-Q", "transcription", "--loglevel=INFO", "--without-gossip", "--without-mingle"]
+    environment: *worker-env
+    depends_on:
+      redis: { condition: service_healthy }
+      worker-api: { condition: service_started }
+    volumes:
+      - models:/models
+      - worker_tmp:/tmp/manabi-worker
+    # VPS 4 vCPU / 8 GB: sisakan RAM untuk Postgres, Garage, backend, frontend, dan Caddy
+    mem_limit: ${WORKER_MEM_LIMIT:-4g}
+    cpus: ${WORKER_CPUS:-3}
+    stop_grace_period: 90s
 
   caddy:
     <<: *restart
     image: caddy:2-alpine
     environment:
       DOMAIN: ${DOMAIN}
+      FILES_DOMAIN: ${FILES_DOMAIN}
     ports:
       - "80:80"
       - "443:443"
@@ -77,11 +176,19 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    depends_on:
-      - frontend
+    depends_on: [frontend, garage]
 
 volumes:
+  # Volume Postgres yang SUDAH berisi data produksi dipakai ulang (external), tidak pernah dibuat baru.
+  # Isi PGDATA_VOLUME dengan nama volume container manabi-postgres yang sekarang
+  # (docker inspect manabi-postgres --format '{{range .Mounts}}{{.Name}} {{end}}').
   pgdata:
-  uploads:
+    external: true
+    name: ${PGDATA_VOLUME:?PGDATA_VOLUME wajib diisi (nama volume Postgres yang sudah ada)}
+  garage_meta:
+  garage_data:
+  redis_data:
+  models:
+  worker_tmp:
   caddy_data:
   caddy_config:

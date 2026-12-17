@@ -61,7 +61,13 @@ def register_blob(body: AssetBlobIn, user: CurrentUser, db: DbSession):
 @router.post("/assets/upload", response_model=AssetOut, status_code=status.HTTP_201_CREATED)
 async def upload(user: CurrentUser, db: DbSession, file: UploadFile = File(...), title: str | None = Form(default=None),
                  folder_id: uuid.UUID | None = Form(default=None), duration_seconds: float | None = Form(default=None)):
-    """Upload langsung (development/storage lokal). Di Vercel pakai client upload ke Blob."""
+    """Upload multipart lewat backend: HANYA untuk storage lokal (development). Di produksi (s3) browser
+    mengupload langsung ke bucket lewat /uploads/presign, lalu mendaftarkan ke /media/assets/blob."""
+    from app.core.config import get_settings
+    if get_settings().resolved_storage_backend != "local":
+        # Tolak sebelum membaca body agar file besar tidak sempat dimuat ke RAM backend
+        raise HTTPException(400, detail={"code": "use_blob_upload",
+                                         "message": "Di server ini file media diupload langsung ke object storage"})
     limit = max(svc.MEDIA_MAX_MB, svc.VIDEO_MAX_MB) * 1024 * 1024
     data = await file.read(limit + 1)
     if len(data) > limit:
@@ -101,7 +107,7 @@ def transcribe(asset_id: uuid.UUID, user: CurrentUser, db: DbSession, overwrite:
 
 @router.get("/assets/{asset_id}/locate", response_model=AssetLocation)
 def locate(asset_id: uuid.UUID, user: CurrentUser, db: DbSession):
-    """Dipakai route Next.js /api/media/{id} untuk membuat URL Blob bertanda tangan berumur pendek."""
+    """Dipakai route Next.js /api/media?id= untuk mengalihkan ke URL bertanda tangan berumur pendek."""
     return svc.locate(db, user, asset_id)
 
 

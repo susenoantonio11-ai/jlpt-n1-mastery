@@ -602,6 +602,7 @@
     "storageLine": "保存先: ",
     "st_unavail": "未接続",
     "st_blob": "Vercel Blob（非公開）",
+    "st_s3": "VPS Awan オブジェクトストレージ（非公開）",
     "st_server": "サーバー",
     "delTitle": "資料を削除しますか？",
     "delBody": "ファイル「{name}」と未保存の問題候補が削除されます。問題バンクに入った問題は残ります。",

@@ -38,7 +38,7 @@ class MediaAsset(TimestampMixin, Base):
     filename: Mapped[str] = mapped_column(sa.String(255), nullable=False)
     mime_type: Mapped[str] = mapped_column(sa.String(64), nullable=False)
     size_bytes: Mapped[int] = mapped_column(sa.BigInteger, nullable=False)
-    storage_backend: Mapped[str] = mapped_column(sa.String(16), nullable=False, comment="local | vercel_blob")
+    storage_backend: Mapped[str] = mapped_column(sa.String(16), nullable=False, comment="local | vercel_blob")  # juga "s3" (VPS Awan), komentar DB dibiarkan agar tanpa migrasi
     storage_key: Mapped[str] = mapped_column(sa.String(512), nullable=False)
     duration_seconds: Mapped[float | None] = mapped_column(sa.Float)
     transcript_ja: Mapped[str | None] = mapped_column(sa.Text, comment="Skrip audio (opsional), dari sumber atau diketik user")

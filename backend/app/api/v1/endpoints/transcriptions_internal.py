@@ -83,15 +83,17 @@ def pending(body: WorkerPending, db: DbSession):
 
 @router.get("/{job_id}/locate", response_model=MediaLocation)
 def locate(job_id: uuid.UUID, db: DbSession):
-    """Lokasi file sumber untuk route Next.js /api/worker-media (yang membuat URL Blob bertanda tangan)."""
+    """Lokasi file sumber untuk route Next.js /api/worker-media. Backend s3: berisi URL GET bertanda tangan."""
     j = _job(db, job_id)
     if j.status not in (TranscriptionStatus.QUEUED, *wj.RUNNING):
         raise _err(409, "job_inactive", "Job tidak sedang diproses")
     m = db.get(MediaAsset, j.media_id)
     if m is None:
         raise _err(404, "media_not_found", "File media sumber sudah dihapus")
+    from app.services.media_service import signed_url
     return MediaLocation(storage_backend=m.storage_backend, storage_key=m.storage_key, filename=m.filename,
-                         mime_type=m.mime_type, size_bytes=m.size_bytes)
+                         mime_type=m.mime_type, size_bytes=m.size_bytes,
+                         url=signed_url(m.storage_backend, m.storage_key, None, None))
 
 
 @router.get("/{job_id}/file")

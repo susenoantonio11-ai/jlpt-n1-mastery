@@ -58,7 +58,10 @@ class ManabiClient:
 
     # ------------------------------------------------------------------ callback
     def _auth(self) -> dict[str, str]:
-        return {"Authorization": f"Bearer {self.cfg.manabi_callback_token.get_secret_value()}"}
+        h = {"Authorization": f"Bearer {self.cfg.manabi_callback_token.get_secret_value()}"}
+        if proxy := self.cfg.manabi_proxy_secret.get_secret_value():
+            h["x-proxy-secret"] = proxy
+        return h
 
     def _post(self, path: str, body: dict, attempts: int) -> dict:
         url = f"{self.base}/api/v1/internal/transcriptions{path}"
@@ -112,7 +115,7 @@ class ManabiClient:
             return True
         if p.scheme != "https" and not self.cfg.allow_insecure_http:
             raise DownloadError("Redirect unduhan bukan HTTPS", retryable=False)
-        if not any(host.endswith(s) for s in self.cfg.allowed_suffixes):
+        if not any(host.endswith(s) if s.startswith(".") else host == s for s in self.cfg.allowed_suffixes):
             raise DownloadError("Host unduhan tidak diizinkan", retryable=False)
         if not self.cfg.allow_insecure_http and not _public_host(host):
             raise DownloadError("Host unduhan tidak beralamat publik", retryable=False)

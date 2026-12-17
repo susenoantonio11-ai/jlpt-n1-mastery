@@ -1,5 +1,11 @@
 # MANABI AI Worker di VPS Awan
 
+> **Desember 2026:** worker sekarang berjalan di stack yang sama dengan seluruh MANABI di VPS Awan
+> (`docker-compose.production.yml` di root repo, service `worker-api` dan `worker`). File sumber diambil dari
+> object storage Garage lewat URL bertanda tangan, bukan Vercel Blob, dan API worker tidak lagi dibuka ke internet
+> (backend memanggil `http://worker-api:8000`). Panduan yang berlaku: [docs/29](../docs/29-vps-awan-production.md).
+> Langkah di bawah (Caddy dan compose terpisah, Vercel, Neon) adalah riwayat dan tidak dipakai lagi.
+
 Worker transkripsi Media Library (faster-whisper + segmentasi topik) dengan pola **push + callback**. Pembagian tugas dan alasannya ada di [`MANABI_INTEGRATION_AUDIT.md`](MANABI_INTEGRATION_AUDIT.md). Starter kit asli antonio disimpan apa adanya di [`kit-referensi/`](kit-referensi/).
 
 ## Pembagian tugas

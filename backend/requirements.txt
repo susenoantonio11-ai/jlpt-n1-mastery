@@ -10,11 +10,13 @@ PyJWT==2.15.1
 pwdlib[argon2]==0.4.2
 argon2-cffi==25.1.0
 slowapi==0.1.10
+redis==8.2.1                 # storage rate limiter bersama (Redis di VPS Awan)
 pgvector==0.5.1
 # Phase 3: upload dan ekstraksi dokumen
 python-multipart==0.0.34
 httpx==0.29.0
-vercel-blob==0.6.4
+vercel-blob==0.6.4          # hanya masa transisi: memindahkan file lama ke S3
+boto3==1.45.2                # object storage S3-compatible di VPS Awan
 pypdf==7.3.1
 python-docx==1.2.0
 python-pptx==1.0.2

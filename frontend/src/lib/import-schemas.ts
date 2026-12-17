@@ -21,7 +21,7 @@ export const ACTIVE_STATUSES: JobStatus[] = ["queued", "extracting", "detecting"
 export const JOB_STATUS_LABEL: Record<JobStatus, string> = localizedMap("imx.status", JOB_STATUSES);
 
 export const importConfigSchema = z.object({
-  upload_mode: z.enum(["direct", "blob", "unavailable"]),
+  upload_mode: z.enum(["direct", "blob", "s3", "unavailable"]),
   max_upload_mb: z.number(),
   max_pages: z.number(),
   accepted_extensions: z.array(z.string()),

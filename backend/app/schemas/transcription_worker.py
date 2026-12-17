@@ -115,3 +115,4 @@ class MediaLocation(BaseModel):
     filename: str
     mime_type: str | None
     size_bytes: int | None
+    url: str | None = None  # URL GET bertanda tangan (backend s3) untuk worker
