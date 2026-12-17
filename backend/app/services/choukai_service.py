@@ -5,19 +5,21 @@ hanya punya satu materi; deteksi ulang mengganti struktur lama dalam satu transa
 dipublish (harus di-unpublish dulu supaya sesi ujian yang berjalan tidak berubah di tengah jalan).
 """
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import MediaAsset, Transcript, TranscriptionJob, TranscriptSegment, TranscriptTopic, User
-from app.models.choukai import ChoukaiExam, ChoukaiQuestion, ChoukaiSection, ChoukaiTemplate
+from app.models.choukai import (
+    ChoukaiAttempt, ChoukaiExam, ChoukaiQuestion, ChoukaiResponse, ChoukaiSection, ChoukaiTemplate,
+)
 from app.models.enums import MediaKind, TranscriptionStatus
 from app.schemas.choukai import (
-    ChoukaiDetectIn, ChoukaiExamCreate, ChoukaiExamOut, ChoukaiExamSummary, ChoukaiQuestionPatch, ChoukaiTemplateIn,
-    ChoukaiTemplateOut, ExamClipOut, ExamViewOut, LearningQuestionOut, LearningSegmentOut, LearningViewOut, ScoreIn,
-    ScoreOut, ScoreQuestionOut, ScoreSectionOut,
+    AttemptOut, AttemptPatch, AttemptResponseOut, AttemptStart, ChoukaiDetectIn, ChoukaiExamCreate, ChoukaiExamOut,
+    ChoukaiExamSummary, ChoukaiQuestionPatch, ChoukaiTemplateIn, ChoukaiTemplateOut, ExamClipOut, ExamViewOut,
+    LearningQuestionOut, LearningSegmentOut, LearningViewOut, ScoreOut, ScoreQuestionOut, ScoreSectionOut,
 )
 from app.services import choukai_structure as cs
 from app.services.media_service import own_asset
@@ -235,12 +237,24 @@ def list_exams(db: Session, user: User) -> list[ChoukaiExamSummary]:
     exams = db.scalars(select(ChoukaiExam).where(ChoukaiExam.owner_id == user.id)
                        .options(selectinload(ChoukaiExam.sections).selectinload(ChoukaiSection.questions))
                        .order_by(ChoukaiExam.created_at.desc())).all()
-    return [summary_out(e) for e in exams]
+    attempts = db.scalars(select(ChoukaiAttempt).where(ChoukaiAttempt.user_id == user.id)
+                          .order_by(ChoukaiAttempt.started_at)).all()
+    by_exam: dict[uuid.UUID, list[ChoukaiAttempt]] = {}
+    for a in attempts:
+        by_exam.setdefault(a.exam_id, []).append(a)
+    return [summary_out(e, by_exam.get(e.id, [])) for e in exams]
 
 
-def summary_out(e: ChoukaiExam) -> ChoukaiExamSummary:
+def summary_out(e: ChoukaiExam, attempts: list[ChoukaiAttempt] | None = None) -> ChoukaiExamSummary:
     out = ChoukaiExamSummary.model_validate(e)
     out.review_count = sum(1 for s in e.sections for q in s.questions if q.needs_review or q.status == "missing")
+    done = [a for a in attempts or [] if a.mode == "exam" and a.status == "submitted"]
+    scored = [a.accuracy for a in done if a.accuracy is not None]
+    out.exam_attempts = len(done)
+    out.last_exam_accuracy = done[-1].accuracy if done else None
+    out.best_exam_accuracy = max(scored) if scored else None
+    out.exam_in_progress = any(a.mode == "exam" and a.status == "in_progress" for a in attempts or [])
+    out.learning_in_progress = any(a.mode == "learning" and a.status == "in_progress" for a in attempts or [])
     return out
 
 
@@ -296,20 +310,17 @@ def exam_view(db: Session, user: User, exam_id: uuid.UUID) -> ExamViewOut:
     clips = [ExamClipOut(id=q.id, mondai_number=s.mondai_number, question_number=q.question_number,
                          audio_start=q.audio_start, audio_end=q.audio_end, option_count=q.option_count)
              for s, q in _ordered_questions(exam) if q.audio_start is not None and q.audio_end is not None]
-    span = (clips[-1].audio_end - clips[0].audio_start) if clips else 0.0
-    # Waktu ujian = panjang audio dari soal pertama sampai akhir + 10% cadangan, dibulatkan ke menit
-    limit = max(60, int(((span * 1.1) // 60 + 1) * 60))
+    limit = _time_limit(exam)
     return ExamViewOut(exam_id=exam.id, media_id=exam.media_id, title=exam.title, total_duration=exam.total_duration,
                        time_limit_seconds=limit, sections=_sections_brief(exam), questions=clips)
 
 
-def score(db: Session, user: User, exam_id: uuid.UUID, body: ScoreIn) -> ScoreOut:
-    exam = own_exam(db, user, exam_id)
+def _score(exam: ChoukaiExam, answers: dict[uuid.UUID, int | None]) -> ScoreOut:
     qs, secs = [], {}
     for s, q in _ordered_questions(exam):
-        sel = body.answers.get(q.id)
+        sel = answers.get(q.id)
         if sel is not None and not 1 <= sel <= q.option_count:
-            raise _err(422, "invalid_answer", f"Jawaban Mondai {s.mondai_number} soal {q.question_number} tidak sah")
+            sel = None                        # pilihan di luar jumlah opsi (opsi dikurangi setelah dijawab)
         if sel is None:
             res = "unanswered"
         elif q.correct_option is None:
@@ -330,3 +341,129 @@ def score(db: Session, user: User, exam_id: uuid.UUID, body: ScoreIn) -> ScoreOu
     return ScoreOut(total=len(qs), answered=sum(s.answered for s in secs.values()), correct=correct,
                     with_key=with_key, accuracy=round(correct / with_key, 4) if with_key else None,
                     sections=list(secs.values()), questions=qs)
+
+
+# ------------------------------------------------------------------------------- sesi tersimpan (database)
+
+EXAM_GRACE = timedelta(seconds=30)   # toleransi jaringan untuk jawaban terakhir setelah waktu habis
+
+
+def _time_limit(exam: ChoukaiExam) -> int:
+    clips = [q for _, q in _ordered_questions(exam) if q.audio_start is not None and q.audio_end is not None]
+    span = (clips[-1].audio_end - clips[0].audio_start) if clips else 0.0
+    # Waktu ujian = panjang audio dari soal pertama sampai akhir + 10% cadangan, dibulatkan ke menit
+    return max(60, int(((span * 1.1) // 60 + 1) * 60))
+
+
+def own_attempt(db: Session, user: User, attempt_id: uuid.UUID) -> ChoukaiAttempt:
+    a = db.get(ChoukaiAttempt, attempt_id)
+    if a is None or a.user_id != user.id:
+        raise _err(404, "choukai_attempt_not_found", "Sesi Choukai tidak ditemukan")
+    return a
+
+
+def _responses(db: Session, a: ChoukaiAttempt) -> list[ChoukaiResponse]:
+    return list(db.scalars(select(ChoukaiResponse).where(ChoukaiResponse.attempt_id == a.id)))
+
+
+def _finalize(db: Session, a: ChoukaiAttempt) -> None:
+    exam = db.get(ChoukaiExam, a.exam_id)
+    rows = _responses(db, a)
+    result = _score(exam, {r.question_id: r.selected_option for r in rows})
+    by_q = {q.id: q for q in result.questions}
+    for r in rows:
+        sq = by_q.get(r.question_id)
+        r.is_correct = None if sq is None or sq.result in ("unanswered", "no_key") else sq.result == "correct"
+    a.status = "submitted"
+    a.submitted_at = _now()
+    a.total_questions, a.answered = result.total, result.answered
+    a.correct, a.with_key, a.accuracy = result.correct, result.with_key, result.accuracy
+    a.result = result.model_dump(mode="json")
+    db.flush()
+
+
+def start_attempt(db: Session, user: User, exam_id: uuid.UUID, body: AttemptStart) -> ChoukaiAttempt:
+    """Lanjutkan sesi yang sedang berjalan untuk materi + mode ini, atau buat sesi baru."""
+    exam = own_exam(db, user, exam_id)
+    if body.mode == "exam" and exam.status not in ("ready", "published"):
+        raise _err(409, "choukai_exam_not_ready",
+                   "Struktur materi belum lengkap. Tinjau soal yang hilang sebelum memakai Exam Mode.")
+    active = db.scalar(select(ChoukaiAttempt).where(
+        ChoukaiAttempt.user_id == user.id, ChoukaiAttempt.exam_id == exam.id, ChoukaiAttempt.mode == body.mode,
+        ChoukaiAttempt.status == "in_progress").with_for_update())
+    if active is not None and active.deadline_at is not None and _now() > active.deadline_at + EXAM_GRACE:
+        _finalize(db, active)             # waktu habis saat user pergi: nilai yang sudah tersimpan
+        active = None
+    if active is not None and not body.restart:
+        return active
+    if active is not None:
+        _finalize(db, active)
+    now = _now()
+    a = ChoukaiAttempt(user_id=user.id, exam_id=exam.id, mode=body.mode, status="in_progress", started_at=now,
+                       total_questions=sum(1 for _ in _ordered_questions(exam)), answered=0,
+                       deadline_at=now + timedelta(seconds=_time_limit(exam)) if body.mode == "exam" else None)
+    db.add(a)
+    db.flush()
+    return a
+
+
+def patch_attempt(db: Session, user: User, attempt_id: uuid.UUID, body: AttemptPatch) -> ChoukaiAttempt:
+    """Simpan otomatis: jawaban, tanda, dan posisi soal. Ditolak setelah submit atau waktu habis."""
+    a = own_attempt(db, user, attempt_id)
+    if a.status != "in_progress":
+        raise _err(409, "choukai_attempt_submitted", "Sesi ini sudah dikumpulkan")
+    if a.deadline_at is not None and _now() > a.deadline_at + EXAM_GRACE:
+        _finalize(db, a)
+        raise _err(409, "choukai_time_up", "Waktu ujian habis. Jawaban yang sudah tersimpan telah dinilai.")
+    exam = db.get(ChoukaiExam, a.exam_id)
+    qmap = {q.id: q for _, q in _ordered_questions(exam)}
+    if body.current_question_id is not None:
+        if body.current_question_id not in qmap:
+            raise _err(422, "invalid_question", "Soal tidak termasuk materi ini")
+        a.current_question_id = body.current_question_id
+    existing = {r.question_id: r for r in _responses(db, a)}
+    for item in body.responses:
+        q = qmap.get(item.question_id)
+        if q is None:
+            raise _err(422, "invalid_question", "Soal tidak termasuk materi ini")
+        data = item.model_dump(exclude_unset=True)
+        sel = data.get("selected_option")
+        if sel is not None and not 1 <= sel <= q.option_count:
+            raise _err(422, "invalid_answer", f"Pilihan untuk soal {q.question_number} tidak sah")
+        r = existing.get(q.id)
+        if r is None:
+            r = ChoukaiResponse(attempt_id=a.id, question_id=q.id, is_marked=False)
+            db.add(r)
+            existing[q.id] = r
+        if "selected_option" in data:
+            r.selected_option = sel
+            r.answered_at = _now() if sel is not None else None
+        if data.get("is_marked") is not None:
+            r.is_marked = data["is_marked"]
+    db.flush()
+    a.answered = sum(1 for r in existing.values() if r.selected_option is not None)
+    db.flush()
+    return a
+
+
+def submit_attempt(db: Session, user: User, attempt_id: uuid.UUID) -> ChoukaiAttempt:
+    a = own_attempt(db, user, attempt_id)
+    if a.status == "in_progress":
+        _finalize(db, a)
+    return a
+
+
+def attempt_out(db: Session, a: ChoukaiAttempt) -> AttemptOut:
+    out = AttemptOut.model_validate(a)
+    out.responses = [AttemptResponseOut(question_id=r.question_id, selected_option=r.selected_option,
+                                        is_marked=r.is_marked) for r in _responses(db, a)]
+    out.server_now = _now()
+    out.result = ScoreOut.model_validate(a.result) if a.status == "submitted" and a.result else None
+    return out
+
+
+def list_attempts(db: Session, user: User, exam_id: uuid.UUID) -> list[ChoukaiAttempt]:
+    own_exam(db, user, exam_id)
+    return list(db.scalars(select(ChoukaiAttempt).where(
+        ChoukaiAttempt.user_id == user.id, ChoukaiAttempt.exam_id == exam_id, ChoukaiAttempt.status == "submitted")
+        .order_by(ChoukaiAttempt.submitted_at.desc()).limit(20)))

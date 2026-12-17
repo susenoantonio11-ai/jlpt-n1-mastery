@@ -101,6 +101,12 @@ class ChoukaiExamSummary(BaseModel):
     detected_at: datetime | None
     published_at: datetime | None
     created_at: datetime
+    # Progres user (dari choukai_attempts)
+    exam_attempts: int = 0
+    last_exam_accuracy: float | None = None
+    best_exam_accuracy: float | None = None
+    exam_in_progress: bool = False
+    learning_in_progress: bool = False
 
 
 class ChoukaiExamOut(ChoukaiExamSummary):
@@ -180,10 +186,6 @@ class ExamViewOut(BaseModel):
     questions: list[ExamClipOut]
 
 
-class ScoreIn(BaseModel):
-    answers: dict[uuid.UUID, int | None] = Field(default_factory=dict)
-
-
 class ScoreQuestionOut(BaseModel):
     id: uuid.UUID
     mondai_number: int
@@ -211,3 +213,50 @@ class ScoreOut(BaseModel):
     accuracy: float | None             # benar / soal berkunci; None bila belum ada kunci sama sekali
     sections: list[ScoreSectionOut]
     questions: list[ScoreQuestionOut]
+
+
+# ------------------------------------------------------------------------------- sesi tersimpan (database)
+
+class AttemptStart(BaseModel):
+    mode: Literal["exam", "learning"]
+    restart: bool = False     # True = kumpulkan sesi berjalan lalu mulai baru
+
+
+class AttemptResponseIn(BaseModel):
+    question_id: uuid.UUID
+    selected_option: int | None = Field(default=None, ge=1, le=6)
+    is_marked: bool | None = None
+
+
+class AttemptPatch(BaseModel):
+    responses: list[AttemptResponseIn] = Field(default_factory=list, max_length=200)
+    current_question_id: uuid.UUID | None = None
+
+
+class AttemptResponseOut(BaseModel):
+    question_id: uuid.UUID
+    selected_option: int | None
+    is_marked: bool
+
+
+class AttemptSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    exam_id: uuid.UUID
+    mode: str
+    status: str
+    started_at: datetime
+    deadline_at: datetime | None
+    submitted_at: datetime | None
+    current_question_id: uuid.UUID | None
+    total_questions: int
+    answered: int
+    correct: int | None
+    with_key: int | None
+    accuracy: float | None
+
+
+class AttemptOut(AttemptSummary):
+    responses: list[AttemptResponseOut] = []
+    result: ScoreOut | None = None     # hanya setelah submit (Exam Mode tidak membocorkan kunci sebelumnya)
+    server_now: datetime | None = None

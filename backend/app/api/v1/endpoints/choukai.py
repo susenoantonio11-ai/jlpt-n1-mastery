@@ -5,12 +5,13 @@ template sistem (owner NULL) hanya bisa dibaca.
 """
 import uuid
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, HTTPException, Response, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.choukai import (
-    ChoukaiDetectIn, ChoukaiExamCreate, ChoukaiExamOut, ChoukaiExamSummary, ChoukaiQuestionOut, ChoukaiQuestionPatch,
-    ChoukaiTemplateIn, ChoukaiTemplateOut, ExamViewOut, LearningViewOut, ScoreIn, ScoreOut,
+    AttemptOut, AttemptPatch, AttemptStart, AttemptSummary, ChoukaiDetectIn, ChoukaiExamCreate, ChoukaiExamOut,
+    ChoukaiExamSummary, ChoukaiQuestionOut, ChoukaiQuestionPatch, ChoukaiTemplateIn, ChoukaiTemplateOut, ExamViewOut,
+    LearningViewOut,
 )
 from app.services import choukai_service as svc
 
@@ -98,7 +99,43 @@ def exam_mode(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
     return svc.exam_view(db, user, exam_id)
 
 
-@router.post("/exams/{exam_id}/score", response_model=ScoreOut)
-def score(exam_id: uuid.UUID, body: ScoreIn, user: CurrentUser, db: DbSession):
-    """Nilai jawaban setelah submit. Kunci dan pembahasan baru dikirim di sini."""
-    return svc.score(db, user, exam_id, body)
+@router.post("/exams/{exam_id}/attempts", response_model=AttemptOut)
+def start_attempt(exam_id: uuid.UUID, body: AttemptStart, user: CurrentUser, db: DbSession):
+    """Mulai atau lanjutkan sesi Exam/Learning Mode (satu sesi berjalan per materi dan mode)."""
+    a = svc.start_attempt(db, user, exam_id, body)
+    db.commit()
+    db.refresh(a)
+    return svc.attempt_out(db, a)
+
+
+@router.get("/exams/{exam_id}/attempts", response_model=list[AttemptSummary])
+def list_attempts(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    return svc.list_attempts(db, user, exam_id)
+
+
+@router.get("/attempts/{attempt_id}", response_model=AttemptOut)
+def get_attempt(attempt_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    return svc.attempt_out(db, svc.own_attempt(db, user, attempt_id))
+
+
+@router.patch("/attempts/{attempt_id}", response_model=AttemptOut)
+def patch_attempt(attempt_id: uuid.UUID, body: AttemptPatch, user: CurrentUser, db: DbSession):
+    """Simpan otomatis jawaban, tanda, dan posisi soal."""
+    try:
+        a = svc.patch_attempt(db, user, attempt_id, body)
+    except HTTPException as e:
+        if e.detail.get("code") == "choukai_time_up":
+            db.commit()          # simpan penilaian otomatis sebelum menolak
+        raise
+    db.commit()
+    db.refresh(a)
+    return svc.attempt_out(db, a)
+
+
+@router.post("/attempts/{attempt_id}/submit", response_model=AttemptOut)
+def submit_attempt(attempt_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    """Kumpulkan dan nilai. Kunci dan pembahasan baru dikirim di sini."""
+    a = svc.submit_attempt(db, user, attempt_id)
+    db.commit()
+    db.refresh(a)
+    return svc.attempt_out(db, a)

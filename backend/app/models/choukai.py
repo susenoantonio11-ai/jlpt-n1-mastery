@@ -145,3 +145,63 @@ class ChoukaiQuestion(TimestampMixin, Base):
         sa.CheckConstraint("correct_option IS NULL OR correct_option BETWEEN 1 AND option_count",
                            name="choukai_question_correct_option"),
     )
+
+
+CHOUKAI_ATTEMPT_MODES = ("exam", "learning")
+CHOUKAI_ATTEMPT_STATUSES = ("in_progress", "submitted")
+
+
+class ChoukaiAttempt(TimestampMixin, Base):
+    """Satu sesi Exam Mode atau Learning Mode. Posisi soal, batas waktu, dan hasil disimpan di sini."""
+    __tablename__ = "choukai_attempts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    exam_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("choukai_exams.id", ondelete="CASCADE"), nullable=False)
+    mode: Mapped[str] = mapped_column(sa.String(16), nullable=False)
+    status: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="in_progress")
+    started_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False,
+                                                 server_default=sa.func.now())
+    deadline_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), comment="Exam Mode saja")
+    submitted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    current_question_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("choukai_questions.id", ondelete="SET NULL"), comment="Soal terakhir yang dibuka (lanjutkan)")
+    total_questions: Mapped[int] = mapped_column(sa.SmallInteger, nullable=False, default=0)
+    answered: Mapped[int] = mapped_column(sa.SmallInteger, nullable=False, default=0)
+    correct: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    with_key: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    accuracy: Mapped[float | None] = mapped_column(sa.Float)
+    result: Mapped[dict | None] = mapped_column(
+        JSONB, comment="Salinan hasil saat submit, tetap ada walau struktur materi dideteksi ulang")
+
+    __table_args__ = (
+        sa.CheckConstraint(f"mode IN {CHOUKAI_ATTEMPT_MODES}", name="choukai_attempt_mode"),
+        sa.CheckConstraint(f"status IN {CHOUKAI_ATTEMPT_STATUSES}", name="choukai_attempt_status"),
+        sa.Index("ix_choukai_attempts_user_exam", "user_id", "exam_id", "started_at"),
+        # Satu sesi berjalan per user, materi, dan mode (lanjutkan, bukan menggandakan)
+        sa.Index("uq_choukai_attempts_active", "user_id", "exam_id", "mode", unique=True,
+                 postgresql_where=sa.text("status = 'in_progress'")),
+    )
+
+
+class ChoukaiResponse(Base):
+    """Jawaban per soal dalam satu sesi, disimpan otomatis setiap kali dipilih atau ditandai."""
+    __tablename__ = "choukai_responses"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    attempt_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("choukai_attempts.id", ondelete="CASCADE"),
+                                                  nullable=False)
+    question_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("choukai_questions.id", ondelete="CASCADE"),
+                                                   nullable=False, index=True)
+    selected_option: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    is_marked: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False, server_default=sa.false())
+    is_correct: Mapped[bool | None] = mapped_column(sa.Boolean, comment="Diisi saat submit; NULL = belum/ tanpa kunci")
+    answered_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now(),
+                                                 onupdate=sa.func.now(), nullable=False)
+
+    __table_args__ = (
+        sa.UniqueConstraint("attempt_id", "question_id", name="uq_choukai_responses_attempt_question"),
+        sa.CheckConstraint("selected_option IS NULL OR selected_option BETWEEN 1 AND 6",
+                           name="choukai_response_option"),
+    )
