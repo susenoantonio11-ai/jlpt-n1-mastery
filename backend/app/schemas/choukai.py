@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 class TemplateSectionIn(BaseModel):
     mondai: int = Field(ge=1, le=20)
     question_count: int = Field(ge=1, le=50)
+    option_count: int = Field(default=4, ge=2, le=6)   # jumlah pilihan per soal (JLPT N1 Mondai 4 = 3)
 
 
 class ChoukaiTemplateIn(BaseModel):

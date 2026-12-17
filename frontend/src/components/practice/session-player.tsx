@@ -303,6 +303,9 @@ export function SessionPlayer() {
                       >
                         {optTokens ? (
                           <FuriganaText tokens={optTokens} inline />
+                        ) : o.text_ja.trim() === String(o.position) ? (
+                          // Choukai: pilihan dibacakan di audio, cukup nomornya (1–4) seperti lembar JLPT
+                          <span className="text-muted-foreground text-sm">（音声）</span>
                         ) : (
                           o.text_ja
                         )}
