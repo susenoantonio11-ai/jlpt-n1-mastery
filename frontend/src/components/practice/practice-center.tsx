@@ -15,6 +15,7 @@ import {
   Clock,
   FileCheck2,
   GraduationCap,
+  Headphones,
   History,
   Layers,
   ListChecks,
@@ -230,6 +231,10 @@ function PracticeCenterInner() {
             </div>
           </div>
           <p className="mt-2.5 max-w-md text-sm font-medium text-[var(--pc-text)] sm:text-[15px]">{t("practice.subtitle")}</p>
+          <Link href="/practice/choukai" data-testid="choukai-entry"
+            className="bg-card/90 text-primary hover:bg-card mt-3 inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium shadow-sm">
+            <Headphones className="size-4" /> {t("choukai.entry")}
+          </Link>
         </div>
       </header>
 

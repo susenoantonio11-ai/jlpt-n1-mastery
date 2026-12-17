@@ -371,6 +371,11 @@ export function MediaLibrary() {
                 <Headphones /> {tx("media.import_soal_choukai")}
               </Link>
             </Button>
+            <Button variant="outline" asChild className={pill}>
+              <Link href="/practice/choukai" data-testid="choukai-modes">
+                <Headphones /> {tx("choukai.entry")}
+              </Link>
+            </Button>
             <Button
               variant="outline"
               className={pill}
@@ -839,6 +844,12 @@ export function MediaLibrary() {
                       </Button>
                     </>
                   ) : (
+                    <>
+                    <Button size="sm" variant="outline" asChild className="mb-2 rounded-full">
+                      <Link href={`/practice/choukai?media=${openAsset.id}`}>
+                        <Headphones /> {tx("choukai.entryFromAudio")}
+                      </Link>
+                    </Button>
                     <TranscriptionPanel
                       key={openAsset.id}
                       asset={openAsset}
@@ -871,6 +882,7 @@ export function MediaLibrary() {
                         ) : null
                       }
                     />
+                    </>
                   )}
                 </div>
               )}
