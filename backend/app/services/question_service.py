@@ -251,6 +251,7 @@ def question_detail(db: Session, user: User, q: Question) -> QuestionDetail:
         created_at=q.created_at, updated_at=q.updated_at, prompt_ja=q.prompt_ja, passage_ja=q.passage_ja,
         source_page=q.source_page, options=q.options, explanations=expls,
         notes=[NoteOut.model_validate(n) for n in notes], has_audio=q.audio_asset_id is not None,
+        audio_start_ms=q.audio_start_ms, audio_end_ms=q.audio_end_ms,
         audio=_media_ref(db, q.audio_asset_id), image=_media_ref(db, q.image_asset_id),
         folder=_folder_brief(q, _folder_names(db, user, [q])), **texts,
     )

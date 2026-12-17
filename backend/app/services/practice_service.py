@@ -100,7 +100,15 @@ def availability(db: Session, user: User, include_unverified: bool) -> Availabil
                                .where(base, MediaFolder.jlpt_level.is_not(None)).group_by(MediaFolder.jlpt_level)).all())
     unverified = db.scalar(select(func.count()).select_from(Question).where(
         _gradable(user, True), Question.answer_origin == AnswerOrigin.AI_SUGGESTED)) or 0
+    listening_any = db.scalar(select(func.count()).select_from(Question).where(
+        visible_clause(user.id), Question.category == Category.LISTENING, Question.audio_asset_id.is_not(None),
+        Question.verification_status != VerificationStatus.REJECTED)) or 0
+    from app.models.choukai import ChoukaiExam
+    choukai_unpublished = db.scalar(select(func.count()).select_from(ChoukaiExam).where(
+        ChoukaiExam.owner_id == user.id, ChoukaiExam.status != "published")) or 0
     return AvailabilityOut(
+        listening_without_key=max(0, listening_any - by_cat.get(Category.LISTENING, 0)),
+        choukai_unpublished=choukai_unpublished,
         total=sum(by_cat.values()), by_category={str(k): v for k, v in by_cat.items()},
         due=count(_due(user, now)), wrong=count(_last_wrong(user)),
         bookmarked=count(exists().where(Bookmark.question_id == Question.id, Bookmark.user_id == user.id)),
@@ -378,7 +386,9 @@ def session_out(db: Session, user: User, s: ExamSession) -> SessionOut:
             correct_so_far += 1
         out_items.append(SessionItem(
             position=it.position, question_id=q.id, code=q.code, section=it.section, marked=it.marked_for_review,
-            category=q.category, question_type=q.question_type, prompt_ja=q.prompt_ja, passage_ja=q.passage_ja,
+            category=q.category, question_type=q.question_type, prompt_ja=q.prompt_ja,
+            # Skrip audio 聴解 tidak dikirim sebelum jawaban dibuka (Exam Mode ditegakkan di server)
+            passage_ja=q.passage_ja if (q.category != Category.LISTENING or revealed) else None,
             stem_ja=q.stem_ja, target_text=q.target_text,
             options=[OptionPublic(id=o.id, position=o.position, text_ja=o.text_ja) for o in sorted(q.options, key=lambda o: o.position)],
             furigana=furi.get(q.id), answer=ans, revealed=revealed,
@@ -386,7 +396,10 @@ def session_out(db: Session, user: User, s: ExamSession) -> SessionOut:
             explanation=texts.get((q.id, ExplanationKind.CORRECT_ANSWER)) if revealed else None,
             translation_id=texts.get((q.id, ExplanationKind.TRANSLATION_ID)) if revealed else None,
             audio_asset_id=q.audio_asset_id, image_asset_id=q.image_asset_id,
-            transcript_ja=transcripts.get(q.audio_asset_id) if revealed and q.audio_asset_id else None,
+            audio_start_ms=q.audio_start_ms, audio_end_ms=q.audio_end_ms,
+            # Klip dari audio panjang: skripnya sudah ada di passage_ja, bukan transkrip seluruh file
+            transcript_ja=transcripts.get(q.audio_asset_id)
+            if revealed and q.audio_asset_id and q.audio_start_ms is None else None,
         ))
     from app.services import mock_exam_service as mock
     timer = mock.timer_out(s)

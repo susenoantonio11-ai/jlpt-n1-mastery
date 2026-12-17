@@ -152,6 +152,8 @@ class QuestionListItem(BaseModel):
     correct: int
     created_at: datetime
     has_audio: bool = False
+    audio_start_ms: int | None = None   # klip soal Choukai di audio master
+    audio_end_ms: int | None = None
     folder: FolderBrief | None = None
     needs_classification: bool = False
 

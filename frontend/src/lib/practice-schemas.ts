@@ -11,6 +11,8 @@ export const availabilitySchema = z.object({
   unverified_keys: z.number(),
   by_level: z.record(z.string(), z.number()).default({}),
   unleveled: z.number().default(0),
+  listening_without_key: z.number().default(0),
+  choukai_unpublished: z.number().default(0),
 });
 export type Availability = z.infer<typeof availabilitySchema>;
 
@@ -145,6 +147,8 @@ export const sessionItemSchema = z.object({
   explanation: z.string().nullable(),
   translation_id: z.string().nullable(),
   audio_asset_id: z.string().nullable().optional(),
+  audio_start_ms: z.number().nullable().optional(),
+  audio_end_ms: z.number().nullable().optional(),
   image_asset_id: z.string().nullable().optional(),
   transcript_ja: z.string().nullable().optional(),
 });

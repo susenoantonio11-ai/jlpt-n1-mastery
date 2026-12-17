@@ -261,3 +261,53 @@ def test_exam_mode_blocked_until_structure_complete(client, local_storage, db):
     exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}).json()
     assert client.get(f"/api/v1/choukai/exams/{exam['id']}/exam").status_code == 409
     assert client.get(f"/api/v1/choukai/exams/{exam['id']}/learning").status_code == 200
+
+
+def test_publish_to_question_bank_and_practice_listening(client, local_storage, db):
+    register(client)
+    tpl = _template(client)
+    segs, _ = build_exam()
+    media = _audio_with_transcript(client, db, segs)
+    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}).json()
+    first, second = exam["sections"][0]["questions"][:2]
+    client.patch(f"/api/v1/choukai/questions/{first['id']}", json={"correct_option": 2, "answer_source": "verified"})
+    client.patch(f"/api/v1/choukai/questions/{second['id']}", json={"correct_option": 3})   # ai_suggested
+    # Belum dipublish: Practice Center menjelaskan kenapa Listening kosong
+    av = client.get("/api/v1/practice/availability").json()
+    assert av["by_category"].get("listening", 0) == 0 and av["choukai_unpublished"] == 1
+    folder = client.post("/api/v1/media/folders", json={"name": "Choukai N1 2015", "jlpt_level": 1}).json()
+    r = client.post(f"/api/v1/choukai/exams/{exam['id']}/publish", json={"question_bank_folder_id": folder["id"]})
+    assert r.status_code == 200, r.text
+    pub = r.json()
+    assert pub["status"] == "published" and pub["question_bank_folder_id"] == folder["id"]
+    assert pub["question_bank_count"] == 36 and pub["question_bank_keyed"] == 2
+    # Publish ulang tidak menggandakan soal
+    client.post(f"/api/v1/choukai/exams/{exam['id']}/unpublish")
+    assert client.post(f"/api/v1/choukai/exams/{exam['id']}/publish").json()["question_bank_count"] == 36
+    from app.models import Question
+    rows = db.query(Question).filter(Question.audio_asset_id == uuid.UUID(media["id"])).all()
+    assert len(rows) == 36 and all(q.folder_id == uuid.UUID(folder["id"]) for q in rows)
+    q1 = next(q for q in rows if q.choukai_question_id == uuid.UUID(first["id"]))
+    assert q1.category == "listening" and q1.audio_start_ms == round(first["audio_start"] * 1000)
+    assert q1.audio_end_ms == round(first["audio_end"] * 1000) and q1.passage_ja.startswith("1番")
+    assert [o.text_ja for o in q1.options] == ["A", "B", "C", "D"] and q1.options[1].is_correct
+    # Practice Center: hanya kunci terverifikasi, kecuali kunci AI diizinkan
+    av = client.get("/api/v1/practice/availability").json()
+    assert av["by_category"]["listening"] == 1 and av["listening_without_key"] == 35
+    assert av["by_level"]["1"] == 1 and av["choukai_unpublished"] == 0
+    body = {"mode": "exam", "count": 5, "filters": {"categories": ["listening"], "level": 1}}
+    assert client.post("/api/v1/practice/count", json=body).json()["matching"] == 1
+    body["filters"]["include_unverified_keys"] = True
+    assert client.post("/api/v1/practice/count", json=body).json()["matching"] == 2
+    s = client.post("/api/v1/practice/sessions", json=body)
+    assert s.status_code == 201, s.text
+    items = s.json()["items"]
+    assert len(items) == 2 and all(i["audio_start_ms"] is not None and i["audio_end_ms"] for i in items)
+    assert all(i["passage_ja"] is None and i["transcript_ja"] is None for i in items)   # skrip disembunyikan
+    # Unpublish dan hapus materi menarik soal dari Question Bank, audio tetap ada
+    client.post(f"/api/v1/choukai/exams/{exam['id']}/unpublish")
+    assert client.get("/api/v1/practice/availability").json()["by_category"].get("listening", 0) == 0
+    client.post(f"/api/v1/choukai/exams/{exam['id']}/publish")
+    assert client.delete(f"/api/v1/choukai/exams/{exam['id']}").status_code == 204
+    assert client.get("/api/v1/practice/availability").json()["by_category"].get("listening", 0) == 0
+    assert client.get(f"/api/v1/media/assets/{media['id']}").status_code == 200

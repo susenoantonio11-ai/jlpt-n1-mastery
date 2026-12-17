@@ -68,6 +68,9 @@ class ChoukaiExam(TimestampMixin, Base):
     anomalies: Mapped[list] = mapped_column(JSONB, nullable=False, default=list,
                                             server_default=sa.text("'[]'::jsonb"))
     detected_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    question_bank_folder_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("media_folders.id", ondelete="SET NULL"),
+        comment="Folder tujuan Question Bank saat publish (terpisah dari folder audio di Media Library)")
     published_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
 
     sections: Mapped[list["ChoukaiSection"]] = relationship(

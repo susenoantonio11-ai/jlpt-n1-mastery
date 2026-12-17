@@ -9,14 +9,25 @@ import { useI18n } from "@/lib/i18n/auth-i18n";
 
 const RATES = [0.75, 1, 1.25];
 
+const fmtClock = (s: number) => {
+  const v = Math.max(0, Math.floor(s));
+  const h = Math.floor(v / 3600);
+  const m = Math.floor((v % 3600) / 60);
+  const sec = String(v % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+};
+
 /** Pemutar audio choukai: kontrol bawaan browser, mundur 5 detik, dan kecepatan putar untuk latihan. */
 export function AudioPlayer({
   assetId,
   title,
   className,
   audioRef,
+  clip,
 }: {
   assetId: string;
+  /** Rentang soal (detik) di audio master: mulai dari start, berhenti di end. */
+  clip?: { start: number; end: number } | null;
   title?: string;
   className?: string;
   /** Ref dari luar, dipakai transkrip live untuk membaca posisi dan melompat ke segmen. */
@@ -34,6 +45,11 @@ export function AudioPlayer({
       data-testid="audio-player"
     >
       {title && <p className="truncate text-xs font-medium">{title}</p>}
+      {clip && (
+        <p className="text-muted-foreground text-xs" data-testid="audio-clip-range">
+          {tx("media.clipRange", { start: fmtClock(clip.start), end: fmtClock(clip.end) })}
+        </p>
+      )}
       {failed ? (
         <p className="text-destructive text-xs">
           {tx("media.audio_tidak_bisa_diputar_file")}
@@ -46,6 +62,18 @@ export function AudioPlayer({
           src={mediaUrl(assetId)}
           className="w-full"
           onError={() => setFailed(true)}
+          onLoadedMetadata={(e) => {
+            if (clip) e.currentTarget.currentTime = clip.start;
+          }}
+          onPlay={(e) => {
+            const el = e.currentTarget;
+            if (clip && (el.currentTime < clip.start - 0.25 || el.currentTime >= clip.end - 0.05))
+              el.currentTime = clip.start;
+          }}
+          onTimeUpdate={(e) => {
+            const el = e.currentTarget;
+            if (clip && !el.paused && el.currentTime >= clip.end) el.pause();
+          }}
         />
       )}
       <div className="flex flex-wrap items-center gap-1">
@@ -56,7 +84,7 @@ export function AudioPlayer({
           onClick={() => {
             if (ref.current)
               ref.current.currentTime = Math.max(
-                0,
+                clip?.start ?? 0,
                 ref.current.currentTime - 5,
               );
           }}

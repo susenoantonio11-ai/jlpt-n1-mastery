@@ -228,6 +228,7 @@ export function transcribeAudio(id: string, overwrite = false) {
 export const folderOptionSchema = z.object({
   id: z.string(),
   name: z.string(),
+  path: z.string().optional(),
   question_count: z.number().default(0),
 });
 export type FolderOption = z.infer<typeof folderOptionSchema>;
