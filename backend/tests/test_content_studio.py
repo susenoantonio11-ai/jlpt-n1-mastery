@@ -179,6 +179,10 @@ def test_package_attach_media_access_and_retry(client, mock_ai, local_storage, d
     assert client.post(f"{CS}/items/{aid}/publish").status_code == 422
     db.execute(TranscriptionJob.__table__.update().values(status="completed", progress=100))
     db.commit()
+    # Level JLPT wajib sebelum terbit (menentukan grup Media Library), tidak pernah ditebak dari nama file
+    r = client.post(f"{CS}/items/{aid}/publish")
+    assert r.status_code == 422 and any("JLPT level" in c for c in r.json()["error"]["checks"])
+    assert client.patch(f"{CS}/items/{aid}", json={"jlpt_level": 3}).status_code == 200
     assert client.post(f"{CS}/items/{aid}/publish").status_code == 200
 
     # Learner: audio dan PDF paket bisa dibuka lewat endpoint berizin, katalog Media Library berisi keduanya
@@ -211,3 +215,87 @@ def test_admin_scope_is_per_owner(client, mock_ai):
     assert client.get(f"{CS}/items/{mid}").status_code == 404
     assert client.post(f"{CS}/items/{mid}/publish").status_code == 404
     assert client.patch(f"{CS}/items/{mid}", json={"title": "x"}).status_code == 404
+
+
+def test_import_settings_categories_process_and_jlpt_library(client, mock_ai, db):
+    _admin(client)
+    doc = upload_doc(client).json()
+    mid = client.get(f"{CS}/by-file/document/{doc['id']}").json()["id"]
+    # Kategori multi-select: minimal satu, urutan baku, duplikat dibuang
+    assert client.patch(f"{CS}/items/{mid}", json={"target_categories": []}).status_code == 422
+    assert client.patch(f"{CS}/items/{mid}", json={"target_categories": ["bogus"]}).status_code == 422
+    d = client.patch(f"{CS}/items/{mid}", json={
+        "title": "JLPT N3 Latihan", "jlpt_level": 3,
+        "target_categories": ["reading", "kanji", "reading", "grammar", "vocabulary", "listening"]}).json()
+    assert d["target_categories"] == ["kanji", "vocabulary", "grammar", "reading", "listening"]
+    assert d["level_source"] == "admin"
+
+    # Proses dari Content Studio: hak pakai wajib, job ekstraksi lama dipakai ulang (idempotent), tidak terbit
+    assert client.post(f"{CS}/items/{mid}/process", json={"rights_confirmed": False}).status_code == 422
+    out = client.post(f"{CS}/items/{mid}/process", json={"rights_confirmed": True, "ai_consent": True}).json()
+    started = out["started"]
+    assert [s["status"] for s in started] == ["started"] and started[0]["kind"] == "extraction"
+    job_id = started[0]["job_id"]
+    again = client.post(f"{CS}/items/{mid}/process", json={"rights_confirmed": True, "ai_consent": True}).json()
+    assert again["started"][0]["job_id"] == job_id and again["started"][0]["status"] in ("running", "skipped")
+    from app.models import ExtractionJob
+    assert db.scalar(select(func.count()).select_from(ExtractionJob)) == 1
+    meta = db.get(ExtractionJob, uuid.UUID(job_id)).meta
+    assert meta["target_categories"] == ["kanji", "vocabulary", "grammar", "reading", "listening"]
+    assert meta["jlpt_level"] == 3
+    job = client.get(f"/api/v1/imports/jobs/{job_id}").json()
+    for _ in range(10):
+        if job["status"] not in ("queued", "extracting", "detecting", "structuring"):
+            break
+        job = client.post(f"/api/v1/imports/jobs/{job_id}/step").json()
+    assert out["item"]["publish_status"] == "draft"
+    _approve_keyed(client, job_id)
+
+    d = client.get(f"{CS}/items/{mid}").json()
+    assert sum(d["category_counts"].values()) == d["question_count"] > 0
+    assert d["out_of_scope_count"] == 0
+    # Kategori target dipersempit: soal di luar pilihan ditandai (peringatan), bukan dibuang
+    only = "listening" if "listening" not in d["category_counts"] else "kanji"
+    d2 = client.patch(f"{CS}/items/{mid}", json={"target_categories": [only]}).json()
+    scope = next(c for c in d2["checklist"] if c["id"] == "scope")
+    assert d2["out_of_scope_count"] == d2["question_count"] and scope["ok"] is False and scope["blocking"] is False
+    client.patch(f"{CS}/items/{mid}", json={"target_categories": list(d["category_counts"])})
+    assert client.post(f"{CS}/items/{mid}/publish").status_code == 200
+
+    # Media Library: grup JLPT N3 otomatis dari level di Content Studio, hanya ringkasan (tanpa isi soal)
+    _learner(client)
+    assert client.post(f"{CS}/items/{mid}/process", json={"rights_confirmed": True}).status_code == 403
+    lib = client.get("/api/v1/media/library").json()
+    assert {lv["level"]: lv["count"] for lv in lib["levels"]} == {5: 0, 4: 0, 3: 1, 2: 0, 1: 0}
+    card = lib["items"][0]
+    assert card["jlpt_level"] == 3 and card["title"] == "JLPT N3 Latihan"
+    assert card["question_total"] == sum(card["category_counts"].values()) == d["gradable_count"]
+    assert [s["code"] for s in card["sections"]] == [
+        "language_knowledge_vocabulary", "language_knowledge_grammar_reading", "listening"]
+    assert sum(s["count"] for s in card["sections"]) == card["question_total"]
+    raw = client.get("/api/v1/media/library").text
+    for leak in ("stem_ja", "options", "answer", "explanation", "passage", "transcript_segments", "storage_key"):
+        assert leak not in raw
+    assert client.get("/api/v1/media/library", params={"level": 2}).json()["items"] == []
+
+    # Ubah level setelah terbit: tercatat di audit log, kartu pindah grup tanpa menyalin file
+    client.post("/api/v1/auth/logout")
+    client.post("/api/v1/auth/login", json={"email": "admin@example.com", "password": "Password123"})
+    assert client.patch(f"{CS}/items/{mid}", json={"jlpt_level": None}).status_code == 409
+    assert client.patch(f"{CS}/items/{mid}", json={"jlpt_level": 2}).status_code == 200
+    assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == "content.level_changed")) == 1
+    lib = client.get("/api/v1/media/library").json()
+    assert lib["items"][0]["jlpt_level"] == 2
+    assert [s["code"] for s in lib["items"][0]["sections"]] == ["language_knowledge_reading", "listening"]
+
+
+def test_process_audio_queues_one_transcription(client, mock_ai, local_storage, db):
+    _admin(client)
+    audio = upload_media(client).json()
+    mid = client.get(f"{CS}/by-file/media/{audio['id']}").json()["id"]
+    out = client.post(f"{CS}/items/{mid}/process", json={"rights_confirmed": True}).json()
+    assert [(s["kind"], s["status"]) for s in out["started"]] == [("transcription", "started")]
+    again = client.post(f"{CS}/items/{mid}/process", json={"rights_confirmed": True}).json()
+    assert again["started"][0]["status"] == "running"
+    assert db.scalar(select(func.count()).select_from(TranscriptionJob)) == 1
+    assert out["item"]["publish_status"] == "draft"

@@ -36,6 +36,12 @@ class StudioItem(BaseModel):
     folder_path: str | None
     updated_at: datetime
     published_at: datetime | None
+    # Kategori target yang dipilih admin saat import (multi-select) dan jumlah soal NYATA per kategori
+    target_categories: list[str] = []
+    category_counts: dict[str, int] = {}
+    # Soal yang kategorinya di luar pilihan admin: ditandai untuk review, tidak otomatis dibuang/diterbitkan
+    out_of_scope_count: int = 0
+    level_source: Literal["admin", "folder"] | None = None
 
 
 class StudioSummary(BaseModel):
@@ -86,11 +92,45 @@ class StudioPatch(BaseModel):
     jlpt_level: int | None = Field(default=None, ge=1, le=5)
     language: Literal["ja", "id", "en"] | None = None
     source_note: str | None = Field(default=None, max_length=255)
+    target_categories: list[CategoryValue] | None = None
+    folder_id: uuid.UUID | None = None
 
     @field_validator("title", "description", "source_note")
     @classmethod
     def _strip(cls, v: str | None) -> str | None:
         return (v or "").strip() or None
+
+    @field_validator("target_categories")
+    @classmethod
+    def _cats(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        order = ("kanji", "vocabulary", "grammar", "reading", "listening")
+        uniq = [c for c in order if c in set(v)]
+        if not uniq:
+            raise ValueError("Select at least one category")
+        return uniq
+
+
+class ProcessIn(BaseModel):
+    """Mulai proses semua file paket yang belum diproses: ekstraksi dokumen dan transkripsi audio/video."""
+    rights_confirmed: bool
+    use_ai: bool = True
+    ai_consent: bool = False
+    vision: bool = False
+
+
+class ProcessStarted(BaseModel):
+    kind: Literal["extraction", "transcription"]
+    file_id: uuid.UUID
+    job_id: uuid.UUID | None = None
+    status: Literal["started", "running", "skipped", "failed"]
+    message: str | None = None
+
+
+class ProcessOut(BaseModel):
+    item: "StudioDetail"
+    started: list[ProcessStarted]
 
 
 class AttachIn(BaseModel):

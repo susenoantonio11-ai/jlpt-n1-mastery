@@ -8,6 +8,8 @@ from app.api.deps import AdminUser, DbSession
 from app.schemas.content_studio import (
     AttachIn,
     FileOption,
+    ProcessIn,
+    ProcessOut,
     StudioDetail,
     StudioList,
     StudioPatch,
@@ -55,6 +57,21 @@ def retry(item_id: uuid.UUID, admin: AdminUser, db: DbSession):
     svc.retry(db, admin, item_id)
     db.commit()
     return svc.detail(db, admin, item_id)
+
+
+@router.post("/items/{item_id}/process", response_model=ProcessOut)
+def process(item_id: uuid.UUID, body: ProcessIn, admin: AdminUser, db: DbSession):
+    """Mulai proses semua file paket (ekstraksi dokumen + transkripsi audio/video). Idempotent, tidak menerbitkan."""
+    from app.models import TranscriptionJob
+    from app.services import transcription_dispatch as dsp
+    out = svc.process(db, admin, item_id, body)
+    db.commit()
+    for s in out.started:
+        if s.kind == "transcription" and s.status == "started" and s.job_id:
+            j = db.get(TranscriptionJob, s.job_id)
+            if j is not None:
+                dsp.ensure_progress(db, j)  # kirim ke worker VPS (no-op tanpa AI_WORKER_URL)
+    return out
 
 
 @router.get("/items/{item_id}/file-options", response_model=list[FileOption])

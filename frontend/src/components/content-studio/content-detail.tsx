@@ -21,6 +21,8 @@ import {
   Undo2,
   XCircle,
 } from "lucide-react";
+import { VkOrnaments } from "@/components/cards/vk-dashboard";
+import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -30,6 +32,7 @@ import { api, ApiError } from "@/lib/api";
 import {
   ASSET_ROLES,
   CATEGORIES,
+  JLPT_CATEGORIES,
   fileOptionSchema,
   studioDetailSchema,
   type AssetRole,
@@ -39,11 +42,13 @@ import {
 import { INTL_LOCALE, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 import { fmtDuration } from "@/lib/learning-material-schemas";
 import { cn } from "@/lib/utils";
-import { StageBadge, TypeIcon } from "./content-studio";
+import { ExtractionRunner } from "./pipeline-tabs";
+import { ProcessBox } from "./process-box";
+import { CategoryCounts, StageBadge, TypeIcon } from "./studio-parts";
 
 const k = (s: string) => s as I18nKey;
 const ACTIVE = new Set(["queued", "extracting", "detecting", "structuring", "enriching", "transcribing", "segmenting"]);
-type Meta = { title: string; description: string; category: string; level: string; language: string; source: string };
+type Meta = { title: string; description: string; category: string; level: string; language: string; source: string; cats: string[] };
 
 function toMeta(d: StudioDetail): Meta {
   return {
@@ -53,6 +58,7 @@ function toMeta(d: StudioDetail): Meta {
     level: d.jlpt_level ? String(d.jlpt_level) : "",
     language: d.language ?? "",
     source: d.source_note ?? "",
+    cats: [...d.target_categories],
   };
 }
 
@@ -151,7 +157,9 @@ export function ContentDetail() {
   const retryable = d.jobs.some((j) => j.retryable);
 
   return (
-    <div className="manabi-studio" data-testid="content-detail">
+    <div className="manabi-glass manabi-studio relative pt-4" data-testid="content-detail">
+      <SceneBackdrop theme="fuji-koi" />
+      <VkOrnaments />
       <Link href="/resources/content-studio" className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-[var(--cs-accent)] hover:underline">
         <ArrowLeft className="size-4" aria-hidden /> {t("cs.back")}
       </Link>
@@ -178,6 +186,9 @@ export function ContentDetail() {
               )}
             </p>
             {d.stage_reason && <p className="mt-1 text-xs text-[var(--cs-accent)]">{d.stage_reason}</p>}
+            <div className="mt-2">
+              <CategoryCounts counts={d.category_counts} targets={d.target_categories} />
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -259,10 +270,12 @@ export function ContentDetail() {
                 </NativeSelect>
               </div>
               <div>
-                <Label htmlFor="m-level">{t("cs.field.level")}</Label>
+                <Label htmlFor="m-level">
+                  {t("cs.field.level")} <span className="text-[var(--cs-accent)]">*</span>
+                </Label>
                 <NativeSelect id="m-level" value={meta.level} onChange={(e) => setMeta({ ...meta, level: e.target.value })}>
                   <option value="">{t("cs.unassigned")}</option>
-                  {[1, 2, 3, 4, 5].map((l) => (
+                  {[5, 4, 3, 2, 1].map((l) => (
                     <option key={l} value={l}>
                       N{l}
                     </option>
@@ -282,6 +295,41 @@ export function ContentDetail() {
                 <Label htmlFor="m-src">{t("cs.field.source")}</Label>
                 <Input id="m-src" maxLength={255} value={meta.source} onChange={(e) => setMeta({ ...meta, source: e.target.value })} placeholder={t("cs.field.sourcePlaceholder")} />
               </div>
+              <fieldset className="sm:col-span-2">
+                <legend className="text-sm font-medium">
+                  {t("cs2.categories")} <span className="text-[var(--cs-accent)]">*</span>
+                </legend>
+                <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  {JLPT_CATEGORIES.map((c) => {
+                    const on = meta.cats.includes(c.id);
+                    const n = d.category_counts[c.id] ?? 0;
+                    return (
+                      <label key={c.id} className={cn("cs-cat", on && "cs-cat-on")}>
+                        <input
+                          type="checkbox"
+                          className="cs-check"
+                          checked={on}
+                          onChange={(e) =>
+                            setMeta({
+                              ...meta,
+                              cats: e.target.checked
+                                ? JLPT_CATEGORIES.map((x) => x.id).filter((x) => x === c.id || meta.cats.includes(x))
+                                : meta.cats.filter((x) => x !== c.id),
+                            })
+                          }
+                        />
+                        <span className="min-w-0">
+                          <span lang="ja" className="font-serif-jp block text-sm font-bold">
+                            {c.ja} <span className="font-sans text-xs font-semibold text-[var(--cs-muted)] tabular-nums">{n}</span>
+                          </span>
+                          <span className="block text-[11px] text-[var(--cs-muted)]">{t(k(`cs.category.${c.id}`)).replace(/\s*\(.*\)$/, "")}</span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="mt-1 text-[11px] text-[var(--cs-muted)]">{t("cs2.categoryRule")}</p>
+              </fieldset>
               <div className="sm:col-span-2">
                 <Label htmlFor="m-desc">{t("cs.field.description")}</Label>
                 <Textarea id="m-desc" rows={3} maxLength={4000} value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} />
@@ -292,9 +340,12 @@ export function ContentDetail() {
               <button
                 type="button"
                 className="cs-primary"
-                disabled={!dirty || !meta.title.trim() || !!busy}
+                disabled={!dirty || !meta.title.trim() || !meta.cats.length || !!busy}
                 data-testid="cs-save"
                 onClick={() =>
+                  (d.publish_status !== "published" ||
+                    meta.level === String(d.jlpt_level ?? "") ||
+                    window.confirm(t("cs2.levelChangeConfirm", { from: d.jlpt_level ?? "-", to: meta.level || "-" }))) &&
                   void act(
                     "save",
                     `/content-studio/items/${d.id}`,
@@ -307,6 +358,7 @@ export function ContentDetail() {
                         jlpt_level: meta.level ? Number(meta.level) : null,
                         language: meta.language || null,
                         source_note: meta.source || null,
+                        target_categories: meta.cats,
                       },
                     },
                     t("cs.saved"),
@@ -431,21 +483,7 @@ export function ContentDetail() {
               {t("cs.processing")}
             </h2>
             {d.jobs.length === 0 ? (
-              <div className="text-sm text-[var(--cs-muted)]">
-                <p>{t("cs.noJobs")}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {d.files.some((f) => f.source === "document") && (
-                    <Link href={`/import?doc=${d.files.find((f) => f.source === "document")?.file_id}`} className="cs-ghost">
-                      {t("cs.processDocument")}
-                    </Link>
-                  )}
-                  {d.files.some((f) => f.source === "media") && (
-                    <Link href="/media" className="cs-ghost">
-                      {t("cs.transcribeMedia")}
-                    </Link>
-                  )}
-                </div>
-              </div>
+              <ProcessBox item={d} onDone={apply} />
             ) : (
               <ul className="space-y-3">
                 {d.jobs.map((j) => (
@@ -462,6 +500,11 @@ export function ContentDetail() {
                       <div className={cn("h-full", j.status === "failed" ? "bg-red-500" : "bg-[var(--cs-accent)]")} style={{ width: `${j.progress}%` }} />
                     </div>
                     {j.error && <p className="mt-2 text-xs text-red-700 dark:text-red-300">{j.error}</p>}
+                    {j.kind === "extraction" && ACTIVE.has(j.status) && (
+                      <div className="mt-2">
+                        <ExtractionRunner jobId={j.id} onDone={() => void load()} />
+                      </div>
+                    )}
                     <div className="mt-2 flex flex-wrap gap-2">
                       {j.kind === "extraction" && (
                         <Link href={`/import/jobs/${j.id}`} className="cs-ghost h-8! px-3! text-xs">
@@ -469,7 +512,7 @@ export function ContentDetail() {
                         </Link>
                       )}
                       {j.kind === "transcription" && (
-                        <Link href="/media" className="cs-ghost h-8! px-3! text-xs">
+                        <Link href="/resources/content-studio/files" className="cs-ghost h-8! px-3! text-xs">
                           {t("cs.reviewTranscript")}
                         </Link>
                       )}

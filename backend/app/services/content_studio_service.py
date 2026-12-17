@@ -25,6 +25,7 @@ from app.models import (
     ExtractedQuestion,
     ExtractionJob,
     MediaAsset,
+    MediaFolder,
     TranscriptionJob,
     User,
 )
@@ -34,6 +35,9 @@ from app.schemas.content_studio import (
     AttachIn,
     FileOption,
     GateCheck,
+    ProcessIn,
+    ProcessOut,
+    ProcessStarted,
     StudioDetail,
     StudioItem,
     StudioJob,
@@ -97,11 +101,16 @@ def _pending_review(db: Session, mats: list[LearningMaterial], facts) -> dict[uu
     return out
 
 
-def _item(m: LearningMaterial, out: MaterialOut, pending: int = 0) -> StudioItem:
+def _item(m: LearningMaterial, out: MaterialOut, pending: int = 0, counts: dict[str, int] | None = None) -> StudioItem:
     stage, reason = stage_of(m, out)
     if pending and stage in ("uploaded", "ready_to_publish", "unpublished"):
         stage, reason = "needs_review", f"{pending} extracted question(s) are waiting for review."
+    counts = {k: v for k, v in (counts or {}).items() if v}
+    targets = list(m.target_categories or [])
+    outside = sum(v for k, v in counts.items() if targets and k not in targets)
     return StudioItem(
+        target_categories=targets, category_counts=counts, out_of_scope_count=outside,
+        level_source="admin" if m.jlpt_level else ("folder" if out.jlpt_level else None),
         id=m.id, title=out.title, description=m.description, category=out.category,
         category_source="admin" if m.category else ("detected" if out.category else None),
         jlpt_level=out.jlpt_level, language=m.language, source_note=m.source_note, file_type=out.file_type,
@@ -126,7 +135,7 @@ def list_items(db: Session, admin: User, *, stage: str | None = None, file_type:
     for m in mats:
         out = lms._out(m, facts, folders)
         if out is not None:
-            items.append(_item(m, out, pending.get(m.id, 0)))
+            items.append(_item(m, out, pending.get(m.id, 0), facts.category_counts(m, gradable=False)))
     # Ringkasan dihitung sebelum filter agar kartu dashboard selalu menampilkan angka total yang sebenarnya
     summary = StudioSummary(total=len(items), by_stage=dict(Counter(i.stage for i in items)))
     needle = (q or "").strip().lower()
@@ -140,7 +149,8 @@ def list_items(db: Session, admin: User, *, stage: str | None = None, file_type:
     elif file_type:
         items = [i for i in items if i.file_type == file_type]
     if category:
-        items = [i for i in items if i.category == category]
+        items = [i for i in items if i.category == category or category in i.target_categories
+                 or i.category_counts.get(category)]
     if level == "unassigned":
         items = [i for i in items if not i.jlpt_level]
     elif level and level.isdigit():
@@ -210,11 +220,18 @@ def _checklist(item: StudioItem, jobs: list[StudioJob]) -> list[GateCheck]:
                   else f"{unverified} question(s) have no verified answer key. Learners will not get them in graded "
                        "sessions until a key is verified."),
         GateCheck(id="title", ok=True, blocking=False, message="Title is set."),
-        GateCheck(id="category", ok=bool(item.category), blocking=False,
-                  message="Category is set." if item.category else "No category. Choose one so learners can filter."),
-        GateCheck(id="level", ok=bool(item.jlpt_level), blocking=False,
-                  message="JLPT level is set." if item.jlpt_level
-                  else "No JLPT level. The material will be shown as Unassigned (levels are never guessed)."),
+        GateCheck(id="categories", ok=bool(item.target_categories or item.category), blocking=False,
+                  message="Target categories are set." if item.target_categories or item.category
+                  else "No target category. Choose at least one so learners can filter."),
+        GateCheck(id="scope", ok=item.out_of_scope_count == 0, blocking=False,
+                  message="Every question matches the selected categories." if item.out_of_scope_count == 0
+                  else f"{item.out_of_scope_count} question(s) fall outside the selected categories. Check them "
+                       "before publishing (they are not removed automatically)."),
+        # Level JLPT menentukan grup Media Library (N5-N1). Tanpa level yang dikonfirmasi, materi tidak boleh terbit.
+        GateCheck(id="level", ok=bool(item.jlpt_level), blocking=True,
+                  message=f"JLPT level N{item.jlpt_level} is set. After publishing it appears in Media Library under "
+                          f"JLPT N{item.jlpt_level}." if item.jlpt_level
+                  else "No JLPT level. Choose N5 to N1 before publishing (levels are never guessed from file names)."),
     ]
 
 
@@ -224,12 +241,13 @@ def detail(db: Session, admin: User, mid: uuid.UUID) -> StudioDetail:
     out = lms._out(m, facts, lms._folders(db, admin))
     if out is None:
         raise _err(404, "not_found", "The source file of this content was deleted")
-    item = _item(m, out, _pending_review(db, [m], facts).get(m.id, 0))
+    item = _item(m, out, _pending_review(db, [m], facts).get(m.id, 0), facts.category_counts(m, gradable=False))
     files = lms.package_files(db, m)
     jobs = _jobs(db, m, files)
     checks = _checklist(item, jobs)
     if not m.title:
-        checks[5] = GateCheck(id="title", ok=False, blocking=False, message="No curated title. The file name is used.")
+        checks = [GateCheck(id="title", ok=False, blocking=False, message="No curated title. The file name is used.")
+                  if c.id == "title" else c for c in checks]
     can = m.publish_status != "published" and all(c.ok for c in checks if c.blocking)
     by = db.get(User, m.published_by) if m.published_by else None
     return StudioDetail(**item.model_dump(), files=files, jobs=jobs, checklist=checks, can_publish=can,
@@ -239,16 +257,103 @@ def detail(db: Session, admin: User, mid: uuid.UUID) -> StudioDetail:
 def patch(db: Session, admin: User, mid: uuid.UUID, body: StudioPatch) -> LearningMaterial:
     m = own_material(db, admin, mid)
     changed = {}
-    for f in ("title", "description", "category", "jlpt_level", "language", "source_note"):
+    level_before = m.jlpt_level
+    for f in ("title", "description", "category", "jlpt_level", "language", "source_note", "target_categories"):
         if f in body.model_fields_set:
             v = getattr(body, f)
+            if f == "jlpt_level" and v is None and m.publish_status == "published":
+                raise _err(409, "level_required", "A published material must keep its JLPT level. Unpublish it first.")
+            if f == "target_categories" and v is None:
+                continue
             if getattr(m, f) != v:
                 setattr(m, f, v)
                 changed[f] = v
+    if "folder_id" in body.model_fields_set and body.folder_id is not None:
+        folder = db.get(MediaFolder, body.folder_id)
+        if folder is None or folder.owner_id != admin.id:
+            raise _err(404, "folder_not_found", "Folder not found")
+        src = db.get(Document, m.document_id) if m.document_id else db.get(MediaAsset, m.media_asset_id)
+        if src is not None and src.folder_id != folder.id:
+            src.folder_id = folder.id  # hanya relasi folder, file biner tidak disalin/dipindah
+            changed["folder_id"] = str(folder.id)
     if changed:
         audit.record(db, "content.metadata_updated", admin.id, "learning_material", str(m.id), meta=changed)
+    # Perubahan level materi yang sudah terbit memindahkan grup Media Library: dicatat terpisah agar bisa diaudit
+    if "jlpt_level" in changed and m.publish_status == "published":
+        audit.record(db, "content.level_changed", admin.id, "learning_material", str(m.id),
+                     meta={"from": level_before, "to": m.jlpt_level})
+    m.updated_at = datetime.now(UTC) if changed else m.updated_at
     db.flush()
     return m
+
+
+PROCESS_DOC_ROLES = {"question_document", "answer_key"}
+PROCESS_MEDIA_ROLES = {"primary_audio", "video_source"}
+
+
+def process(db: Session, admin: User, mid: uuid.UUID, body: ProcessIn) -> ProcessOut:
+    """Mulai proses untuk file paket yang belum diproses (idempotent, job aktif tidak digandakan).
+    Pengiriman job transkripsi ke worker dilakukan endpoint SETELAH commit (dispatch melakukan commit sendiri).
+    - dokumen (sumber utama, dokumen soal, kunci jawaban): job ekstraksi Document Import yang sudah ada;
+    - audio/video (sumber utama, audio utama, video): transkripsi lewat worker VPS yang sudah ada.
+    Kategori target ikut disimpan di meta job ekstraksi. Hasil tetap draft: tidak ada yang terbit otomatis."""
+    from app.models import Transcript
+    from app.schemas.transcription import TranscriptionCreate
+    from app.services import import_service, transcription_service
+
+    m = own_material(db, admin, mid)
+    if not body.rights_confirmed:
+        raise _err(422, "rights_required", "Confirm that you have the right to use this material for learning.")
+    started: list[ProcessStarted] = []
+    for f in lms.package_files(db, m):
+        if f.source == "document" and (f.role == "primary" or f.role in PROCESS_DOC_ROLES):
+            latest = db.scalar(select(ExtractionJob).where(ExtractionJob.document_id == f.file_id,
+                                                           ExtractionJob.target == ImportTarget.QUESTIONS)
+                               .order_by(ExtractionJob.created_at.desc()).limit(1))
+            if latest is not None and latest.status in EXTRACTION_ACTIVE:
+                started.append(ProcessStarted(kind="extraction", file_id=f.file_id, job_id=latest.id, status="running"))
+                continue
+            if latest is not None and latest.status != JobStatus.FAILED and latest.status != JobStatus.CANCELLED:
+                started.append(ProcessStarted(kind="extraction", file_id=f.file_id, job_id=latest.id, status="skipped",
+                                              message="Already processed"))
+                continue
+            try:
+                with db.begin_nested():
+                    job = import_service.start_job(db, admin, f.file_id, use_ai=body.use_ai,
+                                                   ai_consent=body.ai_consent, vision=body.vision)
+                    meta = dict(job.meta or {})
+                    meta["target_categories"] = list(m.target_categories or [])
+                    meta["jlpt_level"] = m.jlpt_level
+                    meta["learning_material_id"] = str(m.id)
+                    job.meta = meta
+                started.append(ProcessStarted(kind="extraction", file_id=f.file_id, job_id=job.id, status="started"))
+            except HTTPException as e:
+                msg = e.detail.get("message") if isinstance(e.detail, dict) else str(e.detail)
+                started.append(ProcessStarted(kind="extraction", file_id=f.file_id, status="failed", message=msg))
+        elif f.source == "media" and (f.role == "primary" or f.role in PROCESS_MEDIA_ROLES):
+            if f.file_type not in ("audio", "video"):
+                continue
+            has_trx = db.scalar(select(Transcript.id).where(Transcript.media_id == f.file_id).limit(1)) is not None
+            if has_trx:
+                started.append(ProcessStarted(kind="transcription", file_id=f.file_id, status="skipped",
+                                              message="Already transcribed"))
+                continue
+            try:
+                with db.begin_nested():
+                    job, created = transcription_service.create_job(
+                        db, admin, TranscriptionCreate(media_id=f.file_id, language="ja"))
+                started.append(ProcessStarted(kind="transcription", file_id=f.file_id, job_id=job.id,
+                                              status="started" if created else "running"))
+            except HTTPException as e:
+                msg = e.detail.get("message") if isinstance(e.detail, dict) else str(e.detail)
+                started.append(ProcessStarted(kind="transcription", file_id=f.file_id, status="failed", message=msg))
+    n = sum(1 for x in started if x.status == "started")
+    if n:
+        audit.record(db, "content.process_started", admin.id, "learning_material", str(m.id),
+                     meta={"jobs": n, "target_categories": list(m.target_categories or [])})
+    m.updated_at = datetime.now(UTC)
+    db.flush()
+    return ProcessOut(item=detail(db, admin, m.id), started=started)
 
 
 def publish(db: Session, admin: User, mid: uuid.UUID) -> LearningMaterial:

@@ -138,7 +138,7 @@ function NotReady({ title, reason, source }: { title: string; reason: string | n
       <div className="mt-4 flex flex-wrap gap-3 text-sm">
         <BackLink />
         {source && (
-          <Link href={source === "document" ? "/import" : "/media"} className="font-semibold text-[var(--pc-accent)] underline-offset-2 hover:underline">
+          <Link href={source === "document" ? "/import" : "/resources/content-studio/files"} className="font-semibold text-[var(--pc-accent)] underline-offset-2 hover:underline">
             {t("lw.manage", { source: t(k(`lm.source_${source}`)) })}
           </Link>
         )}

@@ -261,3 +261,35 @@ export const folderOptionSchema = z.object({
   question_count: z.number().default(0),
 });
 export type FolderOption = z.infer<typeof folderOptionSchema>;
+
+/** Media Library: kartu materi published per JLPT N5-N1. Hanya ringkasan, tanpa isi soal. */
+export const librarySectionSchema = z.object({
+  code: z.string(),
+  order: z.number(),
+  label_ja: z.string(),
+  label_en: z.string(),
+  count: z.number(),
+});
+export const libraryCardSchema = z.object({
+  material_id: z.string(),
+  title: z.string(),
+  description: z.string().nullable(),
+  jlpt_level: z.number(),
+  source_note: z.string().nullable(),
+  language: z.string().nullable(),
+  folder_path: z.string().nullable(),
+  asset_types: z.array(z.string()),
+  file_count: z.number(),
+  question_total: z.number(),
+  category_counts: z.record(z.string(), z.number()),
+  sections: z.array(librarySectionSchema),
+  views: z.array(z.string()),
+  published_at: z.string().nullable(),
+});
+export type LibraryCard = z.infer<typeof libraryCardSchema>;
+export const libraryOutSchema = z.object({
+  mapping_version: z.string(),
+  levels: z.array(z.object({ level: z.number(), count: z.number() })),
+  items: z.array(libraryCardSchema),
+});
+export type LibraryOut = z.infer<typeof libraryOutSchema>;
