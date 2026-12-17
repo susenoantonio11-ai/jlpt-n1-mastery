@@ -276,7 +276,7 @@
     "status_submitted": "Selesai",
     "status_expired": "Waktu habis",
     "status_abandoned": "Ditinggalkan",
-    "listeningUnpublished": "Ada {n} materi Choukai yang belum dipublish ke Question Bank, jadi soal Listening-nya belum bisa dipakai di sini.",
+    "listeningUnpublished": "Ada {n} materi Choukai yang belum siap (masih diproses atau perlu ditinjau), jadi soal Listening-nya belum bisa dipakai di sini.",
     "listeningNoKey": "{n} soal Listening dari audio belum punya kunci terverifikasi. Isi kunci di tinjauan Choukai, atau aktifkan kunci AI.",
     "listeningNone": "Belum ada soal Listening. Unggah audio utuh di Media Library, proses di Choukai, lalu publish ke Question Bank.",
     "openChoukai": "Buka Choukai"
@@ -3116,7 +3116,7 @@
     "missing": "Tidak terdeteksi",
     "navigator": "Navigasi Mondai",
     "needsReview": "Perlu ditinjau",
-    "newHint": "Audio harus sudah ditranskripsi (bahasa Jepang) di Media Library. File asli tidak dipotong: setiap soal menjadi klip dari audio yang sama.",
+    "newHint": "Audio choukai utuh (15 menit atau lebih) yang diupload ke Media Library otomatis ditranskripsi dan dipecah jadi soal. Di sini kamu bisa memproses audio lain secara manual. File asli tidak dipotong: setiap soal menjadi klip dari audio yang sama.",
     "newMaterial": "Materi baru",
     "next": "Berikutnya",
     "noExplanation": "Pembahasan belum diisi.",
@@ -3180,7 +3180,9 @@
     "status": {
       "needs_review": "Perlu ditinjau",
       "ready": "Siap",
-      "published": "Dipublish"
+      "published": "Dipublish",
+      "processing": "Diproses",
+      "failed": "Gagal diproses"
     },
     "entry": "Choukai: Exam & Learning Mode",
     "entryFromAudio": "Jadikan materi Choukai (Exam & Learning)",
@@ -3202,6 +3204,21 @@
     "publishFolder": "Folder Question Bank",
     "publishFolderNone": "Tanpa folder",
     "inBank": "Di Question Bank: {n} soal, {keyed} berkunci (bisa dipakai Practice Center)",
-    "publishHint": "Publish memasukkan setiap soal ke Question Bank sebagai Listening, memutar potongan dari audio yang sama. Soal tanpa kunci terverifikasi tetap bisa dipakai di Learning Mode Choukai."
+    "publishHint": "Publish memasukkan setiap soal ke Question Bank sebagai Listening, memutar potongan dari audio yang sama. Soal tanpa kunci terverifikasi tetap bisa dipakai di Learning Mode Choukai.",
+    "viewProgress": "Lihat proses",
+    "createdProcessing": "Materi dibuat. Audio sedang ditranskripsi; soal muncul otomatis setelah selesai.",
+    "processingQueued": "Menunggu worker transkripsi",
+    "processingRunning": "Transkripsi berjalan {pct}%",
+    "processingFailed": "Transkripsi gagal",
+    "processingTitle": "Audio sedang diproses otomatis",
+    "processingHint": "Urutannya: transkripsi bahasa Jepang, deteksi Mondai dan nomor soal, lalu soal masuk Question Bank di folder audio ini. Halaman ini diperbarui sendiri.",
+    "keySheet": "Lembar kunci jawaban",
+    "keySheetCount": "{n}/{total} berkunci",
+    "keySheetHint": "Isi kunci dari lembar jawaban resmi. Soal berkunci langsung bisa dipakai di Practice Center.",
+    "saveKeys": "Simpan {n} kunci",
+    "keysSaved": "{n} kunci tersimpan",
+    "autoFromUpload": "Dari upload Media Library, diproses otomatis",
+    "acceptAll": "Terima semua batas",
+    "confirmAcceptAll": "Semua batas soal yang terdeteksi dianggap benar dan soal langsung masuk Question Bank. Soal yang hilang tetap perlu diisi manual. Lanjutkan?"
   }
 }

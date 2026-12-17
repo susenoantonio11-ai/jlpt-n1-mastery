@@ -32,7 +32,8 @@ class ChoukaiTemplateOut(BaseModel):
 
 class ChoukaiExamCreate(BaseModel):
     media_id: uuid.UUID
-    template_id: uuid.UUID
+    template_id: uuid.UUID | None = None      # kosong = template sistem JLPT N1
+    auto_publish: bool = True                 # soal masuk Question Bank otomatis begitu struktur lengkap
     title: str | None = Field(default=None, max_length=160)
     include_marker_in_clip: bool = True
 
@@ -45,6 +46,12 @@ class ChoukaiDetectIn(BaseModel):
 class ChoukaiPublishIn(BaseModel):
     """Folder tujuan Question Bank. Kosong = pakai folder terakhir, atau tanpa folder."""
     question_bank_folder_id: uuid.UUID | None = None
+
+
+class ChoukaiKeysIn(BaseModel):
+    """Kunci per soal (1..n, None = hapus). source: verified bila dari lembar kunci resmi."""
+    keys: dict[uuid.UUID, int | None] = Field(max_length=200)
+    source: Literal["verified", "ai_suggested"] = "verified"
 
 
 class AnomalyOut(BaseModel):
@@ -107,6 +114,11 @@ class ChoukaiExamSummary(BaseModel):
     published_at: datetime | None
     created_at: datetime
     question_bank_folder_id: uuid.UUID | None = None
+    auto_publish: bool = True
+    # Pemrosesan otomatis (transkripsi) saat status "processing" / "failed"
+    processing_stage: str | None = None
+    processing_progress: int | None = None
+    processing_message: str | None = None
     question_bank_count: int = 0          # soal aktif di Question Bank dari materi ini
     question_bank_keyed: int = 0          # di antaranya yang punya kunci (bisa dipakai Practice Center)
     # Progres user (dari choukai_attempts)

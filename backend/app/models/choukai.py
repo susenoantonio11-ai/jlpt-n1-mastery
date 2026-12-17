@@ -14,7 +14,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
 
-CHOUKAI_EXAM_STATUSES = ("needs_review", "ready", "published")
+CHOUKAI_EXAM_STATUSES = ("processing", "failed", "needs_review", "ready", "published")
 CHOUKAI_QUESTION_STATUSES = ("detected", "missing", "corrected")
 CHOUKAI_ANSWER_SOURCES = ("verified", "ai_suggested", "unavailable")
 
@@ -72,6 +72,9 @@ class ChoukaiExam(TimestampMixin, Base):
         sa.ForeignKey("media_folders.id", ondelete="SET NULL"),
         comment="Folder tujuan Question Bank saat publish (terpisah dari folder audio di Media Library)")
     published_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    auto_publish: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, default=True, server_default=sa.true(),
+        comment="Soal langsung masuk Question Bank begitu struktur lengkap (tanpa tombol publish)")
 
     sections: Mapped[list["ChoukaiSection"]] = relationship(
         back_populates="exam", cascade="all, delete-orphan", order_by="ChoukaiSection.mondai_number")

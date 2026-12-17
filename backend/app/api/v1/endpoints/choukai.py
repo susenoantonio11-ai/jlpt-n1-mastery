@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Response, status
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.choukai import (
     AttemptOut, AttemptPatch, AttemptStart, AttemptSummary, ChoukaiDetectIn, ChoukaiExamCreate, ChoukaiExamOut,
-    ChoukaiExamSummary, ChoukaiPublishIn, ChoukaiQuestionOut, ChoukaiQuestionPatch, ChoukaiTemplateIn,
+    ChoukaiExamSummary, ChoukaiKeysIn, ChoukaiPublishIn, ChoukaiQuestionOut, ChoukaiQuestionPatch, ChoukaiTemplateIn,
     ChoukaiTemplateOut, ExamViewOut,
     LearningViewOut,
 )
@@ -53,6 +53,41 @@ def get_exam(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
 @router.post("/exams/{exam_id}/detect", response_model=ChoukaiExamOut)
 def detect(exam_id: uuid.UUID, body: ChoukaiDetectIn, user: CurrentUser, db: DbSession):
     e = svc.redetect(db, user, exam_id, body)
+    db.commit()
+    db.refresh(e)
+    return svc.exam_out(e)
+
+
+@router.post("/enroll", response_model=list[ChoukaiExamSummary])
+def enroll(user: CurrentUser, db: DbSession):
+    """Audio choukai utuh (>= 15 menit) yang belum jadi materi langsung masuk alur otomatis."""
+    svc.enroll_existing(db, user)
+    db.commit()
+    return svc.list_exams(db, user)
+
+
+@router.post("/exams/{exam_id}/retry", response_model=ChoukaiExamOut)
+def retry(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    """Ulangi transkripsi atau deteksi untuk materi yang masih diproses atau gagal."""
+    e = svc.retry_processing(db, user, exam_id)
+    db.commit()
+    db.refresh(e)
+    return svc.exam_out(e)
+
+
+@router.post("/exams/{exam_id}/accept-review", response_model=ChoukaiExamOut)
+def accept_review(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    """Terima semua batas soal yang terdeteksi (setelah dicek) agar materi bisa langsung dipakai."""
+    e = svc.accept_review(db, user, exam_id)
+    db.commit()
+    db.refresh(e)
+    return svc.exam_out(e)
+
+
+@router.put("/exams/{exam_id}/keys", response_model=ChoukaiExamOut)
+def set_keys(exam_id: uuid.UUID, body: ChoukaiKeysIn, user: CurrentUser, db: DbSession):
+    """Isi kunci jawaban banyak soal sekaligus; bila sudah dipublish, Question Bank ikut diperbarui."""
+    e = svc.set_keys(db, user, exam_id, body.keys, body.source)
     db.commit()
     db.refresh(e)
     return svc.exam_out(e)

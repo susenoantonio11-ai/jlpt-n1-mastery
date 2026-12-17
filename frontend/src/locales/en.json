@@ -276,7 +276,7 @@
     "status_submitted": "Done",
     "status_expired": "Time up",
     "status_abandoned": "Abandoned",
-    "listeningUnpublished": "{n} Choukai materials are not yet published to the Question Bank, so their Listening questions cannot be used here.",
+    "listeningUnpublished": "{n} Choukai materials are not ready yet (still processing or need review), so their Listening questions cannot be used here.",
     "listeningNoKey": "{n} Listening questions from audio have no verified answer key. Add keys in the Choukai review, or allow AI keys.",
     "listeningNone": "No Listening questions yet. Upload a full audio in the Media Library, process it in Choukai, then publish to the Question Bank.",
     "openChoukai": "Open Choukai"
@@ -3116,7 +3116,7 @@
     "missing": "Not detected",
     "navigator": "Mondai navigator",
     "needsReview": "Needs review",
-    "newHint": "The audio must already be transcribed (Japanese) in the Media Library. The original file is never cut: each question is a clip of the same audio.",
+    "newHint": "Full choukai audio (15 minutes or longer) uploaded to the Media Library is transcribed and split into questions automatically. Here you can process another audio manually. The original file is never cut: each question is a clip of the same audio.",
     "newMaterial": "New material",
     "next": "Next",
     "noExplanation": "No explanation yet.",
@@ -3180,7 +3180,9 @@
     "status": {
       "needs_review": "Needs review",
       "ready": "Ready",
-      "published": "Published"
+      "published": "Published",
+      "processing": "Processing",
+      "failed": "Processing failed"
     },
     "entry": "Choukai: Exam & Learning Mode",
     "entryFromAudio": "Make a Choukai material (Exam & Learning)",
@@ -3202,6 +3204,21 @@
     "publishFolder": "Question Bank folder",
     "publishFolderNone": "No folder",
     "inBank": "In Question Bank: {n} questions, {keyed} with keys (usable in Practice Center)",
-    "publishHint": "Publishing adds each question to the Question Bank as Listening, playing its range of the same audio. Questions without a verified key still work in Choukai Learning Mode."
+    "publishHint": "Publishing adds each question to the Question Bank as Listening, playing its range of the same audio. Questions without a verified key still work in Choukai Learning Mode.",
+    "viewProgress": "View progress",
+    "createdProcessing": "Material created. The audio is being transcribed; questions appear automatically when done.",
+    "processingQueued": "Waiting for the transcription worker",
+    "processingRunning": "Transcribing {pct}%",
+    "processingFailed": "Transcription failed",
+    "processingTitle": "Audio is being processed automatically",
+    "processingHint": "Steps: Japanese transcription, Mondai and question detection, then the questions go to the Question Bank in this audio's folder. This page refreshes itself.",
+    "keySheet": "Answer key sheet",
+    "keySheetCount": "{n}/{total} keyed",
+    "keySheetHint": "Fill keys from the official answer sheet. Keyed questions are usable in Practice Center right away.",
+    "saveKeys": "Save {n} keys",
+    "keysSaved": "{n} keys saved",
+    "autoFromUpload": "From a Media Library upload, processed automatically",
+    "acceptAll": "Accept all boundaries",
+    "confirmAcceptAll": "All detected question boundaries are treated as correct and the questions go to the Question Bank right away. Missing questions still need manual input. Continue?"
   }
 }

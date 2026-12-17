@@ -52,7 +52,26 @@ def list_templates(db: Session, user: User) -> list[ChoukaiTemplate]:
         .order_by(ChoukaiTemplate.owner_id.is_(None).desc(), ChoukaiTemplate.title)))
 
 
-def readable_template(db: Session, user: User, template_id: uuid.UUID) -> ChoukaiTemplate:
+DEFAULT_TEMPLATE_CODE = "jlpt-n1-listening-2015"
+AUTO_MIN_SECONDS = 15 * 60        # audio sepanjang ini dianggap satu ujian choukai utuh
+
+
+def default_template(db: Session, user: User) -> ChoukaiTemplate:
+    """Template pilihan otomatis: template milik user yang terakhir dibuat, lalu template sistem N1."""
+    t = db.scalar(select(ChoukaiTemplate).where(ChoukaiTemplate.owner_id == user.id,
+                                                ChoukaiTemplate.is_active.is_(True))
+                  .order_by(ChoukaiTemplate.created_at.desc()).limit(1))
+    t = t or db.scalar(select(ChoukaiTemplate).where(ChoukaiTemplate.owner_id.is_(None),
+                                                     ChoukaiTemplate.code == DEFAULT_TEMPLATE_CODE))
+    t = t or db.scalar(select(ChoukaiTemplate).where(ChoukaiTemplate.owner_id.is_(None)).limit(1))
+    if t is None:
+        raise _err(409, "choukai_template_missing", "Belum ada template struktur Choukai")
+    return t
+
+
+def readable_template(db: Session, user: User, template_id: uuid.UUID | None) -> ChoukaiTemplate:
+    if template_id is None:
+        return default_template(db, user)
     t = db.get(ChoukaiTemplate, template_id)
     if t is None or (t.owner_id is not None and t.owner_id != user.id):
         raise _err(404, "choukai_template_not_found", "Template Choukai tidak ditemukan")
@@ -89,14 +108,18 @@ def own_exam(db: Session, user: User, exam_id: uuid.UUID) -> ChoukaiExam:
 
 
 def _latest_transcript(db: Session, user: User, media: MediaAsset) -> Transcript:
-    tr = db.scalar(select(Transcript).join(TranscriptionJob, Transcript.job_id == TranscriptionJob.id).where(
-        Transcript.media_id == media.id, TranscriptionJob.user_id == user.id,
-        TranscriptionJob.status == TranscriptionStatus.COMPLETED).order_by(TranscriptionJob.completed_at.desc()
-                                                                          .nulls_last()).limit(1))
+    tr = _find_transcript(db, user, media)
     if tr is None:
         raise _err(409, "transcript_required",
                    "Audio ini belum punya transkrip selesai. Jalankan transkripsi (bahasa Jepang) dulu.")
     return tr
+
+
+def _find_transcript(db: Session, user: User, media: MediaAsset) -> Transcript | None:
+    return db.scalar(select(Transcript).join(TranscriptionJob, Transcript.job_id == TranscriptionJob.id).where(
+        Transcript.media_id == media.id, TranscriptionJob.user_id == user.id,
+        TranscriptionJob.status == TranscriptionStatus.COMPLETED).order_by(TranscriptionJob.completed_at.desc()
+                                                                          .nulls_last()).limit(1))
 
 
 def _segments(db: Session, tr: Transcript) -> list[dict]:
@@ -148,12 +171,79 @@ def create_exam(db: Session, user: User, body: ChoukaiExamCreate) -> ChoukaiExam
     if db.scalar(select(ChoukaiExam.id).where(ChoukaiExam.media_id == media.id)):
         raise _err(409, "choukai_exam_exists", "Audio ini sudah menjadi materi Choukai. Gunakan deteksi ulang.")
     template = readable_template(db, user, body.template_id)
-    tr = _latest_transcript(db, user, media)
-    exam = ChoukaiExam(owner_id=user.id, media_id=media.id, template_id=template.id,
-                       title=(body.title or media.title)[:160], jlpt_level=template.jlpt_level)
+    exam = ChoukaiExam(owner_id=user.id, media_id=media.id, template_id=template.id, status="processing",
+                       title=(body.title or media.title)[:160], jlpt_level=template.jlpt_level,
+                       question_bank_folder_id=media.folder_id, auto_publish=body.auto_publish)
     db.add(exam)
     db.flush()
-    _apply_detection(db, exam, template, tr, media, body.include_marker_in_clip)
+    tr = _find_transcript(db, user, media)
+    if tr is None:
+        _ensure_transcription(db, user, media)     # deteksi berjalan otomatis setelah transkripsi selesai
+    else:
+        _apply_detection(db, exam, template, tr, media, body.include_marker_in_clip)
+        _auto_publish(db, user, exam)
+    db.flush()
+    return exam
+
+
+def _ensure_transcription(db: Session, user: User, media: MediaAsset) -> None:
+    from app.schemas.transcription import TranscriptionCreate
+    from app.services import transcription_service
+    transcription_service.create_job(db, user, TranscriptionCreate(media_id=media.id, language="ja"))
+
+
+def _auto_publish(db: Session, user: User, exam: ChoukaiExam) -> None:
+    """Struktur lengkap + auto_publish: soal langsung masuk Question Bank di folder audio (tanpa tombol)."""
+    if exam.auto_publish and exam.status == "ready":
+        publish(db, user, exam.id, True)
+
+
+def auto_enroll(db: Session, user: User, media: MediaAsset) -> ChoukaiExam | None:
+    """Audio choukai utuh (>= 15 menit) yang baru diupload langsung masuk alur otomatis:
+    transkripsi -> deteksi Mondai/soal -> Question Bank. Aman dipanggil berulang."""
+    if media.kind != MediaKind.AUDIO or (media.duration_seconds or 0) < AUTO_MIN_SECONDS:
+        return None
+    if db.scalar(select(ChoukaiExam.id).where(ChoukaiExam.media_id == media.id)) is not None:
+        return None
+    return create_exam(db, user, ChoukaiExamCreate(media_id=media.id))
+
+
+def enroll_existing(db: Session, user: User) -> int:
+    """Daftarkan audio panjang milik user yang belum menjadi materi Choukai (mis. diupload sebelum fitur ini)."""
+    taken = select(ChoukaiExam.media_id)
+    assets = db.scalars(select(MediaAsset).where(
+        MediaAsset.owner_id == user.id, MediaAsset.kind == MediaKind.AUDIO,
+        MediaAsset.duration_seconds >= AUTO_MIN_SECONDS, MediaAsset.id.not_in(taken))).all()
+    for a in assets:
+        create_exam(db, user, ChoukaiExamCreate(media_id=a.id))
+    return len(assets)
+
+
+def on_transcript_ready(db: Session, media_id: uuid.UUID) -> None:
+    """Dipanggil setelah transkripsi selesai: materi yang menunggu langsung dideteksi lalu (bila lengkap) dipublish."""
+    exam = db.scalar(select(ChoukaiExam).where(ChoukaiExam.media_id == media_id))
+    if exam is None or exam.status not in ("processing", "failed"):
+        return
+    user = db.get(User, exam.owner_id)
+    media = db.get(MediaAsset, media_id)
+    tr = _find_transcript(db, user, media) if user and media else None
+    if tr is None:
+        return
+    _apply_detection(db, exam, db.get(ChoukaiTemplate, exam.template_id), tr, media, True)
+    db.flush()
+    _auto_publish(db, user, exam)
+    db.flush()
+
+
+def retry_processing(db: Session, user: User, exam_id: uuid.UUID) -> ChoukaiExam:
+    exam = own_exam(db, user, exam_id)
+    media = own_asset(db, user, exam.media_id)
+    if _find_transcript(db, user, media) is not None:
+        if exam.status in ("processing", "failed"):
+            on_transcript_ready(db, media.id)
+        return exam
+    exam.status = "processing"
+    _ensure_transcription(db, user, media)
     db.flush()
     return exam
 
@@ -170,7 +260,7 @@ def redetect(db: Session, user: User, exam_id: uuid.UUID, body: ChoukaiDetectIn)
 
 
 def _recompute_status(exam: ChoukaiExam) -> None:
-    if exam.status == "published":
+    if exam.status in ("published", "processing", "failed"):
         return
     qs = [q for s in exam.sections for q in s.questions]
     exam.detected_questions = sum(1 for q in qs if q.status != "missing")
@@ -183,9 +273,9 @@ def patch_question(db: Session, user: User, question_id: uuid.UUID, body: Chouka
     if q is None:
         raise _err(404, "choukai_question_not_found", "Soal Choukai tidak ditemukan")
     exam = own_exam(db, user, q.exam_id)
-    if exam.status == "published":
-        raise _err(409, "choukai_exam_published", "Materi sudah dipublish. Batalkan publish sebelum mengoreksi.")
     data = body.model_dump(exclude_unset=True)
+    if exam.status == "published" and ("audio_start" in data or "audio_end" in data):
+        raise _err(409, "choukai_exam_published", "Materi sudah dipublish. Batalkan publish sebelum mengubah batas klip.")
     start = data.get("audio_start", q.audio_start)
     end = data.get("audio_end", q.audio_end)
     if (start is None) != (end is None) or (start is not None and end <= start):
@@ -210,7 +300,44 @@ def patch_question(db: Session, user: User, question_id: uuid.UUID, body: Chouka
     db.flush()
     _recompute_status(exam)
     db.flush()
+    if exam.status == "published":
+        _sync_to_bank(db, user, exam)        # kunci/teks baru langsung ikut di Question Bank
+    else:
+        _auto_publish(db, user, exam)
     return q
+
+
+def accept_review(db: Session, user: User, exam_id: uuid.UUID) -> ChoukaiExam:
+    """User sudah mendengar dan menerima semua batas yang terdeteksi: tanda tinjau dihapus sekaligus.
+    Soal yang hilang tetap harus diisi manual; bila semuanya lengkap, materi langsung masuk Question Bank."""
+    exam = own_exam(db, user, exam_id)
+    for _, q in _ordered_questions(exam):
+        if q.status != "missing" and q.audio_start is not None:
+            q.needs_review = False
+    db.flush()
+    _recompute_status(exam)
+    db.flush()
+    _auto_publish(db, user, exam)
+    return exam
+
+
+def set_keys(db: Session, user: User, exam_id: uuid.UUID, keys: dict[uuid.UUID, int | None],
+             source: str) -> ChoukaiExam:
+    """Isi banyak kunci sekaligus (mis. dari lembar kunci resmi). Tidak mengubah batas klip."""
+    exam = own_exam(db, user, exam_id)
+    qmap = {q.id: q for _, q in _ordered_questions(exam)}
+    for qid, opt in keys.items():
+        q = qmap.get(qid)
+        if q is None:
+            raise _err(422, "invalid_question", "Soal tidak termasuk materi ini")
+        if opt is not None and not 1 <= opt <= q.option_count:
+            raise _err(422, "invalid_option", f"Kunci soal {q.question_number} melebihi jumlah pilihan")
+        q.correct_option = opt
+        q.answer_source = "unavailable" if opt is None else source
+    db.flush()
+    if exam.status == "published":
+        _sync_to_bank(db, user, exam)
+    return exam
 
 
 def publish(db: Session, user: User, exam_id: uuid.UUID, published: bool,
@@ -340,9 +467,21 @@ def list_exams(db: Session, user: User) -> list[ChoukaiExamSummary]:
     return [summary_out(e, by_exam.get(e.id, []), counts.get(e.id)) for e in exams]
 
 
+def _processing(db: Session | None, e: ChoukaiExam, out) -> None:
+    if db is None or e.status not in ("processing", "failed"):
+        return
+    j = db.scalar(select(TranscriptionJob).where(TranscriptionJob.media_id == e.media_id)
+                  .order_by(TranscriptionJob.created_at.desc()).limit(1))
+    if j is not None:
+        out.processing_stage = str(j.status)
+        out.processing_progress = j.progress
+        out.processing_message = j.error_message or j.stage_message
+
+
 def summary_out(e: ChoukaiExam, attempts: list[ChoukaiAttempt] | None = None,
                 bank: tuple[int, int] | None = None) -> ChoukaiExamSummary:
     out = ChoukaiExamSummary.model_validate(e)
+    _processing(object_session(e), e, out)
     out.question_bank_count, out.question_bank_keyed = bank or (0, 0)
     out.review_count = sum(1 for s in e.sections for q in s.questions if q.needs_review or q.status == "missing")
     done = [a for a in attempts or [] if a.mode == "exam" and a.status == "submitted"]
@@ -359,6 +498,7 @@ def exam_out(e: ChoukaiExam) -> ChoukaiExamOut:
     out = ChoukaiExamOut.model_validate(e)
     out.review_count = sum(1 for s in e.sections for q in s.questions if q.needs_review or q.status == "missing")
     db = object_session(e)
+    _processing(db, e, out)
     if db is not None:
         out.question_bank_count, out.question_bank_keyed = _bank_counts(db, [e.id]).get(e.id, (0, 0))
     return out
@@ -377,6 +517,8 @@ def _sections_brief(exam: ChoukaiExam) -> list[dict]:
 def learning_view(db: Session, user: User, exam_id: uuid.UUID) -> LearningViewOut:
     """Learning Mode: klip, transkrip per soal, topik, kunci dan pembahasan (bila ada)."""
     exam = own_exam(db, user, exam_id)
+    if exam.status in ("processing", "failed"):
+        raise _err(409, "choukai_processing", "Audio masih ditranskripsi. Soal muncul otomatis setelah selesai.")
     segs: list[TranscriptSegment] = []
     topics: list[TranscriptTopic] = []
     if exam.transcript_id:

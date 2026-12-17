@@ -41,14 +41,28 @@ export function ChoukaiMaterials() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
 
+  // Audio choukai utuh yang belum jadi materi langsung didaftarkan (transkripsi -> deteksi -> Question Bank)
   useEffect(() => {
-    api("/choukai/exams", examSummarySchema.array()).then(setExams).catch(() => setExams([]));
+    api("/choukai/enroll", examSummarySchema.array(), { method: "POST" })
+      .catch(() => api("/choukai/exams", examSummarySchema.array()))
+      .then(setExams)
+      .catch(() => setExams([]));
     api("/choukai/templates", templateSchema.array()).then((ts) => {
       setTemplates(ts);
       setTemplateId((cur) => cur || ts[0]?.id || "");
     }).catch(() => setTemplates([]));
     api("/media/assets?kind=audio&limit=100", assetSchema.array()).then(setAudios).catch(() => setAudios([]));
   }, []);
+
+  // Selama ada materi yang diproses, status diperbarui berkala (berhenti saat semuanya selesai)
+  const processing = exams?.some((e) => e.status === "processing") ?? false;
+  useEffect(() => {
+    if (!processing) return;
+    const timer = setInterval(() => {
+      api("/choukai/exams", examSummarySchema.array()).then(setExams).catch(() => undefined);
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [processing]);
 
   const used = new Set(exams?.map((e) => e.media_id));
   const available = audios.filter((a) => !used.has(a.id));
@@ -62,7 +76,8 @@ export function ChoukaiMaterials() {
         method: "POST",
         body: { media_id: mediaId, template_id: templateId, title: title.trim() || undefined },
       });
-      toast.success(t("choukai.created", { n: exam.detected_questions, total: exam.total_questions }));
+      toast.success(exam.status === "processing" ? t("choukai.createdProcessing")
+        : t("choukai.created", { n: exam.detected_questions, total: exam.total_questions }));
       router.push(`/practice/choukai/${exam.id}`);
     } catch (e) {
       setError(e instanceof ApiError ? { code: e.code, message: e.message } : { code: "error", message: t("choukai.createFailed") });
@@ -90,9 +105,16 @@ export function ChoukaiMaterials() {
                 <div className="min-w-0 flex-1">
                   <Link href={`/practice/choukai/${e.id}`} className="font-medium hover:underline">{e.title}</Link>
                   <p className="text-muted-foreground text-xs">
-                    {t("choukai.detectedOf", { n: e.detected_questions, total: e.total_questions })} · {clock(e.total_duration)}
+                    {e.status === "processing" || e.status === "failed"
+                      ? t("choukai.autoFromUpload")
+                      : `${t("choukai.detectedOf", { n: e.detected_questions, total: e.total_questions })} · ${clock(e.total_duration)}`}
                     {e.review_count > 0 && ` · ${t("choukai.reviewCount", { n: e.review_count })}`}
                   </p>
+                  {(e.status === "processing" || e.status === "failed") && (
+                    <p className="text-xs text-violet-700 dark:text-violet-300" data-testid="choukai-processing">
+                      <ProcessingText e={e} />
+                    </p>
+                  )}
                   {(e.exam_attempts > 0 || e.exam_in_progress || e.learning_in_progress) && (
                     <p className="text-xs" data-testid="choukai-progress">
                       {e.exam_attempts > 0 && (
@@ -111,6 +133,12 @@ export function ChoukaiMaterials() {
                 </div>
                 <StatusBadge status={e.status} />
                 <div className="flex gap-1">
+                  {e.status === "processing" || e.status === "failed" ? (
+                    <Button size="sm" variant="secondary" asChild>
+                      <Link href={`/practice/choukai/${e.id}`}>{t("choukai.viewProgress")}</Link>
+                    </Button>
+                  ) : (
+                  <>
                   <Button size="sm" variant="outline" asChild>
                     <Link href={`/practice/choukai/${e.id}/learn`}><BookOpen className="size-4" /> Learning</Link>
                   </Button>
@@ -122,6 +150,8 @@ export function ChoukaiMaterials() {
                     <Button size="sm" asChild>
                       <Link href={`/practice/choukai/${e.id}/exam`}><Timer className="size-4" /> {e.exam_in_progress ? t("choukai.resume") : "Exam"}</Link>
                     </Button>
+                  )}
+                  </>
                   )}
                 </div>
               </div>
@@ -172,5 +202,20 @@ export function ChoukaiMaterials() {
         </Card>
       </div>
     </div>
+  );
+}
+
+/** Tahap pemrosesan otomatis dalam kalimat: transkripsi berjalan, menunggu worker, atau gagal. */
+export function ProcessingText({ e }: { e: ChoukaiExamSummary }) {
+  const { t } = useI18n();
+  if (e.status === "failed" || e.processing_stage === "failed" || e.processing_stage === "cancelled")
+    return <>{t("choukai.processingFailed")}{e.processing_message ? ` (${e.processing_message})` : ""}</>;
+  if (e.processing_stage === "queued") return <>{t("choukai.processingQueued")}</>;
+  return (
+    <>
+      <Loader2 className="mr-1 inline size-3 animate-spin" />
+      {t("choukai.processingRunning", { pct: e.processing_progress ?? 0 })}
+      {e.processing_message ? ` · ${e.processing_message}` : ""}
+    </>
   );
 }
