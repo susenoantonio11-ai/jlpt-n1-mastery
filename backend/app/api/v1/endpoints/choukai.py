@@ -10,7 +10,8 @@ from fastapi import APIRouter, HTTPException, Response, status
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.choukai import (
     AttemptOut, AttemptPatch, AttemptStart, AttemptSummary, ChoukaiDetectIn, ChoukaiExamCreate, ChoukaiExamOut,
-    ChoukaiExamSummary, ChoukaiQuestionOut, ChoukaiQuestionPatch, ChoukaiTemplateIn, ChoukaiTemplateOut, ExamViewOut,
+    ChoukaiExamSummary, ChoukaiPublishIn, ChoukaiQuestionOut, ChoukaiQuestionPatch, ChoukaiTemplateIn,
+    ChoukaiTemplateOut, ExamViewOut,
     LearningViewOut,
 )
 from app.services import choukai_service as svc
@@ -58,8 +59,9 @@ def detect(exam_id: uuid.UUID, body: ChoukaiDetectIn, user: CurrentUser, db: DbS
 
 
 @router.post("/exams/{exam_id}/publish", response_model=ChoukaiExamOut)
-def publish(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
-    e = svc.publish(db, user, exam_id, True)
+def publish(exam_id: uuid.UUID, user: CurrentUser, db: DbSession, body: ChoukaiPublishIn | None = None):
+    """Publish materi dan masukkan soalnya ke Question Bank (Listening) di folder tujuan. Aman diulang."""
+    e = svc.publish(db, user, exam_id, True, body.question_bank_folder_id if body else None)
     db.commit()
     db.refresh(e)
     return svc.exam_out(e)

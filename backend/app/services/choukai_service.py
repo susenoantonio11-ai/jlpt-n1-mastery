@@ -8,21 +8,25 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import exists, func, or_, select
+from sqlalchemy.orm import Session, object_session, selectinload
 
-from app.models import MediaAsset, Transcript, TranscriptionJob, TranscriptSegment, TranscriptTopic, User
+from app.models import MediaAsset, Question, QuestionOption, Transcript, TranscriptionJob, TranscriptSegment, TranscriptTopic, User
 from app.models.choukai import (
     ChoukaiAttempt, ChoukaiExam, ChoukaiQuestion, ChoukaiResponse, ChoukaiSection, ChoukaiTemplate,
 )
-from app.models.enums import MediaKind, TranscriptionStatus
+from app.models.enums import (
+    AnswerOrigin, Category, MediaKind, SourceType, TranscriptionStatus, VerificationStatus,
+)
 from app.schemas.choukai import (
     AttemptOut, AttemptPatch, AttemptResponseOut, AttemptStart, ChoukaiDetectIn, ChoukaiExamCreate, ChoukaiExamOut,
     ChoukaiExamSummary, ChoukaiQuestionPatch, ChoukaiTemplateIn, ChoukaiTemplateOut, ExamClipOut, ExamViewOut,
     LearningQuestionOut, LearningSegmentOut, LearningViewOut, ScoreOut, ScoreQuestionOut, ScoreSectionOut,
 )
 from app.services import choukai_structure as cs
-from app.services.media_service import own_asset
+from app.services.media_service import own_asset, own_folder
+
+OPTION_LABELS = ("A", "B", "C", "D", "E", "F")
 
 
 def _err(status: int, code: str, message: str) -> HTTPException:
@@ -209,27 +213,117 @@ def patch_question(db: Session, user: User, question_id: uuid.UUID, body: Chouka
     return q
 
 
-def publish(db: Session, user: User, exam_id: uuid.UUID, published: bool) -> ChoukaiExam:
+def publish(db: Session, user: User, exam_id: uuid.UUID, published: bool,
+            folder_id: uuid.UUID | None = None) -> ChoukaiExam:
+    """Publish = materi siap dipakai DAN soalnya masuk Question Bank (kategori Listening) di folder tujuan.
+
+    Satu baris `questions` per soal Choukai (idempoten lewat choukai_question_id), memutar rentang klip dari
+    audio master yang sama. Unpublish menyembunyikan soal-soal itu dari Question Bank (soft delete)."""
     exam = own_exam(db, user, exam_id)
     if not published:
         if exam.status == "published":
             exam.status = "ready"
             exam.published_at = None
             _recompute_status(exam)
+        _withdraw_from_bank(db, exam)
         return exam
     _recompute_status(exam)
-    if exam.status != "ready":
+    if exam.status not in ("ready", "published"):
         raise _err(409, "choukai_exam_not_ready",
                    "Masih ada soal yang hilang atau perlu ditinjau. Koreksi dulu sebelum publish.")
+    if folder_id is not None:
+        own_folder(db, user, folder_id)
+        exam.question_bank_folder_id = folder_id
+    _sync_to_bank(db, user, exam)
     exam.status = "published"
-    exam.published_at = _now()
+    exam.published_at = exam.published_at or _now()
     db.flush()
     return exam
 
 
+_ANSWER_ORIGIN = {"verified": AnswerOrigin.USER_VERIFIED, "ai_suggested": AnswerOrigin.AI_SUGGESTED}
+
+
+def _clip_script(db: Session, exam: ChoukaiExam, start: float, end: float) -> str | None:
+    if exam.transcript_id is None:
+        return None
+    texts = db.scalars(select(TranscriptSegment.text).where(
+        TranscriptSegment.transcript_id == exam.transcript_id,
+        TranscriptSegment.start_time >= start - 0.05, TranscriptSegment.start_time < end)
+        .order_by(TranscriptSegment.start_time)).all()
+    return "\n".join(t.strip() for t in texts if t and t.strip()) or None
+
+
+def _sync_to_bank(db: Session, user: User, exam: ChoukaiExam) -> None:
+    existing = {q.choukai_question_id: q for q in db.scalars(
+        select(Question).where(Question.choukai_question_id.in_(
+            select(ChoukaiQuestion.id).where(ChoukaiQuestion.exam_id == exam.id)))).all()}
+    for s, cq in _ordered_questions(exam):
+        if cq.status == "missing" or cq.audio_start is None or cq.audio_end is None:
+            continue
+        q = existing.get(cq.id)
+        if q is None:
+            q = Question(owner_id=user.id, created_by=user.id, category=Category.LISTENING,
+                         source_type=SourceType.MANUAL, choukai_question_id=cq.id, difficulty=4)
+            db.add(q)
+        keyed = cq.correct_option is not None and cq.answer_source in _ANSWER_ORIGIN
+        q.question_type = f"choukai_mondai_{s.mondai_number}"
+        q.prompt_ja = f"{exam.title} ・ 問題{s.mondai_number} {cq.question_number}番"
+        q.stem_ja = (cq.question_text or "").strip() or "音声を聞いて、最もよいものを一つ選んでください。"
+        q.passage_ja = _clip_script(db, exam, cq.audio_start, cq.audio_end)   # skrip, dibuka setelah menjawab
+        q.audio_asset_id = exam.media_id
+        q.audio_start_ms = int(round(cq.audio_start * 1000))
+        q.audio_end_ms = max(int(round(cq.audio_end * 1000)), q.audio_start_ms + 1)
+        q.folder_id = exam.question_bank_folder_id
+        q.answer_origin = _ANSWER_ORIGIN[cq.answer_source] if keyed else AnswerOrigin.UNKNOWN
+        q.verification_status = (VerificationStatus.VERIFIED if cq.answer_source == "verified" and keyed
+                                 else VerificationStatus.UNVERIFIED)
+        q.deleted_at = None
+        db.flush()
+        # Opsi A..F mengikuti jumlah opsi soal; kunci hanya bila ada (AI_SUGGESTED ditandai, bukan resmi)
+        want = {pos: (OPTION_LABELS[pos - 1], keyed and pos == cq.correct_option)
+                for pos in range(1, cq.option_count + 1)}
+        current = {o.position: o for o in q.options}
+        for pos, o in list(current.items()):
+            if pos not in want:
+                q.options.remove(o)
+            else:
+                o.is_correct = False
+        db.flush()   # lepas kunci lama dulu: indeks unik satu kunci per soal
+        for pos, (label, correct) in want.items():
+            o = current.get(pos)
+            if o is None:
+                q.options.append(QuestionOption(position=pos, text_ja=label, is_correct=correct))
+            else:
+                o.text_ja, o.is_correct = label, correct
+    db.flush()
+
+
+def _withdraw_from_bank(db: Session, exam: ChoukaiExam) -> None:
+    now = _now()
+    for q in db.scalars(select(Question).where(Question.choukai_question_id.in_(
+            select(ChoukaiQuestion.id).where(ChoukaiQuestion.exam_id == exam.id)), Question.deleted_at.is_(None))):
+        q.deleted_at = now
+    db.flush()
+
+
+def _bank_counts(db: Session, exam_ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[int, int]]:
+    if not exam_ids:
+        return {}
+    keyed = exists().where(QuestionOption.question_id == Question.id, QuestionOption.is_correct.is_(True))
+    rows = db.execute(select(ChoukaiQuestion.exam_id, func.count(), func.count().filter(keyed))
+                      .join(Question, Question.choukai_question_id == ChoukaiQuestion.id)
+                      .where(ChoukaiQuestion.exam_id.in_(exam_ids), Question.deleted_at.is_(None))
+                      .group_by(ChoukaiQuestion.exam_id)).all()
+    return {r[0]: (r[1], r[2]) for r in rows}
+
+
 def delete_exam(db: Session, user: User, exam_id: uuid.UUID) -> None:
-    """Hapus struktur saja. File audio dan transkrip di Media Library tidak disentuh."""
-    db.delete(own_exam(db, user, exam_id))
+    """Hapus struktur saja. File audio dan transkrip di Media Library tidak disentuh. Soal yang sudah masuk
+    Question Bank disembunyikan (soft delete) agar riwayat jawaban latihan tetap utuh."""
+    exam = own_exam(db, user, exam_id)
+    _withdraw_from_bank(db, exam)
+    db.delete(exam)
     db.flush()
 
 
@@ -242,11 +336,14 @@ def list_exams(db: Session, user: User) -> list[ChoukaiExamSummary]:
     by_exam: dict[uuid.UUID, list[ChoukaiAttempt]] = {}
     for a in attempts:
         by_exam.setdefault(a.exam_id, []).append(a)
-    return [summary_out(e, by_exam.get(e.id, [])) for e in exams]
+    counts = _bank_counts(db, [e.id for e in exams])
+    return [summary_out(e, by_exam.get(e.id, []), counts.get(e.id)) for e in exams]
 
 
-def summary_out(e: ChoukaiExam, attempts: list[ChoukaiAttempt] | None = None) -> ChoukaiExamSummary:
+def summary_out(e: ChoukaiExam, attempts: list[ChoukaiAttempt] | None = None,
+                bank: tuple[int, int] | None = None) -> ChoukaiExamSummary:
     out = ChoukaiExamSummary.model_validate(e)
+    out.question_bank_count, out.question_bank_keyed = bank or (0, 0)
     out.review_count = sum(1 for s in e.sections for q in s.questions if q.needs_review or q.status == "missing")
     done = [a for a in attempts or [] if a.mode == "exam" and a.status == "submitted"]
     scored = [a.accuracy for a in done if a.accuracy is not None]
@@ -261,6 +358,9 @@ def summary_out(e: ChoukaiExam, attempts: list[ChoukaiAttempt] | None = None) ->
 def exam_out(e: ChoukaiExam) -> ChoukaiExamOut:
     out = ChoukaiExamOut.model_validate(e)
     out.review_count = sum(1 for s in e.sections for q in s.questions if q.needs_review or q.status == "missing")
+    db = object_session(e)
+    if db is not None:
+        out.question_bank_count, out.question_bank_keyed = _bank_counts(db, [e.id]).get(e.id, (0, 0))
     return out
 
 

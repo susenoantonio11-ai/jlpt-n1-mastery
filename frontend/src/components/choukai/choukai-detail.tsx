@@ -39,7 +39,7 @@ import {
   type ChoukaiExam,
   type ChoukaiQuestion,
 } from "@/lib/choukai-schemas";
-import { mediaUrl } from "@/lib/media-schemas";
+import { folderOptionSchema, mediaUrl, type FolderOption } from "@/lib/media-schemas";
 import { useI18n } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
 import { AttemptHistory } from "./attempt-history";
@@ -54,6 +54,8 @@ export function ChoukaiDetail() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [folders, setFolders] = useState<FolderOption[]>([]);
+  const [folderId, setFolderId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const stopAt = useRef<number | null>(null);
 
@@ -62,6 +64,10 @@ export function ChoukaiDetail() {
       .catch((e) => setError(e instanceof ApiError ? e.message : t("choukai.loadFailed")));
   }, [id, t]);
   useEffect(load, [load]);
+  useEffect(() => {
+    api("/media/folders", folderOptionSchema.array()).then(setFolders).catch(() => setFolders([]));
+  }, []);
+  const chosenFolder = folderId ?? exam?.question_bank_folder_id ?? "";
 
   const preview = (start: number | null, end: number | null) => {
     const el = audioRef.current;
@@ -166,7 +172,16 @@ export function ChoukaiDetail() {
           </Button>
         ) : (
           <>
-            <Button disabled={!!busy || exam.status !== "ready"} onClick={() => action("publish", `/choukai/exams/${id}/publish`)}>
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-muted-foreground">{t("choukai.publishFolder")}</span>
+              <NativeSelect value={chosenFolder} onChange={(e) => setFolderId(e.target.value)} data-testid="publish-folder"
+                className="max-w-64">
+                <option value="">{t("choukai.publishFolderNone")}</option>
+                {folders.map((f) => <option key={f.id} value={f.id}>{f.path ?? f.name}</option>)}
+              </NativeSelect>
+            </label>
+            <Button disabled={!!busy || exam.status !== "ready"} onClick={() => action("publish", `/choukai/exams/${id}/publish`,
+              "POST", { question_bank_folder_id: chosenFolder || null })}>
               {busy === "publish" ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} {t("choukai.publish")}
             </Button>
             <Button variant="outline" disabled={!!busy} onClick={() => {
@@ -176,6 +191,11 @@ export function ChoukaiDetail() {
             </Button>
           </>
         )}
+        <p className="text-muted-foreground w-full text-xs" data-testid="bank-status">
+          {locked
+            ? t("choukai.inBank", { n: exam.question_bank_count, keyed: exam.question_bank_keyed })
+            : t("choukai.publishHint")}
+        </p>
         <Button variant="ghost" className="text-destructive" disabled={!!busy} onClick={() => {
           if (window.confirm(t("choukai.confirmDelete"))) void action("delete", `/choukai/exams/${id}`, "DELETE");
         }}>

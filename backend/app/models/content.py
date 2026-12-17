@@ -114,6 +114,12 @@ class Question(TimestampMixin, Base):
     audio_storage_key: Mapped[str | None] = mapped_column(sa.String(512))
     audio_asset_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("media_assets.id", ondelete="SET NULL"))
     folder_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("media_folders.id", ondelete="SET NULL"), index=True)
+    audio_start_ms: Mapped[int | None] = mapped_column(
+        sa.Integer, comment="Awal klip di audio master (audio_asset_id); NULL = putar seluruh file")
+    audio_end_ms: Mapped[int | None] = mapped_column(sa.Integer, comment="Akhir klip di audio master")
+    choukai_question_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("choukai_questions.id", ondelete="SET NULL"),
+        comment="Soal hasil publish materi Choukai (satu baris per soal Choukai)")
     image_asset_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("media_assets.id", ondelete="SET NULL"))
     difficulty: Mapped[int] = mapped_column(sa.SmallInteger, default=3, nullable=False)
     answer_origin: Mapped[AnswerOrigin] = mapped_column(str_enum(AnswerOrigin, "answer_origin"), default=AnswerOrigin.UNKNOWN, nullable=False)
@@ -137,6 +143,10 @@ class Question(TimestampMixin, Base):
 
     __table_args__ = (
         sa.CheckConstraint("difficulty BETWEEN 1 AND 5", name="difficulty_range"),
+        sa.CheckConstraint("audio_start_ms IS NULL OR (audio_start_ms >= 0 AND audio_end_ms > audio_start_ms)",
+                           name="audio_clip_range"),
+        sa.Index("uq_questions_choukai_question", "choukai_question_id", unique=True,
+                 postgresql_where=sa.text("choukai_question_id IS NOT NULL")),
         sa.Index("ix_questions_category_difficulty", "category", "difficulty"),
         sa.Index("ix_questions_stem_trgm", "stem_ja", postgresql_using="gin", postgresql_ops={"stem_ja": "gin_trgm_ops"}),
     )

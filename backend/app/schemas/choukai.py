@@ -42,6 +42,11 @@ class ChoukaiDetectIn(BaseModel):
     include_marker_in_clip: bool = True
 
 
+class ChoukaiPublishIn(BaseModel):
+    """Folder tujuan Question Bank. Kosong = pakai folder terakhir, atau tanpa folder."""
+    question_bank_folder_id: uuid.UUID | None = None
+
+
 class AnomalyOut(BaseModel):
     code: str
     message: str
@@ -101,6 +106,9 @@ class ChoukaiExamSummary(BaseModel):
     detected_at: datetime | None
     published_at: datetime | None
     created_at: datetime
+    question_bank_folder_id: uuid.UUID | None = None
+    question_bank_count: int = 0          # soal aktif di Question Bank dari materi ini
+    question_bank_keyed: int = 0          # di antaranya yang punya kunci (bisa dipakai Practice Center)
     # Progres user (dari choukai_attempts)
     exam_attempts: int = 0
     last_exam_accuracy: float | None = None

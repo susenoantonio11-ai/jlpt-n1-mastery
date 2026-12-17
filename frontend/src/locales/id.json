@@ -275,7 +275,11 @@
     "status_in_progress": "Berjalan",
     "status_submitted": "Selesai",
     "status_expired": "Waktu habis",
-    "status_abandoned": "Ditinggalkan"
+    "status_abandoned": "Ditinggalkan",
+    "listeningUnpublished": "Ada {n} materi Choukai yang belum dipublish ke Question Bank, jadi soal Listening-nya belum bisa dipakai di sini.",
+    "listeningNoKey": "{n} soal Listening dari audio belum punya kunci terverifikasi. Isi kunci di tinjauan Choukai, atau aktifkan kunci AI.",
+    "listeningNone": "Belum ada soal Listening. Unggah audio utuh di Media Library, proses di Choukai, lalu publish ke Question Bank.",
+    "openChoukai": "Buka Choukai"
   },
   "mock": {
     "title": "Mock Examination",
@@ -1639,7 +1643,8 @@
       "video": "video"
     },
     "pickTitle": "Pilih {label}",
-    "noneYet": "Belum ada {label}. Upload dulu."
+    "noneYet": "Belum ada {label}. Upload dulu.",
+    "clipRange": "Klip soal {start}–{end} dari audio utuh"
   },
   "media2": {
     "soal": "Soal",
@@ -3193,6 +3198,10 @@
     "historyScore": "Skor",
     "historyAnswered": "Dijawab",
     "historyDuration": "Durasi",
-    "autoSaved": "Tersimpan"
+    "autoSaved": "Tersimpan",
+    "publishFolder": "Folder Question Bank",
+    "publishFolderNone": "Tanpa folder",
+    "inBank": "Di Question Bank: {n} soal, {keyed} berkunci (bisa dipakai Practice Center)",
+    "publishHint": "Publish memasukkan setiap soal ke Question Bank sebagai Listening, memutar potongan dari audio yang sama. Soal tanpa kunci terverifikasi tetap bisa dipakai di Learning Mode Choukai."
   }
 }

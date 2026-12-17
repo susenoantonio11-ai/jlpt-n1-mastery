@@ -489,7 +489,12 @@ export function QuestionBody({ item }: { item: SessionItem }) {
   return (
     <>
       {item.audio_asset_id && (
-        <AudioPlayer key={item.audio_asset_id} assetId={item.audio_asset_id} />
+        <AudioPlayer
+          key={`${item.question_id}-${item.audio_asset_id}`}
+          assetId={item.audio_asset_id}
+          clip={item.audio_start_ms != null && item.audio_end_ms != null
+            ? { start: item.audio_start_ms / 1000, end: item.audio_end_ms / 1000 } : null}
+        />
       )}
       {item.image_asset_id && (
         <MediaImage assetId={item.image_asset_id} alt={tx("ses.gambar_soal")} />

@@ -275,7 +275,11 @@
     "status_in_progress": "進行中",
     "status_submitted": "完了",
     "status_expired": "時間切れ",
-    "status_abandoned": "中断"
+    "status_abandoned": "中断",
+    "listeningUnpublished": "問題バンクに未公開の聴解教材が{n}件あるため、ここではまだ使えません。",
+    "listeningNoKey": "音声から作った聴解問題{n}問に確認済みの正解がありません。聴解の確認画面で正解を入力するか、AIの正解を許可してください。",
+    "listeningNone": "聴解問題はまだありません。メディアライブラリに音声をアップロードし、聴解で処理して問題バンクに公開してください。",
+    "openChoukai": "聴解を開く"
   },
   "mock": {
     "title": "Mock Examination",
@@ -1639,7 +1643,8 @@
       "video": "動画"
     },
     "pickTitle": "{label}を選択",
-    "noneYet": "{label}はまだありません。先にアップロードしてください。"
+    "noneYet": "{label}はまだありません。先にアップロードしてください。",
+    "clipRange": "音声全体の {start}–{end} 部分"
   },
   "media2": {
     "soal": "問題",
@@ -3193,6 +3198,10 @@
     "historyScore": "スコア",
     "historyAnswered": "解答数",
     "historyDuration": "所要時間",
-    "autoSaved": "保存済み"
+    "autoSaved": "保存済み",
+    "publishFolder": "問題バンクのフォルダ",
+    "publishFolderNone": "フォルダなし",
+    "inBank": "問題バンク: {n}問（正解あり {keyed}問、練習センターで使用可）",
+    "publishHint": "公開すると各問題が聴解として問題バンクに入り、同じ音声の該当部分を再生します。確認済みの正解がない問題も聴解の学習モードで使えます。"
   }
 }

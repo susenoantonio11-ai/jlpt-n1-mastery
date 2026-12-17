@@ -141,6 +141,8 @@ class SessionItem(BaseModel):
     explanation: str | None = None
     translation_id: str | None = None
     audio_asset_id: uuid.UUID | None = None
+    audio_start_ms: int | None = None   # klip di audio master; NULL = seluruh file
+    audio_end_ms: int | None = None
     image_asset_id: uuid.UUID | None = None
     transcript_ja: str | None = None  # skrip audio, hanya setelah jawaban dibuka
 
@@ -192,3 +194,6 @@ class AvailabilityOut(BaseModel):
     unverified_keys: int
     by_level: dict[str, int] = Field(default_factory=dict)  # "1".."5" dari level folder
     unleveled: int = 0  # soal di folder tanpa level atau tanpa folder
+    # Penjelas bila Listening kosong: soal ber-audio tanpa kunci, dan materi Choukai yang belum dipublish
+    listening_without_key: int = 0
+    choukai_unpublished: int = 0

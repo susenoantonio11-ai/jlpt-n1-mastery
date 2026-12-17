@@ -166,7 +166,13 @@ function PracticeCenterInner() {
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   async function start() {
+    if (busy) return;
+    if (!pool) {
+      toast.error(t("practice.poolNone"));
+      return;
+    }
     setBusy(true);
+    let navigating = false;
     try {
       const s = await api("/practice/sessions", sessionSchema, {
         method: "POST",
@@ -178,12 +184,26 @@ function PracticeCenterInner() {
           filters,
         },
       });
+      navigating = true;
       router.push(`/practice/session/${s.id}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("practice.startError"));
-      setBusy(false);
+    } finally {
+      // Tombol hanya tetap sibuk selama pindah ke halaman sesi; gagal, kosong, atau error selalu melepasnya
+      if (!navigating) setBusy(false);
+      else setTimeout(() => setBusy(false), 8000);
     }
   }
+
+  const listeningOnly = cats.length > 0 && cats.every((c) => c === "listening");
+  const listeningHint =
+    pool === 0 && (listeningOnly || cats.includes("listening")) && avail
+      ? avail.choukai_unpublished > 0
+        ? t("practice.listeningUnpublished", { n: fmt(avail.choukai_unpublished) })
+        : avail.listening_without_key > 0
+          ? t("practice.listeningNoKey", { n: fmt(avail.listening_without_key) })
+          : t("practice.listeningNone")
+      : null;
 
   const catLabel = (c: Category) => t(k(`practice.cat_${c}`));
   const summary = [
@@ -478,6 +498,14 @@ function PracticeCenterInner() {
             <span data-testid="practice-pool">{poolText}</span>
           </p>
         </div>
+        {listeningHint && (
+          <p className="mt-2 text-sm text-[var(--pc-text)]" data-testid="listening-hint">
+            {listeningHint}{" "}
+            <Link href="/practice/choukai" className="font-medium text-[var(--pc-accent)] underline">
+              {t("practice.openChoukai")}
+            </Link>
+          </p>
+        )}
       </section>
 
       {/* Statistik dan riwayat di bawah kontrol */}

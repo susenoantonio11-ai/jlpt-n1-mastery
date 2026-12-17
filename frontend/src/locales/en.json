@@ -275,7 +275,11 @@
     "status_in_progress": "In progress",
     "status_submitted": "Done",
     "status_expired": "Time up",
-    "status_abandoned": "Abandoned"
+    "status_abandoned": "Abandoned",
+    "listeningUnpublished": "{n} Choukai materials are not yet published to the Question Bank, so their Listening questions cannot be used here.",
+    "listeningNoKey": "{n} Listening questions from audio have no verified answer key. Add keys in the Choukai review, or allow AI keys.",
+    "listeningNone": "No Listening questions yet. Upload a full audio in the Media Library, process it in Choukai, then publish to the Question Bank.",
+    "openChoukai": "Open Choukai"
   },
   "mock": {
     "title": "Mock Examination",
@@ -1639,7 +1643,8 @@
       "video": "video"
     },
     "pickTitle": "Choose {label}",
-    "noneYet": "No {label} yet. Upload one first."
+    "noneYet": "No {label} yet. Upload one first.",
+    "clipRange": "Question clip {start}–{end} of the full audio"
   },
   "media2": {
     "soal": "Question",
@@ -3193,6 +3198,10 @@
     "historyScore": "Score",
     "historyAnswered": "Answered",
     "historyDuration": "Duration",
-    "autoSaved": "Saved"
+    "autoSaved": "Saved",
+    "publishFolder": "Question Bank folder",
+    "publishFolderNone": "No folder",
+    "inBank": "In Question Bank: {n} questions, {keyed} with keys (usable in Practice Center)",
+    "publishHint": "Publishing adds each question to the Question Bank as Listening, playing its range of the same audio. Questions without a verified key still work in Choukai Learning Mode."
   }
 }
