@@ -48,7 +48,7 @@ def test_create_exam_detects_structure_and_publishes(client, local_storage, db):
     assert tpl["total_questions"] == 36 and not tpl["is_system"]
     segs, truth = build_exam()
     media = _audio_with_transcript(client, db, segs)
-    r = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]})
+    r = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"], "auto_publish": False})
     assert r.status_code == 201, r.text
     exam = r.json()
     assert exam["status"] == "ready" and exam["detected_questions"] == 36 and exam["review_count"] == 0
@@ -57,14 +57,16 @@ def test_create_exam_detects_structure_and_publishes(client, local_storage, db):
     assert q21["question_number"] == 1 and q21["audio_start"] == pytest.approx(truth[(2, 1)], abs=0.01)
     assert exam["total_duration"] == pytest.approx(segs[-1]["end_time"] + 5)
     # satu audio = satu materi
-    again = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]})
+    again = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"], "auto_publish": False})
     assert again.status_code == 409
     assert [e["id"] for e in client.get("/api/v1/choukai/exams").json()] == [exam["id"]]
     pub = client.post(f"/api/v1/choukai/exams/{exam['id']}/publish")
     assert pub.status_code == 200 and pub.json()["status"] == "published"
     # materi yang dipublish dikunci dari deteksi ulang dan koreksi
     assert client.post(f"/api/v1/choukai/exams/{exam['id']}/detect", json={}).status_code == 409
-    assert client.patch(f"/api/v1/choukai/questions/{q21['id']}", json={"explanation": "x"}).status_code == 409
+    assert client.patch(f"/api/v1/choukai/questions/{q21['id']}",
+                        json={"audio_start": 1.0, "audio_end": 9.0}).status_code == 409
+    assert client.patch(f"/api/v1/choukai/questions/{q21['id']}", json={"explanation": "x"}).status_code == 200
     assert client.post(f"/api/v1/choukai/exams/{exam['id']}/unpublish").json()["status"] == "ready"
 
 
@@ -73,10 +75,13 @@ def test_missing_marker_needs_review_until_corrected(client, local_storage, db):
     tpl = _template(client)
     segs, truth = build_exam(skip={(1, 3)})
     media = _audio_with_transcript(client, db, segs)
-    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}).json()
+    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"], "auto_publish": False}).json()
     assert exam["status"] == "needs_review" and exam["detected_questions"] == 35
     assert any(a["code"] == "question_missing" for a in exam["anomalies"])
     assert client.post(f"/api/v1/choukai/exams/{exam['id']}/publish").status_code == 409
+    # Terima semua tinjauan: soal yang hilang tetap menahan materi
+    acc = client.post(f"/api/v1/choukai/exams/{exam['id']}/accept-review").json()
+    assert acc["status"] == "needs_review" and acc["review_count"] == 1
     qs = exam["sections"][0]["questions"]
     missing, before = qs[2], qs[1]
     assert missing["status"] == "missing" and before["needs_review"]
@@ -103,11 +108,15 @@ def test_redetect_with_other_template_and_requires_transcript(client, local_stor
     tpl = _template(client)
     r = client.post("/api/v1/media/assets/upload", files={"file": ("raw.mp3", MP3)})
     raw = r.json()
-    assert client.post("/api/v1/choukai/exams", json={"media_id": raw["id"], "template_id": tpl["id"]}
-                       ).json()["error"]["code"] == "transcript_required"
+    # Tanpa transkrip: materi dibuat dalam status "processing" dan transkripsi diantrekan otomatis
+    pending = client.post("/api/v1/choukai/exams", json={"media_id": raw["id"], "template_id": tpl["id"]})
+    assert pending.status_code == 201 and pending.json()["status"] == "processing"
+    assert pending.json()["processing_stage"] == "queued"
+    assert client.get(f"/api/v1/choukai/exams/{pending.json()['id']}/learning").json()["error"]["code"] == \
+        "choukai_processing"
     segs, _ = build_exam()
     media = _audio_with_transcript(client, db, segs, "b.mp3")
-    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}).json()
+    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"], "auto_publish": False}).json()
     small = client.post("/api/v1/choukai/templates", json={
         "code": "dua-mondai", "title": "Dua Mondai", "sections": [{"mondai": 1, "question_count": 6},
                                                                   {"mondai": 2, "question_count": 7}]}).json()
@@ -127,13 +136,13 @@ def test_authorization_and_delete_keeps_media(client, local_storage, db):
     tpl = _template(client)
     segs, _ = build_exam()
     media = _audio_with_transcript(client, db, segs)
-    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}).json()
+    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"], "auto_publish": False}).json()
     qid = exam["sections"][0]["questions"][0]["id"]
     client.cookies.clear()
     register(client, email="other@example.com")
     assert client.get(f"/api/v1/choukai/exams/{exam['id']}").status_code == 404
     assert client.patch(f"/api/v1/choukai/questions/{qid}", json={"explanation": "x"}).status_code == 404
-    assert client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}
+    assert client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"], "auto_publish": False}
                        ).status_code == 404
     assert all(t["id"] != tpl["id"] for t in client.get("/api/v1/choukai/templates").json())
     client.cookies.clear()
@@ -148,7 +157,7 @@ def test_learning_exam_views_and_score(client, local_storage, db):
     tpl = _template(client)
     segs, truth = build_exam()
     media = _audio_with_transcript(client, db, segs)
-    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}).json()
+    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"], "auto_publish": False}).json()
     learn = client.get(f"/api/v1/choukai/exams/{exam['id']}/learning").json()
     assert len(learn["questions"]) == 36
     q = learn["questions"][0]
@@ -219,7 +228,7 @@ def test_learning_attempt_and_time_up(client, local_storage, db):
     tpl = _template(client)
     segs, _ = build_exam()
     media = _audio_with_transcript(client, db, segs)
-    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}).json()
+    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"], "auto_publish": False}).json()
     qid = exam["sections"][0]["questions"][0]["id"]
     # Learning Mode: tanpa batas waktu, sesi terpisah dari Exam Mode
     learn = client.post(f"/api/v1/choukai/exams/{exam['id']}/attempts", json={"mode": "learning"}).json()
@@ -258,7 +267,7 @@ def test_exam_mode_blocked_until_structure_complete(client, local_storage, db):
     tpl = _template(client)
     segs, _ = build_exam(skip={(4, 9)})
     media = _audio_with_transcript(client, db, segs)
-    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}).json()
+    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"], "auto_publish": False}).json()
     assert client.get(f"/api/v1/choukai/exams/{exam['id']}/exam").status_code == 409
     assert client.get(f"/api/v1/choukai/exams/{exam['id']}/learning").status_code == 200
 
@@ -268,7 +277,7 @@ def test_publish_to_question_bank_and_practice_listening(client, local_storage, 
     tpl = _template(client)
     segs, _ = build_exam()
     media = _audio_with_transcript(client, db, segs)
-    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}).json()
+    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"], "auto_publish": False}).json()
     first, second = exam["sections"][0]["questions"][:2]
     client.patch(f"/api/v1/choukai/questions/{first['id']}", json={"correct_option": 2, "answer_source": "verified"})
     client.patch(f"/api/v1/choukai/questions/{second['id']}", json={"correct_option": 3})   # ai_suggested
@@ -311,3 +320,47 @@ def test_publish_to_question_bank_and_practice_listening(client, local_storage, 
     assert client.delete(f"/api/v1/choukai/exams/{exam['id']}").status_code == 204
     assert client.get("/api/v1/practice/availability").json()["by_category"].get("listening", 0) == 0
     assert client.get(f"/api/v1/media/assets/{media['id']}").status_code == 200
+
+
+def test_upload_runs_full_pipeline_automatically(client, local_storage, db):
+    """Upload audio utuh ke folder -> transkripsi otomatis -> deteksi -> soal Listening di folder yang sama."""
+    from app.models import TranscriptionJob
+    from app.worker.jobs import save_result
+    register(client)
+    _template(client)       # di produksi: template sistem N1 dari migrasi
+    folder = client.post("/api/v1/media/folders", json={"name": "2015", "jlpt_level": 1}).json()
+    # Audio pendek tidak ikut alur otomatis
+    short = client.post("/api/v1/media/assets/upload", files={"file": ("pendek.mp3", MP3)},
+                        data={"folder_id": folder["id"], "duration_seconds": "40"}).json()
+    segs, _ = build_exam()                    # ~29 menit, 36 soal
+    duration = segs[-1]["end_time"] + 5
+    assert duration >= 15 * 60
+    r = client.post("/api/v1/media/assets/upload", files={"file": ("2015-12.mp3", MP3)},
+                    data={"folder_id": folder["id"], "duration_seconds": str(duration)})
+    assert r.status_code == 201, r.text
+    media = r.json()
+    exams = client.get("/api/v1/choukai/exams").json()
+    assert [e["media_id"] for e in exams] == [media["id"]] and exams[0]["status"] == "processing"
+    assert exams[0]["question_bank_folder_id"] == folder["id"]
+    jobs = client.get(f"/api/v1/media/transcriptions?media_id={media['id']}").json()
+    assert len(jobs) == 1 and jobs[0]["language"] == "ja"
+    # Worker selesai -> deteksi dan publish otomatis (struktur lengkap)
+    save_result(db, db.get(TranscriptionJob, uuid.UUID(jobs[0]["id"])),
+                [dict(x, sequence_number=i, language="ja") for i, x in enumerate(segs)], [], {"duration": duration}, {})
+    exam = client.get(f"/api/v1/choukai/exams/{exams[0]['id']}").json()
+    assert exam["status"] == "published" and exam["question_bank_count"] == 36 and exam["question_bank_keyed"] == 0
+    bank = client.get(f"/api/v1/questions?folder_id={folder['id']}&category=listening").json()
+    assert bank["total"] == 36
+    # Belum ada kunci: Practice Center menjelaskan alasannya
+    av = client.get("/api/v1/practice/availability").json()
+    assert av["by_category"].get("listening", 0) == 0 and av["listening_without_key"] == 36
+    # Isi kunci resmi sekaligus -> langsung bisa dipakai Practice Center
+    ids = [q["id"] for s in exam["sections"] for q in s["questions"]]
+    r = client.put(f"/api/v1/choukai/exams/{exam['id']}/keys", json={"keys": {i: 1 + k % 4 for k, i in enumerate(ids)}})
+    assert r.status_code == 200, r.text
+    assert r.json()["question_bank_keyed"] == 36
+    av = client.get("/api/v1/practice/availability").json()
+    assert av["by_category"]["listening"] == 36 and av["by_level"]["1"] == 36
+    # Audio lama (sebelum fitur ini) didaftarkan lewat enroll; audio pendek tetap dilewati
+    assert [e["media_id"] for e in client.post("/api/v1/choukai/enroll").json()] == [media["id"]]
+    assert short["id"] not in [e["media_id"] for e in client.get("/api/v1/choukai/exams").json()]

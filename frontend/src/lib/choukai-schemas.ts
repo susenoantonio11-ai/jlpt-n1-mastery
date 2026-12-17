@@ -14,7 +14,7 @@ export const templateSchema = z.object({
 });
 export type ChoukaiTemplate = z.infer<typeof templateSchema>;
 
-export const examStatusSchema = z.enum(["needs_review", "ready", "published"]);
+export const examStatusSchema = z.enum(["processing", "failed", "needs_review", "ready", "published"]);
 export type ChoukaiStatus = z.infer<typeof examStatusSchema>;
 
 export const questionSchema = z.object({
@@ -65,6 +65,10 @@ export const examSummarySchema = z.object({
   detected_questions: z.number(),
   review_count: z.number(),
   question_bank_folder_id: z.string().nullable().default(null),
+  auto_publish: z.boolean().default(true),
+  processing_stage: z.string().nullable().default(null),
+  processing_progress: z.number().nullable().default(null),
+  processing_message: z.string().nullable().default(null),
   question_bank_count: z.number().default(0),
   question_bank_keyed: z.number().default(0),
   exam_attempts: z.number().default(0),

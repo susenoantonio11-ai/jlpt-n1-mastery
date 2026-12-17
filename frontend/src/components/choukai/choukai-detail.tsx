@@ -43,6 +43,7 @@ import { folderOptionSchema, mediaUrl, type FolderOption } from "@/lib/media-sch
 import { useI18n } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
 import { AttemptHistory } from "./attempt-history";
+import { KeySheet, ProcessingCard } from "./key-sheet";
 import { StatusBadge } from "./status-badge";
 
 /** Detail materi: tahap pemrosesan, anomali, tinjauan manual per soal, publish, dan pintu ke dua mode. */
@@ -110,6 +111,7 @@ export function ChoukaiDetail() {
   if (error) return <Alert variant="destructive" className="max-w-xl"><AlertDescription>{error}</AlertDescription></Alert>;
   if (!exam) return <Skeleton className="h-96 w-full" />;
   const locked = exam.status === "published";
+  const processing = exam.status === "processing" || exam.status === "failed";
 
   return (
     <div className="manabi-glass manabi-omatsuri relative" data-testid="choukai-detail">
@@ -130,8 +132,12 @@ export function ChoukaiDetail() {
         description={`${t("choukai.detectedOf", { n: exam.detected_questions, total: exam.total_questions })} · ${clock(exam.total_duration)}`}
         actions={<>
           <StatusBadge status={exam.status} />
-          <Button variant="outline" asChild><Link href={`/practice/choukai/${id}/learn`}><BookOpen className="size-4" /> Learning Mode</Link></Button>
-          {exam.status === "needs_review" ? (
+          {exam.status === "processing" || exam.status === "failed" ? (
+            <Button variant="outline" disabled><BookOpen className="size-4" /> Learning Mode</Button>
+          ) : (
+            <Button variant="outline" asChild><Link href={`/practice/choukai/${id}/learn`}><BookOpen className="size-4" /> Learning Mode</Link></Button>
+          )}
+          {exam.status !== "ready" && exam.status !== "published" ? (
             <Button disabled title={t("choukai.examNeedsReview")}><Timer className="size-4" /> Exam Mode</Button>
           ) : (
             <Button asChild><Link href={`/practice/choukai/${id}/exam`}><Timer className="size-4" /> Exam Mode</Link></Button>
@@ -139,7 +145,12 @@ export function ChoukaiDetail() {
         </>} />
       </div>
 
-      <AttemptHistory examId={id} />
+      {processing && (
+        <ProcessingCard exam={exam} busy={busy === "retry"}
+          onRetry={() => void action("retry", `/choukai/exams/${id}/retry`)} onRefresh={load} />
+      )}
+      {!processing && <AttemptHistory examId={id} />}
+      {!processing && <KeySheet exam={exam} onSaved={setExam} />}
 
       <Card className="mb-4"><CardContent className="grid gap-2 p-4 sm:grid-cols-3 lg:grid-cols-6">
         {stages.map((s) => (
@@ -184,6 +195,13 @@ export function ChoukaiDetail() {
               "POST", { question_bank_folder_id: chosenFolder || null })}>
               {busy === "publish" ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} {t("choukai.publish")}
             </Button>
+            {exam.status === "needs_review" && exam.review_count > 0 && (
+              <Button variant="secondary" disabled={!!busy} data-testid="accept-review" onClick={() => {
+                if (window.confirm(t("choukai.confirmAcceptAll"))) void action("accept", `/choukai/exams/${id}/accept-review`);
+              }}>
+                <Check className="size-4" /> {t("choukai.acceptAll")}
+              </Button>
+            )}
             <Button variant="outline" disabled={!!busy} onClick={() => {
               if (window.confirm(t("choukai.confirmRedetect"))) void action("detect", `/choukai/exams/${id}/detect`, "POST", {});
             }}>

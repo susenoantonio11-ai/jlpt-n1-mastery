@@ -51,9 +51,16 @@ def list_assets(user: CurrentUser, db: DbSession, kind: MediaKind | None = None,
     return svc.search_assets(db, user, kind, q, limit)
 
 
+def _choukai_auto(db, user, asset) -> None:
+    """Audio choukai utuh langsung diproses otomatis: transkripsi -> deteksi soal -> Question Bank."""
+    from app.services import choukai_service
+    choukai_service.auto_enroll(db, user, asset)
+
+
 @router.post("/assets/blob", response_model=AssetOut, status_code=status.HTTP_201_CREATED)
 def register_blob(body: AssetBlobIn, user: CurrentUser, db: DbSession):
     a = svc.register_blob(db, user, body)
+    _choukai_auto(db, user, a)
     db.commit()
     return svc.asset_out(db, a)
 
@@ -73,6 +80,7 @@ async def upload(user: CurrentUser, db: DbSession, file: UploadFile = File(...),
     if len(data) > limit:
         raise HTTPException(413, detail={"code": "file_too_large", "message": f"Ukuran file maksimal {svc.MEDIA_MAX_MB} MB"})
     a = svc.upload_local(db, user, (file.filename or "media")[:255], data, title, folder_id, duration_seconds)
+    _choukai_auto(db, user, a)
     db.commit()
     return svc.asset_out(db, a)
 
@@ -85,6 +93,7 @@ def get_asset(asset_id: uuid.UUID, user: CurrentUser, db: DbSession):
 @router.patch("/assets/{asset_id}", response_model=AssetOut)
 def patch_asset(asset_id: uuid.UUID, body: AssetPatch, user: CurrentUser, db: DbSession):
     a = svc.patch_asset(db, user, asset_id, body)
+    _choukai_auto(db, user, a)
     db.commit()
     return svc.asset_out(db, a)
 

@@ -4,6 +4,7 @@ Klaim memakai `FOR UPDATE SKIP LOCKED`, sehingga beberapa worker bisa berjalan b
 job yang sama. Penyimpanan hasil berjalan dalam satu transaksi dan menghapus transkrip lama milik job yang
 sama lebih dulu, sehingga job yang diulang (retry) tidak membuat data ganda (idempoten).
 """
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -13,6 +14,8 @@ from sqlalchemy.orm import Session
 from app.models import MediaAsset, TopicSegment, Transcript, TranscriptionJob, TranscriptSegment, TranscriptTopic
 from app.models.enums import TRANSCRIPTION_ACTIVE, TranscriptionStatus
 from app.services import transcript_text as tt
+
+log = logging.getLogger(__name__)
 
 RUNNING = (TranscriptionStatus.EXTRACTING, TranscriptionStatus.TRANSCRIBING, TranscriptionStatus.SEGMENTING)
 
@@ -138,4 +141,17 @@ def save_result(db: Session, job: TranscriptionJob, segments: list[dict], topics
     if not media.duration_seconds and meta.get("duration"):
         media.duration_seconds = meta["duration"]
     db.commit()
+    _choukai_followup(db, job.media_id)
     return tr
+
+
+def _choukai_followup(db: Session, media_id) -> None:
+    """Materi Choukai yang menunggu transkrip ini langsung dideteksi dan (bila lengkap) masuk Question Bank.
+    Kegagalan di sini tidak boleh membatalkan transkrip yang sudah tersimpan."""
+    from app.services import choukai_service
+    try:
+        choukai_service.on_transcript_ready(db, media_id)
+        db.commit()
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        log.exception("Deteksi Choukai otomatis gagal untuk media %s", media_id)
