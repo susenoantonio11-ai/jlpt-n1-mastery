@@ -58,7 +58,10 @@ class ManabiClient:
 
     # ------------------------------------------------------------------ callback
     def _auth(self) -> dict[str, str]:
-        return {"Authorization": f"Bearer {self.cfg.manabi_callback_token.get_secret_value()}"}
+        h = {"Authorization": f"Bearer {self.cfg.manabi_callback_token.get_secret_value()}"}
+        if proxy := self.cfg.manabi_proxy_secret.get_secret_value():
+            h["x-proxy-secret"] = proxy
+        return h
 
     def _post(self, path: str, body: dict, attempts: int) -> dict:
         url = f"{self.base}/api/v1/internal/transcriptions{path}"

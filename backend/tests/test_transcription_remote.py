@@ -363,6 +363,19 @@ def test_download_redirect_rules(monkeypatch):
         c._check_redirect("https://abc.private.blob.vercel-storage.com/x")
 
 
+def test_proxy_secret_only_sent_to_manabi():
+    from app.worker.remote import client as wc
+    from app.worker.remote.settings import RemoteSettings
+    base = dict(manabi_base_url="https://manabi.nexstudio.id", worker_api_token=SecretStr(API),
+                manabi_callback_token=SecretStr(CB))
+    assert "x-proxy-secret" not in wc.ManabiClient(RemoteSettings(**base), http=httpx.Client())._auth()
+    cfg = RemoteSettings(**base, manabi_proxy_secret=SecretStr("p" * 40))
+    cfg.assert_ready()
+    assert wc.ManabiClient(cfg, http=httpx.Client())._auth()["x-proxy-secret"] == "p" * 40
+    with pytest.raises(RuntimeError):
+        RemoteSettings(**base, manabi_proxy_secret=SecretStr("short")).assert_ready()
+
+
 def test_worker_settings_guard():
     from app.worker.remote.settings import RemoteSettings
     with pytest.raises(RuntimeError):

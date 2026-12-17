@@ -15,6 +15,10 @@ alur Vercel Blob di `ai-worker/README.md`. Vercel dan Neon dihentikan bertahap.
 | Antrean | `redis` | Antrean Celery worker (DB 0) dan storage rate limiter (DB 1) |
 | AI worker | `worker-api`, `worker` | faster-whisper + segmentasi topik. Tidak dibuka ke internet |
 
+Syarat object storage: harus mendukung form POST bertanda tangan (PostObject). Garage mendukung. Cloudflare R2
+yang dipakai sementara di VPS TIDAK mendukung PostObject, jadi kode ini jangan dideploy dengan R2: pindah ke
+Garage dulu (bagian 3).
+
 Kenapa Garage, bukan MinIO: repositori MinIO edisi komunitas sudah diarsipkan dan tidak lagi menerbitkan image
 resmi, sehingga tidak ada patch keamanan. Garage ringan (cocok untuk 1 node), mendukung API S3 termasuk form
 POST bertanda tangan dan CORS bucket.

@@ -11,6 +11,11 @@ class RemoteSettings(WorkerSettings):
     manabi_base_url: str = "https://manabi.nexstudio.id"
     worker_api_token: SecretStr = SecretStr("")       # MANABI -> worker (Bearer di POST /v1/jobs)
     manabi_callback_token: SecretStr = SecretStr("")  # worker -> MANABI (token berbeda)
+    # Opsional: X-Proxy-Secret bila callback dikirim langsung ke backend (tanpa proxy Next yang mengisinya).
+    # Hanya dikirim ke host MANABI, tidak pernah ke host file.
+    manabi_proxy_secret: SecretStr = SecretStr("")
+    # Cek job tertunda berkala saat antrean kosong (detik). 0 = mati (worker diam total saat tidak ada job).
+    idle_poll_seconds: int = 30
     # Host tujuan redirect unduhan yang diizinkan, dipisah koma. Entri berawalan titik = akhiran domain,
     # selain itu harus sama persis. Utama: host publik object storage S3 di VPS Awan (S3_PUBLIC_ENDPOINT_URL
     # backend). Vercel Blob hanya untuk masa transisi.
@@ -33,6 +38,9 @@ class RemoteSettings(WorkerSettings):
             v = getattr(self, name).get_secret_value()
             if len(v) < 32:
                 raise RuntimeError(f"{name.upper()} wajib diisi (minimal 32 karakter, buat dengan openssl rand -hex 32)")
+        proxy = self.manabi_proxy_secret.get_secret_value()
+        if proxy and len(proxy) < 32:
+            raise RuntimeError("MANABI_PROXY_SECRET minimal 32 karakter (sama dengan PROXY_SHARED_SECRET backend)")
         if self.worker_api_token.get_secret_value() == self.manabi_callback_token.get_secret_value():
             raise RuntimeError("WORKER_API_TOKEN dan MANABI_CALLBACK_TOKEN tidak boleh sama")
         if not self.manabi_base_url.startswith("https://") and not self.allow_insecure_http:

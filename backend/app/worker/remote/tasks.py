@@ -127,6 +127,12 @@ def pull_pending():
         delay = min(max(int(wait), 30), 3600)
         if rds().set("manabi:pull_scheduled", "1", nx=True, ex=max(delay - 5, 1)):
             pull_pending.apply_async(countdown=delay)
+    elif not n and cfg.idle_poll_seconds > 0:
+        # Jaring pengaman bila kiriman job dari MANABI gagal: cek ulang berkala saat antrean kosong.
+        # Kunci Redis memastikan hanya ada satu jadwal cek, tidak menumpuk.
+        delay = cfg.idle_poll_seconds
+        if rds().set("manabi:pull_scheduled", "1", nx=True, ex=max(delay - 5, 1)):
+            pull_pending.apply_async(countdown=delay)
 
 
 @celery_app.task(name="manabi.process_job", ignore_result=True)

@@ -205,12 +205,13 @@ export async function uploadMedia(
     res = await send();
   }
   const body = await res.json().catch(() => null);
-  if (!res.ok)
-    throw new ApiError(
-      res.status,
-      body?.error?.code ?? "error",
-      body?.error?.message ?? "Upload gagal",
-    );
+  if (!res.ok) {
+    // Tampilkan field yang ditolak validasi (mis. "file: Field required") agar penyebab gagal terlihat
+    const fields: { field: string; message: string }[] = body?.error?.fields ?? [];
+    const detail = fields.map((f) => `${f.field}: ${f.message}`).join("; ");
+    const message = body?.error?.message ?? "Upload gagal";
+    throw new ApiError(res.status, body?.error?.code ?? "error", detail ? `${message} (${detail})` : message, fields);
+  }
   return assetSchema.parse(body);
 }
 
