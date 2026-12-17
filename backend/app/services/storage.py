@@ -238,9 +238,13 @@ class S3Storage:
         return self._signer.generate_presigned_url("get_object", Params=params, ExpiresIn=ttl or self.get_ttl)
 
     def presign_upload(self, key: str, mime: str, max_bytes: int, ttl: int | None = None) -> dict:
-        """Form POST bertanda tangan: browser hanya boleh menulis key ini, dengan tipe dan batas ukuran ini."""
+        """Form POST bertanda tangan: browser hanya boleh menulis key ini, dengan tipe dan batas ukuran ini.
+
+        Field "bucket" ikut dikirim karena policy boto3 selalu memuat syarat bucket, dan Garage menolak form
+        yang tidak membawa nilainya (400 "Key 'bucket' is required in policy"). AWS S3 juga menerimanya.
+        """
         return self._signer.generate_presigned_post(
-            self.bucket, key, Fields={"Content-Type": mime},
+            self.bucket, key, Fields={"Content-Type": mime, "bucket": self.bucket},
             Conditions=[{"Content-Type": mime}, ["content-length-range", 1, max_bytes]],
             ExpiresIn=ttl or self.upload_ttl,
         )
