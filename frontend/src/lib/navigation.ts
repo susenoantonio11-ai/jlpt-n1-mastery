@@ -10,7 +10,6 @@ import {
   FolderOpen,
   GraduationCap,
   LayoutDashboard,
-  Library,
   LibraryBig,
   Route,
   Settings,
@@ -75,7 +74,8 @@ export const NAV: NavEntry[] = [
     icon: FolderOpen,
     defaultOpen: false,
     items: [
-      { id: "questions", href: "/questions", icon: Library },
+      // Question Bank tidak tampil di sidebar (permintaan user). Route /questions, API, data, dan komponennya
+      // tetap utuh: dibuka dari Learning Center, Learning Workspace, Document Import, dan tautan lama.
       { id: "import", href: "/import", icon: FileUp },
       { id: "media", href: "/media", icon: FolderOpen },
     ],

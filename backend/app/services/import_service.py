@@ -99,6 +99,8 @@ def _register(db: Session, user: User, filename: str, data: bytes, key: str | No
             storage.delete(key)
         if folder_id is not None and existing.folder_id is None:
             existing.folder_id = folder_id
+        from app.services.learning_material_service import register_document
+        register_document(db, existing)  # retry/duplikat: tetap satu materi
         return existing, True
     if key is None:
         key = storage.put(user.id, filename, data)
@@ -117,6 +119,8 @@ def _register(db: Session, user: User, filename: str, data: bytes, key: str | No
         db.add(doc)
     db.flush()
     audit.record(db, "document.uploaded", user.id, "document", str(doc.id), meta={"size": len(data), "mime": mime})
+    from app.services.learning_material_service import register_document
+    register_document(db, doc)  # otomatis jadi Learning Material (idempotent)
     return doc, False
 
 

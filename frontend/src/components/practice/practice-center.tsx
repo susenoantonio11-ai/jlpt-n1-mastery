@@ -41,6 +41,7 @@ import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
 import { I18nProvider, INTL_LOCALE, useI18n, type I18nKey, type TVars } from "@/lib/i18n/auth-i18n";
 import { CATEGORY_LABEL } from "@/lib/labels";
+import { LearningMaterials } from "@/components/practice/learning-materials";
 import {
   availabilitySchema,
   PRACTICE_MODES,
@@ -263,7 +264,8 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
               </p>
             </div>
           </div>
-          <p className="mt-2.5 max-w-md text-sm font-medium text-[var(--pc-text)] sm:text-[15px]">{t(isExam ? "practice.examSubtitle" : "practice.subtitle")}</p>
+          {/* Learning Center tanpa subtitle (sesuai desain baru). Exam Center tetap punya subtitle. */}
+          {isExam && <p className="mt-2.5 max-w-md text-sm font-medium text-[var(--pc-text)] sm:text-[15px]">{t("practice.examSubtitle")}</p>}
           {/* Choukai Studio dan flashcard Kosakata & Kanji sekarang diakses dari Learning Center */}
           <nav aria-label={t("practice.toolsTitle")} className="mt-3 flex flex-wrap items-center gap-2" data-testid="learning-tools">
             <Link href="/practice/choukai" data-testid="choukai-entry" className={PILL}>
@@ -390,7 +392,14 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
         </div>
         <p className="mt-2 text-xs text-[var(--pc-muted)]">{t("practice.catNote")}</p>
 
-        <div className="mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-[1fr_1.1fr_1fr] lg:gap-8">
+        <div
+          className={cn(
+            "mt-5 grid gap-5 lg:gap-8",
+            isExam ? "md:grid-cols-2 lg:grid-cols-[1fr_1.1fr_1fr]" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,2.1fr)]",
+          )}
+        >
+          {/* Learning Center: kolom kiri Level + Jumlah Soal, kolom kanan Learning Materials (pengganti Difficulty) */}
+          <div className={cn(isExam ? "contents" : "grid content-start gap-5")}>
           <div className="space-y-2">
             <Label htmlFor="level" className="pc-heading flex items-center gap-2 text-lg font-bold">
               <BarChart3 className="size-5" aria-hidden /> {t("practice.levelTitle")}
@@ -428,6 +437,7 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
             </p>
           </div>
 
+          {isExam && (
           <fieldset className="space-y-2">
             <legend className="pc-heading mb-2 flex items-center gap-2 text-lg font-bold">
               <SlidersHorizontal className="size-5" aria-hidden /> {t("practice.diffTitle")}
@@ -461,6 +471,7 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
             </div>
             <p className="text-xs text-[var(--pc-muted)]">{t("practice.diffNote")}</p>
           </fieldset>
+          )}
 
           <div className={cn("grid content-start gap-3", mode === "exam" && "sm:grid-cols-2 md:col-span-2 lg:col-span-1 lg:grid-cols-1")}>
             <div className="space-y-2">
@@ -505,6 +516,10 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
               </div>
             )}
           </div>
+          </div>
+          {!isExam && (
+            <LearningMaterials level={level} onLevel={setLevel} categories={cats} includeUnverified={unverified} />
+          )}
         </div>
 
         <div className="mt-5 grid items-center gap-3 lg:grid-cols-[1fr_1.12fr_auto] lg:gap-4">

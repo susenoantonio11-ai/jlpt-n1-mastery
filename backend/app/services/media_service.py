@@ -274,6 +274,8 @@ def _new_asset(db: Session, user: User, *, filename: str, title: str | None, fol
                    storage_key=key, duration_seconds=duration)
     db.add(a)
     db.flush()
+    from app.services.learning_material_service import register_media
+    register_media(db, a)  # audio/video otomatis jadi Learning Material (idempotent)
     return a
 
 
