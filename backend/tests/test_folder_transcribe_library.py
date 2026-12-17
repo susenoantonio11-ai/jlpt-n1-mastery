@@ -8,7 +8,7 @@ from PIL import Image
 from app.ai.providers import get_provider
 from app.core.config import get_settings
 from app.services import storage as storage_mod
-from tests.conftest import register
+from tests.conftest import register_admin as register
 from tests.test_imports import SAMPLE
 
 API = "/api/v1/imports"

@@ -52,8 +52,23 @@ def forbidden_system() -> HTTPException:
         "code": "read_only", "message": "Soal contoh sistem tidak bisa diubah. Duplikat dulu untuk menyuntingnya."})
 
 
+def published_question_clause():
+    """Soal dari sumber materi yang DITERBITKAN admin lewat Content Studio (dokumen/audio utama atau file paket).
+    Hanya publish_status = published; draft, unpublished, dan archived tidak pernah terlihat user lain."""
+    from app.models.learning_material import LearningMaterial as LM, LearningMaterialAsset as LMA
+    pub = LM.publish_status == "published"
+    docs = select(LM.document_id).where(pub, LM.document_id.is_not(None)).union_all(
+        select(LMA.document_id).join(LM, LM.id == LMA.material_id).where(pub, LMA.document_id.is_not(None)))
+    media = select(LM.media_asset_id).where(pub, LM.media_asset_id.is_not(None)).union_all(
+        select(LMA.media_asset_id).join(LM, LM.id == LMA.material_id).where(pub, LMA.media_asset_id.is_not(None)))
+    return or_(Question.source_document_id.in_(docs), Question.audio_asset_id.in_(media))
+
+
 def visible_clause(user_id: uuid.UUID):
-    return and_(Question.deleted_at.is_(None), or_(Question.owner_id.is_(None), Question.owner_id == user_id))
+    """Soal sistem (owner NULL), milik user sendiri, atau berasal dari materi published. Mengubah soal tetap
+    hanya untuk pemilik (get_owned), jadi materi published bersifat baca-saja bagi user lain."""
+    return and_(Question.deleted_at.is_(None),
+                or_(Question.owner_id.is_(None), Question.owner_id == user_id, published_question_clause()))
 
 
 def _escape_like(s: str) -> str:

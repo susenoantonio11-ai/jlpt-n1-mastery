@@ -3,10 +3,10 @@ import uuid
 from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import FileResponse
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.models.enums import MediaKind
 from app.schemas.media import (
-    AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, FolderIn, FolderOption, FolderOut, FolderPatch,
+    AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, CatalogItem, FolderIn, FolderOption, FolderOut, FolderPatch,
 )
 from app.services import media_service as svc
 from app.services.storage import StorageError, get_storage
@@ -17,6 +17,13 @@ router = APIRouter(prefix="/media", tags=["media"])
 @router.get("/browse", response_model=BrowseOut)
 def browse(user: CurrentUser, db: DbSession, folder_id: uuid.UUID | None = None, kind: MediaKind | None = None):
     return svc.browse(db, user, folder_id, kind)
+
+
+@router.get("/published", response_model=list[CatalogItem])
+def published(user: CurrentUser, db: DbSession, q: str | None = Query(default=None, max_length=80),
+              file_type: str | None = Query(default=None, pattern=r"^(pdf|document|image|audio|video)$")):
+    """Katalog file dari materi yang sudah diterbitkan admin. Baca-saja; file dibuka lewat endpoint berizin."""
+    return svc.published_catalog(db, user, q, file_type)
 
 
 @router.get("/folders", response_model=list[FolderOption])
@@ -58,7 +65,7 @@ def _choukai_auto(db, user, asset) -> None:
 
 
 @router.post("/assets/blob", response_model=AssetOut, status_code=status.HTTP_201_CREATED)
-def register_blob(body: AssetBlobIn, user: CurrentUser, db: DbSession):
+def register_blob(body: AssetBlobIn, user: AdminUser, db: DbSession):
     a = svc.register_blob(db, user, body)
     _choukai_auto(db, user, a)
     db.commit()
@@ -66,7 +73,7 @@ def register_blob(body: AssetBlobIn, user: CurrentUser, db: DbSession):
 
 
 @router.post("/assets/upload", response_model=AssetOut, status_code=status.HTTP_201_CREATED)
-async def upload(user: CurrentUser, db: DbSession, file: UploadFile = File(...), title: str | None = Form(default=None),
+async def upload(user: AdminUser, db: DbSession, file: UploadFile = File(...), title: str | None = Form(default=None),
                  folder_id: uuid.UUID | None = Form(default=None), duration_seconds: float | None = Form(default=None)):
     """Upload multipart lewat backend: HANYA untuk storage lokal (development). Di produksi (s3) browser
     mengupload langsung ke bucket lewat /uploads/presign, lalu mendaftarkan ke /media/assets/blob."""
@@ -91,7 +98,7 @@ def get_asset(asset_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.patch("/assets/{asset_id}", response_model=AssetOut)
-def patch_asset(asset_id: uuid.UUID, body: AssetPatch, user: CurrentUser, db: DbSession):
+def patch_asset(asset_id: uuid.UUID, body: AssetPatch, user: AdminUser, db: DbSession):
     a = svc.patch_asset(db, user, asset_id, body)
     _choukai_auto(db, user, a)
     db.commit()
@@ -99,14 +106,14 @@ def patch_asset(asset_id: uuid.UUID, body: AssetPatch, user: CurrentUser, db: Db
 
 
 @router.delete("/assets/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_asset(asset_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def delete_asset(asset_id: uuid.UUID, user: AdminUser, db: DbSession):
     svc.delete_asset(db, user, asset_id)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/assets/{asset_id}/transcribe", response_model=AssetOut)
-def transcribe(asset_id: uuid.UUID, user: CurrentUser, db: DbSession, overwrite: bool = False):
+def transcribe(asset_id: uuid.UUID, user: AdminUser, db: DbSession, overwrite: bool = False):
     """Transkripsi audio dengan AI (segmen bertimestamp + kosakata). Memakai kuota provider AI."""
     from app.services import ai_service
     a = ai_service.transcribe(db, user, asset_id, overwrite)

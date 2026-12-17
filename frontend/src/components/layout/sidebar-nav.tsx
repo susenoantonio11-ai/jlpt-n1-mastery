@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { NAV, NAV_SETTINGS, isNavActive, type NavGroup, type NavLink } from "@/lib/navigation";
+import { useAuth } from "@/components/auth/auth-provider";
+import { NAV, NAV_SETTINGS, isNavActive, navFor, type NavGroup, type NavLink } from "@/lib/navigation";
 import { useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 
 const OPEN_STORAGE_KEY = "manabi.sidebar.groups";
@@ -17,6 +18,8 @@ const OPEN_STORAGE_KEY = "manabi.sidebar.groups";
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { t } = useI18n();
+  const { user } = useAuth();
+  const nav = navFor(user?.role);
   const [open, setOpen] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(NAV.flatMap((e) => (e.kind === "group" ? [[e.id, e.defaultOpen]] : []))),
   );
@@ -97,7 +100,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <nav aria-label={t("nav.mainNav")} className="manabi-sidebar-nav">
-      {NAV.map((e) => (e.kind === "group" ? group(e) : <div key={e.id} className="manabi-sidebar-single">{item(e)}</div>))}
+      {nav.map((e) => (e.kind === "group" ? group(e) : <div key={e.id} className="manabi-sidebar-single">{item(e)}</div>))}
       <div className="manabi-sidebar-single manabi-sidebar-settings">{item(NAV_SETTINGS)}</div>
     </nav>
   );

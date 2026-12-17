@@ -47,3 +47,16 @@ def db():
 
 def register(client, email="user@example.com", password="Password123", name="Tester"):
     return client.post("/api/v1/auth/register", json={"email": email, "password": password, "display_name": name})
+
+
+def promote(email: str, role: str = "admin") -> None:
+    """Jadikan akun admin langsung di database (setara scripts/set_role.py). API tidak punya self-promotion."""
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE users SET role = :r WHERE lower(email) = lower(:e)"), {"r": role, "e": email})
+
+
+def register_admin(client, email="user@example.com", password="Password123", name="Tester"):
+    """Akun pengelola konten (Content Studio): import, upload, proses, review, publish butuh role admin."""
+    r = register(client, email=email, password=password, name=name)
+    promote(email)
+    return r

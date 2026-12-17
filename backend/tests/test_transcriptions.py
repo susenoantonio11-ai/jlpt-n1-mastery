@@ -16,7 +16,7 @@ import pytest
 from app.core.config import get_settings
 from app.services import storage as storage_mod
 from app.services import transcript_export as ex
-from tests.conftest import register
+from tests.conftest import register_admin as register
 
 MP3 = b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\x00" * 2000
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100

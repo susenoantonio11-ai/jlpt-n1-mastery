@@ -36,6 +36,12 @@ class MaterialOut(BaseModel):
     progress_total: int | None
     updated_at: datetime
     last_opened_at: datetime | None
+    # Content Studio: status terbit dan kurasi admin. owned=False berarti materi published milik admin (baca-saja).
+    publish_status: Literal["draft", "published", "unpublished", "archived"] = "draft"
+    owned: bool = True
+    description: str | None = None
+    source_note: str | None = None
+    package_count: int = 0
 
 
 class MaterialListOut(BaseModel):
@@ -71,6 +77,20 @@ class VocabItem(BaseModel):
     meaning: str | None = None
 
 
+class PackageFile(BaseModel):
+    """File dalam paket materi. Sumber utama ditandai role=primary."""
+    link_id: uuid.UUID | None = None  # id baris learning_material_assets (None untuk sumber utama)
+    source: MaterialSource
+    file_id: uuid.UUID
+    role: str
+    title: str
+    file_type: FileType
+    mime_type: str
+    size_bytes: int | None = None
+    duration_seconds: float | None = None
+    page_count: int | None = None
+
+
 class MaterialDetail(MaterialOut):
     notes: str | None
     progress: dict
@@ -80,6 +100,7 @@ class MaterialDetail(MaterialOut):
     media_asset_id: uuid.UUID | None = None
     document_id: uuid.UUID | None = None
     active_session_id: uuid.UUID | None = None
+    package: list[PackageFile] = Field(default_factory=list)
 
 
 class MaterialPatch(BaseModel):

@@ -42,6 +42,34 @@ const transcriptFields = {
   transcript_origin: z.string().nullable().optional(),
 };
 
+/** Materi Content Studio yang memakai file ini (dependensi sebelum hapus/arsip). */
+export const materialUseSchema = z.object({
+  material_id: z.string(),
+  title: z.string().nullable(),
+  publish_status: z.string(),
+  role: z.string(),
+});
+export type MaterialUse = z.infer<typeof materialUseSchema>;
+
+/** File dari materi yang sudah diterbitkan (katalog Media Library untuk semua user, baca-saja). */
+export const catalogItemSchema = z.object({
+  source: z.enum(["document", "media"]),
+  file_id: z.string(),
+  title: z.string(),
+  file_type: z.string(),
+  mime_type: z.string(),
+  size_bytes: z.number().nullable(),
+  duration_seconds: z.number().nullable(),
+  page_count: z.number().nullable(),
+  role: z.string(),
+  material_id: z.string(),
+  material_title: z.string(),
+  jlpt_level: z.number().nullable(),
+  category: z.string().nullable(),
+  published_at: z.string().nullable(),
+});
+export type CatalogItem = z.infer<typeof catalogItemSchema>;
+
 export const assetSchema = z.object({
   id: z.string(),
   folder_id: z.string().nullable(),
@@ -57,6 +85,7 @@ export const assetSchema = z.object({
   note: z.string().nullable(),
   created_at: z.string(),
   question_count: z.number(),
+  used_in: z.array(materialUseSchema).default([]),
 });
 export type MediaAsset = z.infer<typeof assetSchema>;
 

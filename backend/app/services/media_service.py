@@ -15,8 +15,8 @@ from app.core.config import get_settings
 from app.models import Document, MediaAsset, MediaFolder, Question, User
 from app.models.enums import MediaKind
 from app.schemas.media import (
-    AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, FolderCrumb, FolderDocument, FolderIn, FolderOption, FolderOut,
-    FolderPatch,
+    AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, CatalogItem, FolderCrumb, FolderDocument, FolderIn, FolderOption, FolderOut,
+    FolderPatch, MaterialUse,
 )
 from app.services.question_service import visible_clause
 from app.services.storage import StorageError, get_storage, media_prefix, safe_name
@@ -206,10 +206,15 @@ def browse(db: Session, user: User, folder_id: uuid.UUID | None, kind: MediaKind
         per_doc = dict(db.execute(select(Question.source_document_id, func.count()).where(
             Question.source_document_id.in_([d.id for d in docs] or [uuid.uuid4()]), Question.deleted_at.is_(None))
             .group_by(Question.source_document_id)).all())
+        from app.services.content_access import usage
+        duses = usage(db, document_ids=[d.id for d in docs])
         documents = [FolderDocument(id=d.id, filename=d.original_filename, mime_type=d.mime_type,
                                     status=str(d.status.value if hasattr(d.status, "value") else d.status),
                                     page_count=d.page_count, question_count=per_doc.get(d.id, 0),
-                                    created_at=d.created_at) for d in docs]
+                                    created_at=d.created_at,
+                                    used_in=[MaterialUse(material_id=u.material_id, title=u.title,
+                                                         publish_status=u.publish_status, role=u.role)
+                                             for u in duses.get(d.id, [])]) for d in docs]
         qcount = db.scalar(select(func.count()).select_from(Question).where(
             Question.folder_id == folder.id, Question.deleted_at.is_(None))) or 0
     return BrowseOut(
@@ -229,7 +234,40 @@ def _assets_out(db: Session, assets: list[MediaAsset]) -> list[AssetOut]:
     for col in (Question.audio_asset_id, Question.image_asset_id):
         for aid, n in db.execute(select(col, func.count()).where(col.in_(ids), Question.deleted_at.is_(None)).group_by(col)):
             used[aid] = used.get(aid, 0) + n
-    return [AssetOut.model_validate(a).model_copy(update={"question_count": used.get(a.id, 0)}) for a in assets]
+    from app.services.content_access import usage
+    uses = usage(db, media_ids=ids)
+    return [AssetOut.model_validate(a).model_copy(update={
+        "question_count": used.get(a.id, 0),
+        "used_in": [MaterialUse(material_id=u.material_id, title=u.title, publish_status=u.publish_status, role=u.role)
+                    for u in uses.get(a.id, [])]}) for a in assets]
+
+
+def published_catalog(db: Session, user: User, q: str | None, file_type: str | None) -> list[CatalogItem]:
+    """Media Library bagi semua user: file dari materi published (baca-saja). File milik sendiri tetap di browse."""
+    from app.models.learning_material import LearningMaterial
+    from app.services import learning_material_service as lms
+    mats = list(db.scalars(select(LearningMaterial).where(LearningMaterial.publish_status == "published")
+                           .order_by(LearningMaterial.published_at.desc().nulls_last())))
+    if not mats:
+        return []
+    facts = lms._Facts(db, user, mats, include_unverified=False)
+    folders = lms._folders(db, user, {m.owner_id for m in mats})
+    needle = (q or "").strip().lower()
+    out: list[CatalogItem] = []
+    for m in mats:
+        mo = lms._out(m, facts, folders)
+        if mo is None:
+            continue
+        for f in lms.package_files(db, m):
+            if file_type and f.file_type != file_type:
+                continue
+            if needle and needle not in f.title.lower() and needle not in mo.title.lower():
+                continue
+            out.append(CatalogItem(source=f.source, file_id=f.file_id, title=f.title, file_type=f.file_type,
+                                   mime_type=f.mime_type, size_bytes=f.size_bytes, duration_seconds=f.duration_seconds,
+                                   page_count=f.page_count, role=f.role, material_id=m.id, material_title=mo.title,
+                                   jlpt_level=mo.jlpt_level, category=mo.category, published_at=m.published_at))
+    return out
 
 
 def search_assets(db: Session, user: User, kind: MediaKind | None, q: str | None, limit: int) -> list[AssetOut]:
@@ -259,6 +297,9 @@ def readable_asset(db: Session, user: User, asset_id: uuid.UUID) -> MediaAsset:
         raise _err(404, "media_not_found", "File media tidak ditemukan")
     if a.owner_id == user.id:
         return a
+    from app.services.content_access import is_published
+    if is_published(db, media_id=a.id):
+        return a  # bagian materi yang diterbitkan admin (Content Studio)
     used = db.scalar(select(Question.id).where(
         or_(Question.audio_asset_id == a.id, Question.image_asset_id == a.id), visible_clause(user.id)).limit(1))
     if used is None:
@@ -363,6 +404,8 @@ def patch_asset(db: Session, user: User, asset_id: uuid.UUID, body: AssetPatch) 
 
 def delete_asset(db: Session, user: User, asset_id: uuid.UUID) -> None:
     a = own_asset(db, user, asset_id)
+    from app.services.content_access import guard_delete
+    guard_delete(db, media_id=a.id)
     backend, key = a.storage_backend, a.storage_key
     db.delete(a)
     db.flush()

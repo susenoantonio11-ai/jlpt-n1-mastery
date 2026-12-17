@@ -176,13 +176,27 @@ def own_document(db: Session, user: User, doc_id: uuid.UUID) -> Document:
     return doc
 
 
+def readable_document(db: Session, user: User, doc_id: uuid.UUID) -> Document:
+    """Pemilik, atau user lain bila dokumen ini bagian materi yang sudah diterbitkan (Content Studio)."""
+    doc = db.get(Document, doc_id)
+    if doc is None or doc.deleted_at is not None:
+        raise _err(404, "not_found", "Dokumen tidak ditemukan")
+    if doc.owner_id != user.id:
+        from app.services.content_access import is_published
+        if not is_published(db, document_id=doc.id):
+            raise _err(404, "not_found", "Dokumen tidak ditemukan")
+    return doc
+
+
 def document_file(db: Session, user: User, doc_id: uuid.UUID) -> tuple[Document, bytes]:
-    doc = own_document(db, user, doc_id)
+    doc = readable_document(db, user, doc_id)
     return doc, _load_bytes(doc)
 
 
 def delete_document(db: Session, user: User, doc_id: uuid.UUID) -> None:
     doc = own_document(db, user, doc_id)
+    from app.services.content_access import guard_delete
+    guard_delete(db, document_id=doc.id)
     for job in db.scalars(select(ExtractionJob).where(ExtractionJob.document_id == doc.id,
                                                       ExtractionJob.status.in_(ACTIVE | {JobStatus.ENRICHING}))):
         job.status = JobStatus.CANCELLED

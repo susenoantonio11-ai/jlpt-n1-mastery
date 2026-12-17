@@ -95,7 +95,7 @@ function WorkspaceInner() {
       ) : !m || (m.status === "ready" && !view) ? (
         <Skeleton className="h-96 w-full rounded-2xl" />
       ) : m.status !== "ready" || !view ? (
-        <NotReady title={t("lw.notReadyTitle")} reason={m.status_reason} source={m.source} />
+        <NotReady title={t("lw.notReadyTitle")} reason={m.status_reason} source={m.owned ? m.source : undefined} />
       ) : (
         <>
           {m.views.length > 1 && (
@@ -250,6 +250,27 @@ function Shell({
             >
               <ExternalLink className="size-3.5" /> {t("lw.openOriginal")}
             </a>
+          )}
+          {m.package.length > 1 && (
+            <div className="mt-4 border-t border-[var(--pc-card-border)] pt-3" data-testid="lw-package">
+              <p className="mb-1.5 text-xs font-bold text-[var(--pc-title)]">{t("lw.packageFiles")}</p>
+              <ul className="space-y-1">
+                {m.package
+                  .filter((f) => f.role !== "primary")
+                  .map((f) => (
+                    <li key={f.file_id}>
+                      <a
+                        href={f.source === "document" ? `/api/v1/imports/documents/${f.file_id}/file` : `/api/media?id=${f.file_id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs text-[var(--pc-accent)] underline-offset-2 hover:underline"
+                      >
+                        <ExternalLink className="size-3.5 shrink-0" /> {t(k(`cs.role.${f.role}`))}: {f.title}
+                      </a>
+                    </li>
+                  ))}
+              </ul>
+            </div>
           )}
         </aside>
       </div>

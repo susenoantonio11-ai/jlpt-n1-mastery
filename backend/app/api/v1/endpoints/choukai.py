@@ -7,7 +7,7 @@ import uuid
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.schemas.choukai import (
     AttemptOut,
     AttemptPatch,
@@ -41,7 +41,7 @@ def templates(user: CurrentUser, db: DbSession):
 
 
 @router.post("/templates", response_model=ChoukaiTemplateOut, status_code=status.HTTP_201_CREATED)
-def create_template(body: ChoukaiTemplateIn, user: CurrentUser, db: DbSession):
+def create_template(body: ChoukaiTemplateIn, user: AdminUser, db: DbSession):
     t = svc.create_template(db, user, body)
     db.commit()
     return svc.template_out(t)
@@ -53,7 +53,7 @@ def list_exams(user: CurrentUser, db: DbSession):
 
 
 @router.post("/exams", response_model=ChoukaiExamOut, status_code=status.HTTP_201_CREATED)
-def create_exam(body: ChoukaiExamCreate, user: CurrentUser, db: DbSession):
+def create_exam(body: ChoukaiExamCreate, user: AdminUser, db: DbSession):
     """Buat materi dari audio Media Library yang sudah ditranskripsi, lalu deteksi Mondai dan nomor soal."""
     e = svc.create_exam(db, user, body)
     db.commit()
@@ -67,7 +67,7 @@ def get_exam(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.post("/exams/{exam_id}/detect", response_model=ChoukaiExamOut)
-def detect(exam_id: uuid.UUID, body: ChoukaiDetectIn, user: CurrentUser, db: DbSession):
+def detect(exam_id: uuid.UUID, body: ChoukaiDetectIn, user: AdminUser, db: DbSession):
     e = svc.redetect(db, user, exam_id, body)
     db.commit()
     db.refresh(e)
@@ -75,7 +75,7 @@ def detect(exam_id: uuid.UUID, body: ChoukaiDetectIn, user: CurrentUser, db: DbS
 
 
 @router.post("/enroll", response_model=list[ChoukaiExamSummary])
-def enroll(user: CurrentUser, db: DbSession):
+def enroll(user: AdminUser, db: DbSession):
     """Audio choukai utuh (>= 15 menit) yang belum jadi materi langsung masuk alur otomatis."""
     svc.enroll_existing(db, user)
     db.commit()
@@ -83,7 +83,7 @@ def enroll(user: CurrentUser, db: DbSession):
 
 
 @router.post("/exams/{exam_id}/retry", response_model=ChoukaiExamOut)
-def retry(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def retry(exam_id: uuid.UUID, user: AdminUser, db: DbSession):
     """Ulangi transkripsi atau deteksi untuk materi yang masih diproses atau gagal."""
     e = svc.retry_processing(db, user, exam_id)
     db.commit()
@@ -92,7 +92,7 @@ def retry(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.post("/exams/{exam_id}/accept-review", response_model=ChoukaiExamOut)
-def accept_review(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def accept_review(exam_id: uuid.UUID, user: AdminUser, db: DbSession):
     """Terima semua batas soal yang terdeteksi (setelah dicek) agar materi bisa langsung dipakai."""
     e = svc.accept_review(db, user, exam_id)
     db.commit()
@@ -101,7 +101,7 @@ def accept_review(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.put("/exams/{exam_id}/keys", response_model=ChoukaiExamOut)
-def set_keys(exam_id: uuid.UUID, body: ChoukaiKeysIn, user: CurrentUser, db: DbSession):
+def set_keys(exam_id: uuid.UUID, body: ChoukaiKeysIn, user: AdminUser, db: DbSession):
     """Isi kunci jawaban banyak soal sekaligus; bila sudah dipublish, Question Bank ikut diperbarui."""
     e = svc.set_keys(db, user, exam_id, body.keys, body.source)
     db.commit()
@@ -110,7 +110,7 @@ def set_keys(exam_id: uuid.UUID, body: ChoukaiKeysIn, user: CurrentUser, db: DbS
 
 
 @router.post("/exams/{exam_id}/publish", response_model=ChoukaiExamOut)
-def publish(exam_id: uuid.UUID, user: CurrentUser, db: DbSession, body: ChoukaiPublishIn | None = None):
+def publish(exam_id: uuid.UUID, user: AdminUser, db: DbSession, body: ChoukaiPublishIn | None = None):
     """Publish materi dan masukkan soalnya ke Question Bank (Listening) di folder tujuan. Aman diulang."""
     e = svc.publish(db, user, exam_id, True, body.question_bank_folder_id if body else None)
     db.commit()
@@ -119,7 +119,7 @@ def publish(exam_id: uuid.UUID, user: CurrentUser, db: DbSession, body: ChoukaiP
 
 
 @router.post("/exams/{exam_id}/unpublish", response_model=ChoukaiExamOut)
-def unpublish(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def unpublish(exam_id: uuid.UUID, user: AdminUser, db: DbSession):
     e = svc.publish(db, user, exam_id, False)
     db.commit()
     db.refresh(e)
@@ -127,14 +127,14 @@ def unpublish(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.delete("/exams/{exam_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_exam(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def delete_exam(exam_id: uuid.UUID, user: AdminUser, db: DbSession):
     svc.delete_exam(db, user, exam_id)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.patch("/questions/{question_id}", response_model=ChoukaiQuestionOut)
-def patch_question(question_id: uuid.UUID, body: ChoukaiQuestionPatch, user: CurrentUser, db: DbSession):
+def patch_question(question_id: uuid.UUID, body: ChoukaiQuestionPatch, user: AdminUser, db: DbSession):
     q = svc.patch_question(db, user, question_id, body)
     db.commit()
     db.refresh(q)
@@ -209,7 +209,7 @@ def get_pdf(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
 
 
 @router.post("/exams/{exam_id}/pdf", response_model=PdfExtractionOut, status_code=status.HTTP_202_ACCEPTED)
-def extract_pdf(exam_id: uuid.UUID, body: PdfExtractIn, background: BackgroundTasks, user: CurrentUser,
+def extract_pdf(exam_id: uuid.UUID, body: PdfExtractIn, background: BackgroundTasks, user: AdminUser,
                 db: DbSession):
     """Ekstrak soal Listening dan kunci 聴解 dari PDF (text layer, OCR untuk halaman scan), lalu gabungkan ke soal."""
     exam = svc.own_exam(db, user, exam_id)
@@ -220,7 +220,7 @@ def extract_pdf(exam_id: uuid.UUID, body: PdfExtractIn, background: BackgroundTa
 
 
 @router.post("/exams/{exam_id}/pdf/apply", response_model=PdfExtractionOut)
-def apply_pdf(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def apply_pdf(exam_id: uuid.UUID, user: AdminUser, db: DbSession):
     """Terapkan ulang hasil PDF (mis. setelah deteksi ulang audio). Edit manual tetap dipertahankan."""
     exam = svc.own_exam(db, user, exam_id)
     ext = studio.reapply(db, user, exam)

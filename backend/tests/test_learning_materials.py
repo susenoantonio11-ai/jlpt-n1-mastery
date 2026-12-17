@@ -1,6 +1,6 @@
 """Learning Materials: upload -> materi otomatis (idempotent) -> filter level JLPT -> workspace berisi konten nyata."""
 from app.models import MediaAsset
-from tests.conftest import register
+from tests.conftest import register_admin as register
 from tests.test_imports import SAMPLE, _run, _upload as upload_doc, mock_ai  # noqa: F401
 from tests.test_media import MP3, PNG, _upload as upload_media, local_storage  # noqa: F401
 

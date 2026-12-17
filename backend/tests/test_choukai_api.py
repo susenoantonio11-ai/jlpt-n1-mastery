@@ -5,7 +5,7 @@ import pytest
 
 from app.core.config import get_settings
 from app.services import storage as storage_mod
-from tests.conftest import register
+from tests.conftest import register_admin as register
 from tests.test_choukai_structure import TEMPLATE, build_exam
 
 MP3 = b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\x00" * 2000

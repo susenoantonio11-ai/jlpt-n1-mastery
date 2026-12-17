@@ -68,6 +68,8 @@ import { LiveTranscript } from "./live-transcript";
 import { TranscriptionPanel } from "./transcription/transcription-panel";
 import { useUploadMode } from "./media-picker";
 import { tNow, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
+import { useAuth } from "@/components/auth/auth-provider";
+import { PublishedCatalog } from "./published-catalog";
 
 type Uploading = { key: string; name: string; pct: number; error?: string };
 type TabKey = "all" | "image" | "audio" | "video" | "document";
@@ -87,6 +89,9 @@ export function MediaLibrary() {
   const { t: tx } = useI18n();
   const { t: tr, locale } = useI18n();
   const params = useSearchParams();
+  // Upload, ubah, hapus, dan proses file hanya untuk admin (Content Studio). Backend tetap menolak dengan 403.
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const router = useRouter();
   const pathname = usePathname();
   const folderId = params.get("folder");
@@ -296,13 +301,13 @@ export function MediaLibrary() {
       className="manabi-glass manabi-omatsuri manabi-media relative"
       onDragOver={(e) => {
         e.preventDefault();
-        setDragging(true);
+        if (isAdmin) setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
-        void handleFiles(Array.from(e.dataTransfer.files));
+        if (isAdmin) void handleFiles(Array.from(e.dataTransfer.files));
       }}
     >
       <SceneBackdrop theme="media-fuji" />
@@ -356,21 +361,22 @@ export function MediaLibrary() {
             </div>
           </div>
           <div className="text-foreground flex flex-wrap gap-2">
-            <Button variant="outline" asChild className={pill}>
-              <Link
-                href={`/import${folderId ? `?folder=${folderId}` : ""}`}
-                data-testid="import-to-folder"
-              >
-                <FileUp /> {tx("media.import_file_soal")}
-              </Link>
-            </Button>
-            <Button variant="outline" asChild className={pill}>
-              <Link
-                href={`/media/chokai${folderId ? `?folder=${folderId}` : ""}`}
-              >
-                <Headphones /> {tx("media.import_soal_choukai")}
-              </Link>
-            </Button>
+            {isAdmin && (
+              <Button variant="outline" asChild className={pill}>
+                <Link href="/resources/content-studio" data-testid="open-content-studio">
+                  <FileUp /> {tx("nav.item.contentStudio")}
+                </Link>
+              </Button>
+            )}
+            {isAdmin && (
+              <Button variant="outline" asChild className={pill}>
+                <Link
+                  href={`/media/chokai${folderId ? `?folder=${folderId}` : ""}`}
+                >
+                  <Headphones /> {tx("media.import_soal_choukai")}
+                </Link>
+              </Button>
+            )}
             <Button variant="outline" asChild className={pill}>
               <Link href="/practice/choukai" data-testid="choukai-modes">
                 <Headphones /> {tx("choukai.entry")}
@@ -383,13 +389,15 @@ export function MediaLibrary() {
             >
               <FolderPlus /> {tx("media.folder_baru")}
             </Button>
-            <Button
-              className="vk-red h-11 rounded-full border-transparent px-5 font-semibold"
-              onClick={() => fileRef.current?.click()}
-              disabled={!upload || upload.mode === "unavailable"}
-            >
-              <Upload /> {tx("media.upload")}
-            </Button>
+            {isAdmin && (
+              <Button
+                className="vk-red h-11 rounded-full border-transparent px-5 font-semibold"
+                onClick={() => fileRef.current?.click()}
+                disabled={!upload || upload.mode === "unavailable"}
+              >
+                <Upload /> {tx("media.upload")}
+              </Button>
+            )}
           </div>
         </div>
       </header>
@@ -408,7 +416,7 @@ export function MediaLibrary() {
           void handleFiles(files);
         }}
       />
-      {upload?.mode === "unavailable" && (
+      {isAdmin && upload?.mode === "unavailable" && (
         <Alert className="mb-4 rounded-2xl">
           <AlertTitle>{tx("media.upload_belum_tersedia")}</AlertTitle>
           <AlertDescription>
@@ -447,6 +455,8 @@ export function MediaLibrary() {
             ))}
           </ul>
         )}
+
+        <PublishedCatalog />
 
         {/* Folder */}
         <section
@@ -504,7 +514,7 @@ export function MediaLibrary() {
             <p className="text-muted-foreground rounded-2xl border border-dashed bg-white/50 p-4 text-center text-sm dark:bg-white/5">
               {q
                 ? tx("media.tidak_ada_folder_yang_cocok")
-                : 'Belum ada subfolder di sini. Tekan Folder baru, misalnya tx("media.n1_2023_juli"), lalu subfolder per mondai.'}
+                : tx("ml.noSubfolders")}
             </p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -587,16 +597,18 @@ export function MediaLibrary() {
                   {tx("media.buka_soal_folder_ini")}
                 </Link>
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                asChild
-                className="rounded-full"
-              >
-                <Link href={`/import?folder=${data.folder.id}`}>
-                  <FileUp /> {tx("media.import_file_soal_ke_sini")}
-                </Link>
-              </Button>
+              {isAdmin && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  asChild
+                  className="rounded-full"
+                >
+                  <Link href={`/import?folder=${data.folder.id}`}>
+                    <FileUp /> {tx("media.import_file_soal_ke_sini")}
+                  </Link>
+                </Button>
+              )}
             </div>
           )}
         </section>
@@ -763,8 +775,17 @@ export function MediaLibrary() {
                               {tx("media.ada_skrip")}
                             </Badge>
                           )}
+                          {a.used_in.length > 0 && (
+                            <Badge
+                              className="rounded-full bg-white/90 text-emerald-800"
+                              title={a.used_in.map((u) => `${u.title ?? a.title} (${tx(`cs.stage.${u.publish_status === "published" ? "published" : "uploaded"}` as I18nKey)})`).join(", ")}
+                              data-testid="asset-used-in"
+                            >
+                              {a.used_in.some((u) => u.publish_status === "published") ? tx("ml.published") : tx("ml.inContent")}
+                            </Badge>
+                          )}
                         </span>
-                        <span className="absolute top-2 right-2 flex gap-1 opacity-100 transition sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+                        {isAdmin && <span className="absolute top-2 right-2 flex gap-1 opacity-100 transition sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
                           <Button
                             size="icon-sm"
                             variant="ghost"
@@ -783,7 +804,7 @@ export function MediaLibrary() {
                           >
                             <Trash2 />
                           </Button>
-                        </span>
+                        </span>}
                       </li>
                     ))}
                   </ul>
@@ -967,14 +988,16 @@ export function MediaLibrary() {
                         >
                           {d.question_count} {tx("media2.soal")}
                         </Badge>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          asChild
-                          className="rounded-full"
-                        >
-                          <Link href={`/import?doc=${d.id}`}>{tx("media.proses")}</Link>
-                        </Button>
+                        {isAdmin && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            asChild
+                            className="rounded-full"
+                          >
+                            <Link href={`/import?doc=${d.id}`}>{tx("media.proses")}</Link>
+                          </Button>
+                        )}
                       </li>
                     ))}
                   </ul>

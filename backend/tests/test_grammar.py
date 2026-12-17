@@ -11,7 +11,7 @@ from app.core.config import get_settings
 from app.models import GrammarPattern
 from app.models.enums import ContentOrigin, GrammarLevelSource, VerificationStatus
 from app.services import storage as storage_mod
-from tests.conftest import register
+from tests.conftest import register_admin as register
 
 API = "/api/v1/grammar"
 DOC = """N2 文法

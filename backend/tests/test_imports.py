@@ -7,7 +7,7 @@ from docx import Document as DocxDocument
 from app.ai.providers import get_provider
 from app.core.config import get_settings
 from app.services import storage as storage_mod
-from tests.conftest import register
+from tests.conftest import register_admin as register
 
 API = "/api/v1/imports"
 

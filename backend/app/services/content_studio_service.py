@@ -1,0 +1,405 @@
+"""Content Studio (admin only): kurasi, review, dan penerbitan materi belajar.
+
+Content Studio tidak punya penyimpanan sendiri. Ia memakai:
+- documents / media_assets (file asli di object storage S3, metadata di PostgreSQL),
+- extraction_jobs dan transcription_jobs (proses asynchronous yang sudah ada, status dan progres nyata),
+- learning_materials (+ learning_material_assets untuk paket multi-file) sebagai satu unit materi.
+
+Aturan:
+- Hanya admin pemilik materi yang bisa mengubahnya (scope owner_id = admin, anti-IDOR: materi lain = 404).
+- Upload dan worker TIDAK PERNAH menerbitkan otomatis. Publish hanya lewat endpoint ini, setelah publish gate lolos.
+- Tahap (stage) dihitung dari data nyata, bukan angka buatan.
+- Setiap aksi admin dicatat di audit_logs.
+"""
+import uuid
+from collections import Counter
+from datetime import UTC, datetime
+
+from fastapi import HTTPException
+from sqlalchemy import func, or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.models import (
+    Document,
+    ExtractedQuestion,
+    ExtractionJob,
+    MediaAsset,
+    TranscriptionJob,
+    User,
+)
+from app.models.enums import ImportTarget, JobStatus, ReviewStatus, TranscriptionStatus
+from app.models.learning_material import LearningMaterial, LearningMaterialAsset
+from app.schemas.content_studio import (
+    AttachIn,
+    FileOption,
+    GateCheck,
+    StudioDetail,
+    StudioItem,
+    StudioJob,
+    StudioList,
+    StudioPatch,
+    StudioSummary,
+)
+from app.schemas.learning_materials import MaterialOut
+from app.services import audit
+from app.services import learning_material_service as lms
+
+STAGES = ("uploaded", "processing", "failed", "needs_review", "ready_to_publish", "published", "unpublished", "archived")
+EXTRACTION_ACTIVE = {JobStatus.QUEUED, JobStatus.EXTRACTING, JobStatus.DETECTING, JobStatus.STRUCTURING,
+                     JobStatus.ENRICHING}
+TRANSCRIPTION_ACTIVE = {TranscriptionStatus.QUEUED, TranscriptionStatus.EXTRACTING, TranscriptionStatus.TRANSCRIBING,
+                        TranscriptionStatus.SEGMENTING}
+
+
+def _err(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status, detail={"code": code, "message": message})
+
+
+def stage_of(m: LearningMaterial, out: MaterialOut) -> tuple[str, str | None]:
+    """Tahap siklus: UPLOADED -> PROCESSING -> NEEDS_REVIEW -> READY_TO_PUBLISH -> PUBLISHED (+ FAILED, UNPUBLISHED,
+    ARCHIVED). Status terbit hanya berubah lewat aksi admin. Proses/review dibaca dari job dan isi yang ada."""
+    if m.publish_status == "archived":
+        return "archived", None
+    if m.publish_status == "published":
+        return "published", None
+    if out.status == "processing":
+        return "processing", out.status_reason
+    if out.status == "failed":
+        return "failed", out.status_reason
+    if out.status == "needs_review":
+        return "needs_review", out.status_reason
+    if out.status == "not_processed":
+        return "uploaded", out.status_reason
+    return ("unpublished" if m.publish_status == "unpublished" else "ready_to_publish"), None
+
+
+def _pending_review(db: Session, mats: list[LearningMaterial], facts) -> dict[uuid.UUID, int]:
+    """Jumlah kandidat soal hasil ekstraksi yang belum ditinjau, per materi (dokumen utama + dokumen paket).
+    Hanya job ekstraksi terbaru per dokumen yang dihitung."""
+    per_doc: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for m in mats:
+        docs = [m.document_id] if m.document_id else []
+        docs += [la.document_id for la in facts.pkg.get(m.id, []) if la.document_id]
+        for d in docs:
+            per_doc.setdefault(d, []).append(m.id)
+    if not per_doc:
+        return {}
+    latest = select(ExtractionJob.id, ExtractionJob.document_id).where(
+        ExtractionJob.document_id.in_(list(per_doc)), ExtractionJob.target == ImportTarget.QUESTIONS
+    ).distinct(ExtractionJob.document_id).order_by(ExtractionJob.document_id, ExtractionJob.created_at.desc()).subquery()
+    out: dict[uuid.UUID, int] = {}
+    for doc_id, n in db.execute(
+            select(latest.c.document_id, func.count()).join(ExtractedQuestion, ExtractedQuestion.job_id == latest.c.id)
+            .where(ExtractedQuestion.review_status == ReviewStatus.PENDING).group_by(latest.c.document_id)):
+        for mid in per_doc.get(doc_id, []):
+            out[mid] = out.get(mid, 0) + n
+    return out
+
+
+def _item(m: LearningMaterial, out: MaterialOut, pending: int = 0) -> StudioItem:
+    stage, reason = stage_of(m, out)
+    if pending and stage in ("uploaded", "ready_to_publish", "unpublished"):
+        stage, reason = "needs_review", f"{pending} extracted question(s) are waiting for review."
+    return StudioItem(
+        id=m.id, title=out.title, description=m.description, category=out.category,
+        category_source="admin" if m.category else ("detected" if out.category else None),
+        jlpt_level=out.jlpt_level, language=m.language, source_note=m.source_note, file_type=out.file_type,
+        is_package=out.package_count > 0, package_count=out.package_count, publish_status=m.publish_status,
+        stage=stage, stage_reason=reason, question_count=out.question_count, gradable_count=out.gradable_count,
+        views=list(out.views), folder_path=out.folder_path, updated_at=out.updated_at, published_at=m.published_at)
+
+
+def _admin_materials(db: Session, admin: User) -> list[LearningMaterial]:
+    lms.sync(db, admin)
+    return list(db.scalars(select(LearningMaterial).where(
+        LearningMaterial.owner_id == admin.id, ~lms._package_children())))
+
+
+def list_items(db: Session, admin: User, *, stage: str | None = None, file_type: str | None = None,
+               category: str | None = None, level: str | None = None, q: str | None = None) -> StudioList:
+    mats = _admin_materials(db, admin)
+    facts = lms._Facts(db, admin, mats, include_unverified=False)
+    folders = lms._folders(db, admin)
+    pending = _pending_review(db, mats, facts)
+    items = []
+    for m in mats:
+        out = lms._out(m, facts, folders)
+        if out is not None:
+            items.append(_item(m, out, pending.get(m.id, 0)))
+    # Ringkasan dihitung sebelum filter agar kartu dashboard selalu menampilkan angka total yang sebenarnya
+    summary = StudioSummary(total=len(items), by_stage=dict(Counter(i.stage for i in items)))
+    needle = (q or "").strip().lower()
+    if needle:
+        items = [i for i in items if needle in i.title.lower() or needle in (i.folder_path or "").lower()
+                 or needle in (i.source_note or "").lower()]
+    if stage:
+        items = [i for i in items if i.stage == stage]
+    if file_type == "package":
+        items = [i for i in items if i.is_package]
+    elif file_type:
+        items = [i for i in items if i.file_type == file_type]
+    if category:
+        items = [i for i in items if i.category == category]
+    if level == "unassigned":
+        items = [i for i in items if not i.jlpt_level]
+    elif level and level.isdigit():
+        items = [i for i in items if i.jlpt_level == int(level)]
+    items.sort(key=lambda i: i.updated_at, reverse=True)
+    return StudioList(items=items, total=len(items), summary=summary)
+
+
+def own_material(db: Session, admin: User, mid: uuid.UUID) -> LearningMaterial:
+    m = db.get(LearningMaterial, mid)
+    if m is None or m.owner_id != admin.id:
+        raise _err(404, "not_found", "Content not found")
+    return m
+
+
+def _jobs(db: Session, m: LearningMaterial, files) -> list[StudioJob]:
+    out: list[StudioJob] = []
+    for f in files:
+        if f.source == "document":
+            j = db.scalar(select(ExtractionJob).where(ExtractionJob.document_id == f.file_id,
+                                                      ExtractionJob.target == ImportTarget.QUESTIONS)
+                          .order_by(ExtractionJob.created_at.desc()).limit(1))
+            if j is None:
+                continue
+            pending = db.scalar(select(func.count()).select_from(ExtractedQuestion).where(
+                ExtractedQuestion.job_id == j.id, ExtractedQuestion.review_status == ReviewStatus.PENDING)) or 0
+            out.append(StudioJob(
+                id=j.id, kind="extraction", file_id=f.file_id, file_title=f.title,
+                status=j.status.value if hasattr(j.status, "value") else str(j.status), progress=j.progress_pct,
+                stage_message=None, error=j.error_message, pending_review=pending, created_at=j.created_at,
+                finished_at=j.finished_at, retryable=False))
+        else:
+            j = db.scalar(select(TranscriptionJob).where(TranscriptionJob.media_id == f.file_id)
+                          .order_by(TranscriptionJob.created_at.desc()).limit(1))
+            if j is None:
+                continue
+            st = j.status.value if hasattr(j.status, "value") else str(j.status)
+            out.append(StudioJob(
+                id=j.id, kind="transcription", file_id=f.file_id, file_title=f.title, status=st, progress=j.progress,
+                stage_message=j.stage_message, error=j.error_message, created_at=j.created_at,
+                finished_at=j.completed_at,
+                retryable=j.status in (TranscriptionStatus.FAILED, TranscriptionStatus.CANCELLED)))
+    return out
+
+
+def _checklist(item: StudioItem, jobs: list[StudioJob]) -> list[GateCheck]:
+    active = [j for j in jobs if (j.kind == "extraction" and j.status in {s.value for s in EXTRACTION_ACTIVE})
+              or (j.kind == "transcription" and j.status in {s.value for s in TRANSCRIPTION_ACTIVE})]
+    pending = sum(j.pending_review for j in jobs)
+    failed = [j for j in jobs if j.status == "failed"]
+    unverified = max(0, item.question_count - item.gradable_count)
+    return [
+        GateCheck(id="content", ok=bool(item.views), blocking=True,
+                  message="Learnable content is available (questions with a verified key, page text, or transcript)."
+                  if item.views else "No learnable content yet. Process the file, then review the result."),
+        GateCheck(id="processing", ok=not active, blocking=True,
+                  message="No processing job is running." if not active
+                  else f"{len(active)} processing job(s) still running. Wait until they finish."),
+        GateCheck(id="review", ok=pending == 0, blocking=True,
+                  message="All extracted questions have been reviewed." if pending == 0
+                  else f"{pending} extracted question(s) are still waiting for review."),
+        GateCheck(id="failed", ok=not failed, blocking=False,
+                  message="No failed job." if not failed
+                  else f"{len(failed)} job(s) failed. Retry them or make sure the material is complete without them."),
+        GateCheck(id="answer_keys", ok=unverified == 0, blocking=False,
+                  message="Every question has a verified answer key." if unverified == 0
+                  else f"{unverified} question(s) have no verified answer key. Learners will not get them in graded "
+                       "sessions until a key is verified."),
+        GateCheck(id="title", ok=True, blocking=False, message="Title is set."),
+        GateCheck(id="category", ok=bool(item.category), blocking=False,
+                  message="Category is set." if item.category else "No category. Choose one so learners can filter."),
+        GateCheck(id="level", ok=bool(item.jlpt_level), blocking=False,
+                  message="JLPT level is set." if item.jlpt_level
+                  else "No JLPT level. The material will be shown as Unassigned (levels are never guessed)."),
+    ]
+
+
+def detail(db: Session, admin: User, mid: uuid.UUID) -> StudioDetail:
+    m = own_material(db, admin, mid)
+    facts = lms._Facts(db, admin, [m], include_unverified=False)
+    out = lms._out(m, facts, lms._folders(db, admin))
+    if out is None:
+        raise _err(404, "not_found", "The source file of this content was deleted")
+    item = _item(m, out, _pending_review(db, [m], facts).get(m.id, 0))
+    files = lms.package_files(db, m)
+    jobs = _jobs(db, m, files)
+    checks = _checklist(item, jobs)
+    if not m.title:
+        checks[5] = GateCheck(id="title", ok=False, blocking=False, message="No curated title. The file name is used.")
+    can = m.publish_status != "published" and all(c.ok for c in checks if c.blocking)
+    by = db.get(User, m.published_by) if m.published_by else None
+    return StudioDetail(**item.model_dump(), files=files, jobs=jobs, checklist=checks, can_publish=can,
+                        published_by_name=by.display_name if by else None)
+
+
+def patch(db: Session, admin: User, mid: uuid.UUID, body: StudioPatch) -> LearningMaterial:
+    m = own_material(db, admin, mid)
+    changed = {}
+    for f in ("title", "description", "category", "jlpt_level", "language", "source_note"):
+        if f in body.model_fields_set:
+            v = getattr(body, f)
+            if getattr(m, f) != v:
+                setattr(m, f, v)
+                changed[f] = v
+    if changed:
+        audit.record(db, "content.metadata_updated", admin.id, "learning_material", str(m.id), meta=changed)
+    db.flush()
+    return m
+
+
+def publish(db: Session, admin: User, mid: uuid.UUID) -> LearningMaterial:
+    d = detail(db, admin, mid)
+    m = own_material(db, admin, mid)
+    if m.publish_status == "published":
+        return m  # idempotent
+    failing = [c.message for c in d.checklist if c.blocking and not c.ok]
+    if failing:
+        raise HTTPException(422, detail={"code": "publish_gate", "message": "This content is not ready to publish.",
+                                         "checks": failing})
+    m.publish_status, m.published_at, m.published_by = "published", datetime.now(UTC), admin.id
+    audit.record(db, "content.published", admin.id, "learning_material", str(m.id),
+                 meta={"title": d.title, "questions": d.gradable_count, "files": len(d.files)})
+    db.flush()
+    return m
+
+
+def set_status(db: Session, admin: User, mid: uuid.UUID, action: str) -> LearningMaterial:
+    m = own_material(db, admin, mid)
+    before = m.publish_status
+    if action == "unpublish":
+        if before != "published":
+            return m
+        m.publish_status = "unpublished"
+    elif action == "archive":
+        m.publish_status = "archived"
+    elif action == "restore":
+        if before != "archived":
+            return m
+        m.publish_status = "draft"
+    else:
+        raise _err(400, "bad_action", "Unknown action")
+    if before != m.publish_status:
+        audit.record(db, {"unpublish": "content.unpublished", "archive": "content.archived",
+                          "restore": "content.restored"}[action], admin.id, "learning_material", str(m.id), meta={"from": before, "to": m.publish_status})
+    db.flush()
+    return m
+
+
+def retry(db: Session, admin: User, mid: uuid.UUID) -> int:
+    """Ulang transkripsi yang gagal/dibatalkan untuk file materi ini. Idempotent: job yang sudah antre/berjalan
+    tidak digandakan. Proses dokumen (ekstraksi) diulang dari Document Import karena memerlukan pilihan mode AI."""
+    from app.services import transcription_service
+    m = own_material(db, admin, mid)
+    n = 0
+    for j in _jobs(db, m, lms.package_files(db, m)):
+        if j.kind != "transcription" or not j.retryable:
+            continue
+        try:
+            transcription_service.retry_job(db, admin, j.id)
+            n += 1
+        except HTTPException as e:
+            if e.status_code != 409:
+                raise
+    if n:
+        audit.record(db, "content.retry", admin.id, "learning_material", str(m.id), meta={"jobs": n})
+    db.flush()
+    return n
+
+
+def _check_file(db: Session, admin: User, source: str, file_id: uuid.UUID):
+    if source == "document":
+        d = db.get(Document, file_id)
+        if d is None or d.owner_id != admin.id or d.deleted_at is not None:
+            raise _err(404, "file_not_found", "File not found")
+        return d
+    a = db.get(MediaAsset, file_id)
+    if a is None or a.owner_id != admin.id:
+        raise _err(404, "file_not_found", "File not found")
+    return a
+
+
+def attach(db: Session, admin: User, mid: uuid.UUID, body: AttachIn) -> LearningMaterial:
+    m = own_material(db, admin, mid)
+    _check_file(db, admin, body.source, body.file_id)
+    is_doc = body.source == "document"
+    if (is_doc and m.document_id == body.file_id) or (not is_doc and m.media_asset_id == body.file_id):
+        raise _err(409, "is_primary", "This file is already the main file of this content")
+    own_row = db.scalar(select(LearningMaterial).where(
+        LearningMaterial.document_id == body.file_id if is_doc else LearningMaterial.media_asset_id == body.file_id))
+    if own_row is not None and own_row.publish_status == "published":
+        raise _err(409, "file_published", "This file is published as its own material. Unpublish it first.")
+    if own_row is not None and db.scalar(select(LearningMaterialAsset.id).where(
+            LearningMaterialAsset.material_id == own_row.id).limit(1)) is not None:
+        raise _err(409, "file_is_package", "This file is the main file of another package")
+    col = LearningMaterialAsset.document_id if is_doc else LearningMaterialAsset.media_asset_id
+    existing = db.scalar(select(LearningMaterialAsset).where(LearningMaterialAsset.material_id == m.id,
+                                                             col == body.file_id))
+    if existing is not None:
+        existing.role = body.role  # idempotent: lampirkan ulang hanya memperbarui peran
+    else:
+        pos = (db.scalar(select(func.max(LearningMaterialAsset.position)).where(
+            LearningMaterialAsset.material_id == m.id)) or 0) + 1
+        db.execute(insert(LearningMaterialAsset).values(
+            id=uuid.uuid4(), material_id=m.id, role=body.role, position=pos, created_by=admin.id,
+            **({"document_id": body.file_id} if is_doc else {"media_asset_id": body.file_id})).on_conflict_do_nothing())
+    audit.record(db, "content.file_attached", admin.id, "learning_material", str(m.id),
+                 meta={"source": body.source, "file_id": str(body.file_id), "role": body.role})
+    m.updated_at = datetime.now(UTC)
+    db.flush()
+    return m
+
+
+def detach(db: Session, admin: User, mid: uuid.UUID, link_id: uuid.UUID) -> LearningMaterial:
+    m = own_material(db, admin, mid)
+    la = db.get(LearningMaterialAsset, link_id)
+    if la is None or la.material_id != m.id:
+        raise _err(404, "not_found", "File link not found")
+    meta = {"role": la.role, "file_id": str(la.document_id or la.media_asset_id)}
+    db.delete(la)
+    m.updated_at = datetime.now(UTC)
+    audit.record(db, "content.file_detached", admin.id, "learning_material", str(m.id), meta=meta)
+    db.flush()
+    return m
+
+
+def file_options(db: Session, admin: User, mid: uuid.UUID, q: str | None) -> list[FileOption]:
+    m = own_material(db, admin, mid)
+    linked = {(la.document_id or la.media_asset_id) for la in db.scalars(
+        select(LearningMaterialAsset).where(LearningMaterialAsset.material_id == m.id))}
+    skip = linked | {m.document_id, m.media_asset_id}
+    like = f"%{q.strip()}%" if q and q.strip() else None
+    out: list[FileOption] = []
+    dstmt = select(Document).where(Document.owner_id == admin.id, Document.deleted_at.is_(None))
+    if like:
+        dstmt = dstmt.where(Document.original_filename.ilike(like))
+    for d in db.scalars(dstmt.order_by(Document.created_at.desc()).limit(100)):
+        if d.id not in skip:
+            out.append(FileOption(source="document", file_id=d.id, title=d.original_filename,
+                                  file_type=lms._file_type(d.mime_type), created_at=d.created_at))
+    astmt = select(MediaAsset).where(MediaAsset.owner_id == admin.id)
+    if like:
+        astmt = astmt.where(or_(MediaAsset.title.ilike(like), MediaAsset.filename.ilike(like)))
+    for a in db.scalars(astmt.order_by(MediaAsset.created_at.desc()).limit(100)):
+        if a.id not in skip:
+            out.append(FileOption(source="media", file_id=a.id, title=a.title,
+                                  file_type=lms._file_type(a.mime_type, a.kind), created_at=a.created_at))
+    out.sort(key=lambda o: o.created_at, reverse=True)
+    return out[:150]
+
+
+def find_for_file(db: Session, admin: User, source: str, file_id: uuid.UUID) -> LearningMaterial:
+    """Materi untuk file yang baru diupload (dipakai wizard import). Mendaftarkan bila belum ada (idempotent)."""
+    f = _check_file(db, admin, source, file_id)
+    if source == "document":
+        lms.register_document(db, f)
+        m = db.scalar(select(LearningMaterial).where(LearningMaterial.document_id == file_id))
+    else:
+        lms.register_media(db, f)
+        m = db.scalar(select(LearningMaterial).where(LearningMaterial.media_asset_id == file_id))
+    if m is None:
+        raise _err(422, "not_learnable", "Images cannot be a main file. Attach them to a package instead.")
+    return m

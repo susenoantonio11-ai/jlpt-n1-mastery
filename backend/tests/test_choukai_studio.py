@@ -4,7 +4,7 @@ import io
 import pypdf
 
 from app.services import choukai_pdf as cp
-from tests.conftest import register
+from tests.conftest import register_admin as register
 from tests.test_choukai_api import _audio_with_transcript, _template, local_storage  # noqa: F401
 from tests.test_choukai_pdf import LISTENING
 from tests.test_choukai_structure import build_exam
