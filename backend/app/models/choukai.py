@@ -17,6 +17,10 @@ from app.db.base import Base, TimestampMixin
 CHOUKAI_EXAM_STATUSES = ("processing", "failed", "needs_review", "ready", "published")
 CHOUKAI_QUESTION_STATUSES = ("detected", "missing", "corrected")
 CHOUKAI_ANSWER_SOURCES = ("verified", "ai_suggested", "unavailable")
+# Asal kunci: dari tabel kunci PDF, diverifikasi manual, belum ada, atau meragukan (tidak dinilai otomatis)
+CHOUKAI_KEY_STATUSES = ("verified_pdf", "manually_verified", "missing", "uncertain")
+CHOUKAI_FORM_TYPES = ("number", "descriptive")
+CHOUKAI_PDF_STATUSES = ("queued", "processing", "completed", "failed")
 
 
 class ChoukaiTemplate(TimestampMixin, Base):
@@ -100,7 +104,8 @@ class ChoukaiSection(Base):
 
     exam: Mapped[ChoukaiExam] = relationship(back_populates="sections")
     questions: Mapped[list["ChoukaiQuestion"]] = relationship(
-        back_populates="section", cascade="all, delete-orphan", order_by="ChoukaiQuestion.question_number")
+        back_populates="section", cascade="all, delete-orphan",
+        order_by="[ChoukaiQuestion.question_number, ChoukaiQuestion.sub_number]")
 
     __table_args__ = (
         sa.UniqueConstraint("exam_id", "mondai_number", name="uq_choukai_sections_exam_mondai"),
@@ -117,6 +122,9 @@ class ChoukaiQuestion(TimestampMixin, Base):
     exam_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("choukai_exams.id", ondelete="CASCADE"), nullable=False,
                                                index=True)
     question_number: Mapped[int] = mapped_column(sa.SmallInteger, nullable=False, comment="Di-reset tiap Mondai")
+    sub_number: Mapped[int] = mapped_column(
+        sa.SmallInteger, nullable=False, default=0, server_default="0",
+        comment="0 = soal tunggal; 1,2 = 質問1/質問2 dalam satu 番 (berbagi klip audio yang sama)")
     status: Mapped[str] = mapped_column(sa.String(16), nullable=False)
     marker_start: Mapped[float | None] = mapped_column(sa.Float)
     audio_start: Mapped[float | None] = mapped_column(sa.Float)
@@ -137,12 +145,26 @@ class ChoukaiQuestion(TimestampMixin, Base):
     answer_source: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="unavailable",
                                                server_default="unavailable")
     explanation: Mapped[str | None] = mapped_column(sa.Text)
+    instruction: Mapped[str | None] = mapped_column(sa.Text, comment="Instruksi/keterangan soal (dari PDF atau manual)")
+    form_type: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="number", server_default="number",
+                                           comment="number = pilihan angka saja; descriptive = pilihan bertulisan")
+    options: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=sa.text("'[]'::jsonb"),
+                                          comment="[{position, text}] teks pilihan deskriptif dari PDF/manual")
+    key_status: Mapped[str] = mapped_column(sa.String(24), nullable=False, default="missing", server_default="missing")
+    source_page: Mapped[int | None] = mapped_column(sa.SmallInteger, comment="Halaman PDF sumber teks soal")
+    key_page: Mapped[int | None] = mapped_column(sa.SmallInteger, comment="Halaman PDF sumber kunci")
+    extraction_confidence: Mapped[float | None] = mapped_column(sa.Float, comment="Confidence teks PDF/OCR")
+    pdf_original: Mapped[dict | None] = mapped_column(
+        JSONB, comment="Nilai terakhir dari PDF; field yang berbeda dari ini dianggap diedit manual dan dipertahankan")
     corrected_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
 
     section: Mapped[ChoukaiSection] = relationship(back_populates="questions")
 
     __table_args__ = (
-        sa.UniqueConstraint("section_id", "question_number", name="uq_choukai_questions_section_number"),
+        sa.UniqueConstraint("section_id", "question_number", "sub_number", name="uq_choukai_questions_section_number"),
+        sa.CheckConstraint(f"key_status IN {CHOUKAI_KEY_STATUSES}", name="choukai_question_key_status"),
+        sa.CheckConstraint(f"form_type IN {CHOUKAI_FORM_TYPES}", name="choukai_question_form_type"),
+        sa.CheckConstraint("sub_number BETWEEN 0 AND 9", name="choukai_question_sub_number"),
         sa.CheckConstraint(f"status IN {CHOUKAI_QUESTION_STATUSES}", name="choukai_question_status"),
         sa.CheckConstraint(f"answer_source IN {CHOUKAI_ANSWER_SOURCES}", name="choukai_question_answer_source"),
         sa.CheckConstraint("audio_start IS NULL OR audio_end IS NULL OR audio_end > audio_start",
@@ -150,6 +172,34 @@ class ChoukaiQuestion(TimestampMixin, Base):
         sa.CheckConstraint("option_count BETWEEN 2 AND 6", name="choukai_question_option_count"),
         sa.CheckConstraint("correct_option IS NULL OR correct_option BETWEEN 1 AND option_count",
                            name="choukai_question_correct_option"),
+    )
+
+
+class ChoukaiPdfExtraction(TimestampMixin, Base):
+    """Deteksi file soal (PDF) untuk satu materi. Berjalan terpisah dari deteksi audio; hasilnya disimpan utuh
+    lalu digabung ke soal berdasarkan Mondai + nomor (+ sub-soal), bukan urutan."""
+    __tablename__ = "choukai_pdf_extractions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    exam_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("choukai_exams.id", ondelete="CASCADE"), nullable=False,
+                                               unique=True)
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("documents.id", ondelete="SET NULL"), comment="File PDF di S3 (tabel documents)")
+    status: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="queued")
+    stage: Mapped[str | None] = mapped_column(sa.String(120))
+    progress: Mapped[int] = mapped_column(sa.SmallInteger, nullable=False, default=0)
+    page_from: Mapped[int] = mapped_column(sa.SmallInteger, nullable=False, default=1)
+    page_to: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    listening_only: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=True)
+    engine: Mapped[str | None] = mapped_column(sa.String(64))
+    result: Mapped[dict | None] = mapped_column(JSONB, comment="Halaman, soal, pilihan, kunci, koordinat, confidence")
+    reconcile: Mapped[dict | None] = mapped_column(JSONB, comment="Ringkasan penggabungan dan ketidaksesuaian")
+    error_message: Mapped[str | None] = mapped_column(sa.Text)
+    started_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+    __table_args__ = (
+        sa.CheckConstraint(f"status IN {CHOUKAI_PDF_STATUSES}", name="choukai_pdf_status"),
     )
 
 

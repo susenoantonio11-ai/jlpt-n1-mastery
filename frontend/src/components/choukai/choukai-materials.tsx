@@ -133,6 +133,9 @@ export function ChoukaiMaterials() {
                 </div>
                 <StatusBadge status={e.status} />
                 <div className="flex gap-1">
+                  <Button size="sm" variant="ghost" asChild>
+                    <Link href={`/practice/choukai/${e.id}/studio`} data-testid={`studio-link-${e.id}`}>Studio</Link>
+                  </Button>
                   {e.status === "processing" || e.status === "failed" ? (
                     <Button size="sm" variant="secondary" asChild>
                       <Link href={`/practice/choukai/${e.id}`}>{t("choukai.viewProgress")}</Link>

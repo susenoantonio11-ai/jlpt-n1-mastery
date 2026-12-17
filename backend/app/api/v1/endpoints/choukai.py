@@ -5,16 +5,32 @@ template sistem (owner NULL) hanya bisa dibaca.
 """
 import uuid
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.choukai import (
-    AttemptOut, AttemptPatch, AttemptStart, AttemptSummary, ChoukaiDetectIn, ChoukaiExamCreate, ChoukaiExamOut,
-    ChoukaiExamSummary, ChoukaiKeysIn, ChoukaiPublishIn, ChoukaiQuestionOut, ChoukaiQuestionPatch, ChoukaiTemplateIn,
-    ChoukaiTemplateOut, ExamViewOut,
+    AttemptOut,
+    AttemptPatch,
+    AttemptStart,
+    AttemptSummary,
+    ChoukaiDetectIn,
+    ChoukaiExamCreate,
+    ChoukaiExamOut,
+    ChoukaiExamSummary,
+    ChoukaiKeysIn,
+    ChoukaiPublishIn,
+    ChoukaiQuestionOut,
+    ChoukaiQuestionPatch,
+    ChoukaiTemplateIn,
+    ChoukaiTemplateOut,
+    ExamViewOut,
     LearningViewOut,
+    PdfExtractIn,
+    PdfExtractionOut,
 )
+from app.services import choukai_pdf as cpdf
 from app.services import choukai_service as svc
+from app.services import choukai_studio as studio
 
 router = APIRouter(prefix="/choukai", tags=["choukai"])
 
@@ -176,3 +192,49 @@ def submit_attempt(attempt_id: uuid.UUID, user: CurrentUser, db: DbSession):
     db.commit()
     db.refresh(a)
     return svc.attempt_out(db, a)
+
+
+# ------------------------------------------------------------------- Choukai Studio: deteksi file soal (PDF)
+
+def _pdf_out(db, ext):
+    from app.models import Document
+    doc = db.get(Document, ext.document_id) if ext is not None and ext.document_id else None
+    return studio.extraction_out(ext, doc)
+
+
+@router.get("/exams/{exam_id}/pdf", response_model=PdfExtractionOut | None)
+def get_pdf(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    exam = svc.own_exam(db, user, exam_id)
+    return _pdf_out(db, studio.get_extraction(db, exam))
+
+
+@router.post("/exams/{exam_id}/pdf", response_model=PdfExtractionOut, status_code=status.HTTP_202_ACCEPTED)
+def extract_pdf(exam_id: uuid.UUID, body: PdfExtractIn, background: BackgroundTasks, user: CurrentUser,
+                db: DbSession):
+    """Ekstrak soal Listening dan kunci 聴解 dari PDF (text layer, OCR untuk halaman scan), lalu gabungkan ke soal."""
+    exam = svc.own_exam(db, user, exam_id)
+    ext = studio.start_extraction(db, user, exam, body.document_id, body.page_from, body.page_to, body.listening_only)
+    db.commit()
+    background.add_task(studio.run_extraction, ext.id)
+    return _pdf_out(db, ext)
+
+
+@router.post("/exams/{exam_id}/pdf/apply", response_model=PdfExtractionOut)
+def apply_pdf(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    """Terapkan ulang hasil PDF (mis. setelah deteksi ulang audio). Edit manual tetap dipertahankan."""
+    exam = svc.own_exam(db, user, exam_id)
+    ext = studio.reapply(db, user, exam)
+    db.commit()
+    return _pdf_out(db, ext)
+
+
+@router.get("/documents/{document_id}/pages/{page}/preview")
+def pdf_page_preview(document_id: uuid.UUID, page: int, user: CurrentUser, db: DbSession):
+    """Pratinjau satu halaman PDF (PNG) untuk mengoreksi hasil ekstraksi."""
+    from app.services.storage import get_storage
+    doc = studio.own_pdf(db, user, document_id)
+    try:
+        png = cpdf.render_png(get_storage(doc.storage_backend).get(doc.storage_key), page)
+    except cpdf.PdfReadError as e:
+        raise HTTPException(404, detail={"code": "page_not_found", "message": str(e)}) from e
+    return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})

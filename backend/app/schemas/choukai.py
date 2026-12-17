@@ -63,10 +63,23 @@ class AnomalyOut(BaseModel):
     question: int | None = None
 
 
+class ChoiceOut(BaseModel):
+    position: int
+    text: str
+
+
 class ChoukaiQuestionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     question_number: int
+    sub_number: int = 0
+    instruction: str | None = None
+    form_type: str = "number"
+    options: list[ChoiceOut] = []
+    key_status: str = "missing"
+    source_page: int | None = None
+    key_page: int | None = None
+    extraction_confidence: float | None = None
     status: str
     marker_start: float | None
     audio_start: float | None
@@ -136,15 +149,26 @@ class ChoukaiExamOut(ChoukaiExamSummary):
     sections: list[ChoukaiSectionOut]
 
 
+class ChoiceIn(BaseModel):
+    text: str = Field(default="", max_length=4000)
+
+
+KeyStatus = Literal["verified_pdf", "manually_verified", "missing", "uncertain"]
+
+
 class ChoukaiQuestionPatch(BaseModel):
-    """Koreksi manual. Field yang tidak dikirim tidak diubah."""
+    """Koreksi manual. Field yang tidak dikirim tidak diubah. Teks panjang (instruksi, pilihan, penjelasan) didukung."""
     audio_start: float | None = Field(default=None, ge=0)
     audio_end: float | None = Field(default=None, gt=0)
-    question_text: str | None = Field(default=None, max_length=4000)
+    question_text: str | None = Field(default=None, max_length=20000)
+    instruction: str | None = Field(default=None, max_length=20000)
+    form_type: Literal["number", "descriptive"] | None = None
+    options: list[ChoiceIn] | None = Field(default=None, max_length=6)
     option_count: int | None = Field(default=None, ge=2, le=6)
     correct_option: int | None = Field(default=None, ge=1, le=6)
     answer_source: Literal["verified", "ai_suggested", "unavailable"] | None = None
-    explanation: str | None = Field(default=None, max_length=8000)
+    key_status: KeyStatus | None = None
+    explanation: str | None = Field(default=None, max_length=20000)
     mark_reviewed: bool = True
 
     @model_validator(mode="after")
@@ -166,6 +190,11 @@ class LearningQuestionOut(BaseModel):
     id: uuid.UUID
     mondai_number: int
     question_number: int
+    sub_number: int = 0
+    instruction: str | None = None
+    form_type: str = "number"
+    options: list[ChoiceOut] = []
+    key_status: str = "missing"
     audio_start: float | None
     audio_end: float | None
     speech_end: float | None
@@ -192,9 +221,14 @@ class ExamClipOut(BaseModel):
     id: uuid.UUID
     mondai_number: int
     question_number: int
+    sub_number: int = 0
     audio_start: float
     audio_end: float
     option_count: int
+    form_type: str = "number"
+    instruction: str | None = None          # instruksi lembar soal (bukan kunci)
+    question_text: str | None = None
+    options: list[ChoiceOut] = []           # teks pilihan tercetak di lembar soal, tanpa kunci
 
 
 class ExamViewOut(BaseModel):
@@ -211,6 +245,8 @@ class ScoreQuestionOut(BaseModel):
     id: uuid.UUID
     mondai_number: int
     question_number: int
+    sub_number: int = 0
+    options: list[ChoiceOut] = []
     selected: int | None
     correct_option: int | None
     answer_source: str
@@ -281,3 +317,34 @@ class AttemptOut(AttemptSummary):
     responses: list[AttemptResponseOut] = []
     result: ScoreOut | None = None     # hanya setelah submit (Exam Mode tidak membocorkan kunci sebelumnya)
     server_now: datetime | None = None
+
+
+class PdfExtractIn(BaseModel):
+    document_id: uuid.UUID
+    page_from: int = Field(default=1, ge=1, le=2000)
+    page_to: int | None = Field(default=None, ge=1, le=2000)
+    listening_only: bool = True
+
+
+class PdfExtractionOut(BaseModel):
+    id: uuid.UUID
+    status: str
+    stage: str | None
+    progress: int
+    document_id: uuid.UUID | None
+    document_name: str | None
+    page_from: int
+    page_to: int | None
+    page_count: int | None
+    listening_only: bool
+    engine: str | None
+    pages: list[dict]
+    key_page: int | None
+    mondai: list[dict]
+    items: int
+    keys: int
+    anomalies: list[dict]
+    reconcile: dict | None
+    error_message: str | None
+    started_at: datetime | None
+    completed_at: datetime | None

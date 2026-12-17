@@ -84,6 +84,8 @@ class Settings(BaseSettings):
     s3_presign_upload_seconds: int = 1800       # umur form upload langsung browser -> bucket
     max_upload_mb: int = 25
     max_pages_per_document: int = 60
+    # OCR Jepang untuk PDF hasil scan (Choukai Studio). Kosong = OCR dimatikan (halaman scan dilaporkan gagal).
+    ocr_tesseract_cmd: str | None = "tesseract"
 
     # Worker transkripsi di VPS (pola push + callback, lihat ai-worker/). Bila AI_WORKER_URL kosong, job
     # tetap di tabel transcription_jobs untuk worker mode database (python -m app.worker, development).
