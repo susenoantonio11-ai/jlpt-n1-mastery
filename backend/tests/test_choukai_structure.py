@@ -4,14 +4,19 @@ import json
 
 import pytest
 
+from app.services.choukai_structure import detect_structure as _detect
 from app.services.choukai_structure import (
     ChoukaiTemplate,
     DetectionConfig,
-    detect_structure,
     find_markers,
     normalize_text,
     parse_number,
 )
+
+def detect_structure(segments, template, cfg=None, **kw):
+    """Uji akurasi deteksi memakai batas persis di penanda (tanpa lead-in); lead-in diuji terpisah."""
+    return _detect(segments, template, cfg or DetectionConfig(lead_in_seconds=0), **kw)
+
 
 TEMPLATE = ChoukaiTemplate.from_dict({
     "template_code": "jlpt-n1-listening-2015",
@@ -190,11 +195,21 @@ def test_unpunctuated_marker_alone_is_flagged_for_review():
     segs, _ = build_exam()
     for s in segs:
         if s["text"] == "1番":
-            s["text"] = "1番男の人と女の人が話しています"
+            s["text"] = "1番好きなのはどれですか"
     res = detect_structure(segs, TEMPLATE)
     assert res.total_detected == 36
     assert res.status == "needs_review"
     assert _questions(res)[(1, 1)].needs_review and not _questions(res)[(1, 2)].needs_review
+
+
+def test_marker_glued_to_scene_sentence_is_confident():
+    """Pola transkrip nyata: 「1番男の人と女の人が話しています」 tanpa tanda baca = penanda soal yang jelas."""
+    segs, _ = build_exam()
+    for s in segs:
+        if s["text"] == "1番":
+            s["text"] = "1番男の人と女の人が話しています"
+    res = detect_structure(segs, TEMPLATE)
+    assert res.total_detected == 36 and res.status == "ready"
 
 
 def test_template_is_configurable_not_hardcoded():
@@ -209,7 +224,7 @@ def test_template_is_configurable_not_hardcoded():
 def test_marker_inside_clip_is_optional():
     segs, _ = build_exam()
     with_marker = _questions(detect_structure(segs, TEMPLATE))[(1, 1)]
-    without = _questions(detect_structure(segs, TEMPLATE, DetectionConfig(include_marker_in_clip=False)))[(1, 1)]
+    without = _questions(detect_structure(segs, TEMPLATE, DetectionConfig(include_marker_in_clip=False, lead_in_seconds=0)))[(1, 1)]
     assert without.audio_start > with_marker.audio_start == with_marker.marker_start
 
 
@@ -230,3 +245,80 @@ def test_to_dict_is_json_ready():
     segs, _ = build_exam()
     d = detect_structure(segs, TEMPLATE).to_dict()
     assert json.loads(json.dumps(d))["sections"][0]["detected_questions"] == 6
+
+
+def test_mondai_marker_merged_with_instruction_is_accepted():
+    """Transkrip nyata: 「問題1では、まず質問を聞いてください」 dalam satu segmen, sering didahului kalimat lain."""
+    tl = Timeline()
+    tl.say("これから聴解試験を始めます 問題1では まず質問を聞いてください それから話を聞いて", 8)
+    tl.say("例", 1.5)
+    tl.say("男の人と女の人が話しています。", 20)
+    for mondai in (1, 2):
+        if mondai == 2:
+            tl.say("問題2では、まず質問を聞いてください。その後、問題用紙のせんたくしを読んでください。", 8)
+        for n in range(1, TEMPLATE.section(mondai).question_count + 1):
+            tl.say(f"{n}番", 1.5)
+            tl.say("大学で男の学生と先生が話しています。この問題はどうですか。", 25)
+            tl.silence(12)
+    res = detect_structure(tl.segments, TEMPLATE)
+    s1, s2 = res.sections[0], res.sections[1]
+    assert s1.status == "detected" and s1.detected_questions == 6
+    assert s2.status == "detected" and s2.detected_questions == 7
+    assert not any(a.code in ("weak_mondai_marker", "mondai_skipped") for a in res.anomalies)
+
+
+def test_mondai_word_in_conversation_without_instruction_stays_weak():
+    tl = Timeline()
+    tl.say("問題1", 2)
+    tl.say("1番", 1.5)
+    tl.say("この件は問題2つあるんですよね。どうしましょうか。", 20)
+    res = detect_structure(tl.segments, TEMPLATE)
+    assert res.sections[1].status == "missing"
+
+
+def test_real_2015_transcript_patterns():
+    """Potongan pola dari transkrip nyata JLPT N1 Des 2015 (job cf29ff4a): penanda menempel di kalimat lain,
+    jeda menjawab di dalam segmen, 問題に (= 問題2) dari ASR, pengumuman jawaban contoh, dan instruksi 「1番2番」."""
+    tl = Timeline()
+    tl.say("いつでもいいです問題1問題1ではまず質問を聞いてください それから話を聞いて問題用紙の", 19)
+    tl.say("最も良いものは3番ですから答えはこのように書きます では始めます1番", 17)
+    for n in range(1, 7):
+        nxt = f" {n + 1}番会社で男の人と女の人が話しています" if n < 6 else " 問題に問題にではまず質問を聞いてください"
+        tl.say("大学で男の留学生と女の学生が話しています 男の留学生はこの後何をしますか", 9)
+        tl.say("そうだよねまあ料理しないしいつも空っぽだから 男の留学生はこの後何をしますか" + nxt, 35)
+    tl.say("では始めます一番テレビでアナウンサーが女優にインタビューをしています", 17)
+    for n in range(2, 8):
+        tl.say(f"お恥ずかしいんですがこの先は監督業をと考えています {n}番食品会社で上司と社員が話しています", 30)
+    tl.say("ここでちょっと休みましょう 問題3問題3では問題用紙に何も印刷されていません", 30)
+    for n in range(1, 7):
+        tl.say(f"{n}番 ラジオで女の人が話しています", 30)
+    tl.say("問題4問題4では問題用紙に何も印刷されていません まず文を聞いてください", 30)
+    tl.say("最も良いものは3番ですから答えはこのように書きます では始めます", 10)
+    tl.say("1番中山さん明日の試合出るからには絶対勝てよ", 10)
+    for n in range(2, 15):
+        tl.say(f"さんこちらこそ大変嬉しく思います{n}番森さんが調べてくれなきゃ", 30)
+        tl.say("トラブルの原因わからずじまいだったよ", 15)
+    tl.say("問題5問題5では長めの話を聞きます この問題には練習はありません", 24)
+    tl.say("問題用紙にメモをとっても構いません 1番2番問題用紙に何も印刷されていません", 12)
+    tl.say("では始めます1番会社で男の後輩と女の先輩が話しています", 20)
+    tl.say("先輩今度海外のお客様がいらっしゃるので", 120)
+    tl.say("2番歴史博物館で職員3人が記念イベントについて話しています", 100)
+    tl.say("4歴史に関する展示会をする企画3番", 23)
+    tl.say("まず話を聞いてください", 100)
+    res = detect_structure(tl.segments, TEMPLATE)
+    assert [s.detected_questions for s in res.sections] == [6, 7, 6, 14, 3]
+    assert res.status == "ready", [a.message for a in res.anomalies]
+    q = _questions(res)
+    instr = next(x for x in tl.segments if x["text"].endswith("何も印刷されていません") and "1番2番" in x["text"])
+    assert q[(5, 1)].marker_start >= instr["end_time"]               # bukan 「1番2番」 di instruksi
+    assert q[(1, 1)].marker_start > 19                                # bukan 「3番です」 jawaban contoh
+
+
+def test_lead_in_keeps_marker_word_and_ranges_contiguous():
+    segs, truth = build_exam()
+    res = _detect(segs, TEMPLATE)
+    qs = [q for s in res.sections for q in s.questions]
+    assert qs[1].audio_start == pytest.approx(truth[(1, 2)] - 1.5)
+    for a, b in zip(qs, qs[1:]):
+        if a.mondai == b.mondai:
+            assert a.audio_end == pytest.approx(b.audio_start)

@@ -166,10 +166,10 @@ export function ChoukaiLearningMode() {
               {q.segments.length === 0 && <p className="text-muted-foreground text-sm">{t("choukai.noTranscript")}</p>}
               {q.segments.map((s, i) => (
                 <button key={`${s.start_time}-${i}`} type="button" ref={i === activeSeg ? activeLine : undefined}
-                  onClick={() => { player.seek(s.start_time); void player.play(); }}
+                  onClick={() => { player.seek(Math.max(s.start_time, q.audio_start ?? 0)); void player.play(); }}
                   className={cn("flex w-full gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition hover:bg-muted",
                     i === activeSeg && "bg-primary/10")}>
-                  <span className="text-muted-foreground w-12 shrink-0 tabular-nums">{clock(s.start_time - (q.audio_start ?? 0))}</span>
+                  <span className="text-muted-foreground w-12 shrink-0 tabular-nums">{clock(Math.max(0, s.start_time - (q.audio_start ?? 0)))}</span>
                   <span lang="ja">{s.text}</span>
                 </button>
               ))}
