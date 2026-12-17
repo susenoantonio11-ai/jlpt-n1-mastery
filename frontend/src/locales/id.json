@@ -602,6 +602,7 @@
     "storageLine": "Penyimpanan: ",
     "st_unavail": "belum terhubung",
     "st_blob": "Vercel Blob (privat)",
+    "st_s3": "Object storage VPS Awan (privat)",
     "st_server": "server",
     "delTitle": "Hapus dokumen?",
     "delBody": "File \"{name}\" dan kandidat soal yang belum disimpan akan dihapus. Soal yang sudah masuk Question Bank tidak ikut terhapus.",

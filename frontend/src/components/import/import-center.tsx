@@ -61,7 +61,7 @@ import {
   type ImportSummary,
 } from "@/lib/import-schemas";
 import { grammarJobSchema, type GrammarJob } from "@/lib/grammar-schemas";
-import { meSchema, uploadDirect, uploadViaBlob } from "@/lib/document-upload";
+import { meSchema, uploadDocument } from "@/lib/document-upload";
 import { extOf, MIME_BY_EXT } from "@/lib/upload-types";
 import { z } from "zod";
 
@@ -285,10 +285,7 @@ function ImportCenterInner() {
     const uploaded: string[] = [];
     for (const s of ready) {
       try {
-        const doc =
-          config.upload_mode === "blob" && userId
-            ? await uploadViaBlob(s.file, userId, folderId, (pct) => patchItem(s.key, { pct }))
-            : await uploadDirect(s.file, folderId);
+        const doc = await uploadDocument(s.file, config.upload_mode, userId, folderId, (pct) => patchItem(s.key, { pct }));
         patchItem(s.key, { status: "done", pct: 100, docId: doc.id, note: doc.duplicate ? tx("imx.file_yang_sama_sudah_pernah") : undefined });
         uploaded.push(doc.id);
       } catch (e) {
@@ -1237,7 +1234,7 @@ function SettingsPanel({ prefs, setPrefs, config }: { prefs: Prefs; setPrefs: (p
           </li>
           <li className="yuki-soft rounded-[12px] px-3 py-2">
             <span className="font-semibold">{t("storageLine")}</span>
-            {config ? (config.upload_mode === "unavailable" ? t("st_unavail") : config.upload_mode === "blob" ? t("st_blob") : t("st_server")) : t("loading")}
+            {config ? (config.upload_mode === "unavailable" ? t("st_unavail") : config.upload_mode === "s3" ? t("st_s3") : config.upload_mode === "blob" ? t("st_blob") : t("st_server")) : t("loading")}
           </li>
           {config?.ai_data_notice && <li className="text-muted-foreground px-1 text-[12px]">{config.ai_data_notice}</li>}
         </ul>

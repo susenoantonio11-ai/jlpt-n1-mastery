@@ -11,8 +11,10 @@ class RemoteSettings(WorkerSettings):
     manabi_base_url: str = "https://manabi.nexstudio.id"
     worker_api_token: SecretStr = SecretStr("")       # MANABI -> worker (Bearer di POST /v1/jobs)
     manabi_callback_token: SecretStr = SecretStr("")  # worker -> MANABI (token berbeda)
-    # Host tujuan redirect unduhan yang diizinkan (akhiran). Vercel Blob private store.
-    media_allowed_host_suffixes: str = ".blob.vercel-storage.com"
+    # Host tujuan redirect unduhan yang diizinkan, dipisah koma. Entri berawalan titik = akhiran domain,
+    # selain itu harus sama persis. Utama: host publik object storage S3 di VPS Awan (S3_PUBLIC_ENDPOINT_URL
+    # backend). Vercel Blob hanya untuk masa transisi.
+    media_allowed_host_suffixes: str = "files.manabi.nexstudio.id,.blob.vercel-storage.com"
     allow_insecure_http: bool = False   # hanya untuk development lokal (http://localhost)
 
     redis_url: str = "redis://redis:6379/0"

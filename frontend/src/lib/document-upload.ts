@@ -3,6 +3,7 @@ import { z } from "zod";
 import { api, ApiError } from "@/lib/api";
 import { documentSchema, type ImportDocument } from "@/lib/import-schemas";
 import { extOf, MIME_BY_EXT, safeBlobName } from "@/lib/upload-types";
+import { uploadToS3 } from "@/lib/s3-upload";
 
 export const meSchema = z.object({ id: z.string() });
 
@@ -39,4 +40,26 @@ export async function uploadViaBlob(file: File, userId: string, folderId: string
     method: "POST",
     body: { pathname: blob.pathname, filename: file.name, folder_id: folderId || null },
   });
+}
+
+/** Upload langsung ke object storage S3 VPS Awan (form bertanda tangan), lalu daftarkan ke API. */
+export async function uploadViaS3(file: File, folderId: string, onPct: (n: number) => void): Promise<ImportDocument> {
+  const key = await uploadToS3(file, "document", onPct);
+  return api("/imports/documents/blob", documentSchema, {
+    method: "POST",
+    body: { pathname: key, filename: file.name, folder_id: folderId || null },
+  });
+}
+
+/** Pilih jalur upload dokumen sesuai mode server (s3, blob, atau direct). */
+export async function uploadDocument(
+  file: File,
+  mode: "s3" | "blob" | "direct" | "unavailable",
+  userId: string | null,
+  folderId: string,
+  onPct: (n: number) => void,
+): Promise<ImportDocument> {
+  if (mode === "s3") return uploadViaS3(file, folderId, onPct);
+  if (mode === "blob" && userId) return uploadViaBlob(file, userId, folderId, onPct);
+  return uploadDirect(file, folderId);
 }

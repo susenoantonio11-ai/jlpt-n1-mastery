@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # Rate limiting
     rate_limit_default: str = "120/minute"
     rate_limit_auth: str = "10/minute"
+    # Storage limiter. Kosong = memori proses (hanya akurat untuk satu proses). Di VPS Awan pakai Redis,
+    # mis. redis://redis:6379/1 (DB index berbeda dari antrean worker), agar bisa WEB_CONCURRENCY > 1.
+    rate_limit_storage_uri: str | None = None
 
     # AI provider (Phase 3 dan 4).
     # auto = pakai Gemini bila GEMINI_API_KEY ada, lalu Anthropic bila ANTHROPIC_API_KEY ada, selain itu none.
@@ -61,9 +64,24 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
 
-    # Storage (Phase 3). auto = vercel_blob bila BLOB_STORE_ID/BLOB_READ_WRITE_TOKEN tersedia, selain itu local.
-    storage_backend: Literal["auto", "local", "vercel_blob"] = "auto"
+    # Storage file user. Target produksi: s3 (object storage S3-compatible di VPS Awan, mis. MinIO).
+    # auto = s3 bila S3_BUCKET dan S3_ENDPOINT_URL diisi, lalu vercel_blob bila token Blob ada (masa transisi),
+    # selain itu local (hanya development dan test). Di production, local ditolak saat start.
+    storage_backend: Literal["auto", "local", "vercel_blob", "s3"] = "auto"
     storage_local_dir: str = "./storage"
+
+    # Object storage S3-compatible. Postgres hanya menyimpan metadata dan storage_key, isi file ada di bucket.
+    s3_endpoint_url: str | None = None          # endpoint internal yang dipakai backend, mis. http://minio:9000
+    # Endpoint yang dipakai browser dan worker untuk URL bertanda tangan, mis. https://files.manabi.nexstudio.id.
+    # Tanda tangan S3 mengikat host, jadi URL presigned harus dibuat dengan host publik ini. Kosong = s3_endpoint_url.
+    s3_public_endpoint_url: str | None = None
+    s3_bucket: str | None = None
+    s3_region: str = "us-east-1"
+    s3_access_key_id: SecretStr | None = None
+    s3_secret_access_key: SecretStr | None = None
+    s3_force_path_style: bool = True            # MinIO/Garage/SeaweedFS: http://host/bucket/key
+    s3_presign_get_seconds: int = 900           # umur URL unduh/putar (browser dan worker)
+    s3_presign_upload_seconds: int = 1800       # umur form upload langsung browser -> bucket
     max_upload_mb: int = 25
     max_pages_per_document: int = 60
 
@@ -117,6 +135,8 @@ class Settings(BaseSettings):
         if self.storage_backend != "auto":
             return self.storage_backend
         import os
+        if self.s3_bucket and self.s3_endpoint_url:
+            return "s3"
         if os.environ.get("BLOB_READ_WRITE_TOKEN") or os.environ.get("BLOB_STORE_ID"):
             return "vercel_blob"
         # Di Vercel disk function bersifat sementara: tanpa Blob, upload tidak boleh disimpan ke disk lokal
@@ -148,6 +168,15 @@ class Settings(BaseSettings):
                 raise RuntimeError("CORS_ORIGINS di production wajib berisi origin https:// frontend")
             if "jlpt_dev_password" in self.database_url:
                 raise RuntimeError("DATABASE_URL masih memakai password development")
+            if self.resolved_storage_backend == "local":
+                raise RuntimeError("Storage lokal tidak boleh dipakai di production. Isi S3_ENDPOINT_URL, S3_BUCKET, "
+                                   "S3_ACCESS_KEY_ID, dan S3_SECRET_ACCESS_KEY (object storage VPS Awan)")
+            if self.resolved_storage_backend == "s3":
+                if not (self.s3_bucket and self.s3_endpoint_url and self.s3_access_key_id and self.s3_secret_access_key):
+                    raise RuntimeError("STORAGE_BACKEND=s3 butuh S3_ENDPOINT_URL, S3_BUCKET, S3_ACCESS_KEY_ID, "
+                                       "dan S3_SECRET_ACCESS_KEY")
+                if not (self.s3_public_endpoint_url or "").startswith("https://"):
+                    raise RuntimeError("S3_PUBLIC_ENDPOINT_URL di production wajib https:// (host file untuk browser)")
 
 
 @lru_cache

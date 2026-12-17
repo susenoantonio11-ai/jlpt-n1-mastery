@@ -7,6 +7,8 @@ from app.core.config import Settings
 GOOD = dict(
     environment="production", cookie_secure=True, jwt_secret_key="x" * 40, proxy_shared_secret="p" * 40,
     cors_origins="https://jlpt.example.com", database_url="postgresql://u:strong@db.example.com/jlpt?sslmode=require",
+    storage_backend="s3", s3_endpoint_url="http://minio:9000", s3_public_endpoint_url="https://files.example.com",
+    s3_bucket="manabi-files", s3_access_key_id="manabi", s3_secret_access_key="s" * 40,
 )
 
 
@@ -34,6 +36,10 @@ def test_production_safe_config_passes():
     {"cookie_secure": False},
     {"jwt_secret_key": "dev-only-change-me-please-32bytes-min"},
     {"database_url": "postgresql://jlpt:jlpt_dev_password@db/jlpt"},
+    {"storage_backend": "local"},
+    {"storage_backend": "auto", "s3_bucket": None},
+    {"s3_secret_access_key": None},
+    {"s3_public_endpoint_url": "http://files.example.com"},
 ])
 def test_production_rejects_unsafe_config(override):
     with pytest.raises(RuntimeError):

@@ -139,3 +139,4 @@ class AssetLocation(BaseModel):
     storage_key: str
     mime_type: str
     filename: str
+    url: str | None = None  # URL GET bertanda tangan (backend s3), berumur pendek

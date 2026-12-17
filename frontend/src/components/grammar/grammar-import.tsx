@@ -13,7 +13,7 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import { meSchema, uploadDirect, uploadViaBlob } from "@/lib/document-upload";
+import { meSchema, uploadDocument } from "@/lib/document-upload";
 import { grammarJobSchema, HISTORY_LABEL, HISTORY_TONE, type GrammarJob } from "@/lib/grammar-schemas";
 import { formatBytes, importConfigSchema, type ImportConfig } from "@/lib/import-schemas";
 import { extOf } from "@/lib/upload-types";
@@ -96,10 +96,7 @@ export function GrammarImportUploader({ onJobDone }: { onJobDone?: (job: Grammar
     for (const it of items.filter((x) => x.status === "waiting")) {
       try {
         patch(it.key, { status: "uploading", pct: 0 });
-        const doc =
-          config.upload_mode === "blob" && userId
-            ? await uploadViaBlob(it.file, userId, "", (pct) => patch(it.key, { pct }))
-            : await uploadDirect(it.file, "");
+        const doc = await uploadDocument(it.file, config.upload_mode, userId, "", (pct) => patch(it.key, { pct }));
         patch(it.key, { status: "processing", pct: 0 });
         const job = await api("/grammar/imports/jobs", grammarJobSchema, {
           method: "POST",

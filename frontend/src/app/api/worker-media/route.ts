@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 const API_ORIGIN = (process.env.API_ORIGIN ?? "http://localhost:8000").replace(/\/$/, "");
 const TTL_MS = 2 * 60 * 60 * 1000;
 
-type Location = { storage_backend: string; storage_key: string; mime_type: string | null };
+type Location = { storage_backend: string; storage_key: string; mime_type: string | null; url?: string | null };
 
 function fail(status: number, code: string, message: string) {
   return NextResponse.json({ error: { code, message } }, { status, headers: { "Cache-Control": "no-store" } });
@@ -29,6 +29,14 @@ export async function GET(request: Request): Promise<NextResponse> {
     return NextResponse.json(body ?? { error: { code: "error", message: "Media tidak tersedia" } }, { status: res.status });
   }
   const loc = (await res.json()) as Location;
+  if (loc.storage_backend === "s3") {
+    // Object storage VPS Awan: backend sudah memeriksa hak akses dan membuat URL GET bertanda tangan
+    // berumur pendek ke host publik bucket. Bucket tetap private.
+    if (!loc.url) return NextResponse.json({ error: { code: "media_unavailable", message: "Gagal membuka file media" } }, { status: 502 });
+    const out = NextResponse.redirect(loc.url, 302);
+    out.headers.set("Cache-Control", "private, no-store");
+    return out;
+  }
   if (loc.storage_backend === "local") {
     // Development: file dilayani backend, worker mengirim token yang sama ke host ini
     return NextResponse.redirect(new URL(`/api/v1/internal/transcriptions/${job}/file`, request.url), 302);

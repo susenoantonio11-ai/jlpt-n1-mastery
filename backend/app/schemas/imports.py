@@ -8,7 +8,7 @@ from app.models.enums import AnswerOrigin, Category, DocumentStatus, JobStatus, 
 
 
 class ImportConfig(BaseModel):
-    upload_mode: Literal["direct", "blob", "unavailable"]
+    upload_mode: Literal["direct", "blob", "s3", "unavailable"]
     max_upload_mb: int
     max_pages: int
     accepted_extensions: list[str]

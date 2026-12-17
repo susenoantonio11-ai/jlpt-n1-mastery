@@ -351,8 +351,11 @@ def test_download_redirect_rules(monkeypatch):
     monkeypatch.setattr(wc, "_public_host", lambda h: True)
     assert c._check_redirect("https://manabi.nexstudio.id/api/v1/x") is True  # token hanya ke MANABI
     assert c._check_redirect("https://abc.private.blob.vercel-storage.com/media/x.mp3?sig=1") is False
+    # object storage S3 VPS Awan: host harus sama persis
+    assert c._check_redirect("https://files.manabi.nexstudio.id/manabi-files/media/u/a.mp3?X-Amz-Signature=1") is False
     for bad in ("http://abc.private.blob.vercel-storage.com/x", "https://evil.example.com/x",
-                "https://blob.vercel-storage.com.evil.com/x"):
+                "https://blob.vercel-storage.com.evil.com/x", "http://files.manabi.nexstudio.id/x",
+                "https://evilfiles.manabi.nexstudio.id/x", "https://files.manabi.nexstudio.id.evil.com/x"):
         with pytest.raises(wc.DownloadError):
             c._check_redirect(bad)
     monkeypatch.setattr(wc, "_public_host", lambda h: False)

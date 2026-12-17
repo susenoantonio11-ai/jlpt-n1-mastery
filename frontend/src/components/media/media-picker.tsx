@@ -32,7 +32,7 @@ type Selected = Pick<MediaRef, "id" | "title" | "kind"> | null;
 
 export function useUploadMode() {
   const [mode, setMode] = useState<{
-    mode: "blob" | "direct" | "unavailable";
+    mode: "s3" | "blob" | "direct" | "unavailable";
     userId?: string;
   } | null>(null);
   useEffect(() => {

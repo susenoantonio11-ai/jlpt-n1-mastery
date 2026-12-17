@@ -1,3 +1,5 @@
+> **Catatan Desember 2026:** produksi pindah ke VPS Awan (semua komponen di satu server). Panduan yang berlaku ada di [docs/29-vps-awan-production.md](29-vps-awan-production.md). Isi di bawah adalah riwayat deploy Vercel + Neon yang dihentikan bertahap.
+
 # Deployment JLPT N1 Mastery
 
 Dokumen ini berisi laporan kesiapan deploy, konfigurasi produksi yang dipakai, langkah deploy, prosedur backup, dan cara memperbarui aplikasi. Ditulis 12 Desember 2026.
@@ -11,7 +13,7 @@ Dokumen ini berisi laporan kesiapan deploy, konfigurasi produksi yang dipakai, l
 | Frontend live (Vercel) | REQUIRES USER ACTION | Butuh akun Vercel milik pemilik repo |
 | Backend live (Render) | REQUIRES USER ACTION | Butuh akun Render |
 | Database produksi (Neon) | REQUIRES USER ACTION | Butuh akun Neon. Migrasi jalan otomatis saat backend start |
-| Penyimpanan file (S3) | PENDING | Belum ada fitur upload. Dibutuhkan mulai Phase 3 |
+| Penyimpanan file (S3) | SELESAI | Object storage Garage di VPS Awan, lihat docs/29 |
 | Integrasi AI | PENDING | Belum dibangun (Phase 3 dan 4). `AI_PROVIDER=none` |
 | HTTPS | PENDING | Otomatis dari Vercel dan Render setelah deploy. Belum terverifikasi karena belum ada URL live |
 | URL aplikasi live | PENDING | Belum ada. Tidak ada URL yang diklaim sebelum smoke test live lulus |

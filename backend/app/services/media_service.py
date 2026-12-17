@@ -1,7 +1,8 @@
-"""Media Library: folder, audio, dan gambar milik user (terutama untuk soal 聴解/choukai).
+"""Media Library: folder, audio, video, dan gambar milik user (terutama untuk soal 聴解/choukai).
 
-Di produksi file diupload browser langsung ke Vercel Blob (folder media/{user_id}/), lalu didaftarkan
-ke sini. Backend hanya membaca metadata (HEAD) sehingga audio besar tidak lewat batas 4,5 MB function.
+Di produksi file diupload browser langsung ke object storage S3 di VPS Awan (key media/{user_id}/...) memakai
+form POST bertanda tangan, lalu didaftarkan ke sini. Backend hanya membaca metadata (HEAD) dan beberapa byte
+awal (cek magic bytes), sehingga file besar tidak pernah dimuat ke RAM backend. Postgres menyimpan metadata saja.
 Di development file dikirim multipart ke backend dan disimpan di disk lokal.
 """
 import uuid
@@ -22,8 +23,8 @@ from app.services.storage import StorageError, get_storage, media_prefix, safe_n
 
 MEDIA_MAX_MB = 150
 IMAGE_MAX_MB = 15
-# Video hanya sebagai sumber transkripsi. Kuota Vercel Blob Hobby hanya 1 GB (lewat batas = Blob terkunci
-# 30 hari), jadi batas video sengaja kecil. Untuk rekaman panjang lebih hemat upload audio (MP3 60 menit ~60 MB).
+# Video hanya sebagai sumber transkripsi. Untuk rekaman panjang lebih hemat upload audio (MP3 60 menit ~60 MB).
+# Batas ini juga dipakai policy upload langsung ke S3 dan worker (MAX_MEDIA_BYTES 300 MB).
 VIDEO_MAX_MB = 250
 MAX_DEPTH = 5
 
@@ -276,32 +277,51 @@ def _new_asset(db: Session, user: User, *, filename: str, title: str | None, fol
     return a
 
 
+def upload_limit_bytes(filename: str) -> tuple[MediaKind, str, int]:
+    """Jenis, mime, dan batas ukuran untuk policy upload langsung ke object storage."""
+    kind, mime = classify(filename)
+    return kind, mime, _limit(kind)
+
+
 def register_blob(db: Session, user: User, body: AssetBlobIn) -> MediaAsset:
-    if get_settings().resolved_storage_backend != "vercel_blob":
-        raise _err(400, "blob_disabled", "Vercel Blob belum dikonfigurasi di server")
+    """Daftarkan file yang sudah diupload browser langsung ke object storage (s3) atau Vercel Blob."""
+    backend = get_settings().resolved_storage_backend
+    if backend not in ("s3", "vercel_blob"):
+        raise _err(400, "blob_disabled", "Upload langsung ke object storage belum dikonfigurasi di server")
     if not body.pathname.startswith(media_prefix(user.id)) or ".." in body.pathname:
         raise _err(403, "forbidden", "File bukan milik akun ini")
+    if db.scalar(select(MediaAsset.id).where(MediaAsset.storage_key == body.pathname).limit(1)) is not None:
+        raise _err(409, "already_registered", "File ini sudah terdaftar")
     if body.folder_id:
         own_folder(db, user, body.folder_id)
     kind, mime = classify(body.filename)
-    storage = get_storage("vercel_blob")
+    storage = get_storage(backend)
     try:
         size, ctype = storage.head(body.pathname)
     except StorageError as e:
         raise _err(404, "blob_not_found", "File upload tidak ditemukan. Ulangi upload.") from e
     ctype = MIME_ALIASES.get(ctype or "", ctype or "")
-    if size > _limit(kind) or (ctype and ctype != mime):
-        storage.delete(body.pathname)
-        raise _err(422, "media_rejected", "Ukuran atau tipe file tidak sesuai")
+    ok = size > 0 and size <= _limit(kind) and (not ctype or ctype == mime)
+    if ok and backend == "s3":
+        try:
+            ok = sniff_ok(storage.read_head(body.pathname, 64), mime)
+        except StorageError:
+            ok = False
+    if not ok:
+        try:
+            storage.delete(body.pathname)
+        except StorageError:
+            pass
+        raise _err(422, "media_rejected", "Ukuran, tipe, atau isi file tidak sesuai")
     return _new_asset(db, user, filename=body.filename, title=body.title, folder_id=body.folder_id, kind=kind,
-                      mime=mime, size=size, backend="vercel_blob", key=body.pathname, duration=body.duration_seconds)
+                      mime=mime, size=size, backend=backend, key=body.pathname, duration=body.duration_seconds)
 
 
 def upload_local(db: Session, user: User, filename: str, data: bytes, title: str | None, folder_id: uuid.UUID | None,
                  duration: float | None) -> MediaAsset:
     backend = get_settings().resolved_storage_backend
     if backend != "local":
-        raise _err(400, "use_blob_upload", "Di server ini file media diupload lewat Vercel Blob")
+        raise _err(400, "use_blob_upload", "Di server ini file media diupload langsung ke object storage")
     if folder_id:
         own_folder(db, user, folder_id)
     kind, mime = classify(filename)
@@ -350,10 +370,20 @@ def delete_asset(db: Session, user: User, asset_id: uuid.UUID) -> None:
         pass
 
 
+def signed_url(backend: str, key: str, filename: str | None, mime: str | None) -> str | None:
+    """URL GET bertanda tangan berumur pendek (hanya backend s3). Dibuat setelah cek hak akses."""
+    if backend != "s3":
+        return None
+    try:
+        return get_storage("s3").presign_get(key, filename=filename, mime=mime)
+    except StorageError as e:
+        raise _err(503, "storage_unavailable", "Object storage tidak tersedia") from e
+
+
 def locate(db: Session, user: User, asset_id: uuid.UUID) -> AssetLocation:
     a = readable_asset(db, user, asset_id)
     return AssetLocation(storage_backend=a.storage_backend, storage_key=a.storage_key, mime_type=a.mime_type,
-                         filename=a.filename)
+                         filename=a.filename, url=signed_url(a.storage_backend, a.storage_key, a.filename, a.mime_type))
 
 
 def asset_out(db: Session, a: MediaAsset) -> AssetOut:

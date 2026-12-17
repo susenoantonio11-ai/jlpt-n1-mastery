@@ -68,7 +68,7 @@ def config() -> ImportConfig:
     prov = s.resolved_ai_provider
     model = None if prov == "none" else get_provider().model
     return ImportConfig(
-        upload_mode={"vercel_blob": "blob", "local": "direct"}.get(s.resolved_storage_backend, "unavailable"),
+        upload_mode={"s3": "s3", "vercel_blob": "blob", "local": "direct"}.get(s.resolved_storage_backend, "unavailable"),
         max_upload_mb=s.max_upload_mb, max_pages=s.max_pages_per_document,
         accepted_extensions=list(ALLOWED_EXT), ai_provider=prov, ai_model=model,
         ai_configured=prov != "none", ai_data_notice=AI_NOTICE.get(prov),
@@ -123,26 +123,28 @@ def _register(db: Session, user: User, filename: str, data: bytes, key: str | No
 def upload_direct(db: Session, user: User, filename: str, data: bytes,
                   folder_id: uuid.UUID | None = None) -> tuple[Document, bool]:
     if get_settings().resolved_storage_backend == "unavailable":
-        raise _err(503, "storage_not_configured", "Penyimpanan file (Vercel Blob) belum terhubung ke server API")
+        raise _err(503, "storage_not_configured", "Penyimpanan file belum terhubung ke server API")
     if get_settings().resolved_storage_backend != "local":
-        raise _err(400, "use_blob_upload", "Server memakai Vercel Blob. Upload lewat jalur client upload.")
+        raise _err(400, "use_blob_upload", "Server memakai object storage. Upload lewat jalur upload langsung.")
     return _register(db, user, filename, data, None, "local", folder_id)
 
 
 def register_blob(db: Session, user: User, pathname: str, filename: str,
                   folder_id: uuid.UUID | None = None) -> tuple[Document, bool]:
-    if get_settings().resolved_storage_backend != "vercel_blob":
-        raise _err(400, "blob_disabled", "Vercel Blob belum dikonfigurasi di server")
-    # File hanya boleh berasal dari folder milik user ini (token upload dibuat dengan prefix tersebut)
+    """Daftarkan file yang sudah diupload browser langsung ke object storage (s3) atau Vercel Blob."""
+    backend = get_settings().resolved_storage_backend
+    if backend not in ("s3", "vercel_blob"):
+        raise _err(400, "blob_disabled", "Upload langsung ke object storage belum dikonfigurasi di server")
+    # File hanya boleh berasal dari folder milik user ini (form/token upload dibuat dengan prefix tersebut)
     if not pathname.startswith(user_prefix(user.id)) or ".." in pathname:
         raise _err(403, "forbidden", "File bukan milik akun ini")
-    storage = get_storage("vercel_blob")
+    storage = get_storage(backend)
     try:
         data = storage.get(pathname)
     except StorageError as e:
         raise _err(404, "blob_not_found", "File upload tidak ditemukan. Ulangi upload.") from e
     try:
-        return _register(db, user, filename, data, pathname, "vercel_blob", folder_id)
+        return _register(db, user, filename, data, pathname, backend, folder_id)
     except HTTPException:
         storage.delete(pathname)
         raise
@@ -181,7 +183,10 @@ def delete_document(db: Session, user: User, doc_id: uuid.UUID) -> None:
                                                       ExtractionJob.status.in_(ACTIVE | {JobStatus.ENRICHING}))):
         job.status = JobStatus.CANCELLED
     doc.deleted_at = datetime.now(UTC)
-    get_storage(doc.storage_backend).delete(doc.storage_key)
+    try:
+        get_storage(doc.storage_backend).delete(doc.storage_key)
+    except StorageError:
+        log.warning("gagal menghapus file dokumen %s dari storage, dibersihkan oleh rekonsiliasi", doc.id)
     audit.record(db, "document.deleted", user.id, "document", str(doc.id))
 
 

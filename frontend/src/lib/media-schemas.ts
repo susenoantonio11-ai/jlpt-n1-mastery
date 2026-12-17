@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { upload as blobUpload } from "@vercel/blob/client";
+import { uploadToS3 } from "@/lib/s3-upload";
 import { api, ApiError } from "./api";
 import { extOf, MEDIA_MIME_BY_EXT, safeBlobName } from "./upload-types";
 
@@ -138,7 +139,7 @@ export function audioDuration(file: File): Promise<number | null> {
 type UploadOpts = {
   folderId?: string | null;
   title?: string;
-  mode: "blob" | "direct";
+  mode: "s3" | "blob" | "direct";
   userId?: string;
   onPct?: (n: number) => void;
 };
@@ -148,6 +149,19 @@ export async function uploadMedia(
   opts: UploadOpts,
 ): Promise<MediaAsset> {
   const duration = await audioDuration(file);
+  if (opts.mode === "s3") {
+    const key = await uploadToS3(file, "media", opts.onPct);
+    return api("/media/assets/blob", assetSchema, {
+      method: "POST",
+      body: {
+        pathname: key,
+        filename: file.name,
+        title: opts.title || null,
+        folder_id: opts.folderId ?? null,
+        duration_seconds: duration,
+      },
+    });
+  }
   if (opts.mode === "blob") {
     if (!opts.userId) throw new Error("Sesi tidak valid");
     const ext = extOf(file.name);

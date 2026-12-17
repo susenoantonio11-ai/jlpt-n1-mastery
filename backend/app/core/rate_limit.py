@@ -24,6 +24,10 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-# Catatan: storage in-memory hanya akurat per proses/instance. Untuk serverless atau multi-instance
-# gunakan Redis (storage_uri="redis://...").
-limiter = Limiter(key_func=client_ip, default_limits=[get_settings().rate_limit_default])
+# Storage in-memory hanya akurat per proses. Di VPS Awan isi RATE_LIMIT_STORAGE_URI=redis://redis:6379/1
+# agar batas berlaku bersama untuk semua worker uvicorn. Bila Redis sedang mati, limiter tidak memblokir
+# request (swallow_errors) agar login tetap jalan, dan kejadian itu tercatat di log.
+_s = get_settings()
+limiter = Limiter(key_func=client_ip, default_limits=[_s.rate_limit_default],
+                  storage_uri=_s.rate_limit_storage_uri or "memory://",
+                  swallow_errors=bool(_s.rate_limit_storage_uri))
