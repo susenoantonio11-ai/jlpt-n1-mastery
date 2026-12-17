@@ -163,17 +163,94 @@ def test_learning_exam_views_and_score(client, local_storage, db):
     first, second = exam["sections"][0]["questions"][:2]
     client.patch(f"/api/v1/choukai/questions/{first['id']}", json={"correct_option": 2, "answer_source": "verified"})
     client.patch(f"/api/v1/choukai/questions/{second['id']}", json={"correct_option": 3, "answer_source": "verified"})
-    r = client.post(f"/api/v1/choukai/exams/{exam['id']}/score",
-                    json={"answers": {first["id"]: 2, second["id"]: 1, view["questions"][5]["id"]: 4}})
+    # Sesi Exam Mode tersimpan di database
+    att = client.post(f"/api/v1/choukai/exams/{exam['id']}/attempts", json={"mode": "exam"})
+    assert att.status_code == 200, att.text
+    att = att.json()
+    assert att["status"] == "in_progress" and att["deadline_at"] and att["result"] is None
+    q6 = view["questions"][5]["id"]
+    r = client.patch(f"/api/v1/choukai/attempts/{att['id']}", json={
+        "responses": [{"question_id": first["id"], "selected_option": 2},
+                      {"question_id": second["id"], "selected_option": 1, "is_marked": True},
+                      {"question_id": q6, "selected_option": 4}],
+        "current_question_id": q6})
     assert r.status_code == 200, r.text
-    sc = r.json()
+    assert r.json()["answered"] == 3 and r.json()["result"] is None      # kunci belum dibocorkan
+    # Ubah jawaban dan hapus tanda; "lanjutkan" mengembalikan sesi yang sama dengan semua jawaban
+    client.patch(f"/api/v1/choukai/attempts/{att['id']}",
+                 json={"responses": [{"question_id": second["id"], "is_marked": False}]})
+    again = client.post(f"/api/v1/choukai/exams/{exam['id']}/attempts", json={"mode": "exam"}).json()
+    assert again["id"] == att["id"] and again["current_question_id"] == q6
+    saved = {x["question_id"]: x for x in again["responses"]}
+    assert saved[second["id"]]["selected_option"] == 1 and saved[second["id"]]["is_marked"] is False
+    assert client.patch(f"/api/v1/choukai/attempts/{att['id']}", json={
+        "responses": [{"question_id": first["id"], "selected_option": 9}]}).status_code == 422
+    r = client.post(f"/api/v1/choukai/attempts/{att['id']}/submit")
+    assert r.status_code == 200, r.text
+    done = r.json()
+    sc = done["result"]
+    assert done["status"] == "submitted" and done["correct"] == 1 and done["accuracy"] == 0.5
     assert sc["total"] == 36 and sc["answered"] == 3 and sc["correct"] == 1 and sc["with_key"] == 2
-    assert sc["accuracy"] == 0.5
     results = {x["id"]: x["result"] for x in sc["questions"]}
     assert results[first["id"]] == "correct" and results[second["id"]] == "wrong"
-    assert results[view["questions"][5]["id"]] == "no_key"
-    assert client.post(f"/api/v1/choukai/exams/{exam['id']}/score",
-                       json={"answers": {first["id"]: 9}}).status_code == 422
+    assert results[q6] == "no_key"
+    # Setelah dikumpulkan: terkunci, tampil di riwayat, sesi baru dimulai bila dibuka lagi
+    assert client.patch(f"/api/v1/choukai/attempts/{att['id']}", json={
+        "responses": [{"question_id": first["id"], "selected_option": 1}]}).status_code == 409
+    hist = client.get(f"/api/v1/choukai/exams/{exam['id']}/attempts").json()
+    assert [h["id"] for h in hist] == [att["id"]]
+    assert client.get(f"/api/v1/choukai/attempts/{att['id']}").json()["result"]["correct"] == 1
+    item = next(x for x in client.get("/api/v1/choukai/exams").json() if x["id"] == exam["id"])
+    assert item["exam_attempts"] == 1 and item["last_exam_accuracy"] == 0.5 and not item["exam_in_progress"]
+    fresh = client.post(f"/api/v1/choukai/exams/{exam['id']}/attempts", json={"mode": "exam"}).json()
+    assert fresh["id"] != att["id"] and fresh["responses"] == []
+    assert next(x for x in client.get("/api/v1/choukai/exams").json() if x["id"] == exam["id"])["exam_in_progress"]
+    # Hasil lama tetap utuh walau kunci diubah kemudian
+    client.patch(f"/api/v1/choukai/questions/{second['id']}", json={"correct_option": 1})
+    assert client.get(f"/api/v1/choukai/attempts/{att['id']}").json()["correct"] == 1
+
+
+def test_learning_attempt_and_time_up(client, local_storage, db):
+    from datetime import timedelta
+
+    from app.models.choukai import ChoukaiAttempt
+
+    register(client)
+    tpl = _template(client)
+    segs, _ = build_exam()
+    media = _audio_with_transcript(client, db, segs)
+    exam = client.post("/api/v1/choukai/exams", json={"media_id": media["id"], "template_id": tpl["id"]}).json()
+    qid = exam["sections"][0]["questions"][0]["id"]
+    # Learning Mode: tanpa batas waktu, sesi terpisah dari Exam Mode
+    learn = client.post(f"/api/v1/choukai/exams/{exam['id']}/attempts", json={"mode": "learning"}).json()
+    assert learn["deadline_at"] is None
+    client.patch(f"/api/v1/choukai/attempts/{learn['id']}",
+                 json={"responses": [{"question_id": qid, "selected_option": 3}], "current_question_id": qid})
+    ex = client.post(f"/api/v1/choukai/exams/{exam['id']}/attempts", json={"mode": "exam"}).json()
+    assert ex["id"] != learn["id"]
+    client.patch(f"/api/v1/choukai/attempts/{ex['id']}", json={"responses": [{"question_id": qid, "selected_option": 2}]})
+    # Waktu habis: jawaban berikutnya ditolak dan jawaban tersimpan dinilai otomatis
+    a = db.get(ChoukaiAttempt, uuid.UUID(ex["id"]))
+    a.deadline_at = a.started_at - timedelta(minutes=5)
+    db.commit()
+    r = client.patch(f"/api/v1/choukai/attempts/{ex['id']}",
+                     json={"responses": [{"question_id": qid, "selected_option": 1}]})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "choukai_time_up"
+    got = client.get(f"/api/v1/choukai/attempts/{ex['id']}").json()
+    assert got["status"] == "submitted" and got["answered"] == 1
+    assert got["result"]["questions"][0]["selected"] == 2
+    # Sesi Learning tetap berjalan dan bisa dilanjutkan
+    cont = client.post(f"/api/v1/choukai/exams/{exam['id']}/attempts", json={"mode": "learning"}).json()
+    assert cont["id"] == learn["id"] and cont["responses"][0]["selected_option"] == 3
+    # Mulai ulang: sesi lama dikumpulkan, sesi baru kosong
+    new = client.post(f"/api/v1/choukai/exams/{exam['id']}/attempts",
+                      json={"mode": "learning", "restart": True}).json()
+    assert new["id"] != learn["id"] and new["responses"] == []
+    # User lain tidak bisa membaca atau mengubah sesi ini
+    client.post("/api/v1/auth/logout")
+    register(client, email="other@example.com")
+    assert client.get(f"/api/v1/choukai/attempts/{new['id']}").status_code == 404
+    assert client.patch(f"/api/v1/choukai/attempts/{new['id']}", json={}).status_code == 404
 
 
 def test_exam_mode_blocked_until_structure_complete(client, local_storage, db):

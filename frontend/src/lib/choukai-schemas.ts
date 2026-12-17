@@ -64,6 +64,11 @@ export const examSummarySchema = z.object({
   total_questions: z.number(),
   detected_questions: z.number(),
   review_count: z.number(),
+  exam_attempts: z.number().default(0),
+  last_exam_accuracy: z.number().nullable().default(null),
+  best_exam_accuracy: z.number().nullable().default(null),
+  exam_in_progress: z.boolean().default(false),
+  learning_in_progress: z.boolean().default(false),
   detected_at: z.string().nullable(),
   published_at: z.string().nullable(),
   created_at: z.string(),
@@ -164,6 +169,32 @@ export const scoreSchema = z.object({
   ),
 });
 export type ChoukaiScore = z.infer<typeof scoreSchema>;
+
+/** Sesi Exam/Learning Mode yang tersimpan di database (jawaban, tanda, posisi, hasil). */
+export const attemptSummarySchema = z.object({
+  id: z.string(),
+  exam_id: z.string(),
+  mode: z.enum(["exam", "learning"]),
+  status: z.enum(["in_progress", "submitted"]),
+  started_at: z.string(),
+  deadline_at: z.string().nullable(),
+  submitted_at: z.string().nullable(),
+  current_question_id: z.string().nullable(),
+  total_questions: z.number(),
+  answered: z.number(),
+  correct: z.number().nullable(),
+  with_key: z.number().nullable(),
+  accuracy: z.number().nullable(),
+});
+export type AttemptSummary = z.infer<typeof attemptSummarySchema>;
+export const attemptSchema = attemptSummarySchema.extend({
+  responses: z.array(
+    z.object({ question_id: z.string(), selected_option: z.number().nullable(), is_marked: z.boolean() }),
+  ),
+  result: scoreSchema.nullable(),
+  server_now: z.string().nullable(),
+});
+export type Attempt = z.infer<typeof attemptSchema>;
 
 export const OPTION_LABELS = ["A", "B", "C", "D", "E", "F"];
 const KANJI_NUM = ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];

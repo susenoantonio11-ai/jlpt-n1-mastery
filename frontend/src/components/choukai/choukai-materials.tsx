@@ -93,6 +93,21 @@ export function ChoukaiMaterials() {
                     {t("choukai.detectedOf", { n: e.detected_questions, total: e.total_questions })} · {clock(e.total_duration)}
                     {e.review_count > 0 && ` · ${t("choukai.reviewCount", { n: e.review_count })}`}
                   </p>
+                  {(e.exam_attempts > 0 || e.exam_in_progress || e.learning_in_progress) && (
+                    <p className="text-xs" data-testid="choukai-progress">
+                      {e.exam_attempts > 0 && (
+                        <span className="text-primary font-medium">
+                          {t("choukai.progressExams", {
+                            n: e.exam_attempts,
+                            last: e.last_exam_accuracy == null ? "–" : `${Math.round(e.last_exam_accuracy * 100)}%`,
+                            best: e.best_exam_accuracy == null ? "–" : `${Math.round(e.best_exam_accuracy * 100)}%`,
+                          })}
+                        </span>
+                      )}
+                      {e.exam_in_progress && <span className="text-amber-600"> · {t("choukai.examInProgress")}</span>}
+                      {e.learning_in_progress && <span className="text-muted-foreground"> · {t("choukai.learningInProgress")}</span>}
+                    </p>
+                  )}
                 </div>
                 <StatusBadge status={e.status} />
                 <div className="flex gap-1">
@@ -105,7 +120,7 @@ export function ChoukaiMaterials() {
                     </Button>
                   ) : (
                     <Button size="sm" asChild>
-                      <Link href={`/practice/choukai/${e.id}/exam`}><Timer className="size-4" /> Exam</Link>
+                      <Link href={`/practice/choukai/${e.id}/exam`}><Timer className="size-4" /> {e.exam_in_progress ? t("choukai.resume") : "Exam"}</Link>
                     </Button>
                   )}
                 </div>

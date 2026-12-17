@@ -16,6 +16,8 @@ import { clock, kanjiNumber, learningViewSchema, OPTION_LABELS, type LearningVie
 import { useI18n } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
 import { ClipPlayerBar } from "./clip-player-bar";
+import { SaveIndicator } from "./save-indicator";
+import { useChoukaiAttempt } from "./use-choukai-attempt";
 import { useClipPlayer } from "./use-clip-player";
 
 const DEFAULT_PROMPT = "音声を聞いて、正しいものを選んでください。";
@@ -29,8 +31,8 @@ export function ChoukaiLearningMode() {
   const { t } = useI18n();
   const [view, setView] = useState<LearningView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [index, setIndex] = useState(0);
-  const [picked, setPicked] = useState<Record<string, number>>({});
+  const session = useChoukaiAttempt(id, "learning", view != null);
+  const picked = session.answers;
   const audioRef = useRef<HTMLAudioElement>(null);
   const activeLine = useRef<HTMLButtonElement>(null);
 
@@ -41,6 +43,13 @@ export function ChoukaiLearningMode() {
   }, [id, t]);
 
   const questions = useMemo(() => view?.questions ?? [], [view]);
+  // Posisi soal tersimpan di database: Learning Mode dilanjutkan dari soal terakhir yang dibuka
+  const found = questions.findIndex((x) => x.id === session.currentId);
+  const index = found < 0 ? 0 : found;
+  const setIndex = (i: number) => {
+    const next = questions[Math.max(0, Math.min(i, questions.length - 1))];
+    if (next) session.moveTo(next.id);
+  };
   const q = questions[index];
   const clip = useMemo(
     () => (q && q.audio_start != null && q.audio_end != null ? { start: q.audio_start, end: q.audio_end } : null),
@@ -64,7 +73,9 @@ export function ChoukaiLearningMode() {
 
   if (error)
     return <Alert variant="destructive" className="max-w-xl"><AlertDescription>{error}</AlertDescription></Alert>;
-  if (!view) return <Skeleton className="h-[480px] w-full" />;
+  if (session.error)
+    return <Alert variant="destructive" className="max-w-xl"><AlertDescription>{session.error.message}</AlertDescription></Alert>;
+  if (!view || !session.attempt) return <Skeleton className="h-[480px] w-full" />;
   if (!q) return <Alert className="max-w-xl"><AlertDescription>{t("choukai.noQuestions")}</AlertDescription></Alert>;
 
   const sectionQs = questions.filter((x) => x.mondai_number === q.mondai_number);
@@ -111,6 +122,7 @@ export function ChoukaiLearningMode() {
                 onClick={() => setIndex(index + 1)}><ChevronRight className="size-4" /></Button>
             </div>
           </div>
+          <SaveIndicator state={session.saveState} />
           {clip ? (
             <ClipPlayerBar audioRef={audioRef} mediaId={view.media_id}
               label={`Mondai ${q.mondai_number} · ${q.question_number}番 · ${clock(clip.start)}–${clock(clip.end)}`} player={player} />
@@ -131,7 +143,7 @@ export function ChoukaiLearningMode() {
                     revealed && isCorrect && "bg-emerald-50 dark:bg-emerald-950/40")}>
                     <span className="flex items-center gap-2">
                       <input type="radio" name={`learn-${q.id}`} checked={isPicked} className="accent-primary size-4"
-                        onChange={() => setPicked({ ...picked, [q.id]: opt })} />
+                        onChange={() => session.choose(q.id, opt)} />
                       {OPTION_LABELS[opt - 1]}
                     </span>
                     {revealed && isCorrect && <CheckCircle2 className="size-4 text-emerald-600" />}

@@ -3180,6 +3180,19 @@
     "entry": "Choukai: Exam & Learning Mode",
     "entryFromAudio": "Make a Choukai material (Exam & Learning)",
     "review": "Review",
-    "examNeedsReview": "Review the flagged questions before using Exam Mode."
+    "examNeedsReview": "Review the flagged questions before using Exam Mode.",
+    "saving": "Saving…",
+    "saveRetry": "Not saved yet, retrying",
+    "resume": "Resume",
+    "progressExams": "{n} exams · last {last} · best {best}",
+    "examInProgress": "exam in progress",
+    "learningInProgress": "learning in progress",
+    "historyTitle": "Exam Mode history",
+    "historyEmpty": "No submitted exams for this material yet.",
+    "historyDate": "Date",
+    "historyScore": "Score",
+    "historyAnswered": "Answered",
+    "historyDuration": "Duration",
+    "autoSaved": "Saved"
   }
 }

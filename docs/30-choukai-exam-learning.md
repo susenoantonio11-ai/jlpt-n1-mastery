@@ -49,3 +49,22 @@ Murni Python, tanpa database dan tanpa model, jadi bisa dipanggil API maupun wor
    `needs_review`. Status `ready` hanya bila semua soal terdeteksi tanpa keraguan.
 
 Ambang belum dikalibrasi dengan audio nyata; gunakan audio JLPT N1 Listening 2015 di fase 8.
+
+## Sesi tersimpan di database (fase 3)
+
+Semua progres Exam Mode dan Learning Mode disimpan di PostgreSQL, tidak di perangkat:
+
+- `choukai_attempts`: satu sesi per user, materi, dan mode. Menyimpan posisi soal terakhir, batas waktu
+  (Exam Mode, dihitung server), jumlah terjawab, dan salinan hasil saat dikumpulkan (`result` JSONB), jadi
+  riwayat tetap utuh walau kunci atau struktur materi diubah kemudian. Hanya satu sesi `in_progress` per
+  user + materi + mode (indeks unik parsial), sehingga membuka halaman lagi selalu melanjutkan sesi yang sama.
+- `choukai_responses`: jawaban dan tanda per soal, disimpan otomatis (PATCH digabung tiap ~350 ms, dicoba
+  ulang bila jaringan gagal). `is_correct` diisi saat dikumpulkan.
+- Waktu habis: jawaban setelah `deadline_at` + 30 detik ditolak (`choukai_time_up`) dan sesi langsung dinilai
+  dari jawaban yang sudah tersimpan. Hal yang sama terjadi bila user kembali setelah waktu habis.
+- Kunci dan pembahasan Exam Mode baru dikirim setelah sesi dikumpulkan.
+
+Endpoint: `POST /choukai/exams/{id}/attempts` (mulai atau lanjutkan; `restart: true` untuk sesi baru),
+`GET /choukai/exams/{id}/attempts` (riwayat), `GET|PATCH /choukai/attempts/{id}`,
+`POST /choukai/attempts/{id}/submit`. Endpoint lama `POST /exams/{id}/score` (tanpa penyimpanan) dihapus.
+Daftar materi menampilkan jumlah ujian, skor terakhir dan terbaik, serta sesi yang belum selesai.

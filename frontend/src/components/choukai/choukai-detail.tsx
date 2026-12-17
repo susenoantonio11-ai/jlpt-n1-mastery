@@ -42,6 +42,7 @@ import {
 import { mediaUrl } from "@/lib/media-schemas";
 import { useI18n } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
+import { AttemptHistory } from "./attempt-history";
 import { StatusBadge } from "./status-badge";
 
 /** Detail materi: tahap pemrosesan, anomali, tinjauan manual per soal, publish, dan pintu ke dua mode. */
@@ -131,6 +132,8 @@ export function ChoukaiDetail() {
           )}
         </>} />
       </div>
+
+      <AttemptHistory examId={id} />
 
       <Card className="mb-4"><CardContent className="grid gap-2 p-4 sm:grid-cols-3 lg:grid-cols-6">
         {stages.map((s) => (

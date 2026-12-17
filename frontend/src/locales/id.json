@@ -3180,6 +3180,19 @@
     "entry": "Choukai: Exam & Learning Mode",
     "entryFromAudio": "Jadikan materi Choukai (Exam & Learning)",
     "review": "Tinjau",
-    "examNeedsReview": "Tinjau soal yang ditandai dulu sebelum Exam Mode."
+    "examNeedsReview": "Tinjau soal yang ditandai dulu sebelum Exam Mode.",
+    "saving": "Menyimpan…",
+    "saveRetry": "Belum tersimpan, mencoba lagi",
+    "resume": "Lanjutkan",
+    "progressExams": "{n} kali ujian · terakhir {last} · terbaik {best}",
+    "examInProgress": "ujian belum selesai",
+    "learningInProgress": "sedang belajar",
+    "historyTitle": "Riwayat Exam Mode",
+    "historyEmpty": "Belum ada ujian yang dikumpulkan untuk materi ini.",
+    "historyDate": "Tanggal",
+    "historyScore": "Skor",
+    "historyAnswered": "Dijawab",
+    "historyDuration": "Durasi",
+    "autoSaved": "Tersimpan"
   }
 }

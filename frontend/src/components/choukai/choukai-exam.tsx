@@ -30,65 +30,53 @@ import {
   examViewSchema,
   kanjiNumber,
   OPTION_LABELS,
-  scoreSchema,
   type ChoukaiScore,
   type ExamView,
 } from "@/lib/choukai-schemas";
 import { useI18n } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
 import { ClipPlayerBar } from "./clip-player-bar";
+import { SaveIndicator } from "./save-indicator";
+import { useChoukaiAttempt } from "./use-choukai-attempt";
 import { useClipPlayer } from "./use-clip-player";
-
-type Saved = { answers: Record<string, number>; marked: string[]; deadline: number; index: number };
-const storageKey = (id: string) => `manabi.choukai.exam.${id}`;
 
 /**
  * Exam Mode (試験モード): audio berjalan berurutan per soal (klip virtual dari file asli), lembar jawaban per
  * Mondai, timer, tandai soal. Tanpa transkrip, kunci, atau pembahasan: data itu memang tidak dikirim server
- * sampai jawaban dinilai. Jawaban tersimpan otomatis di perangkat agar tidak hilang saat halaman dimuat ulang.
+ * sampai jawaban dikumpulkan. Jawaban, tanda, posisi soal, dan batas waktu tersimpan di database, jadi ujian
+ * bisa dilanjutkan dari perangkat mana pun; hasilnya masuk riwayat.
  */
 export function ChoukaiExamMode() {
   const { id } = useParams<{ id: string }>();
   const { t } = useI18n();
   const [view, setView] = useState<ExamView | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<Saved | null>(null);
-  const [result, setResult] = useState<ChoukaiScore | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [autoNext, setAutoNext] = useState(true);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const session = useChoukaiAttempt(id, "exam", view != null);
+  const { attempt, answers, marked, currentId, moveTo, serverNow } = session;
+  const result = attempt?.status === "submitted" ? attempt.result : null;
 
   useEffect(() => {
     api(`/choukai/exams/${id}/exam`, examViewSchema)
-      .then((v) => {
-        setView(v);
-        let s: Saved | null = null;
-        try {
-          s = JSON.parse(localStorage.getItem(storageKey(id)) ?? "null");
-        } catch {
-          s = null;
-        }
-        setSaved(s && s.deadline > Date.now() ? s : { answers: {}, marked: [], index: 0,
-          deadline: Date.now() + v.time_limit_seconds * 1000 });
-      })
-      .catch((e) => setError(e instanceof ApiError ? e.message : t("choukai.loadFailed")));
+      .then(setView)
+      .catch((e) => setLoadError(e instanceof ApiError ? e.message : t("choukai.loadFailed")));
   }, [id, t]);
 
-  useEffect(() => {
-    if (saved && !result) localStorage.setItem(storageKey(id), JSON.stringify(saved));
-  }, [id, saved, result]);
-
-  // Timer: waktu habis = jawaban otomatis dikumpulkan (sekali saja)
+  // Timer (jam server): waktu habis = jawaban otomatis dikumpulkan (sekali saja)
+  const deadline = attempt?.deadline_at ? new Date(attempt.deadline_at).getTime() : null;
   const deadlineRef = useRef<number | null>(null);
   const submittedRef = useRef(false);
   const submitRef = useRef<() => Promise<void>>(async () => undefined);
   useEffect(() => {
-    deadlineRef.current = saved?.deadline ?? null;
-  }, [saved?.deadline]);
+    deadlineRef.current = attempt?.status === "in_progress" ? deadline : null;
+    submittedRef.current = attempt?.status === "submitted";
+  }, [deadline, attempt?.status]);
   useEffect(() => {
     const timer = setInterval(() => {
-      const n = Date.now();
+      const n = serverNow();
       setNow(n);
       if (deadlineRef.current && n >= deadlineRef.current && !submittedRef.current) {
         submittedRef.current = true;
@@ -96,16 +84,18 @@ export function ChoukaiExamMode() {
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [serverNow]);
 
   const questions = useMemo(() => view?.questions ?? [], [view]);
-  const index = saved?.index ?? 0;
+  const found = questions.findIndex((q) => q.id === currentId);
+  const index = found < 0 ? 0 : found;
   const current = questions[index];
   const clip = useMemo(() => (current ? { start: current.audio_start, end: current.audio_end } : null), [current]);
 
   const goTo = useCallback((i: number) => {
-    setSaved((s) => (s ? { ...s, index: Math.max(0, Math.min(i, questions.length - 1)) } : s));
-  }, [questions.length]);
+    const q = questions[Math.max(0, Math.min(i, questions.length - 1))];
+    if (q) moveTo(q.id);
+  }, [questions, moveTo]);
 
   const onClipEnd = useCallback(() => {
     if (autoNext && index < questions.length - 1) {
@@ -125,25 +115,24 @@ export function ChoukaiExamMode() {
   }, [clip]);
 
   const submit = useCallback(async () => {
-    if (!saved) return;
     submittedRef.current = true;
     setSubmitting(true);
     audioRef.current?.pause();
     try {
-      const r = await api(`/choukai/exams/${id}/score`, scoreSchema, { method: "POST", body: { answers: saved.answers } });
-      setResult(r);
-      localStorage.removeItem(storageKey(id));
+      await session.submit();
     } catch (e) {
+      submittedRef.current = false;
       toast.error(e instanceof ApiError ? e.message : t("choukai.submitFailed"));
     } finally {
       setSubmitting(false);
     }
-  }, [id, saved, t]);
+  }, [session, t]);
 
   useEffect(() => {
     submitRef.current = submit;
   }, [submit]);
-  const remaining = saved ? Math.max(0, Math.round((saved.deadline - now) / 1000)) : 0;
+  const remaining = deadline ? Math.max(0, Math.round((deadline - now) / 1000)) : 0;
+  const error = loadError ?? session.error?.message ?? null;
 
   if (error)
     return (
@@ -154,21 +143,14 @@ export function ChoukaiExamMode() {
         </AlertDescription>
       </Alert>
     );
-  if (!view || !saved || !current) return <Skeleton className="h-[480px] w-full" />;
-  if (result) return <ExamResult id={id} title={view.title} result={result} onRetry={() => {
-    setResult(null);
-    submittedRef.current = false;
-    setSaved({ answers: {}, marked: [], index: 0, deadline: Date.now() + view.time_limit_seconds * 1000 });
-  }} />;
+  if (!view || !attempt || !current) return <Skeleton className="h-[480px] w-full" />;
+  if (result) return <ExamResult id={id} title={view.title} result={result} onRetry={() => void session.start(true)} />;
 
   const sectionQs = questions.filter((q) => q.mondai_number === current.mondai_number);
-  const answeredInSection = sectionQs.filter((q) => saved.answers[q.id]).length;
-  const answeredTotal = Object.keys(saved.answers).length;
+  const answeredInSection = sectionQs.filter((q) => answers[q.id]).length;
+  const answeredTotal = Object.keys(answers).length;
   const posInSection = sectionQs.findIndex((q) => q.id === current.id) + 1;
-  const marked = new Set(saved.marked);
-
-  const choose = (qid: string, opt: number) =>
-    setSaved((s) => (s ? { ...s, answers: { ...s.answers, [qid]: opt } } : s));
+  const choose = session.choose;
 
   return (
     <div className="manabi-glass manabi-omatsuri relative" data-testid="choukai-exam">
@@ -253,7 +235,7 @@ export function ChoukaiExamMode() {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {sectionQs.map((q) => {
                 const active = q.id === current.id;
-                const picked = saved.answers[q.id];
+                const picked = answers[q.id];
                 return (
                   <div
                     key={q.id}
@@ -293,11 +275,11 @@ export function ChoukaiExamMode() {
             <Button variant="outline" onClick={() => goTo(index - 1)} disabled={index === 0}>
               <ChevronLeft className="size-4" /> {t("choukai.prev")}
             </Button>
-            <Button variant="outline" onClick={() => setSaved((s) => s && ({
-              ...s, marked: marked.has(current.id) ? s.marked.filter((x) => x !== current.id) : [...s.marked, current.id] }))}>
+            <Button variant="outline" onClick={() => session.toggleMark(current.id)}>
               <Bookmark className={cn("size-4", marked.has(current.id) && "fill-primary text-primary")} /> {t("choukai.mark")}
             </Button>
             <div className="flex-1" />
+            <SaveIndicator state={session.saveState} />
             {index < questions.length - 1 ? (
               <Button onClick={() => goTo(index + 1)}>
                 {t("choukai.next")} <ChevronRight className="size-4" />
@@ -313,7 +295,7 @@ export function ChoukaiExamMode() {
               const qs = questions.filter((q) => q.mondai_number === s.mondai_number);
               const first = questions.findIndex((q) => q.mondai_number === s.mondai_number);
               const active = s.mondai_number === current.mondai_number;
-              const done = qs.filter((q) => saved.answers[q.id]).length;
+              const done = qs.filter((q) => answers[q.id]).length;
               return (
                 <button key={s.mondai_number} type="button" disabled={first < 0} onClick={() => goTo(first)}
                   className={cn("flex items-center justify-center gap-2 rounded-xl px-2 py-2 text-left text-sm transition",
