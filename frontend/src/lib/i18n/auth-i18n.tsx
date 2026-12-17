@@ -11,7 +11,8 @@ import { DICTS, interpolate, lookup, setActiveLocale, tNowRaw, type Dict, type T
  */
 export const AUTH_LOCALES = ["id", "en", "ja"] as const;
 export type AuthLocale = (typeof AUTH_LOCALES)[number];
-export const DEFAULT_AUTH_LOCALE: AuthLocale = "id";
+// Bahasa utama tampilan adalah English. Pilihan lain (Indonesia, 日本語) tetap lewat language switcher.
+export const DEFAULT_AUTH_LOCALE: AuthLocale = "en";
 export const AUTH_LOCALE_STORAGE_KEY = "manabi.locale";
 
 /** Label bahasa ditulis dalam bahasanya sendiri (native), tidak ikut diterjemahkan. */
@@ -55,7 +56,7 @@ export function AuthI18nProvider({ children }: { children: ReactNode }) {
 }
 
 function RootI18nProvider({ children }: { children: ReactNode }) {
-  // Render server selalu "id" (default), lalu pilihan tersimpan dipulihkan setelah mount.
+  // Render server selalu "en" (default), lalu pilihan tersimpan dipulihkan setelah mount.
   const [locale, setLocaleState] = useState<AuthLocale>(DEFAULT_AUTH_LOCALE);
 
   useEffect(() => {
@@ -95,7 +96,7 @@ function RootI18nProvider({ children }: { children: ReactNode }) {
     () => ({
       locale,
       setLocale,
-      // Fallback ke Bahasa Indonesia lalu ke key-nya sendiri bila teks belum ada
+      // Fallback ke bahasa default (English) lalu ke key-nya sendiri bila teks belum ada
       t: (key, vars) => interpolate(lookup(DICTS[locale], key) ?? lookup(DICTS[DEFAULT_AUTH_LOCALE], key) ?? key, vars),
     }),
     [locale, setLocale],

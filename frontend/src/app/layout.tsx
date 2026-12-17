@@ -12,7 +12,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
-const DESCRIPTION = "MANABI 学び, platform belajar bahasa Jepang dan persiapan ujian JLPT N5 sampai N1 berbasis AI.";
+const DESCRIPTION = "MANABI 学び, an AI-powered platform for learning Japanese and preparing for the JLPT N5 to N1.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -35,7 +35,8 @@ export const metadata: Metadata = {
     title: "MANABI 学び | Japanese Learning Platform",
     description: DESCRIPTION,
     url: "/",
-    locale: "id_ID",
+    locale: "en_US",
+    alternateLocale: ["id_ID", "ja_JP"],
     images: [{ url: "/brand/og-image.jpg", width: 1200, height: 630, alt: "MANABI, 学び続ける、成長する" }],
   },
   twitter: {
@@ -61,7 +62,7 @@ const websiteJsonLd = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="id"
+      lang="en"
       suppressHydrationWarning
       className={`${inter.variable} ${notoJp.variable} ${notoSerifJp.variable} ${geistMono.variable} h-full antialiased`}
     >

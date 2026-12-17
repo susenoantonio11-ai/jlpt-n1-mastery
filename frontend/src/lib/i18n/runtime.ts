@@ -8,7 +8,7 @@ import ja from "@/locales/ja.json";
  */
 export const LOCALES = ["id", "en", "ja"] as const;
 export type RuntimeLocale = (typeof LOCALES)[number];
-export const DEFAULT_LOCALE: RuntimeLocale = "id";
+export const DEFAULT_LOCALE: RuntimeLocale = "en";
 
 export type Dict = typeof id;
 export const DICTS: Record<RuntimeLocale, Dict> = { id, en, ja };

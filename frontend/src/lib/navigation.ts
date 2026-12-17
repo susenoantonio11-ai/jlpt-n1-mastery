@@ -1,50 +1,102 @@
 import {
   BarChart3,
+  BookA,
+  BookOpen,
   BookOpenText,
   Bot,
   CalendarCheck,
+  ClipboardList,
   FileUp,
   FolderOpen,
-  BookA,
-  SquareLibrary,
-  Languages,
+  GraduationCap,
   LayoutDashboard,
   Library,
-  NotebookPen,
+  LibraryBig,
+  Route,
   Settings,
+  SquareLibrary,
   Timer,
   type LucideIcon,
 } from "lucide-react";
 
-export type NavItem = {
+/**
+ * Struktur sidebar MANABI (redesign Des 2026). Label diambil dari locale `nav.item.<id>` dan
+ * `nav.group.<id>`, jadi ikut language switcher. Href selalu route yang benar-benar ada.
+ *
+ * `match` berisi prefix route lain yang ikut membuat menu itu aktif, misalnya Learning Center juga
+ * aktif di /cards (Kosakata & Kanji) karena fitur itu sekarang diakses dari dalam Learning Center.
+ */
+export type NavLink = {
+  id: string;
   href: string;
-  label: string;
   icon: LucideIcon;
-  phase: number; // phase roadmap saat modul ini diimplementasikan
-  ready?: boolean; // true bila modul sudah berfungsi (label phase disembunyikan)
-  group: "belajar" | "konten" | "evaluasi" | "akun";
+  match?: string[];
 };
 
-export const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, phase: 1, group: "belajar" },
-  { href: "/practice", label: "Practice Center", icon: NotebookPen, phase: 5, group: "belajar", ready: true },
-  { href: "/mock-exam", label: "Mock Examination", icon: Timer, phase: 5, group: "belajar", ready: true },
-  { href: "/tutor", label: "AI Tutor", icon: Bot, phase: 4, group: "belajar", ready: true },
-  { href: "/questions", label: "Question Bank", icon: Library, phase: 2, group: "konten", ready: true },
-  { href: "/import", label: "Document Import", icon: FileUp, phase: 3, group: "konten", ready: true },
-  { href: "/cards", label: "Kosakata & Kanji", icon: Languages, phase: 7, group: "belajar", ready: true },
-  { href: "/media", label: "Media Library", icon: FolderOpen, phase: 7, group: "konten", ready: true },
-  { href: "/grammar", label: "Grammar Library", icon: BookOpenText, phase: 4, group: "konten", ready: true },
-  { href: "/library/kanji", label: "Kanji Library", icon: SquareLibrary, phase: 8, group: "konten", ready: true },
-  { href: "/library/vocabulary", label: "Master Kotoba", icon: BookA, phase: 8, group: "konten", ready: true },
-  { href: "/analytics", label: "Analytics", icon: BarChart3, phase: 6, group: "evaluasi", ready: true },
-  { href: "/planner", label: "Study Planner", icon: CalendarCheck, phase: 6, group: "evaluasi", ready: true },
-  { href: "/settings", label: "Settings", icon: Settings, phase: 1, group: "akun" },
+export type NavGroup = {
+  id: string;
+  icon: LucideIcon;
+  defaultOpen: boolean;
+  items: NavLink[];
+};
+
+export type NavEntry = ({ kind: "link" } & NavLink) | ({ kind: "group" } & NavGroup);
+
+export const NAV: NavEntry[] = [
+  { kind: "link", id: "dashboard", href: "/dashboard", icon: LayoutDashboard },
+  {
+    kind: "group",
+    id: "studioClass",
+    icon: GraduationCap,
+    defaultOpen: true,
+    items: [
+      // Practice Center di-rename menjadi Learning Center. Choukai Studio (/practice/choukai) dan
+      // Kosakata & Kanji (/cards) diakses dari dalamnya.
+      { id: "learning", href: "/practice", icon: BookOpen, match: ["/cards"] },
+      { id: "exam", href: "/exam", icon: ClipboardList },
+      { id: "mockExam", href: "/mock-exam", icon: Timer },
+    ],
+  },
+  { kind: "link", id: "sensei", href: "/tutor", icon: Bot },
+  {
+    kind: "group",
+    id: "library",
+    icon: LibraryBig,
+    defaultOpen: true,
+    items: [
+      { id: "grammar", href: "/grammar", icon: BookOpenText },
+      { id: "vocabulary", href: "/library/vocabulary", icon: BookA },
+      { id: "kanji", href: "/library/kanji", icon: SquareLibrary },
+    ],
+  },
+  {
+    kind: "group",
+    id: "resources",
+    icon: FolderOpen,
+    defaultOpen: false,
+    items: [
+      { id: "questions", href: "/questions", icon: Library },
+      { id: "import", href: "/import", icon: FileUp },
+      { id: "media", href: "/media", icon: FolderOpen },
+    ],
+  },
+  {
+    kind: "group",
+    id: "journey",
+    icon: Route,
+    defaultOpen: true,
+    items: [
+      { id: "analytics", href: "/analytics", icon: BarChart3 },
+      { id: "planner", href: "/planner", icon: CalendarCheck },
+    ],
+  },
 ];
 
-export const NAV_GROUP_LABEL: Record<NavItem["group"], string> = {
-  belajar: "Belajar",
-  konten: "Konten",
-  evaluasi: "Evaluasi",
-  akun: "Akun",
-};
+export const NAV_SETTINGS: NavLink = { id: "settings", href: "/settings", icon: Settings };
+
+const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
+
+/** Aktif bila path sama atau berada di bawah href (nested route), atau di bawah salah satu `match`. */
+export function isNavActive(path: string, link: NavLink): boolean {
+  return [link.href, ...(link.match ?? [])].some((p) => under(path, p));
+}

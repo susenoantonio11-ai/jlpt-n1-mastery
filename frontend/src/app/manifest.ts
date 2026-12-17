@@ -5,8 +5,8 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "MANABI 学び",
     short_name: "MANABI",
-    description: "Platform belajar bahasa Jepang dan persiapan ujian JLPT N5 sampai N1 berbasis AI",
-    lang: "id",
+    description: "AI-powered platform for learning Japanese and preparing for the JLPT N5 to N1",
+    lang: "en",
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",

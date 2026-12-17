@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { TutorChat } from "@/components/tutor/tutor-chat";
 import { Skeleton } from "@/components/ui/skeleton";
 
-export const metadata: Metadata = { title: "AI Tutor" };
+export const metadata: Metadata = { title: "Manabi Sensei" };
 
 export default function Page() {
   return (

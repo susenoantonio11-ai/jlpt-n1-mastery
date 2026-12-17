@@ -238,13 +238,13 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
   },
   // Kuil Shinto musim gugur (Kanji Library): "kanji-shrine-background" dari antonio, gambar bersih.
   // Aturan antonio: 40% atas tajam (pendeta Shinto menulis kanji harus tetap terlihat), 60% bawah blur
-  // bawaan gambar sebagai dasar konten. Di desktop gambar mulai setelah sidebar (left-64) dengan lebar
+  // bawaan gambar sebagai dasar konten. Di desktop gambar mulai setelah sidebar (var(--sb-width)) dengan lebar
   // penuh, jadi pendeta, torii, Fuji, dan pagoda tampil utuh. Di HP digeser ke kiri (16%) agar pendeta terlihat.
   // Ujung bawah gambar dimask supaya menyatu dengan ivory #FFF7F0 seperti Kosakata & Kanji.
   "kanji-shrine": {
     image: "/themes/kanji-shrine-background.webp",
     imageClass:
-      "bottom-auto h-[400px] bg-cover bg-[16%_top] [mask-image:linear-gradient(180deg,#000_72%,transparent)] sm:h-[500px] lg:left-64 lg:h-auto lg:aspect-[1672/941] lg:bg-[left_top] lg:[mask-image:linear-gradient(180deg,#000_70%,transparent)]",
+      "bottom-auto h-[400px] bg-cover bg-[16%_top] [mask-image:linear-gradient(180deg,#000_72%,transparent)] sm:h-[500px] lg:left-[var(--sb-width)] lg:h-auto lg:aspect-[1672/941] lg:bg-[left_top] lg:[mask-image:linear-gradient(180deg,#000_70%,transparent)]",
     overlayClass:
       "bg-[linear-gradient(180deg,rgb(255_247_240/0)_0%,rgb(255_247_240/0)_30%,rgb(255_247_240/0.3)_48%,rgb(255_247_240/0.5)_100%)] dark:bg-[linear-gradient(180deg,rgb(24_15_18/0.3),rgb(24_15_18/0.62)_40%,rgb(24_15_18/0.84)_100%)]",
     base: "bg-[#fff7f0] dark:bg-[#181012]",
@@ -256,13 +256,13 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
   // 60% bawah bagian blur bawaan gambar sebagai dasar konten. Warna lain ikut Kosakata & Kanji.
   // Versi sementara: langit digelapkan jadi malam, kontras dan saturasi diturunkan (lentera tetap hangat),
   // partikel diganti daun momiji. Pohon di gambar masih bunga, ganti file ini saat gambar momiji baru tersedia.
-  // Seperti kanji-shrine, di desktop gambar mulai setelah sidebar (left-64) dengan lebar penuh supaya ema dan
+  // Seperti kanji-shrine, di desktop gambar mulai setelah sidebar (var(--sb-width)) dengan lebar penuh supaya ema dan
   // kaligrafinya tidak tertutup sidebar. Bagian tajam gambar (55% tinggi gambar) jatuh di sekitar 40% layar.
   // Judul halaman diletakkan tepat di bawahnya, di area blur.
   oshogatsu: {
     image: "/themes/oshogatsu-background.webp",
     imageClass:
-      "bottom-auto h-[380px] bg-cover bg-[18%_top] [mask-image:linear-gradient(180deg,#000_70%,transparent)] sm:h-[500px] lg:left-64 lg:h-auto lg:aspect-[1672/941] lg:bg-[left_top] lg:[mask-image:linear-gradient(180deg,#000_72%,transparent)]",
+      "bottom-auto h-[380px] bg-cover bg-[18%_top] [mask-image:linear-gradient(180deg,#000_70%,transparent)] sm:h-[500px] lg:left-[var(--sb-width)] lg:h-auto lg:aspect-[1672/941] lg:bg-[left_top] lg:[mask-image:linear-gradient(180deg,#000_72%,transparent)]",
     overlayClass:
       "bg-[linear-gradient(180deg,rgb(255_247_240/0)_0%,rgb(255_247_240/0)_32%,rgb(255_247_240/0.3)_48%,rgb(255_247_240/0.55)_100%)] dark:bg-[linear-gradient(180deg,rgb(24_15_18/0.3),rgb(24_15_18/0.62)_40%,rgb(24_15_18/0.84)_100%)]",
     base: "bg-[#fff7f0] dark:bg-[#181012]",
