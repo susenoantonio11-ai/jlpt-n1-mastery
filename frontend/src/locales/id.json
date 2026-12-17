@@ -195,7 +195,7 @@
     "subtitle": "Belajar kosakata, kanji, tata bahasa, membaca, dan choukai dari bank soalmu sendiri. Hanya soal yang punya kunci jawaban yang bisa dinilai.",
     "modeTitle": "Mode Belajar",
     "modeTitleJa": "学習モード",
-    "mode_learning": "Belajar",
+    "mode_learning": "Study",
     "mode_exam": "Ujian",
     "mode_review": "Review",
     "mode_random": "Acak",
@@ -3316,7 +3316,7 @@
     "levelAll": "Semua Level ({n})",
     "levelOption": "N{n} ({count})",
     "levelUnassigned": "Belum ada level ({n})",
-    "categoryLabel": "Kategori",
+    "categoryLabel": "Learning Category",
     "categoryAll": "Semua kategori",
     "searchLabel": "Cari",
     "searchPlaceholder": "Cari nama materi / folder…",
@@ -3355,7 +3355,8 @@
     "openSource": "Buka di {source}",
     "progress": "Progres {pos}/{total}",
     "listLabel": "Daftar materi belajar",
-    "rules": "Level berasal dari folder atau konfirmasimu, tidak pernah dari nama file. Hanya materi Ready yang bisa dibuka."
+    "rules": "Level berasal dari folder atau konfirmasimu, tidak pernah dari nama file. Hanya materi Ready yang bisa dibuka.",
+    "startHint": "Pilih materi, atau mulai sesi dengan Learning Mode yang dipilih."
   },
   "lw": {
     "title": "Learning Workspace",

@@ -65,6 +65,7 @@ const HISTORY_LIMIT = 3;
 type Mode = (typeof PRACTICE_MODES)[number]["value"];
 type Tf = (key: I18nKey, vars?: TVars) => string;
 
+const LEARNING_ORDER = ["learning", "random", "review", "bookmark"] as const;
 const MODE_ICON: Record<Mode, typeof BookOpen> = {
   learning: BookOpen,
   exam: GraduationCap,
@@ -101,7 +102,10 @@ export function PracticeCenter({ variant = "learning" }: { variant?: PracticeVar
 
 function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
   const isExam = variant === "exam";
-  const modes = PRACTICE_MODES.filter((m) => (isExam ? m.value === "exam" : m.value !== "exam"));
+  // Learning Center: urutan Study, Random, Review, Bookmarks (permintaan user). Exam Center: mode Ujian saja.
+  const modes = isExam
+    ? PRACTICE_MODES.filter((m) => m.value === "exam")
+    : LEARNING_ORDER.map((v) => PRACTICE_MODES.find((m) => m.value === v)!);
   const { t, locale } = useI18n();
   const nf = new Intl.NumberFormat(INTL_LOCALE[locale]);
   const fmt = (n: number) => nf.format(n);
@@ -340,11 +344,6 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[17px] font-bold text-[var(--pc-title)]">
                       <Icon className={cn("size-5 shrink-0", on ? "text-[var(--pc-accent)]" : "text-[var(--pc-accent)]/75")} aria-hidden />
                       {t(k(`practice.mode_${m.value}`))}
-                      {locale !== "ja" && (
-                        <span lang="ja" className="text-xs font-medium text-[var(--pc-muted)]">
-                          {MODE_JA[m.value]}
-                        </span>
-                      )}
                     </span>
                     <span className="mt-1.5 block text-[13px] leading-snug text-[var(--pc-text)]">{t(k(`practice.modeDesc_${m.value}`))}</span>
                   </button>
@@ -356,6 +355,9 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
           </>
         )}
 
+        {/* Learning Center: kotak kategori diganti dropdown "Learning Category" di Learning Materials */}
+        {isExam && (
+        <>
         <SectionTitle icon={<Tag className="size-6" />} ja={t("practice.catTitleJa")}>
           {t("practice.catTitle")}
         </SectionTitle>
@@ -391,6 +393,8 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
           })}
         </div>
         <p className="mt-2 text-xs text-[var(--pc-muted)]">{t("practice.catNote")}</p>
+        </>
+        )}
 
         <div
           className={cn(
@@ -518,11 +522,18 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
           </div>
           </div>
           {!isExam && (
-            <LearningMaterials level={level} onLevel={setLevel} categories={cats} includeUnverified={unverified} />
+            <LearningMaterials
+              level={level}
+              onLevel={setLevel}
+              category={cats[0] ?? null}
+              onCategory={(c) => setCats(c ? [c] : [])}
+              includeUnverified={unverified}
+              practice={{ ready: !!pool && !busy, busy, start: () => void start() }}
+            />
           )}
         </div>
 
-        <div className="mt-5 grid items-center gap-3 lg:grid-cols-[1fr_1.12fr_auto] lg:gap-4">
+        <div className={cn("mt-5 grid items-center gap-3 lg:gap-4", isExam ? "lg:grid-cols-[1fr_1.12fr_auto]" : "lg:grid-cols-2")}>
           <AiOption id="unverified" checked={unverified} onChange={setUnverified} title={t("practice.aiKeyTitle")} tag={t("practice.aiKeyTag")}>
             {t("practice.aiKeyNote")}
             {avail ? ` ${t("practice.aiKeyCount", { n: fmt(avail.unverified_keys) })}` : ""}
@@ -530,14 +541,17 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
           <AiOption id="ai-pick" checked={recommend} onChange={setRecommend} title={t("practice.adaptTitle")} tag={t("practice.adaptTag")}>
             {t("practice.adaptNote")}
           </AiOption>
+          {/* Learning Center memakai satu tombol Start Learning di panel Learning Materials */}
+          {isExam && (
           <button
             type="button"
             onClick={start}
             disabled={busy || !pool}
             className="vk-red inline-flex h-13 items-center justify-center gap-2.5 rounded-full px-9 text-lg font-bold text-white shadow-[0_10px_22px_rgb(178_34_42/0.28)] transition-[filter,transform] hover:brightness-105 focus-visible:ring-4 focus-visible:ring-[var(--pc-accent)]/30 focus-visible:outline-none active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55"
           >
-            {busy ? <Loader2 className="size-5 animate-spin" /> : <Play className="size-5" />} {t(isExam ? "practice.startExam" : "practice.start")}
+            {busy ? <Loader2 className="size-5 animate-spin" /> : <Play className="size-5" />} {t("practice.startExam")}
           </button>
+          )}
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm" aria-live="polite">
@@ -621,15 +635,6 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
     </div>
   );
 }
-
-/** Label Jepang tiap mode (tetap Jepang di semua bahasa, seperti mockup). */
-const MODE_JA: Record<Mode, string> = {
-  learning: "学習",
-  exam: "試験",
-  review: "復習",
-  random: "ランダム",
-  bookmark: "ブックマーク",
-};
 
 function SectionTitle({ id, icon, ja, children }: { id?: string; icon: React.ReactNode; ja: string; children: React.ReactNode }) {
   return (
