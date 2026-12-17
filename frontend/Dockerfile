@@ -14,7 +14,10 @@ RUN npm run build
 
 FROM node:22-alpine AS run
 WORKDIR /app
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+# Route handler /api/media dan /api/worker-media membaca API_ORIGIN saat runtime: bawa nilai build ke image
+# agar tidak jatuh ke localhost:8000 (500 ECONNREFUSED) bila env container lupa diisi.
+ARG API_ORIGIN=http://backend:8000
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 API_ORIGIN=$API_ORIGIN
 RUN adduser -D -u 10001 app
 COPY --from=build --chown=app /app/.next/standalone ./
 COPY --from=build --chown=app /app/.next/static ./.next/static

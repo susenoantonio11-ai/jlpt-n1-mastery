@@ -131,6 +131,7 @@ def test_presign_policy_locks_key_type_and_size(s3):
     assert ["content-length-range", 1, 10] in conds
     assert {"Content-Type": "image/png"} in conds and {"key": "media/x/limit.png"} in conds
     assert {"bucket": BUCKET} in conds
+    assert form["fields"]["bucket"] == BUCKET  # Garage mewajibkan field bucket di form
 
 
 def test_document_upload_via_s3(client, s3):
