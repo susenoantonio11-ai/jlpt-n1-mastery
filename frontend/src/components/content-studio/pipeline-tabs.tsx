@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ArrowRight, CircleAlert, Inbox, Loader2, PencilLine, Play, RefreshCw, Rocket } from "lucide-react";
+import { ArrowRight, CircleAlert, Database, Inbox, Loader2, PencilLine, Play, RefreshCw, Save } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError } from "@/lib/api";
 import { studioDetailSchema, type StudioDetail, type StudioItem, type StudioJob } from "@/lib/content-studio-schemas";
 import { useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 import { ACTIVE_STATUSES } from "@/lib/import-schemas";
+import { saveOutSchema } from "@/lib/question-bank-schemas";
 import { cn } from "@/lib/utils";
 import { CategoryCounts, ItemTable, StageBadge, TypeIcon } from "./studio-parts";
 
@@ -211,16 +212,14 @@ export function PublishTab({ items, onChange }: { items: StudioItem[] | null; on
   const { t } = useI18n();
   const [busy, setBusy] = useState<string | null>(null);
 
-  async function publish(i: StudioItem) {
-    if (!i.jlpt_level) {
-      toast.error(t("cs2.levelRequired"));
-      return;
-    }
-    if (!window.confirm(t("cs2.publishConfirm", { title: i.title, level: i.jlpt_level }))) return;
+  // Save hasil review ke Question Bank (sumber kanonik). Tidak menerbitkan: transfer ke Learning Materials dan
+  // Media Library dilakukan terpisah dari Question Bank.
+  async function save(i: StudioItem) {
+    if (!window.confirm(t("csq.saveConfirm", { title: i.title }))) return;
     setBusy(i.id);
     try {
-      await api(`/content-studio/items/${i.id}/publish`, studioDetailSchema, { method: "POST" });
-      toast.success(t("cs2.publishedTo", { level: i.jlpt_level }));
+      await api(`/content-studio/items/${i.id}/save`, saveOutSchema, { method: "POST" });
+      toast.success(t("csq.saved"));
       onChange();
     } catch (e) {
       const checks = e instanceof ApiError ? (e.extra?.checks as string[] | undefined) : undefined;
@@ -233,10 +232,10 @@ export function PublishTab({ items, onChange }: { items: StudioItem[] | null; on
   return (
     <section aria-labelledby="cs-p-title" className="cs-card p-5" data-testid="cs-publish-tab">
       <h2 id="cs-p-title" className="cs-h2">
-        {t("cs2.tab.publish")}
+        {t("csq.save")}
       </h2>
-      <p className="mb-4 text-xs text-[var(--cs-muted)]">{t("cs2.publishHint")}</p>
-      {items === null ? <Loading /> : items.length === 0 ? <Empty text={t("cs2.publishEmpty")} /> : (
+      <p className="mb-4 text-xs text-[var(--cs-muted)]">{t("csq.saveHint")}</p>
+      {items === null ? <Loading /> : items.length === 0 ? <Empty text={t("csq.saveEmpty")} /> : (
         <ItemTable
           items={items}
           action={(i) => (
@@ -244,17 +243,22 @@ export function PublishTab({ items, onChange }: { items: StudioItem[] | null; on
               <Link href={`/resources/content-studio/${i.id}`} className="cs-icon-btn" aria-label={t("cs2.viewItem", { title: i.title })}>
                 <ArrowRight className="size-4" aria-hidden />
               </Link>
-              <button
-                type="button"
-                className="cs-primary h-8! px-3! text-xs"
-                disabled={busy !== null || !i.jlpt_level}
-                title={i.jlpt_level ? t("cs2.willAppear", { level: i.jlpt_level }) : t("cs2.levelRequired")}
-                onClick={() => void publish(i)}
-                data-testid="cs-publish-row"
-              >
-                {busy === i.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Rocket className="size-3.5" aria-hidden />}
-                {t("cs.publish")}
-              </button>
+              {i.question_bank_id ? (
+                <Link href="/resources/question-bank" className="cs-ghost h-8! px-3! text-xs" data-testid="cs-open-qb">
+                  <Database className="size-3.5" aria-hidden /> {t("csq.openQB")}
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className="cs-primary h-8! px-3! text-xs"
+                  disabled={busy !== null}
+                  onClick={() => void save(i)}
+                  data-testid="cs-save-row"
+                >
+                  {busy === i.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Save className="size-3.5" aria-hidden />}
+                  {t("csq.save")}
+                </button>
+              )}
             </span>
           )}
         />

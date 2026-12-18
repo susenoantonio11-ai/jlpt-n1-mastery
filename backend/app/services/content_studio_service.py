@@ -132,11 +132,16 @@ def list_items(db: Session, admin: User, *, stage: str | None = None, file_type:
     facts = lms._Facts(db, admin, mats, include_unverified=False)
     folders = lms._folders(db, admin)
     pending = _pending_review(db, mats, facts)
+    from app.models.question_bank import QuestionBankRecord
+    saved = dict(db.execute(select(QuestionBankRecord.material_id, QuestionBankRecord.id).where(
+        QuestionBankRecord.material_id.in_([m.id for m in mats]))).all()) if mats else {}
     items = []
     for m in mats:
         out = lms._out(m, facts, folders)
         if out is not None:
-            items.append(_item(m, out, pending.get(m.id, 0), facts.category_counts(m, gradable=False)))
+            it = _item(m, out, pending.get(m.id, 0), facts.category_counts(m, gradable=False))
+            it.question_bank_id = saved.get(m.id)
+            items.append(it)
     # Ringkasan dihitung sebelum filter agar kartu dashboard selalu menampilkan angka total yang sebenarnya
     summary = StudioSummary(total=len(items), by_stage=dict(Counter(i.stage for i in items)))
     needle = (q or "").strip().lower()
@@ -336,6 +341,9 @@ def detail(db: Session, admin: User, mid: uuid.UUID) -> StudioDetail:
     if out is None:
         raise _err(404, "not_found", "The source file of this content was deleted")
     item = _item(m, out, _pending_review(db, [m], facts).get(m.id, 0), facts.category_counts(m, gradable=False))
+    from app.services.question_bank_service import record_for_material
+    rec = record_for_material(db, m.id)
+    item.question_bank_id = rec.id if rec else None
     files = lms.package_files(db, m)
     jobs = _jobs(db, m, files)
     checks = _checklist(item, jobs) + _screening_checks(db, admin, files)

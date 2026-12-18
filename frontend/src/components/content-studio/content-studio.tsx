@@ -88,7 +88,7 @@ export function ContentStudio() {
     import: 0,
     queue: (by.uploaded ?? 0) + (by.processing ?? 0) + (by.failed ?? 0),
     review: by.needs_review ?? 0,
-    publish: (by.ready_to_publish ?? 0) + (by.unpublished ?? 0),
+    publish: (list?.items ?? []).filter((i) => PUBLISH_STAGES.has(i.stage) && !i.question_bank_id).length,
     library: list?.summary.total ?? 0,
   };
   const go = (next: Tab) => router.replace(next === "import" ? pathname : `${pathname}?tab=${next}`, { scroll: false });

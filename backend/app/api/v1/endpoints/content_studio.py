@@ -14,7 +14,9 @@ from app.schemas.content_studio import (
     StudioList,
     StudioPatch,
 )
+from app.schemas.question_bank import SaveOut
 from app.services import content_studio_service as svc
+from app.services import question_bank_service as qb
 
 router = APIRouter(prefix="/content-studio", tags=["content-studio"])
 
@@ -73,9 +75,20 @@ def patch_item(item_id: uuid.UUID, body: StudioPatch, admin: AdminUser, db: DbSe
     return svc.detail(db, admin, item_id)
 
 
+@router.post("/items/{item_id}/save", response_model=SaveOut)
+def save_to_question_bank(item_id: uuid.UUID, admin: AdminUser, db: DbSession):
+    """Save hasil review -> record kanonik Question Bank (idempotent). Tidak menerbitkan apa pun: transfer ke
+    Learning Materials dan Media Library dilakukan terpisah dari Question Bank."""
+    out = qb.save_from_studio(db, admin, item_id)
+    db.commit()
+    return out
+
+
 @router.post("/items/{item_id}/publish", response_model=StudioDetail)
 def publish(item_id: uuid.UUID, admin: AdminUser, db: DbSession):
-    svc.publish(db, admin, item_id)
+    """Kompatibilitas: publish lama = Save ke Question Bank + transfer ke Learning Material."""
+    m = svc.publish(db, admin, item_id)
+    qb.on_material_published(db, admin, m)
     db.commit()
     return svc.detail(db, admin, item_id)
 
@@ -144,6 +157,8 @@ def by_file(source: Literal["document", "media"], file_id: uuid.UUID, admin: Adm
 @router.post("/items/{item_id}/{action}", response_model=StudioDetail)
 def change_status(item_id: uuid.UUID, action: Literal["unpublish", "archive", "restore"], admin: AdminUser,
                   db: DbSession):
-    svc.set_status(db, admin, item_id, action)
+    m = svc.set_status(db, admin, item_id, action)
+    if m.publish_status != "published":
+        qb.on_material_hidden(db, admin, m)
     db.commit()
     return svc.detail(db, admin, item_id)

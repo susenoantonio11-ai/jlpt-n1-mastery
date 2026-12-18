@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { JlptLibrary } from "@/components/media/jlpt-library";
+import { MediaAnalyticsDashboard } from "@/components/media/media-analytics";
 
 export const metadata: Metadata = { title: "Media Library" };
 
-// Media Library: katalog materi published per JLPT N5-N1 untuk semua user (baca-saja, tanpa upload).
-// Pengelolaan file (upload, folder, transkripsi) pindah ke Content Studio > File Manager (admin).
+// Media Library: dashboard analitik baca-saja dari resources yang ditransfer dari Question Bank (semua user login).
+// Tanpa upload, edit, review, publish, atau transfer. Pengelolaan file ada di Content Studio > File Manager (admin).
 export default function Page() {
   return (
     <Suspense>
-      <JlptLibrary />
+      <MediaAnalyticsDashboard />
     </Suspense>
   );
 }

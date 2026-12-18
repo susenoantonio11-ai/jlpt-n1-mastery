@@ -56,6 +56,7 @@ export const studioItemSchema = z.object({
   category_counts: z.record(z.string(), z.number()).default({}),
   out_of_scope_count: z.number().default(0),
   level_source: z.enum(["admin", "folder"]).nullable().optional(),
+  question_bank_id: z.string().nullable().optional(),
 });
 export type StudioItem = z.infer<typeof studioItemSchema>;
 

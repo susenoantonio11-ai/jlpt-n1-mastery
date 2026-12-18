@@ -8,6 +8,8 @@ from app.api.deps import CurrentUser, DbSession
 from app.schemas.learning_materials import (
     MaterialDetail, MaterialListOut, MaterialOut, MaterialPatch, MaterialSessionIn, MaterialSessionOut,
 )
+from app.schemas.question_bank import CatalogSessionIn, CatalogSessionOut, LearningCatalog
+from app.services import learning_catalog_service as catalog_svc
 from app.services import learning_material_service as svc
 
 router = APIRouter(prefix="/learning-materials", tags=["learning-materials"])
@@ -23,6 +25,23 @@ def list_materials(user: CurrentUser, db: DbSession,
     out = svc.list_materials(db, user, level=level, category=category, q=q, status=status,
                              include_unverified=include_unverified_keys)
     db.commit()  # registrasi materi baru (sinkronisasi idempotent)
+    return out
+
+
+@router.get("/catalog", response_model=LearningCatalog)
+def catalog(user: CurrentUser, db: DbSession, level: int = Query(ge=1, le=5)):
+    """Learning Materials per level: jumlah soal siap belajar per kategori dari materi yang ditransfer dari
+    Question Bank. Hanya jumlah dan judul, tanpa isi soal."""
+    out = catalog_svc.catalog(db, user, level)
+    db.commit()
+    return out
+
+
+@router.post("/session", response_model=CatalogSessionOut)
+def start_catalog_session(body: CatalogSessionIn, user: CurrentUser, db: DbSession):
+    """Start Learning: sesi berisi HANYA kategori yang dipilih (1 sampai 5) pada level terpilih."""
+    out = catalog_svc.start_session(db, user, body)
+    db.commit()
     return out
 
 

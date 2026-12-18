@@ -17,3 +17,6 @@ from app.models.choukai import (  # noqa: F401
     ChoukaiAttempt, ChoukaiExam, ChoukaiPdfExtraction, ChoukaiQuestion, ChoukaiResponse, ChoukaiSection, ChoukaiTemplate,
 )
 from app.models.learning_material import LearningMaterial, LearningMaterialAsset, LearningMaterialUserState  # noqa: F401
+from app.models.question_bank import (  # noqa: F401
+    QuestionBankFolder, QuestionBankRecord, QuestionBankRevision, QuestionBankTransfer, QuestionBankTransferEvent,
+)

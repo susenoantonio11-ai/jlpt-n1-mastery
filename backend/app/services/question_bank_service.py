@@ -1,0 +1,783 @@
+"""Question Bank (admin): record kanonik hasil Save Content Studio, folder, revisi, dan transfer ke dua tujuan.
+
+Tidak ada salinan soal. Record menautkan learning_materials (materi Content Studio). Isi selalu dibaca dari
+questions / documents / media_assets yang sudah ada. Yang ditambahkan hanya organisasi (folder), versi + revisi,
+dan status transfer per tujuan:
+
+- learning_material: membuka materi untuk learner di Learning Center. Secara teknis memakai publish gate dan
+  publish_status Content Studio yang sudah ada, sehingga semua jalur akses learner (daftar materi, workspace, file
+  berizin, sesi belajar) tetap satu sumber kebenaran.
+- media_library: proyeksi analitik (snapshot jumlah per level/kategori) untuk dashboard Media Library. Tidak
+  membuka akses ke soal.
+
+Transfer idempotent (idempotency key per klik, UNIQUE di question_bank_transfer_events), dicatat di audit_logs,
+gagal per item tidak menggagalkan item lain (savepoint per item), dan retry aman. Perubahan sumber setelah
+transfer menaikkan versi record dan menandai tujuan OUTDATED sampai admin melakukan re-sync.
+"""
+import hashlib
+import json
+import uuid
+from collections import Counter
+from datetime import UTC, datetime
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.models import Question, User
+from app.models.learning_material import LearningMaterial
+from app.models.question_bank import (
+    DESTINATIONS,
+    QuestionBankFolder,
+    QuestionBankRecord,
+    QuestionBankRevision,
+    QuestionBankTransfer,
+    QuestionBankTransferEvent,
+)
+from app.schemas.content_studio import StudioPatch
+from app.schemas.question_bank import (
+    CATEGORY_ORDER,
+    HistoryEntry,
+    QBFolder,
+    QBFolderIn,
+    QBFolderPatch,
+    QBHistory,
+    QBList,
+    QBMoveIn,
+    QBRecord,
+    QBRecordPatch,
+    QBSummary,
+    SaveOut,
+    TransferIn,
+    TransferItemResult,
+    TransferOut,
+    TransferPreview,
+    TransferPreviewItem,
+    TransferState,
+)
+from app.services import audit
+from app.services import learning_material_service as lms
+
+GROUPS: dict[str, tuple[str, ...]] = {
+    "language_knowledge": ("kanji", "vocabulary"),
+    "grammar": ("grammar",),
+    "reading": ("reading",),
+    "listening": ("listening",),
+}
+GROUP_OF = {c: g for g, cats in GROUPS.items() for c in cats}
+ACTIVE = ("transferred", "outdated")  # status tujuan yang masih menayangkan proyeksi
+SAVE_CHECKS = ("content", "processing", "review")  # syarat Save ke Question Bank (subset publish gate)
+
+
+def _err(status: int, code: str, message: str, **extra) -> HTTPException:
+    return HTTPException(status, detail={"code": code, "message": message, **extra})
+
+
+def groups_of(counts: dict[str, int], targets: list[str] | None = None) -> list[str]:
+    present = {GROUP_OF[c] for c, n in counts.items() if n and c in GROUP_OF}
+    if not present and targets:
+        present = {GROUP_OF[c] for c in targets if c in GROUP_OF}
+    return [g for g in GROUPS if g in present]
+
+
+# ------------------------------------------------------------------ fakta materi (sedikit query untuk banyak record)
+
+class _View:
+    """MaterialOut + jumlah per kategori + kandidat yang belum direview untuk sekumpulan materi.
+    Fakta dihitung per pemilik materi agar soal draft milik admin pemilik ikut terhitung."""
+
+    def __init__(self, db: Session, mats: list[LearningMaterial]):
+        from app.services import content_studio_service as cs
+        self.out: dict[uuid.UUID, object] = {}
+        self.counts: dict[uuid.UUID, dict[str, int]] = {}
+        self.gradable: dict[uuid.UUID, dict[str, int]] = {}
+        self.pending: dict[uuid.UUID, int] = {}
+        self.files: dict[uuid.UUID, list[str]] = {}
+        by_owner: dict[uuid.UUID, list[LearningMaterial]] = {}
+        for m in mats:
+            by_owner.setdefault(m.owner_id, []).append(m)
+        for owner_id, group in by_owner.items():
+            owner = db.get(User, owner_id)
+            facts = lms._Facts(db, owner, group, include_unverified=False)
+            folders = lms._folders(db, owner)
+            self.pending.update(cs._pending_review(db, group, facts))
+            for m in group:
+                o = lms._out(m, facts, folders)
+                if o is None:
+                    continue
+                self.out[m.id] = o
+                self.counts[m.id] = {k: v for k, v in facts.category_counts(m, gradable=False).items() if v}
+                self.gradable[m.id] = {k: v for k, v in facts.category_counts(m, gradable=True).items() if v}
+                names = []
+                if m.document_id and m.document_id in facts.docs:
+                    names.append(facts.docs[m.document_id].original_filename)
+                if m.media_asset_id and m.media_asset_id in facts.assets:
+                    names.append(facts.assets[m.media_asset_id].filename)
+                for la in facts.pkg.get(m.id, []):
+                    if la.document_id and la.document_id in facts.docs:
+                        names.append(facts.docs[la.document_id].original_filename)
+                    elif la.media_asset_id and la.media_asset_id in facts.assets:
+                        names.append(facts.assets[la.media_asset_id].filename)
+                self.files[m.id] = names
+
+
+def _source_ids(db: Session, mats: list[LearningMaterial]) -> dict[uuid.UUID, tuple[list, list]]:
+    from app.models.learning_material import LearningMaterialAsset as LMA
+    out = {m.id: ([m.document_id] if m.document_id else [], [m.media_asset_id] if m.media_asset_id else [])
+           for m in mats}
+    if mats:
+        for la in db.scalars(select(LMA).where(LMA.material_id.in_(list(out)))):
+            (out[la.material_id][0] if la.document_id else out[la.material_id][1]).append(
+                la.document_id or la.media_asset_id)
+    return out
+
+
+def _fingerprints(db: Session, mats: list[LearningMaterial]) -> dict[uuid.UUID, str]:
+    """Sidik isi per materi: metadata kurasi + (jumlah, waktu ubah terakhir) soal per file sumber. Soal yang dihapus
+    (soft delete) juga mengubah updated_at, jadi penghapusan ikut terdeteksi."""
+    src = _source_ids(db, mats)
+    doc_ids = list({d for ds, _ in src.values() for d in ds})
+    med_ids = list({a for _, ms in src.values() for a in ms})
+    stats: dict[str, list] = {}
+    for col, ids, tag in ((Question.source_document_id, doc_ids, "d"), (Question.audio_asset_id, med_ids, "m")):
+        if not ids:
+            continue
+        rows = db.execute(select(col, func.count().filter(Question.deleted_at.is_(None)), func.max(Question.updated_at))
+                          .where(col.in_(ids)).group_by(col))
+        for sid, n, mx in rows:
+            stats[f"{tag}:{sid}"] = [n, mx.isoformat() if mx else None]
+    out = {}
+    for m in mats:
+        ds, ms = src[m.id]
+        payload = {
+            "t": m.title, "l": m.jlpt_level, "c": m.category, "tc": list(m.target_categories or []),
+            "d": m.description, "s": m.source_note,
+            "q": sorted([[k, stats.get(k)] for k in [f"d:{x}" for x in ds] + [f"m:{x}" for x in ms]]),
+        }
+        out[m.id] = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+    return out
+
+
+def _snapshot(m: LearningMaterial, view: _View) -> dict:
+    """Proyeksi untuk tujuan transfer: hanya metadata dan JUMLAH soal siap belajar (berkunci terverifikasi)."""
+    o = view.out[m.id]
+    counts = view.gradable.get(m.id, {})
+    return {
+        "title": o.title, "jlpt_level": o.jlpt_level, "category_counts": counts,
+        "question_total": sum(counts.values()), "learning_groups": groups_of(counts, m.target_categories),
+        "source_note": m.source_note, "file_type": o.file_type,
+    }
+
+
+def _meta(m: LearningMaterial, r: QuestionBankRecord) -> dict:
+    return {"name": m.title, "jlpt_level": m.jlpt_level, "target_categories": list(m.target_categories or []),
+            "description": m.description, "source_note": m.source_note,
+            "folder_id": str(r.folder_id) if r.folder_id else None}
+
+
+# ------------------------------------------------------------------ revisi + status OUTDATED
+
+def _revise(db: Session, r: QuestionBankRecord, action: str, actor_id: uuid.UUID | None, changes: dict,
+            snapshot: dict, *, bump: bool = True) -> None:
+    if bump:
+        r.version += 1
+        # Sumber berubah: tujuan yang sudah menerima versi lama menjadi OUTDATED (re-sync eksplisit)
+        for t in db.scalars(select(QuestionBankTransfer).where(QuestionBankTransfer.record_id == r.id,
+                                                                QuestionBankTransfer.status == "transferred")):
+            if (t.source_version or 0) < r.version:
+                t.status = "outdated"
+    r.updated_by = actor_id or r.updated_by
+    r.updated_at = datetime.now(UTC)
+    db.add(QuestionBankRevision(record_id=r.id, version=r.version, action=action, actor_id=actor_id,
+                                changes=changes, snapshot=snapshot))
+
+
+def refresh(db: Session, records: list[QuestionBankRecord], mats: dict[uuid.UUID, LearningMaterial]) -> None:
+    """Deteksi perubahan sumber (soal diedit/dihapus, metadata diubah dari Content Studio). Satu revisi
+    content_changed per perubahan, versi naik, tujuan yang sudah ditransfer menjadi OUTDATED."""
+    fps = _fingerprints(db, [mats[r.material_id] for r in records if r.material_id in mats])
+    for r in records:
+        fp = fps.get(r.material_id)
+        if fp is None or fp == r.content_fingerprint:
+            continue
+        first = r.content_fingerprint is None
+        r.content_fingerprint = fp
+        if first:
+            continue
+        _revise(db, r, "content_changed", None, {"source": ["changed outside Question Bank"]},
+                _meta(mats[r.material_id], r))
+    db.flush()
+
+
+# ------------------------------------------------------------------ backfill materi lama yang sudah published
+
+def backfill(db: Session, *, dry_run: bool = False) -> dict:
+    """Materi yang sudah published sebelum workflow Question Bank ada: buat record + status transfer TRANSFERRED ke
+    Learning Material dan Media Library agar tampilan learner dan Media Library tidak berubah. Idempotent (UNIQUE
+    material_id dan record_id+destination). dry_run=True hanya menghitung (laporan rekonsiliasi)."""
+    missing = list(db.scalars(select(LearningMaterial).where(
+        LearningMaterial.publish_status == "published", ~lms._package_children(),
+        ~select(QuestionBankRecord.id).where(QuestionBankRecord.material_id == LearningMaterial.id).exists())))
+    report = {"published_without_record": len(missing), "records_created": 0, "learning_material": 0,
+              "media_library": 0, "skipped_no_level": 0, "dry_run": dry_run}
+    if not missing:
+        return report
+    view = _View(db, missing)
+    for m in missing:
+        if m.id not in view.out:
+            continue
+        snap = _snapshot(m, view)
+        if not snap["jlpt_level"]:
+            report["skipped_no_level"] += 1
+        if dry_run:
+            report["records_created"] += 1
+            report["learning_material"] += 1
+            report["media_library"] += 1 if snap["jlpt_level"] else 0
+            continue
+        rid = db.execute(insert(QuestionBankRecord).values(
+            id=uuid.uuid4(), material_id=m.id, version=1, saved_by=m.published_by, updated_by=m.published_by,
+            saved_at=m.published_at or datetime.now(UTC), provenance=_provenance(db, m, "backfill"))
+            .on_conflict_do_nothing().returning(QuestionBankRecord.id)).scalar()
+        if rid is None:
+            continue
+        r = db.get(QuestionBankRecord, rid)
+        db.add(QuestionBankRevision(record_id=r.id, version=1, action="backfill", actor_id=m.published_by,
+                                    changes={}, snapshot=_meta(m, r)))
+        report["records_created"] += 1
+        for dest in DESTINATIONS:
+            if dest == "media_library" and not snap["jlpt_level"]:
+                continue
+            t = _transfer_row(db, r.id, dest)
+            t.status, t.source_version, t.snapshot = "transferred", 1, snap
+            t.transferred_by, t.transferred_at = m.published_by, m.published_at or datetime.now(UTC)
+            db.add(QuestionBankTransferEvent(transfer_id=t.id, record_id=r.id, destination=dest, action="backfill",
+                                             actor_id=m.published_by, from_status="not_transferred",
+                                             to_status="transferred", source_version=1))
+            report[dest] += 1
+    if not dry_run and report["records_created"]:
+        audit.record(db, "question_bank.backfill", None, "question_bank", None, meta=report)
+    db.flush()
+    return report
+
+
+def _provenance(db: Session, m: LearningMaterial, origin: str) -> dict:
+    from app.models import Document, ExtractionJob, MediaAsset
+    from app.models.enums import ImportTarget
+    ds, ms = _source_ids(db, [m])[m.id]
+    docs = []
+    for d in ds:
+        doc = db.get(Document, d)
+        job = db.scalar(select(ExtractionJob.id).where(ExtractionJob.document_id == d,
+                                                       ExtractionJob.target == ImportTarget.QUESTIONS)
+                        .order_by(ExtractionJob.created_at.desc()).limit(1))
+        docs.append({"id": str(d), "filename": doc.original_filename if doc else None, "sha256": doc.sha256 if doc else None,
+                     "storage_key": doc.storage_key if doc else None, "extraction_job_id": str(job) if job else None})
+    media = []
+    for a in ms:
+        asset = db.get(MediaAsset, a)
+        media.append({"id": str(a), "filename": asset.filename if asset else None,
+                      "storage_key": asset.storage_key if asset else None})
+    return {"saved_from": origin, "learning_material_id": str(m.id), "documents": docs, "media": media}
+
+
+# ------------------------------------------------------------------ Save dari Content Studio
+
+def save_from_studio(db: Session, admin: User, mid: uuid.UUID) -> SaveOut:
+    """Save (SAVED) hasil review Content Studio -> record kanonik Question Bank. Idempotent: Save ulang mengembalikan
+    record yang sama (UNIQUE material_id), tidak membuat duplikat."""
+    from app.services import content_studio_service as cs
+    d = cs.detail(db, admin, mid)
+    m = cs.own_material(db, admin, mid)
+    existing = db.scalar(select(QuestionBankRecord).where(QuestionBankRecord.material_id == m.id))
+    if existing is not None:
+        return SaveOut(record_id=existing.id, created=False, version=existing.version)
+    failing = [c.message for c in d.checklist if c.id in SAVE_CHECKS and not c.ok]
+    if failing:
+        raise _err(422, "save_gate", "This content is not ready to be saved to the Question Bank.", checks=failing)
+    rid = db.execute(insert(QuestionBankRecord).values(
+        id=uuid.uuid4(), material_id=m.id, version=1, saved_by=admin.id, updated_by=admin.id,
+        provenance=_provenance(db, m, "content_studio"))
+        .on_conflict_do_nothing().returning(QuestionBankRecord.id)).scalar()
+    if rid is None:  # balapan dua Save bersamaan: pakai record yang menang
+        r = db.scalar(select(QuestionBankRecord).where(QuestionBankRecord.material_id == m.id))
+        return SaveOut(record_id=r.id, created=False, version=r.version)
+    r = db.get(QuestionBankRecord, rid)
+    r.content_fingerprint = _fingerprints(db, [m])[m.id]
+    db.add(QuestionBankRevision(record_id=r.id, version=1, action="saved", actor_id=admin.id,
+                                changes={"questions": d.question_count}, snapshot=_meta(m, r)))
+    audit.record(db, "question_bank.saved", admin.id, "question_bank_record", str(r.id),
+                 meta={"material_id": str(m.id), "questions": d.question_count, "title": d.title})
+    db.flush()
+    return SaveOut(record_id=r.id, created=True, version=1)
+
+
+def record_for_material(db: Session, mid: uuid.UUID) -> QuestionBankRecord | None:
+    return db.scalar(select(QuestionBankRecord).where(QuestionBankRecord.material_id == mid))
+
+
+# ------------------------------------------------------------------ folder
+
+def _folder_rows(db: Session) -> list[QuestionBankFolder]:
+    return list(db.scalars(select(QuestionBankFolder).order_by(func.lower(QuestionBankFolder.name))))
+
+
+def _paths(folders: list[QuestionBankFolder]) -> dict[uuid.UUID, str]:
+    by_id = {f.id: f for f in folders}
+    out = {}
+    for f in folders:
+        names, cur, seen = [], f, set()
+        while cur is not None and cur.id not in seen:
+            seen.add(cur.id)
+            names.insert(0, cur.name)
+            cur = by_id.get(cur.parent_id) if cur.parent_id else None
+        out[f.id] = " / ".join(names)
+    return out
+
+
+def _descendants(folders: list[QuestionBankFolder], fid: uuid.UUID) -> set[uuid.UUID]:
+    kids: dict[uuid.UUID | None, list[uuid.UUID]] = {}
+    for f in folders:
+        kids.setdefault(f.parent_id, []).append(f.id)
+    out, stack = set(), [fid]
+    while stack:
+        cur = stack.pop()
+        if cur in out:
+            continue
+        out.add(cur)
+        stack.extend(kids.get(cur, []))
+    return out
+
+
+def _dup_name(db: Session, parent_id: uuid.UUID | None, name: str, skip: uuid.UUID | None = None) -> bool:
+    stmt = select(QuestionBankFolder.id).where(func.lower(QuestionBankFolder.name) == name.lower(),
+                                               QuestionBankFolder.parent_id.is_(None) if parent_id is None
+                                               else QuestionBankFolder.parent_id == parent_id)
+    if skip:
+        stmt = stmt.where(QuestionBankFolder.id != skip)
+    return db.scalar(stmt.limit(1)) is not None
+
+
+def create_folder(db: Session, admin: User, body: QBFolderIn) -> QuestionBankFolder:
+    if not body.name:
+        raise _err(422, "name_required", "Folder name is required")
+    if body.parent_id and db.get(QuestionBankFolder, body.parent_id) is None:
+        raise _err(404, "folder_not_found", "Parent folder not found")
+    if _dup_name(db, body.parent_id, body.name):
+        raise _err(409, "folder_exists", "A folder with this name already exists here")
+    f = QuestionBankFolder(name=body.name, parent_id=body.parent_id, created_by=admin.id)
+    db.add(f)
+    db.flush()
+    audit.record(db, "question_bank.folder_created", admin.id, "question_bank_folder", str(f.id),
+                 meta={"name": f.name, "parent_id": str(f.parent_id) if f.parent_id else None})
+    return f
+
+
+def update_folder(db: Session, admin: User, fid: uuid.UUID, body: QBFolderPatch) -> QuestionBankFolder:
+    f = db.get(QuestionBankFolder, fid)
+    if f is None:
+        raise _err(404, "folder_not_found", "Folder not found")
+    before = {"name": f.name, "parent_id": str(f.parent_id) if f.parent_id else None}
+    parent = f.parent_id
+    if "parent_id" in body.model_fields_set:
+        if body.parent_id is not None:
+            if db.get(QuestionBankFolder, body.parent_id) is None:
+                raise _err(404, "folder_not_found", "Parent folder not found")
+            if body.parent_id in _descendants(_folder_rows(db), f.id):
+                raise _err(422, "folder_cycle", "A folder cannot be moved inside itself")
+        parent = body.parent_id
+    name = body.name or f.name
+    if _dup_name(db, parent, name, skip=f.id):
+        raise _err(409, "folder_exists", "A folder with this name already exists here")
+    f.name, f.parent_id = name, parent
+    db.flush()
+    audit.record(db, "question_bank.folder_updated", admin.id, "question_bank_folder", str(f.id),
+                 meta={"from": before, "to": {"name": f.name, "parent_id": str(f.parent_id) if f.parent_id else None}})
+    return f
+
+
+def delete_folder(db: Session, admin: User, fid: uuid.UUID) -> None:
+    """Hanya folder kosong (tanpa record dan subfolder) yang bisa dihapus. Record dan file tidak pernah ikut terhapus."""
+    f = db.get(QuestionBankFolder, fid)
+    if f is None:
+        raise _err(404, "folder_not_found", "Folder not found")
+    used = db.scalar(select(QuestionBankRecord.id).where(QuestionBankRecord.folder_id == fid).limit(1)) or \
+        db.scalar(select(QuestionBankFolder.id).where(QuestionBankFolder.parent_id == fid).limit(1))
+    if used is not None:
+        raise _err(409, "folder_not_empty", "Move the files and subfolders out of this folder first")
+    audit.record(db, "question_bank.folder_deleted", admin.id, "question_bank_folder", str(f.id), meta={"name": f.name})
+    db.delete(f)
+    db.flush()
+
+
+# ------------------------------------------------------------------ daftar
+
+def _transfer_states(db: Session, rids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, TransferState]]:
+    out: dict[uuid.UUID, dict[str, TransferState]] = {rid: {d: TransferState(status="not_transferred")
+                                                            for d in DESTINATIONS} for rid in rids}
+    if rids:
+        for t in db.scalars(select(QuestionBankTransfer).where(QuestionBankTransfer.record_id.in_(rids))):
+            out[t.record_id][t.destination] = TransferState(
+                status=t.status, source_version=t.source_version, transferred_at=t.transferred_at,
+                last_error=t.last_error, attempts=t.attempts)
+    return out
+
+
+def _rows(db: Session, records: list[QuestionBankRecord]) -> list[QBRecord]:
+    mats = {m.id: m for m in db.scalars(select(LearningMaterial).where(
+        LearningMaterial.id.in_([r.material_id for r in records])))} if records else {}
+    refresh(db, records, mats)
+    view = _View(db, list(mats.values()))
+    folders = _folder_rows(db)
+    paths = _paths(folders)
+    states = _transfer_states(db, [r.id for r in records])
+    out = []
+    for r in records:
+        m = mats.get(r.material_id)
+        o = view.out.get(r.material_id)
+        if m is None or o is None:
+            continue
+        counts = view.counts.get(m.id, {})
+        pending = view.pending.get(m.id, 0)
+        qn = sum(counts.values())
+        out.append(QBRecord(
+            id=r.id, material_id=m.id, name=o.title, folder_id=r.folder_id,
+            folder_path=paths.get(r.folder_id) if r.folder_id else None, jlpt_level=o.jlpt_level,
+            target_categories=list(m.target_categories or []), learning_groups=groups_of(counts, m.target_categories),
+            category_counts=counts, question_count=qn, gradable_count=sum(view.gradable.get(m.id, {}).values()),
+            pending_review=pending, review_state="in_review" if pending else ("approved" if qn else "empty"),
+            file_type=o.file_type, source_files=view.files.get(m.id, []), description=m.description,
+            source_note=m.source_note, publish_status=m.publish_status, version=r.version, saved_at=r.saved_at,
+            updated_at=max(r.updated_at, o.updated_at), transfers=states[r.id]))
+    return out
+
+
+SORTS = {
+    "updated": (lambda x: x.updated_at, True), "name": (lambda x: x.name.lower(), False),
+    "level": (lambda x: (x.jlpt_level or 9, x.name.lower()), False), "questions": (lambda x: x.question_count, True),
+}
+
+
+def list_records(db: Session, *, level: str | None = None, group: str | None = None,
+                 folder_id: uuid.UUID | None = None, folder_mode: str | None = None, review: str | None = None,
+                 transfer: str | None = None, q: str | None = None, sort: str = "updated", page: int = 1,
+                 page_size: int = 20) -> QBList:
+    backfill(db)
+    records = list(db.scalars(select(QuestionBankRecord).where(QuestionBankRecord.status == "saved")))
+    rows = _rows(db, records)
+    # Ringkasan dari SEMUA record (sebelum filter), angka nyata
+    lv_q, lv_r, gq = Counter(), Counter(), Counter()
+    for x in rows:
+        if x.jlpt_level:
+            lv_q[str(x.jlpt_level)] += x.question_count
+            lv_r[str(x.jlpt_level)] += 1
+        for c, n in x.category_counts.items():
+            gq[GROUP_OF.get(c, c)] += n
+    summary = QBSummary(
+        total_records=len(rows), total_questions=sum(x.question_count for x in rows), levels=dict(lv_q),
+        level_records=dict(lv_r), groups=dict(gq), in_review=sum(1 for x in rows if x.review_state == "in_review"),
+        ready_to_transfer=sum(1 for x in rows if x.review_state == "approved" and x.jlpt_level and any(
+            s.status in ("not_transferred", "failed", "outdated") for s in x.transfers.values())),
+        unassigned_level=sum(1 for x in rows if not x.jlpt_level))
+    folders = _folder_rows(db)
+    paths = _paths(folders)
+    per_folder_r, per_folder_q = Counter(), Counter()
+    for x in rows:
+        if x.folder_id:
+            for fid in _ancestors(folders, x.folder_id):
+                per_folder_r[fid] += 1
+                per_folder_q[fid] += x.question_count
+    folder_out = [QBFolder(id=f.id, parent_id=f.parent_id, name=f.name, path=paths[f.id],
+                           record_count=per_folder_r[f.id], question_count=per_folder_q[f.id]) for f in folders]
+    # Filter
+    needle = (q or "").strip().lower()
+    if needle:
+        rows = [x for x in rows if needle in x.name.lower() or needle in (x.folder_path or "").lower()
+                or any(needle in f.lower() for f in x.source_files) or needle in (x.source_note or "").lower()]
+    if level == "unassigned":
+        rows = [x for x in rows if not x.jlpt_level]
+    elif level and level.isdigit():
+        rows = [x for x in rows if x.jlpt_level == int(level)]
+    if group:
+        rows = [x for x in rows if group in x.learning_groups]
+    if folder_mode == "none":
+        rows = [x for x in rows if not x.folder_id]
+    elif folder_id:
+        inside = _descendants(folders, folder_id)
+        rows = [x for x in rows if x.folder_id in inside]
+    if review:
+        rows = [x for x in rows if x.review_state == review]
+    if transfer:
+        dest, _, st = transfer.partition(":")
+        rows = [x for x in rows if dest in x.transfers and x.transfers[dest].status == st]
+    key, rev = SORTS.get(sort, SORTS["updated"])
+    rows.sort(key=key, reverse=rev)
+    total = len(rows)
+    start = (page - 1) * page_size
+    return QBList(items=rows[start:start + page_size], total=total, page=page, page_size=page_size,
+                  summary=summary, folders=folder_out)
+
+
+def _ancestors(folders: list[QuestionBankFolder], fid: uuid.UUID) -> list[uuid.UUID]:
+    by_id = {f.id: f for f in folders}
+    out, cur, seen = [], by_id.get(fid), set()
+    while cur is not None and cur.id not in seen:
+        seen.add(cur.id)
+        out.append(cur.id)
+        cur = by_id.get(cur.parent_id) if cur.parent_id else None
+    return out
+
+
+def get_record(db: Session, rid: uuid.UUID) -> QuestionBankRecord:
+    r = db.get(QuestionBankRecord, rid)
+    if r is None:
+        raise _err(404, "not_found", "Question Bank record not found")
+    return r
+
+
+def record_out(db: Session, rid: uuid.UUID) -> QBRecord:
+    rows = _rows(db, [get_record(db, rid)])
+    if not rows:
+        raise _err(404, "source_missing", "The source of this record was deleted")
+    return rows[0]
+
+
+# ------------------------------------------------------------------ edit / update + revisi
+
+def update_record(db: Session, admin: User, rid: uuid.UUID, body: QBRecordPatch) -> QBRecord:
+    """Edit metadata. Nama, level, kategori target, deskripsi, sumber ditulis ke materi Content Studio yang sama
+    (satu sumber kebenaran). File biner dan soal asli tidak disentuh. Setiap perubahan = satu revisi + versi naik."""
+    from app.services import content_studio_service as cs
+    r = get_record(db, rid)
+    m = db.get(LearningMaterial, r.material_id)
+    owner = db.get(User, m.owner_id)
+    before = _meta(m, r)
+    fields = {"name": "title", "jlpt_level": "jlpt_level", "target_categories": "target_categories",
+              "description": "description", "source_note": "source_note"}
+    patch = {dst: getattr(body, src) for src, dst in fields.items() if src in body.model_fields_set}
+    if "title" in patch and not patch["title"]:
+        raise _err(422, "name_required", "Name cannot be empty")
+    if patch:
+        cs.patch(db, owner, m.id, StudioPatch(**patch))
+    if "folder_id" in body.model_fields_set:
+        if body.folder_id is not None and db.get(QuestionBankFolder, body.folder_id) is None:
+            raise _err(404, "folder_not_found", "Folder not found")
+        r.folder_id = body.folder_id
+    after = _meta(m, r)
+    changes = {k: [before[k], after[k]] for k in after if before[k] != after[k]}
+    if not changes:
+        return record_out(db, rid)
+    content_keys = set(changes) - {"folder_id"}
+    _revise(db, r, "metadata_updated" if content_keys else "moved", admin.id, changes, after, bump=bool(content_keys))
+    db.flush()
+    r.content_fingerprint = _fingerprints(db, [m])[m.id]
+    audit.record(db, "question_bank.updated", admin.id, "question_bank_record", str(r.id),
+                 meta={"version": r.version, "changes": list(changes)})
+    db.flush()
+    return record_out(db, rid)
+
+
+def move(db: Session, admin: User, body: QBMoveIn) -> int:
+    if body.folder_id is not None and db.get(QuestionBankFolder, body.folder_id) is None:
+        raise _err(404, "folder_not_found", "Folder not found")
+    n = 0
+    for r in db.scalars(select(QuestionBankRecord).where(QuestionBankRecord.id.in_(body.record_ids))):
+        if r.folder_id == body.folder_id:
+            continue
+        m = db.get(LearningMaterial, r.material_id)
+        old = str(r.folder_id) if r.folder_id else None
+        r.folder_id = body.folder_id
+        _revise(db, r, "moved", admin.id, {"folder_id": [old, str(body.folder_id) if body.folder_id else None]},
+                _meta(m, r), bump=False)
+        n += 1
+    if n:
+        audit.record(db, "question_bank.moved", admin.id, "question_bank_folder",
+                     str(body.folder_id) if body.folder_id else None, meta={"records": n})
+    db.flush()
+    return n
+
+
+def history(db: Session, rid: uuid.UUID) -> QBHistory:
+    r = get_record(db, rid)
+    m = db.get(LearningMaterial, r.material_id)
+    names = {}
+
+    def name(uid):
+        if uid is None:
+            return None
+        if uid not in names:
+            u = db.get(User, uid)
+            names[uid] = u.display_name if u else None
+        return names[uid]
+
+    entries = [HistoryEntry(kind="revision", action=v.action, version=v.version, actor_name=name(v.actor_id),
+                            created_at=v.created_at, changes=v.changes or {})
+               for v in db.scalars(select(QuestionBankRevision).where(QuestionBankRevision.record_id == rid))]
+    entries += [HistoryEntry(kind="transfer", action=e.action, version=e.source_version, actor_name=name(e.actor_id),
+                             created_at=e.created_at, destination=e.destination, from_status=e.from_status,
+                             to_status=e.to_status, error=e.error)
+                for e in db.scalars(select(QuestionBankTransferEvent).where(QuestionBankTransferEvent.record_id == rid))]
+    entries.sort(key=lambda e: e.created_at, reverse=True)
+    return QBHistory(record_id=r.id, name=(m.title if m else None) or "", version=r.version, entries=entries)
+
+
+# ------------------------------------------------------------------ transfer
+
+def _transfer_row(db: Session, rid: uuid.UUID, dest: str) -> QuestionBankTransfer:
+    db.execute(insert(QuestionBankTransfer).values(id=uuid.uuid4(), record_id=rid, destination=dest)
+               .on_conflict_do_nothing(constraint="uq_qb_transfers_record_destination"))
+    return db.scalar(select(QuestionBankTransfer).where(QuestionBankTransfer.record_id == rid,
+                                                        QuestionBankTransfer.destination == dest))
+
+
+def _check(db: Session, r: QuestionBankRecord, m: LearningMaterial, dest: str, view: _View) -> list[str]:
+    """Alasan yang memblokir transfer (kosong = boleh). Learning Material memakai publish gate Content Studio."""
+    from app.services import content_studio_service as cs
+    o = view.out.get(m.id)
+    if o is None:
+        return ["The source file of this record was deleted."]
+    if m.publish_status == "archived":
+        return ["This content is archived in Content Studio. Restore it first."]
+    if dest == "learning_material":
+        d = cs.detail(db, db.get(User, m.owner_id), m.id)
+        return [c.message for c in d.checklist if c.blocking and not c.ok]
+    out = []
+    if not o.jlpt_level:
+        out.append("No JLPT level. Choose N5 to N1 first (levels are never guessed from file names).")
+    if not sum(view.gradable.get(m.id, {}).values()):
+        out.append("No question with a verified answer key yet, so there is nothing to count.")
+    if view.pending.get(m.id):
+        out.append(f"{view.pending[m.id]} extracted question(s) are still waiting for review.")
+    return out
+
+
+def preview(db: Session, ids: list[uuid.UUID], dest: str) -> TransferPreview:
+    records = list(db.scalars(select(QuestionBankRecord).where(QuestionBankRecord.id.in_(ids))))
+    rows = {x.id: x for x in _rows(db, records)}
+    mats = {m.id: m for m in db.scalars(select(LearningMaterial).where(
+        LearningMaterial.id.in_([r.material_id for r in records])))} if records else {}
+    view = _View(db, list(mats.values()))
+    items = []
+    for r in records:
+        x = rows.get(r.id)
+        if x is None:
+            continue
+        warns = _check(db, r, mats[r.material_id], dest, view)
+        st = x.transfers[dest].status
+        if st == "transferred":
+            warns_info = ["Already transferred and up to date. Nothing will change."]
+        elif st == "outdated":
+            warns_info = ["The source changed after the last transfer. This will re-sync it."]
+        else:
+            warns_info = []
+        unverified = x.question_count - x.gradable_count
+        if dest == "learning_material" and unverified > 0 and not warns:
+            warns_info.append(f"{unverified} question(s) without a verified key will not appear in graded sessions.")
+        items.append(TransferPreviewItem(
+            record_id=x.id, name=x.name, jlpt_level=x.jlpt_level, learning_groups=x.learning_groups,
+            question_count=x.gradable_count, current_status=st, ok=not warns, warnings=warns + warns_info))
+    return TransferPreview(destination=dest, items=items, total_questions=sum(i.question_count for i in items if i.ok),
+                           ready=sum(1 for i in items if i.ok), blocked=sum(1 for i in items if not i.ok))
+
+
+def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
+    from app.services import content_studio_service as cs
+    dest = body.destination
+    results: list[TransferItemResult] = []
+    records = {r.id: r for r in db.scalars(select(QuestionBankRecord).where(QuestionBankRecord.id.in_(body.record_ids)))}
+    mats = {m.id: m for m in db.scalars(select(LearningMaterial).where(
+        LearningMaterial.id.in_([r.material_id for r in records.values()])))} if records else {}
+    refresh(db, list(records.values()), mats)
+    view = _View(db, list(mats.values()))
+    for rid in dict.fromkeys(body.record_ids):
+        r = records.get(rid)
+        if r is None:
+            results.append(TransferItemResult(record_id=rid, name=None, status="not_transferred", outcome="not_found",
+                                              message="Record not found"))
+            continue
+        m = mats[r.material_id]
+        key = f"{body.idempotency_key}:{rid}:{dest}:{body.action}"
+        prev = db.scalar(select(QuestionBankTransferEvent).where(QuestionBankTransferEvent.idempotency_key == key))
+        if prev is not None:  # permintaan ulang (retry jaringan/double click): kembalikan hasil sebelumnya
+            results.append(TransferItemResult(record_id=rid, name=m.title, status=prev.to_status, outcome="replayed",
+                                              message=prev.error))
+            continue
+        t = _transfer_row(db, rid, dest)
+        before = t.status
+        with db.begin_nested():
+            if body.action == "withdraw":
+                if dest == "learning_material" and m.publish_status == "published":
+                    cs.set_status(db, db.get(User, m.owner_id), m.id, "unpublish")
+                t.status, t.last_error = "not_transferred", None
+                if dest == "media_library":
+                    t.snapshot = None
+                outcome, msg = "withdrawn", None
+            elif before == "transferred" and t.source_version == r.version:
+                outcome, msg = "unchanged", "Already transferred and up to date"
+            else:
+                problems = _check(db, r, m, dest, view)
+                t.attempts += 1
+                if problems:
+                    t.status, t.last_error = "failed", " ".join(problems)
+                    outcome, msg = "failed", t.last_error
+                else:
+                    if dest == "learning_material" and m.publish_status != "published":
+                        cs.publish(db, db.get(User, m.owner_id), m.id)
+                    t.status, t.source_version, t.snapshot = "transferred", r.version, _snapshot(m, view)
+                    t.transferred_by, t.transferred_at, t.last_error = admin.id, datetime.now(UTC), None
+                    outcome, msg = ("resynced" if before == "outdated" else "transferred"), None
+            db.add(QuestionBankTransferEvent(
+                transfer_id=t.id, record_id=rid, destination=dest,
+                action="withdraw" if body.action == "withdraw" else ("resync" if before == "outdated" else "transfer"),
+                idempotency_key=key, actor_id=admin.id, from_status=before, to_status=t.status,
+                source_version=r.version, error=t.last_error if outcome == "failed" else None))
+            audit.record(db, f"question_bank.{outcome}", admin.id, "question_bank_record", str(rid),
+                         meta={"destination": dest, "version": r.version, "from": before, "to": t.status})
+        results.append(TransferItemResult(record_id=rid, name=m.title, status=t.status, outcome=outcome, message=msg))
+    db.flush()
+    return TransferOut(destination=dest, results=results,
+                       transferred=sum(1 for x in results if x.outcome in ("transferred", "resynced")),
+                       failed=sum(1 for x in results if x.outcome == "failed"))
+
+
+def on_material_hidden(db: Session, actor: User, m: LearningMaterial) -> None:
+    """Content Studio unpublish/archive: tujuan Learning Material tidak lagi menayangkan materi ini."""
+    r = record_for_material(db, m.id)
+    if r is None:
+        return
+    t = db.scalar(select(QuestionBankTransfer).where(QuestionBankTransfer.record_id == r.id,
+                                                     QuestionBankTransfer.destination == "learning_material"))
+    if t is None or t.status == "not_transferred":
+        return
+    before = t.status
+    t.status = "not_transferred"
+    db.add(QuestionBankTransferEvent(transfer_id=t.id, record_id=r.id, destination="learning_material",
+                                     action="withdraw", actor_id=actor.id, from_status=before,
+                                     to_status="not_transferred", source_version=r.version,
+                                     error="Unpublished or archived from Content Studio"))
+
+
+def on_material_published(db: Session, actor: User, m: LearningMaterial) -> None:
+    """Publish lama dari Content Studio (API kompatibel): Save + tandai transfer Learning Material agar Question Bank
+    tetap menjadi catatan kanonik."""
+    r = record_for_material(db, m.id)
+    if r is None:
+        save_from_studio(db, actor, m.id)
+        r = record_for_material(db, m.id)
+    view = _View(db, [m])
+    t = _transfer_row(db, r.id, "learning_material")
+    if t.status == "transferred" and t.source_version == r.version:
+        return
+    before = t.status
+    t.status, t.source_version, t.snapshot = "transferred", r.version, _snapshot(m, view) if m.id in view.out else None
+    t.transferred_by, t.transferred_at, t.attempts, t.last_error = actor.id, datetime.now(UTC), t.attempts + 1, None
+    db.add(QuestionBankTransferEvent(transfer_id=t.id, record_id=r.id, destination="learning_material",
+                                     action="transfer", actor_id=actor.id, from_status=before, to_status="transferred",
+                                     source_version=r.version))
+
+
+def active_projection(db: Session, dest: str) -> list[QuestionBankTransfer]:
+    return list(db.scalars(select(QuestionBankTransfer).where(QuestionBankTransfer.destination == dest,
+                                                              QuestionBankTransfer.status.in_(ACTIVE))))
+
+
