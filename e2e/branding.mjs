@@ -60,11 +60,11 @@ await p.click("button[type=submit]");
 await p.waitForURL("**/dashboard");
 await p.waitForTimeout(1500);
 const me = await p.evaluate(async () => (await fetch("/api/v1/users/me")).json());
-const prof = p.getByTestId("sidebar-profile");
-check("sidebar: profil berisi nama asli", (await prof.textContent()).includes(me.display_name), me.display_name);
-const pb = await prof.boundingBox();
+// Desain Dashboard Momiji: akun pindah ke kanan atas topbar, sidebar diawali logo
+const prof = p.getByTestId("topbar-account");
+check("topbar: menu akun berisi nama asli", (await prof.textContent()).includes(me.display_name), me.display_name);
 const lb = await p.getByTestId("sidebar-logo").boundingBox();
-check("sidebar: profil di atas, logo tepat di bawah", pb.y < lb.y && lb.y - (pb.y + pb.height) < 40);
+check("sidebar: logo di puncak sidebar", lb.y < 60, `${lb.y}`);
 check("sidebar: logo muat di lebar sidebar", lb.x >= 0 && lb.x + lb.width <= 256, `${lb.width}`);
 for (const r of ROUTES) {
   await p.goto(`${BASE}${r}`);
@@ -86,7 +86,7 @@ check("HP: tanpa overflow horizontal", (await mp.evaluate(() => document.documen
 await mp.click("button[aria-label='Buka navigasi']");
 await mp.waitForTimeout(600);
 const sheet = mp.locator("[data-slot=sheet-content]");
-check("HP: panel navigasi berisi profil + logo", (await sheet.getByTestId("sidebar-profile").isVisible()) && (await sheet.getByTestId("sidebar-logo").isVisible()));
+check("HP: panel navigasi berisi logo, akun tetap di topbar", (await sheet.getByTestId("sidebar-logo").isVisible()) && (await mp.getByTestId("topbar-account").isVisible()));
 check("tanpa error console", errors.length === 0, errors.join(" | "));
 
 await browser.close();

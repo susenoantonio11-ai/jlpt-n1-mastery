@@ -11,22 +11,34 @@ import { cn } from "@/lib/utils";
  * Semua aset brand ada di public/brand/.
  */
 export const MANABI_MARK_SRC = "/brand/manabi-mark.svg";
+/** Daun momiji merah tanpa kotak dan tanpa tulisan, dipakai sidebar desain Dashboard Momiji (wordmark hanya MANABI). */
+export const MANABI_LEAF_SRC = "/brand/manabi-leaf.svg";
 export const MANABI_TAGLINE = "学び続ける、成長する";
 
 type LogoSize = "sm" | "md" | "lg";
 
-export function ManabiMark({ className, title, testId }: { className?: string; title?: string; testId?: string }) {
+export function ManabiMark({
+  className,
+  title,
+  testId,
+  variant = "badge",
+}: {
+  className?: string;
+  title?: string;
+  testId?: string;
+  variant?: "badge" | "leaf";
+}) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- SVG statis kecil, tidak perlu optimasi next/image
     <img
-      src={MANABI_MARK_SRC}
+      src={variant === "leaf" ? MANABI_LEAF_SRC : MANABI_MARK_SRC}
       alt={title ?? ""}
       aria-hidden={title ? undefined : true}
       width={100}
       height={100}
       decoding="async"
       data-testid={testId}
-      className={cn("manabi-logo-mark", className)}
+      className={cn("manabi-logo-mark", variant === "leaf" && "is-leaf", className)}
     />
   );
 }
@@ -38,8 +50,11 @@ export function ManabiLogo({
   label = "MANABI, 学び続ける、成長する",
   className,
   testId = "manabi-logo",
+  mark = "badge",
 }: {
   size?: LogoSize;
+  /** badge = kotak merah dengan 学び (default), leaf = daun momiji saja (sidebar Dashboard Momiji). */
+  mark?: "badge" | "leaf";
   tagline?: boolean;
   /** Bila diisi, logo menjadi tautan (mis. ke /dashboard). */
   href?: string;
@@ -49,8 +64,8 @@ export function ManabiLogo({
 }) {
   const body = (
     <>
-      <ManabiMark testId={`${testId}-mark`} />
-      <span className="manabi-logo-divider" aria-hidden />
+      <ManabiMark testId={`${testId}-mark`} variant={mark} />
+      {mark === "badge" && <span className="manabi-logo-divider" aria-hidden />}
       <span className="manabi-logo-copy" aria-hidden>
         <span className="manabi-logo-name">MANABI</span>
         {tagline && (
@@ -61,7 +76,7 @@ export function ManabiLogo({
       </span>
     </>
   );
-  const cls = cn("manabi-logo", `manabi-logo-${size}`, className);
+  const cls = cn("manabi-logo", `manabi-logo-${size}`, mark === "leaf" && "manabi-logo-leaf", className);
   if (href) {
     return (
       <Link href={href} className={cls} aria-label={label} data-testid={testId}>

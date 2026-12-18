@@ -1,6 +1,6 @@
 "use client";
 
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import {
   ChartContainer,
   ChartLegend,
@@ -31,30 +31,17 @@ export function WeeklyActivityChart({ data }: { data: Dashboard["weekly_activity
 
   return (
     <>
+      {/* Desain Dashboard Momiji: grafik garis dengan titik, tetap tampil (garis nol) sebelum ada jawaban */}
       <ChartContainer config={config} className="h-56 w-full" aria-hidden>
-        <BarChart data={rows} margin={{ left: -16, right: 4, top: 8 }} barCategoryGap="28%">
-          <defs>
-            {/* Gradasi vertikal lembut seperti warna daun momiji dan ginkgo */}
-            <linearGradient id="momiji-correct" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--series-correct-soft)" />
-              <stop offset="100%" stopColor="var(--series-correct)" />
-            </linearGradient>
-            <linearGradient id="momiji-incorrect" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--series-incorrect-soft)" />
-              <stop offset="100%" stopColor="var(--series-incorrect)" />
-            </linearGradient>
-          </defs>
-          <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="rgb(184 71 63 / 0.14)" />
+        <LineChart data={rows} margin={{ left: -16, right: 12, top: 10, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="0" stroke="var(--md-border-soft, #eee)" />
           <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
-          <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={40} />
-          <ChartTooltip
-            cursor={{ fill: "var(--muted)", opacity: 0.6 }}
-            content={<ChartTooltipContent labelFormatter={(_, p) => p?.[0]?.payload?.full ?? ""} />}
-          />
+          <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={40} domain={[0, (max: number) => Math.max(10, Math.ceil(max / 10) * 10)]} />
+          <ChartTooltip cursor={{ stroke: "var(--series-correct)", strokeOpacity: 0.25 }} content={<ChartTooltipContent labelFormatter={(_, p) => p?.[0]?.payload?.full ?? ""} />} />
           <ChartLegend content={<ChartLegendContent />} />
-          <Bar dataKey="correct" stackId="a" fill="url(#momiji-correct)" radius={[0, 0, 6, 6]} stroke="var(--card)" strokeWidth={2} />
-          <Bar dataKey="incorrect" stackId="a" fill="url(#momiji-incorrect)" radius={[8, 8, 0, 0]} stroke="var(--card)" strokeWidth={2} />
-        </BarChart>
+          <Line dataKey="correct" type="monotone" stroke="var(--series-correct)" strokeWidth={2.25} dot={{ r: 4, strokeWidth: 2, fill: "var(--md-surface, #fff)" }} activeDot={{ r: 5 }} />
+          <Line dataKey="incorrect" type="monotone" stroke="var(--series-incorrect)" strokeWidth={2.25} dot={{ r: 4, strokeWidth: 2, fill: "var(--md-surface, #fff)" }} activeDot={{ r: 5 }} />
+        </LineChart>
       </ChartContainer>
       {/* Tampilan tabel untuk pembaca layar */}
       <table className="sr-only">

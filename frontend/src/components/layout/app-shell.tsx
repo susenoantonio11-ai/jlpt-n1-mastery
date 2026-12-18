@@ -12,7 +12,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { Brand } from "./brand";
 import { MomijiLineArt } from "./momiji-line-art";
 import { SidebarNav } from "./sidebar-nav";
-import { SidebarProfile, UserMenu } from "./user-menu";
+import { NotificationBell } from "./notification-bell";
+import { TopbarTitle } from "./topbar-title";
+import { UserMenu } from "./user-menu";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -31,7 +33,6 @@ function AppShellInner({ children }: { children: ReactNode }) {
     <CollectProvider>
     <div className="flex min-h-svh">
       <aside className="manabi-sidebar sticky top-0 isolate hidden h-svh shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r lg:flex">
-        <SidebarProfile />
         <Brand />
         <Suspense fallback={null}>
           <SidebarNav />
@@ -41,7 +42,8 @@ function AppShellInner({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="manabi-topbar bg-background/55 sticky top-0 z-30 flex h-14 items-center gap-2 border-b px-4 backdrop-blur sm:px-6">
+        {/* Topbar desain Dashboard Momiji: judul halaman di kiri; notifikasi, bahasa, tema, dan akun di kanan */}
+        <header className="manabi-topbar sticky top-0 z-30 flex h-14 items-center gap-2 border-b px-4 sm:px-6">
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon" className="manabi-topbar-menu lg:hidden" aria-label={t("nav.openNav")}>
@@ -53,7 +55,6 @@ function AppShellInner({ children }: { children: ReactNode }) {
                 <SheetTitle>{t("nav.navTitle")}</SheetTitle>
                 <SheetDescription>{t("nav.navDesc")}</SheetDescription>
               </SheetHeader>
-              <SidebarProfile />
               <Brand />
               <Suspense fallback={null}>
                 <SidebarNav onNavigate={() => setOpen(false)} />
@@ -61,11 +62,14 @@ function AppShellInner({ children }: { children: ReactNode }) {
               <MomijiLineArt className="manabi-sidebar-ornament" />
             </SheetContent>
           </Sheet>
-          <div className="flex-1" />
-          {/* Avatar akun hanya di layar kecil (di desktop ada di sidebar), diletakkan sebelum kontrol global
-              supaya pemilih bahasa + tema selalu berada di pojok kanan atas */}
-          <UserMenu className="lg:hidden" />
+          <Suspense fallback={<div className="flex-1" />}>
+            <TopbarTitle />
+          </Suspense>
+          <Suspense fallback={null}>
+            <NotificationBell />
+          </Suspense>
           <GlobalHeaderControls />
+          <UserMenu />
         </header>
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
