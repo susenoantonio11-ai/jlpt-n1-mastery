@@ -33,7 +33,15 @@ jobs:
       - run: pip install -r requirements-dev.txt
       # OCR lokal Jepang (sama dengan image AI Worker) + font Jepang untuk membuat halaman scan uji
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends tesseract-ocr tesseract-ocr-jpn fonts-ipafont-gothic
-      - run: python -m pytest -q
+      # OCR hybrid (docs/36): runtime PP-OCRv6 + OpenCV seperti image AI Worker. Model diunduh sekali (sha256
+      # diverifikasi) dan disimpan di cache Actions, test model asli dilewati bila unduhan gagal.
+      - run: pip install rapidocr==3.10.1 onnxruntime==1.32.0 opencv-python-headless==5.1.0.95
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/manabi-ocr-models
+          key: ocr-models-ppocrv6-small-v3.10.0
+      - run: python -m app.services.ocr_models $HOME/.cache/manabi-ocr-models small || echo "model OCR tidak terunduh, test model asli dilewati"
+      - run: OCR_TEST_MODEL_DIR=$HOME/.cache/manabi-ocr-models python -m pytest -q
       # Model SQLAlchemy dan migrasi Alembic harus sinkron (tidak ada perubahan skema yang lupa dibuat migrasinya)
       - name: alembic check
         env:

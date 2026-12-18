@@ -169,6 +169,26 @@ def acknowledge_pages(job_id: uuid.UUID, body: AcknowledgePagesIn, user: AdminUs
     return svc.job_out(db, job, doc)
 
 
+@router.get("/jobs/{job_id}/pages/{page}/ocr")
+def page_ocr(job_id: uuid.UUID, page: int, user: AdminUser, db: DbSession):
+    """Review hasil ekstraksi satu halaman: baris + bbox, konflik antar engine OCR, garis bawah, preprocessing."""
+    job, doc = svc.own_job(db, user, job_id)
+    try:
+        _, data = svc.document_file(db, user, doc.id)
+    except HTTPException:
+        data = None
+    return import_screening.page_ocr_review(job, doc, page, data)
+
+
+@router.get("/jobs/{job_id}/pages/{page}/image")
+def page_image(job_id: uuid.UUID, page: int, user: AdminUser, db: DbSession):
+    """Gambar halaman asli untuk dibandingkan dengan teks OCR (overlay bbox di Content Studio)."""
+    job, doc = svc.own_job(db, user, job_id)
+    _, data = svc.document_file(db, user, doc.id)
+    png = import_screening.page_image(doc, page, data)
+    return Response(content=png, media_type="image/png", headers={"cache-control": "private, max-age=300"})
+
+
 @router.get("/jobs/{job_id}/audio")
 def job_audio(job_id: uuid.UUID, user: AdminUser, db: DbSession):
     """Audio/video paket materi (聴解) dengan URL putar bertanda tangan dan transcript segments ber-timestamp."""

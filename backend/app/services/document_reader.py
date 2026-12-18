@@ -43,6 +43,7 @@ class Unit:
     error: str | None = None
     questions: int = 0
     method: str | None = None  # text_layer | ai_vision | rule
+    route: dict | None = None  # routing halaman PDF (page_router.PageRoute): digital | scan | mixed | blank
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -125,6 +126,31 @@ def _chunk(paragraphs: list[tuple[int, str]], start_index: int = 0) -> list[Unit
     return units
 
 
+def _pdf_routes(data: bytes, n: int) -> tuple[dict[int, dict], dict[int, str]]:
+    """Routing per halaman + text layer (PyMuPDF). Kosong bila PyMuPDF tidak terpasang atau PDF tidak terbaca,
+    sehingga pemanggil kembali ke heuristik pypdf lama."""
+    try:
+        import pymupdf
+
+        from app.services import page_router as pr
+    except ImportError:
+        return {}, {}
+    routes: dict[int, dict] = {}
+    layer: dict[int, str] = {}
+    try:
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            for i in range(min(n, doc.page_count)):
+                try:
+                    page = doc[i]
+                    routes[i + 1] = pr.route_page(page).to_dict()
+                    layer[i + 1] = page.get_text("text", sort=True) or ""
+                except Exception:  # noqa: BLE001 - halaman rusak: dibaca OCR penuh
+                    routes[i + 1] = {"page": i + 1, "route": "scan", "reason": "halaman tidak bisa dianalisis"}
+    except Exception:  # noqa: BLE001
+        return {}, {}
+    return routes, layer
+
+
 def read_units(data: bytes, mime: str, max_pages: int, force_scan: bool = False) -> tuple[list[Unit], int | None, list[str]]:
     """Kembalikan (units, page_count, warnings). force_scan: setiap halaman PDF dibaca AI sebagai gambar."""
     warnings: list[str] = []
@@ -145,19 +171,28 @@ def read_units(data: bytes, mime: str, max_pages: int, force_scan: bool = False)
             warnings.append(f"Dokumen {n} halaman. Hanya {max_pages} halaman pertama yang diproses.")
         units: list[Unit] = []
         text_paras: list[tuple[int, str]] = []
+        routes, layer = _pdf_routes(data, min(n, max_pages))
         for i in range(min(n, max_pages)):
-            try:
-                t = reader.pages[i].extract_text() or ""
-            except Exception:  # noqa: BLE001 - satu halaman rusak tidak boleh menggagalkan semua
-                t = ""
-            if not force_scan and len(JP.findall(t)) >= MIN_JP_CHARS_TEXT_PAGE:
+            route = routes.get(i + 1)
+            if route is not None:
+                # PyMuPDF: text layer asli urut baca. Halaman campuran (text layer + gambar berisi teks) dikirim ke
+                # OCR supaya area gambarnya ikut terbaca; text layer-nya tetap dipakai worker (tanpa OCR ulang).
+                t = layer.get(i + 1, "")
+                is_text = route["route"] == "digital"
+            else:
+                try:
+                    t = reader.pages[i].extract_text() or ""
+                except Exception:  # noqa: BLE001 - satu halaman rusak tidak boleh menggagalkan semua
+                    t = ""
+                is_text = len(JP.findall(t)) >= MIN_JP_CHARS_TEXT_PAGE
+            if not force_scan and is_text:
                 text_paras.append((i + 1, t))
             else:
                 # Flush teks sebelumnya agar urutan unit tetap mengikuti urutan halaman
                 if text_paras:
                     units += _chunk(text_paras, len(units))
                     text_paras = []
-                units.append(Unit(index=len(units), kind="scan", pages=[i + 1], method="ai_vision"))
+                units.append(Unit(index=len(units), kind="scan", pages=[i + 1], method="ai_vision", route=route))
         if text_paras:
             units += _chunk(text_paras, len(units))
         return units, n, warnings

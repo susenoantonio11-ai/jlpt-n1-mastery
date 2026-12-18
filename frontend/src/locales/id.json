@@ -3744,7 +3744,8 @@
       "failed": "Gagal",
       "skipped": "Dilewati",
       "not_processed": "Tidak diproses",
-      "queued": "Menunggu"
+      "queued": "Menunggu",
+      "needs_review": "Perlu ditinjau"
     },
     "complete": "Semua halaman tercatat",
     "blocking": "{n} halaman gagal atau tidak diproses. Publish diblokir sampai halaman dibaca ulang atau di-acknowledge.",
@@ -3822,6 +3823,23 @@
       "low_ocr": "Keyakinan OCR halaman ini rendah. Bandingkan dengan teks asli.",
       "option_count": "Jumlah pilihan bukan 4. Periksa pilihan yang hilang atau tergabung.",
       "no_answer_key": "Kunci jawaban tidak ada di dokumen. Tidak ditebak."
-    }
+    },
+    "ocrReviewTitle": "Review OCR, halaman {n}",
+    "ocrRoute": "Jalur",
+    "ocrClose": "Tutup",
+    "ocrOriginal": "Halaman asli {n}",
+    "ocrLegendConflict": "Kotak merah = engine berbeda (perlu ditinjau)",
+    "ocrLegendCorrected": "Kuning = dikoreksi cross-check",
+    "ocrLegendRecovered": "Biru = teks di luar baris terdeteksi",
+    "ocrLegendUnderline": "Garis merah muda = garis bawah terdeteksi",
+    "ocrPreprocessing": "Preprocessing",
+    "ocrConflicts": "{n} konflik OCR",
+    "ocrUnresolved": "Belum terselesaikan: engine berbeda, cek dengan halaman asli",
+    "ocrResolved": "Terselesaikan ({how})",
+    "ocrPrimary": "Utama",
+    "ocrChosen": "Dipakai",
+    "ocrText": "Teks hasil ekstraksi",
+    "ocrEditHint": "Perbaiki teks yang salah di kandidat soal di bawah (Edit/Save). Teks OCR asli tetap disimpan untuk audit.",
+    "ocrPickPage": "Klik nomor halaman untuk membandingkan hasil OCR dengan halaman asli."
   }
 }

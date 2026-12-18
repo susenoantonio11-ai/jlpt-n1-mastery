@@ -1,0 +1,97 @@
+# 36. OCR hybrid PP-OCRv6 + cross-check untuk dokumen JLPT
+
+Status: diimplementasikan Desember 2026, dibangun di atas docs/34 (OCR lokal Tesseract di AI Worker) dan docs/35
+(screening JLPT, garis bawah, manifest halaman). Tidak ada worker, database, bucket, Redis, atau sistem upload baru.
+
+## Masalah
+
+Tesseract jpn (docs/34) salah membaca kanji dan kana di PDF scan N1 (contoh produksi: 語彙 → 語菓, 貿易 → 罰易,
+聞いて → 開いて, きょう → きよう). Confidence Tesseract ~0,9 tidak mencerminkan akurasi teks. Garis bawah 漢字 hampir
+tidak pernah lolos karena posisi huruf Tesseract tidak akurat.
+
+## Arsitektur (semua di VPS Awan, worker yang sama)
+
+```
+Content Studio -> backend (PostgreSQL: extraction_jobs.pages JSONB, tabel yang sudah ada)
+  document_reader: PyMuPDF memeriksa SETIAP halaman (page_router)
+     digital  -> text layer asli (urut baca), tanpa OCR ulang, garis bawah dari geometri PDF (docs/35)
+     scan     -> unit scan, dikirim ke AI Worker
+     mixed    -> unit scan + info area gambar; worker memakai text layer + OCR hanya area gambar
+     blank    -> tetap dicatat di manifest (blank_or_noncontent)
+  AI Worker (Celery, antrean "transcription", --pool=solo) per halaman:
+     1. render PyMuPDF 300 DPI
+     2. PP-OCRv6 small (deteksi + recognisi, ONNX CPU) dengan bbox per baris dan per huruf
+     3. preprocessing OpenCV terjaga: upscale bila huruf kecil, deskew, denoise, CLAHE, rotasi 90/180/270.
+        Variasi hanya dipakai bila skor recognizer naik >2% dibanding gambar asli; selain itu dicatat "ditolak"
+     4. pemulihan area tinta di luar baris terdeteksi (★ sendirian, nomor kecil) -> recognisi ulang
+     5. cross-check baris mencurigakan dengan recognizer PP-OCRv6 medium + Tesseract jpn (crop baris)
+     6. koreksi deterministik Jepang (一/ー, tanda hubung antar angka) dengan provenance
+     7. garis bawah dari bbox huruf + garis horizontal (underline.py), span disimpan dengan offset dan bbox
+     -> callback /internal/documents/{id}/page: teks (<u> markup), confidence, engine, status, detail
+```
+
+### Pemicu cross-check
+Skor baris < 0,90, huruf non-JIS (hanzi sederhana seperti 压), pola rawan ukuran kana (きよ, フア, つた, baris diawali
+ア/イ/エ/オ), kurung tidak berpasangan (41]から45]), nomor soal tidak berurutan, pilihan jawaban 1-4 tidak lengkap.
+
+### Aturan keputusan (tidak ada pilihan acak)
+1. Beda hanya ukuran kana → hasil recognizer medium pada crop baris (Tesseract dan model small sering sama-sama salah).
+2. Salah satu pembanding sama dengan utama → `agreed`.
+3. Utama menjatuhkan kurung, pembanding identik selain kurungnya dan seimbang → pembanding (`brackets_by:*`).
+4. Dua pembanding sepakat dan berbeda dari utama → mayoritas 2 dari 3 (`majority`).
+5. Huruf non-JIS dibetulkan pembanding yang selebihnya identik → `non_jis_fixed_by:*`.
+6. Selain itu → teks utama dipertahankan, ketiga versi disimpan, `needs_review`.
+Batas biaya: maksimal 80 baris dan 90 detik cross-check per halaman (`skipped_budget` dicatat).
+
+## Penyimpanan (tanpa migrasi)
+
+Per unit di `extraction_jobs.pages` (JSONB yang sudah ada): `route`, `ocr_status`
+(extracted | needs_review | blank_or_noncontent | failed), `ocr_detail` (baris + bbox + skor + sumber + status,
+konflik dengan semua alternatif, span garis bawah: teks, offset, halaman, bbox point PDF, metode, confidence,
+preprocessing, peringatan, detik). Ukuran detail dibatasi 200 KB per halaman (baris dipangkas lebih dulu).
+Teks asli OCR tetap di `raw_text`/unit untuk audit. Retry/callback ganda tetap idempotent (run + ocr_done, docs/34).
+
+## Manifest dan gate
+
+`page_manifest` menambah status `needs_review` (konflik OCR belum terselesaikan, garis bawah tidak pasti, atau
+confidence halaman < 0,80) beserta route, engine, jumlah konflik. Halaman `needs_review` ikut memblokir status
+Ready/publish sampai admin meninjau dan meng-acknowledge (endpoint yang sudah ada).
+
+## Content Studio
+
+Panel screening: klik nomor halaman membuka review OCR. Gambar halaman asli dengan kotak setiap baris (merah = konflik,
+kuning = dikoreksi, biru = dipulihkan) dan garis bawah terdeteksi, berdampingan dengan teks hasil (garis bawah tampil
+bergaris bawah), daftar konflik dengan semua versi engine, preprocessing, dan peringatan. Endpoint admin:
+`GET /api/v1/imports/jobs/{id}/pages/{n}/ocr` dan `/pages/{n}/image`. Edit/Save/Reject/Publish kandidat tetap
+memakai alur yang sudah ada.
+
+## Model dan resource
+
+- PP-OCRv6 (PaddleOCR) "multi", mendukung Jepang (kanji, hiragana, katakana) + Inggris, format ONNX dari RapidOCR
+  3.10.1. Tanpa paddlepaddle, tanpa GPU. File: det small 9,9 MB, rec small 21 MB, rec medium 77 MB
+  (det medium tidak dipakai: ~55 dtk/halaman di CPU tanpa beda akurasi berarti).
+- Cache: `/models/ocr` di volume `manabi_models_prod` (sama dengan Whisper). Unduh sekali dari modelscope
+  (resolve/v3.10.0) dan diverifikasi sha256. Prefetch: `python -m app.services.ocr_models /models/ocr all`.
+- RAM puncak pipeline ~0,9 GB (2 thread). Model dilepas setelah setiap dokumen (`OCR_KEEP_MODELS_LOADED=false`)
+  supaya Whisper di container yang sama tetap punya ruang (limit worker 2,4 GB). Dimuat sekali per dokumen.
+- Kecepatan (CPU 4 core container uji): 7-25 dtk/halaman termasuk cross-check. Halaman bacaan panjang paling lama.
+- Konfigurasi worker: `OCR_ENGINE` (ppocrv6 | tesseract), `OCR_MODEL_DIR`, `OCR_MODEL_SIZE`, `OCR_CROSSCHECK_SIZE`
+  (medium | none), `OCR_THREADS` (2), `OCR_MODEL_DOWNLOAD`, `OCR_KEEP_MODELS_LOADED`.
+- Fallback: model/library tidak tersedia atau error di satu halaman → Tesseract (perilaku docs/34) dan dicatat.
+
+## Benchmark
+
+`backend/scripts/ocr_benchmark.py --pdf X --gt DIR [--mode baseline pipeline]`. Ground truth tidak disimpan di repo
+(repo publik, teks soal berhak cipta). Lihat hasil dan caveat di laporan thread. CER dihitung setelah NFKC,
+penghapusan spasi, dan penyeragaman tanda hubung antar angka saja.
+
+## Lisensi dependency
+
+rapidocr Apache-2.0, onnxruntime MIT, opencv-python-headless Apache-2.0, model PP-OCRv6 Apache-2.0,
+PyMuPDF AGPL-3.0 (kode MANABI publik di GitHub).
+
+## Rollback
+
+`OCR_ENGINE=tesseract` di env worker lalu restart worker = kembali ke pipeline docs/34 tanpa deploy. Rollback penuh:
+`manabi-deploy.sh rollback`. Tidak ada migrasi database dan tidak ada perubahan bucket. Data baru hanya kunci
+tambahan di JSONB yang diabaikan versi lama.
