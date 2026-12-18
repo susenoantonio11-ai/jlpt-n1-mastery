@@ -1,7 +1,7 @@
 import { SakuraPetals } from "@/components/auth/japan-scene";
 import { cn } from "@/lib/utils";
 import { Fireworks } from "./fireworks";
-import { MomijiLeaves } from "./momiji-leaves";
+import { MomijiCanopy, MomijiLeaves } from "./momiji-leaves";
 import { ScrollAway } from "./scroll-away";
 import { Snowfall } from "./snowfall";
 
@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival" | "samurai-torii" | "tutor-autumn" | "winter-village" | "hatsumode-night" | "learning-fuji";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival" | "samurai-torii" | "tutor-autumn" | "winter-village" | "hatsumode-night" | "learning-fuji" | "momiji-dashboard";
 
 type ThemeConfig = {
   image: string;
@@ -35,6 +35,8 @@ type ThemeConfig = {
   petals?: number;
   /** Gambar ikut ter-scroll ke atas (hanya untuk bagian atas halaman), bukan diam di belakang. */
   scrollAway?: boolean;
+  /** Kelas kotak untuk daun momiji diam (MomijiCanopy), biasanya sama dengan kotak gambar. */
+  canopyClass?: string;
 };
 
 const THEMES: Record<SceneTheme, ThemeConfig> = {
@@ -281,6 +283,19 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     count: 0,
     scrollAway: true,
   },
+  // Dashboard Momiji (desain yang disetujui Des 2026): panorama empat musim yang sama (Fuji, danau, jembatan merah,
+  // pagoda, rumah bersalju) sebagai pita di atas area konten, ditambah rumpun daun momiji diam di tepi atas dan kanan.
+  // Kanvas di bawahnya putih bersih. Ukuran, crop dan fade diatur token --home-scene-* di .manabi-home-scene (globals.css).
+  "momiji-dashboard": {
+    image: "/themes/four-seasons-background.webp",
+    imageClass: "manabi-home-scene",
+    overlayClass: "manabi-home-scene manabi-home-fade",
+    canopyClass: "manabi-home-scene manabi-home-canopy",
+    base: "bg-white dark:bg-[#151113]",
+    particles: "leaves",
+    count: 8,
+    scrollAway: true,
+  },
   // Analytics: "Autumn Fuji Temple" bersih dari antonio. Gambar dirancang selebar layar: ~40% atas
   // pemandangan (Fuji, pagoda, kuil, jembatan, lampion), bawahnya kabut krem dengan seigaiha dan momiji.
   // Posisi dan proporsi diatur lewat token --an-scene-* di .manabi-analytics-scene (globals.css).
@@ -374,6 +389,7 @@ export function SceneBackdrop({ theme }: { theme: SceneTheme }) {
         <ScrollAway>
           <div className={cn("absolute inset-0 bg-no-repeat", t.imageClass)} style={{ backgroundImage: `url(${t.image})` }} />
           <div className={cn("absolute inset-0", t.overlayClass)} />
+          {t.canopyClass && <MomijiCanopy className={t.canopyClass} />}
         </ScrollAway>
       ) : (
         <>

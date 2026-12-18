@@ -68,3 +68,42 @@ export function MomijiLeaves({ className, count = MAX }: { className?: string; c
     </div>
   );
 }
+
+const CANOPY_COLORS = ["#c8231f", "#d93a22", "#e4552a", "#ed6a24", "#b81d1d", "#e5a52a", "#d7461f"];
+const CANOPY = (() => {
+  const r = seeded(18122026);
+  const out: { x: number; y: number; size: number; rot: number; color: string; op: number }[] = [];
+  // Rumpun di tepi atas (lebih rapat di kanan) dan menjuntai di tepi kanan, seperti dahan momiji di mockup
+  for (let i = 0; i < 46; i++) {
+    const t = r();
+    const x = r2(30 + Math.pow(t, 0.55) * 72);
+    out.push({ x, y: r2(-4 + r() * (6 + (x - 30) * 0.16)), size: Math.round(16 + r() * 22), rot: Math.round(r() * 360), color: CANOPY_COLORS[Math.floor(r() * CANOPY_COLORS.length)], op: r2(0.82 + r() * 0.18) });
+  }
+  for (let i = 0; i < 22; i++) {
+    out.push({ x: r2(90 + r() * 12), y: r2(10 + r() * 52), size: Math.round(15 + r() * 20), rot: Math.round(r() * 360), color: CANOPY_COLORS[Math.floor(r() * CANOPY_COLORS.length)], op: r2(0.8 + r() * 0.2) });
+  }
+  return out;
+})();
+
+/**
+ * Daun momiji diam (tidak beranimasi) di tepi atas dan kanan pemandangan dashboard, supaya Momiji lebih menonjol
+ * seperti desain yang disetujui. Dekoratif: aria-hidden, pointer-events none, di belakang konten.
+ */
+export function MomijiCanopy({ className }: { className?: string }) {
+  return (
+    <div aria-hidden className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}>
+      {CANOPY.map((l, i) => (
+        <span
+          key={i}
+          className={cn("momiji-canopy-leaf", i % 3 === 2 && "hidden sm:block")}
+          style={{ left: `${l.x}%`, top: `${l.y}%`, width: l.size, height: l.size, color: l.color, opacity: l.op, transform: `translate(-50%, -50%) rotate(${l.rot}deg)` }}
+        >
+          <svg viewBox="0 0 100 100">
+            <path d={LEAF_PATH} fill="currentColor" />
+            <path d="M50 8 L49 88 M49 48 L25 31 M49 59 L76 37 M49 70 L27 68" stroke="#6f1d18" strokeOpacity={0.32} strokeWidth={2.4} fill="none" />
+          </svg>
+        </span>
+      ))}
+    </div>
+  );
+}

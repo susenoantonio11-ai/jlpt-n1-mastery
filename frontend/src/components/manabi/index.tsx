@@ -359,23 +359,36 @@ export function SkeletonBlock({ className }: { className?: string }) {
   return <div className={cn("md-skeleton", className)} aria-hidden />;
 }
 
+function Meter({ value }: { value: number }) {
+  return (
+    <div className="md-meter" aria-hidden>
+      <span style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+    </div>
+  );
+}
+
 export function StatTile({
   icon: Icon,
   label,
   value,
   percent,
+  meter,
   footer,
   hint,
+  className,
 }: {
   icon: LucideIcon;
   label: string;
   value: string | null;
   percent?: number | null;
+  /** Bar progres tanpa angka persen tambahan (mis. bila nilai utamanya sudah persen). */
+  meter?: number | null;
   footer?: ReactNode;
   hint?: string;
+  className?: string;
 }) {
   return (
-    <article className="md-stat" title={hint}>
+    <article className={cn("md-stat", className)} title={hint}>
       <span className="md-stat-icon" aria-hidden>
         <Icon className="size-5" strokeWidth={1.8} />
       </span>
@@ -389,13 +402,61 @@ export function StatTile({
             {percent != null && <span className="text-sm font-semibold text-[var(--md-muted)]">{percent}%</span>}
           </p>
         )}
-        {percent != null && (
-          <div className="md-meter" aria-hidden>
-            <span style={{ width: `${Math.min(100, percent)}%` }} />
-          </div>
-        )}
-        {footer && <div className="mt-1 truncate text-xs">{footer}</div>}
+        {percent != null && <Meter value={percent} />}
+        {footer && <div className="md-stat-foot mt-1 truncate text-xs">{footer}</div>}
+        {percent == null && meter != null && <Meter value={meter} />}
       </div>
     </article>
+  );
+}
+
+/* ------------------------------------------------------------------ navigation cards */
+
+/**
+ * Kartu tautan: ikon di kiri, judul + deskripsi, chevron di kanan, dan isi tambahan opsional di bawah
+ * (mis. ringkasan skor atau empty state). Dipakai untuk Start Learning dan kartu skor di Dashboard.
+ */
+export function LinkCard({
+  href,
+  icon: Icon,
+  title,
+  description,
+  children,
+  featured,
+  testId,
+  className,
+}: {
+  href: string;
+  icon: LucideIcon;
+  title: string;
+  description?: ReactNode;
+  children?: ReactNode;
+  /** Sorotan lembut (mis. mode yang direkomendasikan). */
+  featured?: boolean;
+  testId?: string;
+  className?: string;
+}) {
+  return (
+    <Link href={href} className={cn("md-linkcard", featured && "is-featured", className)} data-testid={testId}>
+      <span className="md-linkcard-head">
+        <Icon className="md-linkcard-icon" strokeWidth={1.7} aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="md-linkcard-title">{title}</span>
+          {description && <span className="md-linkcard-desc">{description}</span>}
+        </span>
+        <ChevronRight className="md-linkcard-chevron" aria-hidden />
+      </span>
+      {children}
+    </Link>
+  );
+}
+
+/** Kotak catatan kecil berwarna lembut di dalam kartu (empty state ringkas atau ringkasan satu baris). */
+export function InlineNote({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <span className="md-inline-note">
+      <Icon className="size-5 shrink-0" strokeWidth={1.7} aria-hidden />
+      <span className="min-w-0">{children}</span>
+    </span>
   );
 }

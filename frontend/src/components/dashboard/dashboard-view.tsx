@@ -1,88 +1,76 @@
 "use client";
 
-import { localizeReason, localizeTitle } from "@/lib/i18n/server-text";
-import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   Award,
   BarChart3,
+  Bookmark,
+  BookOpen,
   CalendarDays,
-  CheckCircle2,
-  Clock3,
   Flame,
+  Goal,
   GraduationCap,
-  Library,
+  Layers,
   RefreshCw,
-  Sparkles,
+  Shuffle,
   Target,
-  XCircle,
+  Trophy,
+  type LucideIcon,
 } from "lucide-react";
-import { PageHeader } from "@/components/layout/page-header";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { Skeleton } from "@/components/ui/skeleton";
+import { InlineNote, LinkCard, Panel, SectionTitle, SkeletonBlock, StatTile } from "@/components/manabi";
+import { SceneBackdrop } from "@/components/theme/scene-backdrop";
 import { api } from "@/lib/api";
-import { categoryName, modeName, planKindName } from "@/lib/labels";
 import { INTL_LOCALE, useI18n, type I18nKey, type TVars } from "@/lib/i18n/auth-i18n";
+import { localizeTitle } from "@/lib/i18n/server-text";
+import { planKindName } from "@/lib/labels";
+import { sessionBriefSchema, type SessionBrief } from "@/lib/practice-schemas";
 import { dashboardSchema, type Dashboard } from "@/lib/schemas";
 import { CategoryPerformance } from "./category-performance";
-import { SceneBackdrop } from "@/components/theme/scene-backdrop";
-import { StatCard } from "./stat-card";
 import { WeeklyActivityChart } from "./weekly-activity-chart";
 
+/**
+ * Dashboard MANABI, desain "Dashboard Momiji" yang disetujui (Desember 2026).
+ *
+ * Susunan tetap persis mockup: sapaan di atas pemandangan Momiji, empat KPI, dua panel analitik,
+ * Start Learning (Study, Random, Review, Bookmarks), lalu Exam Score, Mock Exam Score, dan Study Schedule.
+ * Permukaan putih bersih lewat token .manabi-home (turunan .md-scope). Semua angka dari API yang sudah ada:
+ * GET /dashboard/summary dan GET /practice/sessions. Tidak ada angka contoh.
+ */
 function useDT() {
   const { t, locale } = useI18n();
   return { t, d: (k: string, v?: TVars) => t(`dash.${k}` as I18nKey, v), locale, intl: INTL_LOCALE[locale] };
 }
 
-const timeFmt = (tz: string, intl: string) =>
-  new Intl.DateTimeFormat(intl, {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: tz,
-  });
-const dateFmt = (intl: string) =>
-  new Intl.DateTimeFormat(intl, {
-    weekday: "short",
-    timeZone: "UTC",
-  });
-
 function greeting(tz: string) {
-  const h = Number(
-    new Intl.DateTimeFormat("en-GB", {
-      hour: "numeric",
-      hour12: false,
-      timeZone: tz,
-    }).format(new Date()),
-  );
+  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: tz }).format(new Date()));
   // Sapaan Jepang sesuai jam di zona waktu user: pagi, siang/sore, malam.
   if (h >= 4 && h < 11) return "おはようございます";
   if (h >= 11 && h < 18) return "こんにちは";
   return "こんばんは";
 }
 
+const MODES: { id: "learning" | "random" | "review" | "bookmark"; icon: LucideIcon }[] = [
+  { id: "learning", icon: BookOpen },
+  { id: "random", icon: Shuffle },
+  { id: "review", icon: RefreshCw },
+  { id: "bookmark", icon: Bookmark },
+];
+
 export function DashboardView() {
-  const { t, d, locale, intl } = useDT();
+  const { d } = useDT();
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Riwayat sesi untuk Exam Score dan Mock Exam Score; null = sedang dimuat
+  const [sessions, setSessions] = useState<SessionBrief[] | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    api("/practice/sessions?limit=100", sessionBriefSchema.array())
+      .then(setSessions)
+      .catch(() => setSessions([]));
     try {
       setData(await api("/dashboard/summary", dashboardSchema));
     } catch (e) {
@@ -97,427 +85,210 @@ export function DashboardView() {
     void load();
   }, [load]);
 
-  if (loading && !data)
-    return (
-      <>
-        <SceneBackdrop theme="four-seasons" />
-        <DashboardSkeleton />
-      </>
-    );
-  if (error !== null && !data)
-    return (
-      <Alert variant="destructive" className="max-w-xl">
-        <AlertCircle />
-        <AlertTitle>{d("loadFailTitle")}</AlertTitle>
-        <AlertDescription>
-          <p>{error || d("loadFail")}</p>
-          <Button
-            size="sm"
-            variant="outline"
-            className="mt-2"
-            onClick={() => void load()}
-          >
-            {d("retry")}
-          </Button>
-        </AlertDescription>
-      </Alert>
-    );
-  if (!data) return null;
-
-  const { totals, streak, daily_target: target } = data;
-  const isEmpty = totals.total_answers === 0;
-
   return (
-    <div className="manabi-dash manabi-glass flex flex-col gap-6">
-      <SceneBackdrop theme="four-seasons" />
-      <div className="manabi-dash-hero [&>*]:w-full">
-        <PageHeader
-          accent
-          title={
-            <>
-              <span
-                lang="ja"
-                className="font-serif-jp"
-                data-testid="greeting-ja"
-              >
-                {greeting(data.timezone)}
-              </span>
-              、{data.display_name}
-              <span
-                lang="ja"
-                className="font-serif-jp"
-                data-testid="greeting-san"
-              >
-                {" "}
-                さん
-              </span>
-            </>
-          }
-          description={
-            isEmpty
-              ? d("emptyDesc")
-              : d("todayDesc", { done: target.answered_today, target: target.target })
-          }
-          actions={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void load()}
-              disabled={loading}
-              aria-label={d("reload")}
-              className="border-primary/30 text-primary hover:bg-card hover:text-primary rounded-xl bg-white/75 font-semibold dark:bg-[#24181c]/80"
-            >
-              <RefreshCw
-                className={loading ? "size-4 animate-spin" : "size-4"}
-              />{" "}
-              {d("reload")}
-            </Button>
-          }
-        />
-      </div>
-
-      <section
-        aria-label={d("summary")}
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        <StatCard
-          label={d("bankProgress")}
-          icon={Library}
-          value={`${totals.progress_pct.toFixed(0)}%`}
-          sub={d("bankProgressSub", { done: totals.questions_completed, total: totals.questions_available })}
-        >
-          <Progress
-            value={totals.progress_pct}
-            aria-label={d("bankProgress")}
-            className="mt-1 h-1.5"
-          />
-        </StatCard>
-        <StatCard
-          label={d("accuracy")}
-          icon={CheckCircle2}
-          value={
-            totals.accuracy_pct === null
-              ? "–"
-              : `${totals.accuracy_pct.toFixed(1)}%`
-          }
-          sub={
-            isEmpty
-              ? d("noAnswers")
-              : d("accuracySub", { correct: totals.correct_answers, total: totals.total_answers })
-          }
-        />
-        <StatCard
-          label={d("streak")}
-          icon={Flame}
-          value={d("days", { n: streak.current_days })}
-          sub={
-            streak.current_days > 0 && !streak.studied_today
-              ? d("streakKeep")
-              : d("streakLongest", { n: streak.longest_days })
-          }
-        />
-        <StatCard
-          label={d("dailyTarget")}
-          icon={Target}
-          value={`${target.answered_today}/${target.target}`}
-          sub={
-            target.pct >= 100
-              ? d("targetDone")
-              : d("targetLeft", { n: target.target - target.answered_today })
-          }
-        >
-          <Progress
-            value={target.pct}
-            aria-label={d("dailyTarget")}
-            className="mt-1 h-1.5"
-          />
-        </StatCard>
-      </section>
-
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <Card className="min-w-0 lg:col-span-3">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BarChart3 className="text-primary size-[18px]" aria-hidden />{" "}
-              {d("weekly")}
-            </CardTitle>
-            <CardDescription>
-              {d("weeklyDesc", { tz: data.timezone })}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {isEmpty ? (
-              <EmptyNote text={d("chartEmpty")} />
-            ) : (
-              <WeeklyActivityChart data={data.weekly_activity} />
-            )}
-          </CardContent>
-        </Card>
-        <Card className="min-w-0 lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Award className="text-primary size-[18px]" aria-hidden />{" "}
-              {d("byCategory")}
-            </CardTitle>
-            <CardDescription>
-              {d("byCategoryDesc")}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <CategoryPerformance data={data.category_performance} />
-          </CardContent>
-        </Card>
-      </section>
-
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <GraduationCap className="text-primary size-[18px]" aria-hidden />{" "}
-              {d("weakGrammar")}
-            </CardTitle>
-            <CardDescription>
-              {d("weakGrammarDesc", { n: data.recommendations.min_attempts_required })}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {data.weakest_grammar.length === 0 ? (
-              <EmptyNote text={d("weakGrammarEmpty")} />
-            ) : (
-              <ul className="flex flex-col divide-y">
-                {data.weakest_grammar.map((g) => (
-                  <li
-                    key={g.grammar_id}
-                    className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
-                  >
-                    <div className="min-w-0">
-                      <p className="jp truncate font-medium" lang="ja">
-                        {g.pattern}
-                      </p>
-                      <p className="text-muted-foreground truncate text-xs">
-                        {g.meaning_id}
-                      </p>
-                    </div>
-                    <div className="text-right text-sm tabular-nums">
-                      <p className="font-semibold">
-                        {g.accuracy_pct.toFixed(0)}%
-                      </p>
-                      <p className="text-muted-foreground text-xs">
-                        {g.correct}/{g.attempts}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Sparkles className="text-primary size-[18px]" aria-hidden />{" "}
-              {d("recs")}
-            </CardTitle>
-            <CardDescription>{d("recsDesc")}</CardDescription>
-            <CardAction>
-              <Badge
-                variant="outline"
-                className="border-primary/30 text-primary rounded-full"
-                title={d("recsBadgeTitle")}
-              >
-                {d("recsBadge")}
-              </Badge>
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            {data.recommendations.status === "insufficient_data" ? (
-              <EmptyNote
-                text={d("recsEmpty", { n: data.recommendations.min_attempts_required })}
-              />
-            ) : (
-              <ul className="flex flex-col gap-3">
-                {data.recommendations.items.map((r) => (
-                  <li key={r.question_id} className="rounded-md border p-3">
-                    <div className="mb-1 flex items-center gap-2">
-                      <Badge
-                        variant="secondary"
-                        className="font-mono text-[10px]"
-                      >
-                        {r.code}
-                      </Badge>
-                      <span className="text-muted-foreground text-xs">
-                        {categoryName(r.category, locale)}
-                      </span>
-                    </div>
-                    <p className="jp truncate text-sm" lang="ja">
-                      {r.stem_excerpt}
-                    </p>
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      {localizeReason(r.reason)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="text-muted-foreground mt-3 text-xs">
-              {d("practiceAt")}{" "}
-              <Link
-                href="/practice"
-                className="text-primary font-medium underline-offset-4 hover:underline"
-              >
-                {t("nav.item.learning")}
-              </Link>
-              .
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <CalendarDays className="text-primary size-[18px]" aria-hidden />{" "}
-              {d("schedule")}
-            </CardTitle>
-            <CardDescription>{d("next7")}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {data.upcoming_schedule.length === 0 ? (
-              <EmptyNote>
-                {d("noPlan")}{" "}
-                <Link
-                  href="/planner"
-                  className="text-primary font-medium underline-offset-4 hover:underline"
-                >
-                  Study Planner
-                </Link>
-                .
-              </EmptyNote>
-            ) : (
-              <ul className="flex flex-col gap-3">
-                {data.upcoming_schedule.map((s) => (
-                  <li key={s.id} className="flex gap-3">
-                    <div className="bg-accent text-accent-foreground flex w-12 shrink-0 flex-col items-center justify-center rounded-md py-1 text-center">
-                      <span className="text-[10px] uppercase">
-                        {dateFmt(intl).format(new Date(`${s.scheduled_for}T00:00:00Z`))}
-                      </span>
-                      <span className="text-sm font-semibold tabular-nums">
-                        {Number(s.scheduled_for.slice(8, 10))}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm leading-snug">{localizeTitle(s.title)}</p>
-                      <p className="text-muted-foreground text-xs">
-                        {planKindName(s.kind, locale)}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </section>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Clock3 className="text-primary size-[18px]" aria-hidden />{" "}
-            {d("recent")}
-          </CardTitle>
-          <CardDescription>{d("recentDesc")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {data.recent_activity.length === 0 ? (
-            <EmptyNote text={d("noActivity")} />
-          ) : (
-            <ul className="flex flex-col divide-y">
-              {data.recent_activity.map((a, i) => (
-                <li
-                  key={`${a.answered_at}-${i}`}
-                  className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0"
-                >
-                  {a.is_correct ? (
-                    <CheckCircle2
-                      className="text-success size-4 shrink-0"
-                      aria-label={d("correct")}
-                    />
-                  ) : (
-                    <XCircle
-                      className="text-destructive size-4 shrink-0"
-                      aria-label={d("incorrect")}
-                    />
-                  )}
-                  <Badge variant="secondary" className="font-mono text-[10px]">
-                    {a.question_code}
-                  </Badge>
-                  <p className="jp min-w-0 flex-1 truncate text-sm" lang="ja">
-                    {a.stem_excerpt}
-                  </p>
-                  <span className="text-muted-foreground hidden text-xs md:inline">
-                    {categoryName(a.category, locale)} ·{" "}
-                    {modeName(a.mode, locale)}
-                  </span>
-                  <time
-                    className="text-muted-foreground text-xs tabular-nums"
-                    dateTime={a.answered_at}
-                  >
-                    {timeFmt(data.timezone, intl).format(new Date(a.answered_at))}
-                  </time>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-
-      {isEmpty && (
-        <p className="text-muted-foreground text-sm">
-          {d("bankNote", { n: totals.questions_available })}{" "}
-          <Link
-            href="/questions"
-            className="text-primary underline-offset-4 hover:underline"
-          >
-            Question Bank
-          </Link>
-          .
-        </p>
-      )}
+    <div className="md-scope manabi-home" data-testid="dashboard">
+      <SceneBackdrop theme="momiji-dashboard" />
+      {loading && !data ? (
+        <DashboardSkeleton />
+      ) : error !== null && !data ? (
+        <div className="md-panel mx-auto mt-10 flex max-w-xl items-start gap-3 p-5" role="alert">
+          <AlertCircle className="mt-0.5 size-5 shrink-0 text-[var(--md-accent)]" aria-hidden />
+          <div>
+            <p className="font-semibold text-[var(--md-ink)]">{d("loadFailTitle")}</p>
+            <p className="mt-1 text-sm">{error || d("loadFail")}</p>
+            <button type="button" className="md-btn-ghost mt-2 -ml-3" onClick={() => void load()}>
+              <RefreshCw className="size-4" aria-hidden /> {d("retry")}
+            </button>
+          </div>
+        </div>
+      ) : data ? (
+        <DashboardBody data={data} sessions={sessions} />
+      ) : null}
     </div>
   );
 }
 
-function EmptyNote({
-  text,
-  children,
-}: {
-  text?: string;
-  children?: ReactNode;
-}) {
+function DashboardBody({ data, sessions }: { data: Dashboard; sessions: SessionBrief[] | null }) {
+  const { t, d, locale } = useDT();
+  const { totals, streak, daily_target: target } = data;
+  const isEmpty = totals.total_answers === 0;
+  const fmt = useMemo(() => new Intl.NumberFormat(INTL_LOCALE[locale]), [locale]);
+
   return (
-    <p className="text-muted-foreground rounded-xl border border-dashed border-[rgb(128_112_130/0.28)] bg-white/35 p-4 text-center text-sm leading-relaxed dark:bg-white/5">
-      {children ?? text}
-    </p>
+    <div className="manabi-home-stack">
+      {/* Sapaan di atas pemandangan Momiji (lapisan latar ada di SceneBackdrop) */}
+      <header className="manabi-home-hero">
+        <div className="manabi-home-greeting">
+          <h1 className="manabi-home-title">
+            <span lang="ja" data-testid="greeting-ja">
+              {greeting(data.timezone)}
+            </span>
+            <span lang="ja">、</span>
+            <strong>{data.display_name}</strong>
+            <span lang="ja" data-testid="greeting-san">
+              {" "}
+              さん
+            </span>
+          </h1>
+          <p lang="ja" className="manabi-home-jp">
+            今日も一緒に、少しずつ学びましょう。
+          </p>
+          {locale !== "ja" && <p className="manabi-home-sub">{d("heroSub")}</p>}
+        </div>
+      </header>
+
+      <section aria-label={d("summary")} className="manabi-home-kpis">
+        <StatTile
+          icon={BookOpen}
+          label={d("studyProgress")}
+          value={`${totals.progress_pct.toFixed(0)}%`}
+          meter={totals.progress_pct}
+          footer={d("bankProgressSub", { done: fmt.format(totals.questions_completed), total: fmt.format(totals.questions_available) })}
+        />
+        <StatTile
+          icon={Goal}
+          label={d("accuracy")}
+          value={totals.accuracy_pct === null ? "–" : `${totals.accuracy_pct.toFixed(1)}%`}
+          footer={isEmpty ? d("noAnswers") : d("accuracySub", { correct: fmt.format(totals.correct_answers), total: fmt.format(totals.total_answers) })}
+        />
+        <StatTile
+          icon={Flame}
+          label={d("streak")}
+          value={d("days", { n: streak.current_days })}
+          footer={streak.current_days > 0 && !streak.studied_today ? d("streakKeep") : d("streakLongest", { n: streak.longest_days })}
+          hint={streak.current_days > 0 && !streak.studied_today ? d("streakKeep") : undefined}
+        />
+        <StatTile
+          icon={Target}
+          label={d("dailyTarget")}
+          value={`${target.answered_today}/${target.target}`}
+          meter={target.pct}
+          footer={target.pct >= 100 ? d("targetDone") : d("targetLeft", { n: target.target - target.answered_today })}
+        />
+      </section>
+
+      <div className="manabi-home-analytics">
+        <Panel icon={BarChart3} title={d("weekly")} titleId="dash-weekly" description={d("weeklyDesc", { tz: data.timezone })} className="manabi-home-panel">
+          <WeeklyActivityChart data={data.weekly_activity} />
+          {isEmpty && <p className="md-hint mt-1 text-center">{d("chartEmpty")}</p>}
+        </Panel>
+        <Panel icon={Award} title={d("byCategory")} titleId="dash-category" description={d("byCategoryDesc")} className="manabi-home-panel">
+          <CategoryPerformance data={data.category_performance} overall={totals.accuracy_pct} />
+        </Panel>
+      </div>
+
+      <section aria-labelledby="dash-start">
+        <div className="manabi-home-section-head">
+          <SectionTitle id="dash-start" icon={Layers} title={d("startLearning")} />
+          <p className="md-panel-desc !mt-0">{d("startLearningDesc")}</p>
+        </div>
+        <div className="manabi-home-modes">
+          {MODES.map((m, i) => (
+            <LinkCard
+              key={m.id}
+              href={m.id === "learning" ? "/practice" : `/practice?mode=${m.id}`}
+              icon={m.icon}
+              title={t(`lc.mode_${m.id}` as I18nKey)}
+              description={t(`lc.modeDesc_${m.id}` as I18nKey)}
+              featured={i === 0}
+              testId={`dash-mode-${m.id}`}
+            />
+          ))}
+        </div>
+      </section>
+
+      <section aria-label={d("results")} className="manabi-home-bottom">
+        <ScoreCard kind="exam" sessions={sessions} />
+        <ScoreCard kind="mock" sessions={sessions} />
+        <LinkCard href="/planner" icon={CalendarDays} title={d("schedule")} description={d("next7")} testId="dash-schedule">
+          <ScheduleBody items={data.upcoming_schedule} />
+        </LinkCard>
+      </section>
+    </div>
+  );
+}
+
+/** Exam Score (sesi mode "exam" dari Exam Center) dan Mock Exam Score (sesi "mock"), sesi terakhir yang sudah selesai. */
+function ScoreCard({ kind, sessions }: { kind: "exam" | "mock"; sessions: SessionBrief[] | null }) {
+  const { d, intl } = useDT();
+  const done = (sessions ?? []).filter((s) => s.mode === kind && (s.status === "submitted" || s.status === "expired"));
+  const last = done[0];
+  const base = kind === "exam" ? "/exam" : "/mock-exam";
+  const href = last ? (kind === "mock" ? `/mock-exam/session/${last.id}` : `/practice/session/${last.id}`) : base;
+  const date = last ? new Intl.DateTimeFormat(intl, { day: "numeric", month: "short", year: "numeric" }).format(new Date(last.submitted_at ?? last.started_at)) : "";
+  const est = last?.estimated_result;
+  const scaled = kind === "mock" && est?.total_estimate != null && est.total_max ? `${Math.round(est.total_estimate)}/${est.total_max}` : null;
+  const pctValue = last && last.total_questions ? Math.round(((last.correct_count ?? 0) * 100) / last.total_questions) : null;
+  const verdict = est?.verdict === "pass" ? d("verdictPass") : est?.verdict === "fail" ? d("verdictFail") : null;
+
+  return (
+    <LinkCard
+      href={href}
+      icon={kind === "exam" ? Trophy : GraduationCap}
+      title={d(kind === "exam" ? "examScore" : "mockScore")}
+      description={d(kind === "exam" ? "examScoreDesc" : "mockScoreDesc")}
+      testId={`dash-${kind}-score`}
+    >
+      {sessions === null ? (
+        <SkeletonBlock className="mt-3 h-[3.4rem] w-full rounded-xl" />
+      ) : !last ? (
+        <InlineNote icon={Award}>{d(kind === "exam" ? "noExam" : "noMock")}</InlineNote>
+      ) : (
+        <span className="manabi-home-score">
+          <span className="manabi-home-score-value">{scaled ?? `${pctValue}%`}</span>
+          <span className="min-w-0">
+            <span className="block truncate text-[var(--md-ink)]">
+              {d("correctOf", { correct: last.correct_count ?? 0, total: last.total_questions })}
+              {verdict && <span className={`md-badge ml-2 ${est?.verdict === "pass" ? "is-success" : ""}`}>{verdict}</span>}
+            </span>
+            <span className="block truncate text-xs">
+              {date} · {d("attempts", { n: done.length })}
+            </span>
+          </span>
+        </span>
+      )}
+    </LinkCard>
+  );
+}
+
+function ScheduleBody({ items }: { items: Dashboard["upcoming_schedule"] }) {
+  const { d, locale, intl } = useDT();
+  if (!items.length) return <InlineNote icon={CalendarDays}>{d("noSchedule")}</InlineNote>;
+  const day = new Intl.DateTimeFormat(intl, { weekday: "short", timeZone: "UTC" });
+  return (
+    <ul className="manabi-home-schedule">
+      {items.slice(0, 3).map((s) => (
+        <li key={s.id}>
+          <span className="manabi-home-date">
+            <span>{day.format(new Date(`${s.scheduled_for}T00:00:00Z`))}</span>
+            <b>{Number(s.scheduled_for.slice(8, 10))}</b>
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-sm text-[var(--md-ink)]">{localizeTitle(s.title)}</span>
+            <span className="block truncate text-xs">{planKindName(s.kind, locale)}</span>
+          </span>
+        </li>
+      ))}
+      {items.length > 3 && <li className="text-xs">{d("moreItems", { n: items.length - 3 })}</li>}
+    </ul>
   );
 }
 
 function DashboardSkeleton() {
   const { d } = useDT();
   return (
-    <div
-      className="flex flex-col gap-6"
-      aria-busy="true"
-      aria-label={d("loading")}
-    >
-      <Skeleton className="h-8 w-72" />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="manabi-home-stack" aria-busy="true" aria-label={d("loading")}>
+      <div className="manabi-home-hero">
+        <SkeletonBlock className="h-24 w-full max-w-md rounded-2xl" />
+      </div>
+      <div className="manabi-home-kpis">
         {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-32" />
+          <SkeletonBlock key={i} className="h-[6.5rem] rounded-2xl" />
         ))}
       </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <Skeleton className="h-72 lg:col-span-3" />
-        <Skeleton className="h-72 lg:col-span-2" />
+      <div className="manabi-home-analytics">
+        <SkeletonBlock className="h-72 rounded-2xl" />
+        <SkeletonBlock className="h-72 rounded-2xl" />
       </div>
     </div>
   );
