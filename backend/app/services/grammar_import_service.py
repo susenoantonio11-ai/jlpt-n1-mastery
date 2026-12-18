@@ -38,7 +38,10 @@ from app.services import audit, grammar_service
 from app.services.document_reader import MIME_BY_EXT, DocumentReadError, page_pdf_bytes, read_units
 from app.services.grammar_norm import display, normalize
 from app.services.grammar_rule_extractor import extract as rule_extract
-from app.services.import_service import _acquire_lease, _load_bytes, _release, own_document, own_job
+from app.services.import_service import (
+    _acquire_lease, _load_bytes, _release, own_document, own_job, waiting_for_worker,
+)
+from app.services.local_ocr import LocalOcrError
 
 log = logging.getLogger("app.grammar_import")
 STEP_TIME_BUDGET_S = 150
@@ -88,12 +91,10 @@ def start(db: Session, user: User, doc_id: uuid.UUID, *, ai_consent: bool, visio
         raise _err(422, "unreadable", str(e)) from e
     if not units:
         raise _err(422, "empty_document", "Tidak ada teks yang bisa dibaca dari dokumen ini")
+    ocr_engine = None
     if engine == "rule":
-        for u in units:
-            if u.kind == "scan":
-                u.status, u.error = "skipped", "Halaman scan butuh AI (OCR) yang belum aktif"
-        if all(u.status == "skipped" for u in units):
-            raise _err(422, "needs_ai", "Dokumen ini berupa gambar/scan. OCR membutuhkan AI. Aktifkan AI dulu.")
+        from app.services.import_service import prepare_local_ocr
+        ocr_engine = prepare_local_ocr(units, warnings)
         warnings.append("Mode tanpa AI: hanya baris yang diawali ～ dikenali sebagai pola. Level dan isi wajib dicek.")
     doc.page_count = page_count
     doc.rights_confirmed = True
@@ -103,7 +104,7 @@ def start(db: Session, user: User, doc_id: uuid.UUID, *, ai_consent: bool, visio
         document_id=doc.id, target=ImportTarget.GRAMMAR, status=JobStatus.EXTRACTING, engine=engine, cursor=0,
         pages=[u.to_dict() for u in units], meta={"warnings": warnings, "ignored": []},
         raw_text="\n\n".join(u.text for u in units if u.kind == "text")[:500_000],
-        ocr_engine=("llm_vision" if prov else None), llm_provider=prov.name if prov else None,
+        ocr_engine=("llm_vision" if prov else ocr_engine), llm_provider=prov.name if prov else None,
         llm_model=prov.model if prov else None, prompt_version=GRAMMAR_EXTRACT_VERSION if prov else "grammar-rule-v1",
         started_at=datetime.now(UTC),
     )
@@ -133,17 +134,27 @@ def step(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
         for u in units:
             if u["status"] != "pending":
                 continue
+            if waiting_for_worker(job, u):
+                continue  # hasil OCR dari AI Worker belum masuk
             if time.monotonic() - started > STEP_TIME_BUDGET_S:
                 stop = True
                 break
             job.status = JobStatus.STRUCTURING if u["kind"] == "text" else JobStatus.EXTRACTING
             try:
-                if u["kind"] == "scan" and data is None:
+                if u["kind"] == "scan" and data is None and not u.get("ocr_done"):
                     data = _load_bytes(doc)
                 res = _process_unit(job, doc, u, data)
             except LLMProviderError as e:
                 if _handle_llm_error(job, meta, e, u):
                     stop = True
+                    break
+                continue
+            except LocalOcrError as e:
+                u["status"], u["error"] = "failed", str(e)
+                meta["last_error_code"] = "ocr_unavailable" if e.fatal else "ocr_failed"
+                if e.fatal:
+                    job.status = JobStatus.FAILED
+                    job.error_message = str(e)
                     break
                 continue
             except Exception as e:  # noqa: BLE001 - satu unit rusak tidak boleh menggagalkan semua
@@ -214,6 +225,9 @@ def _set_progress(db: Session, job: ExtractionJob, units: list[dict]) -> None:
 
 def _process_unit(job: ExtractionJob, doc: Document, u: dict, data: bytes | None) -> GrammarExtraction:
     if job.engine == "rule":
+        if u["kind"] == "scan":
+            from app.services.import_service import ocr_unit
+            ocr_unit(doc, u, data)  # OCR lokal (Tesseract di server), teks disimpan di unit
         return rule_extract(u["text"], page=u["pages"][0] if len(u["pages"]) == 1 else None)
     hint = f"halaman {', '.join(map(str, u['pages']))}" if u["pages"] else "dokumen"
     prov = get_provider()

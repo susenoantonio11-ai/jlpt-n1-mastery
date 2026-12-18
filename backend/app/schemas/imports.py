@@ -16,6 +16,10 @@ class ImportConfig(BaseModel):
     ai_model: str | None
     ai_configured: bool
     ai_data_notice: str | None
+    # OCR lokal di server (tanpa API eksternal) untuk PDF scan dan gambar
+    local_ocr_available: bool = False
+    local_ocr_engine: str | None = None
+    local_ocr_message: str | None = None
 
 
 class BlobRegisterIn(BaseModel):
@@ -96,6 +100,8 @@ class UnitOut(BaseModel):
     error: str | None
     questions: int
     method: str | None
+    ocr_confidence: float | None = None
+    ocr_engine: str | None = None
 
 
 class JobOut(JobBrief):

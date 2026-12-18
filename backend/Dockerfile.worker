@@ -1,9 +1,12 @@
-# Worker transkripsi MANABI (faster-whisper + Sentence Transformers) untuk VPS. BUKAN untuk Vercel.
+# AI Worker MANABI di VPS: transkripsi (faster-whisper + Sentence Transformers) dan OCR lokal dokumen scan
+# (Tesseract jpn). BUKAN untuk Vercel.
 # Build dari folder backend:  docker build -f Dockerfile.worker -t manabi-worker .
 FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     HF_HOME=/models TOKENIZERS_PARALLELISM=false
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+# ffmpeg: audio/video untuk Whisper. tesseract-ocr + jpn: OCR lokal PDF scan/gambar (tanpa API eksternal).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-jpn \
+    && rm -rf /var/lib/apt/lists/* && tesseract --list-langs | grep -qx jpn
 WORKDIR /app
 # torch versi CPU dari index resmi PyTorch (tanpa library CUDA berukuran GB)
 RUN pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu

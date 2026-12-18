@@ -155,11 +155,12 @@ def render_png(data: bytes, page_no: int, width: int = 900) -> bytes:
     return buf.getvalue()
 
 
-def ocr_png(png: bytes, page_no: int, scale: float, cmd: str) -> tuple[list[Line], list[Glyph]]:
-    """Tesseract (bahasa jpn) dalam mode TSV: posisi dan confidence per kata."""
-    args = shlex.split(cmd) + ["stdin", "stdout", "-l", "jpn", "--psm", "6", "tsv"]
+def ocr_png(png: bytes, page_no: int, scale: float, cmd: str, lang: str = "jpn",
+            timeout: int = 180) -> tuple[list[Line], list[Glyph]]:
+    """Tesseract (default bahasa jpn) dalam mode TSV: posisi dan confidence per kata."""
+    args = shlex.split(cmd) + ["stdin", "stdout", "-l", lang, "--psm", "6", "tsv"]
     try:
-        res = subprocess.run(args, input=png, capture_output=True, timeout=180, check=False)
+        res = subprocess.run(args, input=png, capture_output=True, timeout=timeout, check=False)
     except (FileNotFoundError, PermissionError) as e:
         raise OcrUnavailable("OCR Jepang (Tesseract) belum terpasang di server") from e
     except subprocess.TimeoutExpired as e:

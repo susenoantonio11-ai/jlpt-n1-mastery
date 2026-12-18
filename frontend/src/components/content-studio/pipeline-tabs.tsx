@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ArrowRight, CircleAlert, Inbox, Loader2, PencilLine, Play, RefreshCw, Rocket } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useJobRunner } from "@/components/import/job-review";
 import { api, ApiError } from "@/lib/api";
 import { studioDetailSchema, type StudioDetail, type StudioItem, type StudioJob } from "@/lib/content-studio-schemas";
 import { useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
@@ -37,23 +36,18 @@ function Loading() {
 }
 
 /**
- * Ekstraksi dokumen berjalan per langkah (setiap langkah = satu permintaan ke backend). Selama tab ini terbuka,
- * langkah dijalankan otomatis memakai runner yang sama dengan halaman review Document Import (tidak diduplikasi).
+ * Ekstraksi dokumen (termasuk OCR halaman scan) berjalan di server MANABI di VPS: halaman teks diproses backend
+ * di latar belakang, halaman scan oleh AI Worker lewat antrean Redis/Celery. Komponen ini hanya menampilkan
+ * status; browser tidak menjalankan langkah apa pun, jadi admin boleh menutup halaman ini.
  */
 export function ExtractionRunner({ jobId, onDone }: { jobId: string; onDone: () => void }) {
   const { t } = useI18n();
-  const runner = useJobRunner(jobId);
-  const { run, running, job, error, waitLeft } = runner;
-  useEffect(() => {
-    void run().then(onDone);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- sekali per job
-  }, [jobId]);
-  if (error) return <p className="text-xs text-red-700 dark:text-red-300">{error}</p>;
+  void jobId;
+  void onDone;
   return (
     <span className="flex items-center gap-2 text-xs text-[var(--cs-muted)]">
-      {running && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
-      {job ? t("cs2.extracting", { done: job.done_units, total: job.total_units }) : t("cs2.starting")}
-      {waitLeft > 0 && <span>· {t("cs2.waiting", { s: waitLeft })}</span>}
+      <Loader2 className="size-3.5 animate-spin" aria-hidden />
+      {t("cs2.serverProcessing")}
     </span>
   );
 }

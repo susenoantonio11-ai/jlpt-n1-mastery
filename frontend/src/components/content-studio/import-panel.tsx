@@ -94,13 +94,15 @@ export function ImportPanel({ onImported }: { onImported: () => void }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [main, setMain] = useState<string | null>(null);
   const [level, setLevel] = useState<number | null>(null);
-  const [cats, setCats] = useState<Category[]>(ALL);
+  const [cats, setCats] = useState<Category[]>([]); // [] = deteksi otomatis kelima kategori
   const [title, setTitle] = useState("");
   const [folder, setFolder] = useState("");
   const [more, setMore] = useState(false);
   const [extra, setExtra] = useState({ description: "", source: "", language: "ja" });
   const [rights, setRights] = useState(false);
   const [consent, setConsent] = useState(false);
+  // AI eksternal opsional dan mati secara default: OCR/ekstraksi utama berjalan lokal di server MANABI
+  const [useAi, setUseAi] = useState(false);
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -145,7 +147,7 @@ export function ImportPanel({ onImported }: { onImported: () => void }) {
     setEntries([]);
     setMain(null);
     setLevel(null);
-    setCats(ALL);
+    setCats([]);
     setTitle("");
     setFolder("");
     setExtra({ description: "", source: "", language: "ja" });
@@ -159,12 +161,11 @@ export function ImportPanel({ onImported }: { onImported: () => void }) {
   const mainEntry = valid.find((e) => e.key === main) ?? null;
   const ai = config?.ai_configured ?? false;
   const hasDoc = valid.some((e) => e.kind === "document");
-  const needsConsent = ai && hasDoc;
+  const needsConsent = ai && useAi && hasDoc;
   const storageOff = upload?.mode === "unavailable" || config?.upload_mode === "unavailable";
   const missing: string[] = [];
   if (!mainEntry) missing.push(t("cs2.missing.file"));
   if (!level) missing.push(t("cs2.missing.level"));
-  if (!cats.length) missing.push(t("cs2.missing.category"));
   if (!title.trim()) missing.push(t("cs2.missing.title"));
   if (!rights) missing.push(t("cs2.missing.rights"));
   if (needsConsent && !consent) missing.push(t("cs2.missing.consent"));
@@ -225,7 +226,7 @@ export function ImportPanel({ onImported }: { onImported: () => void }) {
       }
       const out = await api(`/content-studio/items/${item.id}/process`, processOutSchema, {
         method: "POST",
-        body: { rights_confirmed: rights, use_ai: ai, ai_consent: consent, vision: false },
+        body: { rights_confirmed: rights, use_ai: ai && useAi, ai_consent: consent, vision: false },
       });
       const failed = out.started.filter((s) => s.status === "failed");
       if (failed.length) toast.warning(t("cs2.processPartial", { msg: failed.map((f) => f.message).filter(Boolean).join(" ") }));
@@ -404,8 +405,7 @@ export function ImportPanel({ onImported }: { onImported: () => void }) {
         <fieldset className="mt-5">
           <div className="flex items-center justify-between gap-2">
             <legend className="cs-label">
-              {t("cs2.categories")} <span className="font-normal text-[var(--cs-muted)]">{t("cs2.selectOneOrMore")}</span>{" "}
-              <span className="text-[var(--cs-accent)]">*</span>
+              {t("cs2.categories")} <span className="font-normal text-[var(--cs-muted)]">{t("cs2.optional")}</span>
             </legend>
             <div className="flex items-center gap-3 text-xs font-semibold">
               <label className="flex items-center gap-1.5">
@@ -445,7 +445,9 @@ export function ImportPanel({ onImported }: { onImported: () => void }) {
             })}
           </div>
           <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--cs-muted)]">{t("cs2.categoryRule")}</p>
-          {touched && !cats.length && <p className="mt-1 text-xs text-red-700 dark:text-red-300">{t("cs2.categoryRequired")}</p>}
+          <p className="mt-1 text-[11px] font-semibold text-[var(--cs-accent)]" data-testid="cs-cat-mode">
+            {cats.length ? t("cs2.categoryModeSelected", { n: cats.length }) : t("cs2.categoryAuto")}
+          </p>
         </fieldset>
 
         <div className="mt-5">
@@ -523,6 +525,12 @@ export function ImportPanel({ onImported }: { onImported: () => void }) {
             <input type="checkbox" className="cs-check mt-0.5" checked={rights} onChange={(e) => setRights(e.target.checked)} data-testid="cs-rights" />
             <span>{t("cs2.rights")}</span>
           </label>
+          {ai && hasDoc && (
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="cs-check mt-0.5" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} data-testid="cs-use-ai" />
+              <span>{t("cs2.useExternalAi", { provider: config?.ai_provider ?? "AI" })}</span>
+            </label>
+          )}
           {needsConsent && (
             <label className="flex items-start gap-2">
               <input type="checkbox" className="cs-check mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} data-testid="cs-consent" />
@@ -532,9 +540,10 @@ export function ImportPanel({ onImported }: { onImported: () => void }) {
               </span>
             </label>
           )}
-          {hasDoc && !ai && config && (
-            <p className="flex items-start gap-1.5 text-[var(--cs-muted)]">
-              <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {t("cs2.noAi")}
+          {hasDoc && config && !(ai && useAi) && (
+            <p className="flex items-start gap-1.5 text-[var(--cs-muted)]" data-testid="cs-local-ocr-note">
+              <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              {config.local_ocr_available ? t("cs2.localOcrNote") : t("cs2.localOcrMissing", { msg: config.local_ocr_message ?? "" })}
             </p>
           )}
         </div>

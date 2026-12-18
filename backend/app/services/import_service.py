@@ -40,6 +40,7 @@ from app.services.document_reader import (
 )
 from app.services.rule_extractor import extract as rule_extract
 from app.services.figures import FigureError, crop_png
+from app.services.local_ocr import LOW_CONFIDENCE as LOW_OCR_CONFIDENCE, LocalOcrError
 from app.services.storage import StorageError, get_storage, media_prefix, sha256, tmp_cache_path, user_prefix
 
 log = logging.getLogger("app.imports")
@@ -67,11 +68,16 @@ def config() -> ImportConfig:
     s = get_settings()
     prov = s.resolved_ai_provider
     model = None if prov == "none" else get_provider().model
+    from app.services import local_ocr
+    ocr = local_ocr.status() if not s.remote_worker_enabled else None
     return ImportConfig(
         upload_mode={"s3": "s3", "vercel_blob": "blob", "local": "direct"}.get(s.resolved_storage_backend, "unavailable"),
         max_upload_mb=s.max_upload_mb, max_pages=s.max_pages_per_document,
         accepted_extensions=list(ALLOWED_EXT), ai_provider=prov, ai_model=model,
         ai_configured=prov != "none", ai_data_notice=AI_NOTICE.get(prov),
+        local_ocr_available=s.remote_worker_enabled or ocr.available,
+        local_ocr_engine="ai-worker:tesseract" if s.remote_worker_enabled else ocr.engine,
+        local_ocr_message=None if s.remote_worker_enabled else ocr.message,
     )
 
 
@@ -360,6 +366,42 @@ def job_out(db: Session, job: ExtractionJob, doc: Document) -> JobOut:
 
 # ------------------------------------------------------------------ job
 
+def prepare_local_ocr(units: list[Unit], warnings: list[str]) -> str | None:
+    """Mode tanpa AI: halaman scan/gambar dibaca OCR lokal (Tesseract, tanpa API eksternal).
+    - Produksi (AI_WORKER_URL terisi): OCR dikerjakan AI Worker VPS lewat antrean Redis/Celery (ocr_dispatch).
+    - Tanpa worker (development/test): OCR dijalankan backend sendiri di latar belakang.
+    Bila engine OCR tidak terpasang, pesan instalasi yang jelas ditampilkan (bukan "aktifkan AI")."""
+    from app.services import local_ocr
+    scans = [u for u in units if u.kind == "scan"]
+    if not scans:
+        return None
+    if get_settings().remote_worker_enabled:
+        for u in scans:
+            u.method = "local_ocr"
+        warnings.append(f"{len(scans)} halaman berupa gambar/scan dibaca OCR lokal di AI Worker VPS MANABI "
+                        "(Tesseract, tanpa API eksternal). Periksa teks dan soal hasil OCR.")
+        return "ai-worker:tesseract"  # diganti versi engine nyata saat worker melapor
+    st = local_ocr.status()
+    if not st.available:
+        for u in scans:
+            u.status, u.error = "skipped", st.message
+        if all(u.status == "skipped" for u in units):
+            raise _err(422, "ocr_unavailable", st.message or "OCR lokal tidak tersedia di server")
+        warnings.append(f"{len(scans)} halaman scan dilewati: {st.message}")
+        return None
+    for u in scans:
+        u.method = "local_ocr"
+    warnings.append(f"{len(scans)} halaman berupa gambar/scan dibaca dengan OCR lokal ({st.engine}) di server MANABI, "
+                    "tanpa API eksternal. Periksa teks dan soal hasil OCR.")
+    return st.engine
+
+
+def waiting_for_worker(job: ExtractionJob, u: dict) -> bool:
+    """Unit scan yang OCR-nya dikerjakan AI Worker VPS dan hasilnya belum masuk: dilewati oleh step()."""
+    return (job.engine == "rule" and u.get("kind") == "scan" and u.get("method") == "local_ocr"
+            and u.get("status") == "pending" and not u.get("ocr_done") and get_settings().remote_worker_enabled)
+
+
 def start_job(db: Session, user: User, doc_id: uuid.UUID, *, use_ai: bool, ai_consent: bool,
               vision: bool = False) -> ExtractionJob:
     doc = own_document(db, user, doc_id)
@@ -380,12 +422,9 @@ def start_job(db: Session, user: User, doc_id: uuid.UUID, *, use_ai: bool, ai_co
         raise _err(422, "unreadable", str(e)) from e
     if not units:
         raise _err(422, "empty_document", "Tidak ada teks yang bisa dibaca dari dokumen ini")
+    ocr_engine = None
     if engine == "rule":
-        for u in units:
-            if u.kind == "scan":
-                u.status, u.error = "skipped", "Halaman berupa gambar/scan butuh AI (OCR) yang belum aktif"
-        if all(u.status == "skipped" for u in units):
-            raise _err(422, "needs_ai", "Dokumen ini berupa gambar/scan. OCR membutuhkan AI. Aktifkan AI dulu.")
+        ocr_engine = prepare_local_ocr(units, warnings)
         warnings.append("Mode tanpa AI: soal dideteksi dari pola teks. Hasil wajib diperiksa.")
     doc.page_count = page_count
     doc.rights_confirmed = True
@@ -395,7 +434,7 @@ def start_job(db: Session, user: User, doc_id: uuid.UUID, *, use_ai: bool, ai_co
         document_id=doc.id, status=JobStatus.EXTRACTING, engine=engine, cursor=0,
         pages=[u.to_dict() for u in units], meta={"warnings": warnings, "answer_key": []},
         raw_text="\n\n".join(u.text for u in units if u.kind == "text")[:500_000],
-        ocr_engine=("llm_vision" if prov else None), llm_provider=prov.name if prov else None,
+        ocr_engine=("llm_vision" if prov else ocr_engine), llm_provider=prov.name if prov else None,
         llm_model=prov.model if prov else None, prompt_version=PROMPT_VERSION if prov else "rule-v1",
         started_at=datetime.now(UTC),
     )
@@ -403,6 +442,37 @@ def start_job(db: Session, user: User, doc_id: uuid.UUID, *, use_ai: bool, ai_co
     db.flush()
     audit.record(db, "import.started", user.id, "extraction_job", str(job.id), meta={"engine": engine, "units": len(units)})
     return job
+
+
+def run_in_background(job_id: uuid.UUID, owner_id: uuid.UUID, max_seconds: int = 3600) -> None:
+    """Jalankan job ekstraksi sampai selesai di luar request HTTP (BackgroundTasks, sesi DB sendiri).
+    Dipakai Content Studio: admin cukup menekan Start processing, tidak perlu membuka halaman Document Import.
+    Aman dijalankan bersamaan dengan polling /step dari browser karena setiap langkah memakai lease."""
+    from app.db.session import SessionLocal
+    deadline = time.monotonic() + max_seconds
+    try:
+        with SessionLocal() as db:
+            user = db.get(User, owner_id)
+            if user is None:
+                return
+            while time.monotonic() < deadline:
+                before = db.get(ExtractionJob, job_id)
+                if before is None or before.status not in ACTIVE:
+                    return
+                if not any(u.get("status") == "pending" and not waiting_for_worker(before, u) for u in before.pages or []):
+                    return  # sisa unit menunggu AI Worker; callback worker yang melanjutkan job
+                progress_before = before.progress_pct
+                job = step(db, user, job_id)
+                db.refresh(job)
+                if job.status not in ACTIVE:
+                    return
+                wait = (job.meta or {}).get("retry_after_seconds")
+                if wait:
+                    time.sleep(min(int(wait), 60))
+                elif job.progress_pct == progress_before:
+                    time.sleep(3)  # proses lain memegang lease, atau unit besar masih berjalan
+    except Exception:  # noqa: BLE001 - tugas latar tidak boleh menjatuhkan proses server
+        log.exception("Job ekstraksi %s gagal dijalankan di latar belakang", job_id)
 
 
 def cancel_job(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
@@ -457,11 +527,13 @@ def step(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
         for u in units:
             if u["status"] != "pending":
                 continue
+            if waiting_for_worker(job, u):
+                continue  # hasil OCR dari AI Worker belum masuk (callback /internal/documents)
             if time.monotonic() - started > STEP_TIME_BUDGET_S:
                 break
             job.status = JobStatus.STRUCTURING if u["kind"] == "text" else JobStatus.EXTRACTING
             try:
-                if u["kind"] == "scan" and data is None:
+                if u["kind"] == "scan" and data is None and not u.get("ocr_done"):
                     data = _load_bytes(doc)
                 result = _process_unit(job, doc, u, data)
             except LLMProviderError as e:
@@ -478,12 +550,29 @@ def step(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
                     job.error_message = e.message
                     break
                 continue
+            except LocalOcrError as e:
+                u["status"], u["error"] = "failed", str(e)
+                meta["last_error_code"] = "ocr_unavailable" if e.fatal else "ocr_failed"
+                if e.fatal:
+                    # Engine OCR tidak terpasang: semua halaman scan pasti gagal, hentikan dengan pesan instalasi
+                    job.status = JobStatus.FAILED
+                    job.error_message = str(e)
+                    break
+                continue
             except Exception as e:  # noqa: BLE001 - satu unit rusak tidak boleh menggagalkan semua
                 log.exception("unit %s gagal: %s", u["index"], e)
                 u["status"], u["error"] = "failed", "Bagian ini gagal diproses"
                 continue
             if u["kind"] == "scan" and result.transcribed_text:
                 u["text"] = result.transcribed_text[:20000]
+            conf = u.get("ocr_confidence")
+            if u.get("method") == "local_ocr":
+                if not u.get("text"):
+                    meta["warnings"] = meta.get("warnings", []) + [
+                        f"Halaman {u['pages'][0]}: OCR lokal tidak menemukan teks (halaman kosong atau gambar saja)."]
+                elif conf is not None and conf < LOW_OCR_CONFIDENCE:
+                    meta["warnings"] = meta.get("warnings", []) + [
+                        f"Halaman {u['pages'][0]}: keyakinan OCR lokal rendah ({round(conf * 100)}%). Cek teks dan soalnya."]
             meta["answer_key"] = meta.get("answer_key", []) + [k.model_dump() for k in result.answer_key]
             for q in result.questions:
                 if len(q.options) < 2 or not q.stem_ja.strip():
@@ -520,10 +609,31 @@ def step(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
     return job
 
 
+def ocr_unit(doc: Document, u: dict, data: bytes | None) -> None:
+    """OCR lokal satu unit scan (satu halaman PDF atau satu gambar). Teks, confidence dan engine disimpan di unit
+    (provenance per halaman). Melempar LocalOcrError bila gagal."""
+    from app.services import local_ocr
+    if u.get("ocr_done"):
+        return  # teks sudah diisi hasil OCR AI Worker
+    page = u["pages"][0] if u["pages"] else 1
+    res = local_ocr.ocr_page(data or b"", doc.mime_type, page)
+    text = local_ocr.normalize_ocr_text(res.text)
+    u["text"] = f"[[HALAMAN {page}]]\n{text}"[:20000] if text.strip() else ""
+    u["method"] = "local_ocr"
+    u["ocr_confidence"] = round(res.confidence, 3) if res.confidence is not None else None
+    u["ocr_engine"] = local_ocr.status().engine
+    u["ocr_done"] = True
+
+
 def _process_unit(job: ExtractionJob, doc: Document, u: dict, data: bytes | None) -> ExtractionResult:
     hint = f"halaman {', '.join(map(str, u['pages']))}" if u["pages"] else "dokumen"
     if job.engine == "rule":
-        return rule_extract(u["text"], page=u["pages"][0] if len(u["pages"]) == 1 else None)
+        if u["kind"] == "scan":
+            ocr_unit(doc, u, data)
+        res = rule_extract(u["text"], page=u["pages"][0] if len(u["pages"]) == 1 else None)
+        if u["kind"] == "scan":
+            res.transcribed_text = u["text"]
+        return res
     prov = get_provider()
     if u["kind"] == "text":
         res, _ = prov.generate_structured(system=SYSTEM_PROMPT, user_content=user_prompt_for_text(u["text"], hint),
@@ -582,6 +692,10 @@ def _finalize(db: Session, job: ExtractionJob, doc: Document) -> None:
                                "evidence": f"Daftar kunci jawaban: {entry.get('section') or ''} {entry.get('number')}-{pos}".strip()}
                 c.detected = d
                 c.answer_origin = AnswerOrigin.SOURCE_DOCUMENT
+    ocr_text = [u.get("text", "") for u in (job.pages or []) if u.get("method") == "local_ocr" and u.get("text")]
+    if ocr_text:
+        # Teks hasil OCR lokal ikut disimpan apa adanya (raw_text) agar bisa diaudit dan dibaca sebagai teks halaman
+        job.raw_text = "\n\n".join(u.get("text", "") for u in job.pages if u.get("text"))[:500_000]
     job.status = JobStatus.AWAITING_REVIEW
     job.progress_pct = 100
     job.finished_at = datetime.now(UTC)

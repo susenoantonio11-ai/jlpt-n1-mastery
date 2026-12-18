@@ -2,7 +2,7 @@
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Query, Response, status
 
 from app.api.deps import AdminUser, DbSession
 from app.schemas.content_studio import (
@@ -34,8 +34,37 @@ def list_items(admin: AdminUser, db: DbSession, stage: StageQ | None = None,
 
 
 @router.get("/items/{item_id}", response_model=StudioDetail)
-def get_item(item_id: uuid.UUID, admin: AdminUser, db: DbSession):
-    return svc.detail(db, admin, item_id)
+def get_item(item_id: uuid.UUID, admin: AdminUser, db: DbSession, background: BackgroundTasks):
+    out = svc.detail(db, admin, item_id)
+    if _kick_jobs(db, out, background, admin.id):
+        out = svc.detail(db, admin, item_id)
+    return out
+
+
+def _kick_jobs(db, detail: StudioDetail, background: BackgroundTasks, owner_id: uuid.UUID) -> bool:
+    """Pemulihan job ekstraksi tanpa bergantung pada browser: kirim (ulang) OCR ke AI Worker bila belum terkirim
+    atau worker diam terlalu lama, dan lanjutkan unit teks yang berhenti (mis. backend sempat restart)."""
+    from datetime import UTC, datetime
+
+    from app.models import ExtractionJob
+    from app.services import import_service, ocr_dispatch
+    kicked = False
+    for j in detail.jobs:
+        if j.kind != "extraction":
+            continue
+        job = db.get(ExtractionJob, j.id)
+        if job is None or job.status not in import_service.ACTIVE:
+            continue
+        if ocr_dispatch.needs_worker(job):
+            ocr_dispatch.ensure(db, job)
+            kicked = True
+        lease = (job.meta or {}).get("lease_until")
+        idle = (datetime.now(UTC) - job.updated_at).total_seconds() if job.updated_at else 0
+        local_left = any(u.get("status") == "pending" and not import_service.waiting_for_worker(job, u)
+                         for u in job.pages or [])
+        if local_left and idle > 60 and (not lease or datetime.fromisoformat(lease) < datetime.now(UTC)):
+            background.add_task(import_service.run_in_background, job.id, owner_id)
+    return kicked
 
 
 @router.patch("/items/{item_id}", response_model=StudioDetail)
@@ -60,12 +89,21 @@ def retry(item_id: uuid.UUID, admin: AdminUser, db: DbSession):
 
 
 @router.post("/items/{item_id}/process", response_model=ProcessOut)
-def process(item_id: uuid.UUID, body: ProcessIn, admin: AdminUser, db: DbSession):
-    """Mulai proses semua file paket (ekstraksi dokumen + transkripsi audio/video). Idempotent, tidak menerbitkan."""
-    from app.models import TranscriptionJob
+def process(item_id: uuid.UUID, body: ProcessIn, background: BackgroundTasks, admin: AdminUser, db: DbSession):
+    """Mulai proses semua file paket (ekstraksi dokumen + transkripsi audio/video). Idempotent, tidak menerbitkan.
+    Ekstraksi dokumen (termasuk OCR lokal halaman scan) berjalan di latar belakang, bukan di dalam request ini."""
+    from app.models import ExtractionJob, TranscriptionJob
+    from app.services import import_service, ocr_dispatch
     from app.services import transcription_dispatch as dsp
     out = svc.process(db, admin, item_id, body)
     db.commit()
+    for s in out.started:
+        if s.kind == "extraction" and s.status in ("started", "running") and s.job_id:
+            # Halaman scan -> antrean AI Worker VPS. Halaman teks diproses backend di latar belakang.
+            job = db.get(ExtractionJob, s.job_id)
+            if job is not None:
+                ocr_dispatch.ensure(db, job)
+            background.add_task(import_service.run_in_background, s.job_id, admin.id)
     for s in out.started:
         if s.kind == "transcription" and s.status == "started" and s.job_id:
             j = db.get(TranscriptionJob, s.job_id)

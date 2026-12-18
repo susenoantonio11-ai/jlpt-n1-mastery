@@ -28,6 +28,12 @@ class RemoteSettings(WorkerSettings):
     job_timeout_seconds: int = 6 * 3600
     progress_interval_seconds: float = 20.0         # jarak minimal laporan progress ke MANABI
     callback_attempts: int = 6                      # percobaan kirim hasil (backoff 2, 4, 8, ... dtk)
+    # OCR lokal dokumen scan (Tesseract di image worker, tanpa API eksternal)
+    ocr_tesseract_cmd: str = "tesseract"
+    ocr_languages: str = "jpn+eng"
+    ocr_page_timeout_seconds: int = 120
+    ocr_max_pages: int = 200
+    ocr_job_timeout_seconds: int = 2 * 3600
 
     @property
     def allowed_suffixes(self) -> list[str]:

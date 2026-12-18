@@ -11,6 +11,7 @@ from app.schemas.imports import (
     RejectIn, StartJobIn,
 )
 from app.services import import_service as svc
+from app.services import ocr_dispatch
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -95,6 +96,7 @@ def delete_document(doc_id: uuid.UUID, user: AdminUser, db: DbSession):
 def start_job(doc_id: uuid.UUID, body: StartJobIn, user: AdminUser, db: DbSession):
     job = svc.start_job(db, user, doc_id, use_ai=body.use_ai, ai_consent=body.ai_consent, vision=body.vision)
     db.commit()
+    ocr_dispatch.ensure(db, job)  # halaman scan: kirim ke AI Worker VPS (no-op tanpa AI_WORKER_URL)
     job, doc = svc.own_job(db, user, job.id)
     return svc.job_out(db, job, doc)
 
@@ -109,6 +111,7 @@ def get_job(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
 def step_job(job_id: uuid.UUID, user: AdminUser, db: DbSession):
     svc.step(db, user, job_id)
     job, doc = svc.own_job(db, user, job_id)
+    ocr_dispatch.ensure(db, job)
     return svc.job_out(db, job, doc)
 
 
