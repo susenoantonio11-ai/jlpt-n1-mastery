@@ -268,3 +268,42 @@ def test_legacy_publish_endpoint_creates_record_and_unpublish_withdraws(client, 
     client.post(f"{CS}/items/{mid}/unpublish")
     row = client.get(f"{QB}/records").json()["items"][0]
     assert row["transfers"]["learning_material"]["status"] == "not_transferred"
+
+
+def test_learning_center_setup_count_mode_materials_and_search(client, mock_ai, db):
+    """Learning Center terpadu: Learning Setup (mode, jumlah soal, materi terpilih) memakai katalog yang sama."""
+    _admin(client)
+    mid, rid, _ = _saved_item(client, level=2, title="N2 Bunpo Renshu")
+    client.post(f"{QB}/transfers", json={"record_ids": [rid], "destination": "learning_material",
+                                         "idempotency_key": _key()})
+    _learner(client)
+    cat = client.get(f"{LM}/catalog", params={"level": 2}).json()
+    m = cat["materials"][0]
+    assert m["jlpt_level"] == 2 and m["source"] == "document" and m["file_type"] and m["published_at"]
+    present = [c for c, n in cat["categories"].items() if n]
+    assert all(cat["category_materials"][c] == 1 for c in present)
+    # Pencarian server: daftar tersaring, jumlah kategori tetap
+    miss = client.get(f"{LM}/catalog", params={"level": 2, "q": "tidak-ada-xyz"}).json()
+    assert miss["materials"] == [] and miss["categories"] == cat["categories"]
+    assert len(client.get(f"{LM}/catalog", params={"level": 2, "q": "bunpo"}).json()["materials"]) == 1
+
+    total = sum(cat["categories"][c] for c in present)
+    body = {"level": 2, "categories": present}
+    assert client.post(f"{LM}/session/count", json=body).json() == {"matching": total, "materials": 1}
+    assert client.post(f"{LM}/session/count", json={**body, "material_ids": [str(uuid.uuid4())]}).json()["matching"] == 0
+    assert client.post(f"{LM}/session/count", json={**body, "material_ids": [mid]}).json()["matching"] == total
+    # Review/Bookmarks: belum ada riwayat -> 0 soal, Start Learning ditolak
+    assert client.post(f"{LM}/session/count", json={**body, "mode": "review"}).json()["matching"] == 0
+    assert client.post(f"{LM}/session", json={**body, "mode": "bookmark"}).status_code == 422
+
+    # Random + jumlah soal dihormati, tidak di-resume
+    s1 = client.post(f"{LM}/session", json={**body, "mode": "random", "count": 1}).json()
+    assert s1["total_questions"] == 1 and s1["resumed"] is False
+    s2 = client.post(f"{LM}/session", json={**body, "mode": "random", "count": 1}).json()
+    assert s2["resumed"] is False and s2["session_id"] != s1["session_id"]
+    # Study dengan jumlah soal: resume hanya untuk pengaturan yang sama persis
+    a = client.post(f"{LM}/session", json={**body, "count": 1, "material_ids": [mid]}).json()
+    assert a["total_questions"] == 1
+    assert client.post(f"{LM}/session", json={**body, "count": 1, "material_ids": [mid]}).json()["resumed"] is True
+    assert client.post(f"{LM}/session", json={**body, "count": 2, "material_ids": [mid]}).json()["resumed"] is False
+    assert client.post(f"{LM}/session", json={**body, "difficulty": [9]}).status_code == 422

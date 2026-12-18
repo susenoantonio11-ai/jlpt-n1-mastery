@@ -8,7 +8,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.schemas.learning_materials import (
     MaterialDetail, MaterialListOut, MaterialOut, MaterialPatch, MaterialSessionIn, MaterialSessionOut,
 )
-from app.schemas.question_bank import CatalogSessionIn, CatalogSessionOut, LearningCatalog
+from app.schemas.question_bank import CatalogCountOut, CatalogSessionIn, CatalogSessionOut, LearningCatalog
 from app.services import learning_catalog_service as catalog_svc
 from app.services import learning_material_service as svc
 
@@ -29,10 +29,19 @@ def list_materials(user: CurrentUser, db: DbSession,
 
 
 @router.get("/catalog", response_model=LearningCatalog)
-def catalog(user: CurrentUser, db: DbSession, level: int = Query(ge=1, le=5)):
+def catalog(user: CurrentUser, db: DbSession, level: int = Query(ge=1, le=5),
+            q: str | None = Query(default=None, max_length=120), include_unverified_keys: bool = False):
     """Learning Materials per level: jumlah soal siap belajar per kategori dari materi yang ditransfer dari
-    Question Bank. Hanya jumlah dan judul, tanpa isi soal."""
-    out = catalog_svc.catalog(db, user, level)
+    Question Bank. Hanya jumlah dan judul, tanpa isi soal. `q` mencari judul/folder/sumber di server."""
+    out = catalog_svc.catalog(db, user, level, q=q, include_unverified=include_unverified_keys)
+    db.commit()
+    return out
+
+
+@router.post("/session/count", response_model=CatalogCountOut)
+def count_catalog_session(body: CatalogSessionIn, user: CurrentUser, db: DbSession):
+    """Jumlah soal yang cocok dengan Learning Setup, dihitung dengan aturan yang sama seperti Start Learning."""
+    out = catalog_svc.count_matching(db, user, body)
     db.commit()
     return out
 

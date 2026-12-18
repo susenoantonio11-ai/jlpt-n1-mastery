@@ -10,7 +10,6 @@ import {
   FileUp,
   FolderOpen,
   GraduationCap,
-  Layers,
   LayoutDashboard,
   LibraryBig,
   Route,
@@ -53,11 +52,10 @@ export const NAV: NavEntry[] = [
     icon: GraduationCap,
     defaultOpen: true,
     items: [
-      // Practice Center di-rename menjadi Learning Center. Choukai Studio (/practice/choukai) dan
-      // Kosakata & Kanji (/cards) diakses dari dalamnya.
+      // Learning Center (/practice) memuat Learning Materials di dashboard yang sama (/practice/materials
+      // diarahkan ke sini, halaman materi /practice/materials/[id] ikut menyorot menu ini). Choukai Studio
+      // (/practice/choukai) dan Kosakata & Kanji (/cards) diakses lewat tab di dalamnya.
       { id: "learning", href: "/practice", icon: BookOpen, match: ["/cards"] },
-      // Learning Materials: materi yang ditransfer dari Question Bank, pilih level + kategori, Start Learning
-      { id: "learningMaterials", href: "/practice/materials", icon: Layers },
       { id: "exam", href: "/exam", icon: ClipboardList },
       { id: "mockExam", href: "/mock-exam", icon: Timer },
     ],
@@ -115,8 +113,6 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
 export function isNavActive(path: string, link: NavLink): boolean {
   // /media/chokai milik Content Studio, jadi Media Library tidak ikut aktif di sana
   if (link.id === "media" && under(path, "/media/chokai")) return false;
-  // Learning Materials (/practice/materials) punya menu sendiri, jadi Learning Center tidak ikut aktif di sana
-  if (link.id === "learning" && under(path, "/practice/materials")) return false;
   return [link.href, ...(link.match ?? [])].some((p) => under(path, p));
 }
 

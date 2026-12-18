@@ -1,14 +1,13 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { LearningMaterialsPicker } from "@/components/practice/learning-materials-picker";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Learning Materials" };
-
-// Learning Center > Learning Materials: level JLPT + satu atau beberapa kategori, lalu Start Learning.
-export default function Page() {
-  return (
-    <Suspense>
-      <LearningMaterialsPicker />
-    </Suspense>
-  );
+// Learning Materials sekarang menyatu di dashboard Learning Center (/practice). Tautan lama tetap berfungsi:
+// level dan kategori dibawa ke Learning Setup. Halaman materi (/practice/materials/[id]) tetap ada.
+export default async function Page({ searchParams }: PageProps<"/practice/materials">) {
+  const sp = await searchParams;
+  const q = new URLSearchParams();
+  for (const key of ["level", "cats", "mode", "count"]) {
+    const v = sp[key];
+    if (typeof v === "string" && v) q.set(key, v);
+  }
+  redirect(q.size ? `/practice?${q}` : "/practice");
 }

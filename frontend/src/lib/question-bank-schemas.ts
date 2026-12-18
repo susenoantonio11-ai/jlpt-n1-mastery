@@ -177,12 +177,21 @@ export const learningCatalogSchema = z.object({
       folder_path: z.string().nullable(),
       category_counts: z.record(z.string(), z.number()),
       question_total: z.number(),
+      jlpt_level: z.number().nullable().optional(),
+      source: z.enum(["document", "media"]).optional(),
+      file_type: z.string().nullable().optional(),
+      source_note: z.string().nullable().optional(),
+      published_at: z.string().nullable().optional(),
     }),
   ),
+  category_materials: z.record(z.string(), z.number()).optional(),
+  query: z.string().nullable().optional(),
 });
 export type LearningCatalog = z.infer<typeof learningCatalogSchema>;
 
 export const catalogSessionSchema = z.object({ session_id: z.string(), resumed: z.boolean(), total_questions: z.number() });
+/** POST /learning-materials/session/count: soal yang cocok dengan Learning Setup (aturan sama dengan Start Learning). */
+export const catalogCountSchema = z.object({ matching: z.number(), materials: z.number() });
 
 /** Kunci idempotensi per klik/konfirmasi transfer. */
 export function newIdempotencyKey(): string {

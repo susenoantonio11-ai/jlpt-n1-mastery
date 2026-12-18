@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { PracticeCenter } from "@/components/practice/practice-center";
+import { LearningCenter } from "@/components/practice/learning-center";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const metadata: Metadata = { title: "Learning Center" };
@@ -16,7 +16,7 @@ export default async function Page({ searchParams }: PageProps<"/practice">) {
   }
   return (
     <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-      <PracticeCenter variant="learning" />
+      <LearningCenter />
     </Suspense>
   );
 }
