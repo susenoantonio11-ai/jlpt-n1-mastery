@@ -12,8 +12,17 @@ heuristik ini tidak memahami isi, sehingga wajib ditinjau di layar review.
 import re
 import unicodedata
 
+from pydantic import Field
+
 from app.ai.extraction import AnswerKeyEntry, DetectedAnswer, DetectedQuestion, ExtractionResult
 from app.models.enums import Category
+from app.services import underline as ul
+
+
+class RuleQuestion(DetectedQuestion):
+    """Hasil detektor pola: ditambah provenance yang tidak dikirim ke AI (garis bawah, posisi baris di halaman)."""
+    underlined_spans: list[dict] = Field(default_factory=list)
+    line_no: int | None = None
 
 CIRCLED = {"①": 1, "②": 2, "③": 3, "④": 4, "⑤": 5, "⑥": 6}
 MARK = r"(?:[1-6]|[①-⑥])"
@@ -79,7 +88,8 @@ def _guess_category(stem: str, prompt: str | None, section: str | None) -> tuple
 
 
 def extract(text: str, page: int | None = None) -> ExtractionResult:
-    raw = [ln.rstrip() for ln in text.splitlines()]
+    tagged = [ln.rstrip() for ln in text.splitlines()]
+    raw = [ul.plain(ln) for ln in tagged]   # teks polos: dipakai untuk pencocokan pola, pilihan, instruksi
     lines = [_norm(ln) for ln in raw]
     questions: list[DetectedQuestion] = []
     answer_key: list[AnswerKeyEntry] = []
@@ -113,6 +123,9 @@ def extract(text: str, page: int | None = None) -> ExtractionResult:
         if sm:
             section = re.sub(r"[\s　]", "", sm.group(1))
             rest = raw[i][sm.end():].strip(" 　:：")
+            if rest.startswith("の言葉") or rest.startswith("の言葉"):
+                # Rumpang ＿＿＿ di instruksi resmi (＿＿＿の言葉の…) adalah garis kosong yang hilang saat OCR
+                rest = "＿＿＿" + rest
             prompt = rest or prompt
             i += 1
             continue
@@ -123,12 +136,15 @@ def extract(text: str, page: int | None = None) -> ExtractionResult:
 
         qm = QNUM.match(line)
         if qm and JP.search(qm.group(2)) and _split_options(line) is None:
-            number, stem = qm.group(1), raw[i][qm.start(2):].strip()
+            number = qm.group(1)
+            # Stem diambil dari baris bermarkup supaya garis bawah (<u>) ikut terbawa
+            stem = tagged[i][ul.tagged_index(tagged[i], qm.start(2)):].strip()
+            q_line = i
             j = i + 1
             # Baris lanjutan soal (tanpa penanda) digabung ke stem
             while j < len(lines) and lines[j].strip() and not OPT_SPLIT.match(lines[j]) and not QNUM.match(lines[j]) \
                     and _split_options(lines[j]) is None and len(stem) < 400:
-                stem += raw[j].strip()
+                stem += tagged[j].strip()
                 j += 1
             options: list[str] | None = None
             while j < len(lines) and not lines[j].strip():
@@ -158,15 +174,22 @@ def extract(text: str, page: int | None = None) -> ExtractionResult:
                         if pos <= len(options):
                             answer = DetectedAnswer(position=pos, source="document", evidence=raw[j].strip()[:120])
                         j += 1
+                stem, spans = ul.strip(stem)
                 target = None
-                tm = re.search(r"[＿_]{1,}([^＿_]{1,20})[＿_]{1,}", stem) or re.search(r"「([^」]{1,20})」", stem)
-                if tm:
-                    target = tm.group(1)
+                if spans:
+                    # garis bawah nyata dari geometri halaman: bukti terkuat untuk kata yang diuji
+                    target = spans[0][2][:64]
+                else:
+                    tm = re.search(r"[＿_]{1,}([^＿_]{1,20})[＿_]{1,}", stem) or re.search(r"「([^」]{1,20})」", stem)
+                    if tm:
+                        target = tm.group(1)
                 cat, qtype = _guess_category(stem, prompt, section)
-                questions.append(DetectedQuestion(
+                questions.append(RuleQuestion(
                     number=number, section=section, page=current_page, category=cat, question_type=qtype,
                     prompt_ja=prompt, stem_ja=stem, target_text=target, options=options, answer=answer,
                     confidence=0.55 if len(options) == 4 else 0.4, uncertain_spans=[],
+                    underlined_spans=[{"text": t, "start": a, "end": b, "page": current_page} for a, b, t in spans],
+                    line_no=q_line,
                 ))
                 i = j
                 continue

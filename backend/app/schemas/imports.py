@@ -102,6 +102,7 @@ class UnitOut(BaseModel):
     method: str | None
     ocr_confidence: float | None = None
     ocr_engine: str | None = None
+    underline: dict | None = None
 
 
 class JobOut(JobBrief):
@@ -114,6 +115,9 @@ class JobOut(JobBrief):
     llm_model: str | None
     retry_after_seconds: int | None = None
     last_error_code: str | None = None
+    # Screening JLPT: manifest setiap halaman dan ringkasan section/passage (pass 2)
+    page_manifest: dict | None = None
+    screening: dict | None = None
 
 
 class CandidateData(BaseModel):
@@ -132,6 +136,10 @@ class CandidateData(BaseModel):
     # Gambar soal: penjelasan isi gambar (dibuat AI saat ekstraksi, bisa diedit) dan apakah potongan gambar disimpan
     figure_description: str | None = Field(default=None, max_length=4000)
     include_figure: bool = True
+    # 聴解: audio master (media asset paket) + rentang waktu. Hanya diisi admin setelah memastikan buktinya.
+    audio_asset_id: uuid.UUID | None = None
+    audio_start_ms: int | None = Field(default=None, ge=0)
+    audio_end_ms: int | None = Field(default=None, ge=1)
 
     @field_validator("options")
     @classmethod
@@ -149,6 +157,12 @@ class CandidateData(BaseModel):
             raise ValueError("Posisi jawaban di luar jumlah pilihan")
         if self.answer_confirmed and self.correct_position is None:
             raise ValueError("Pilih jawaban dulu sebelum mengonfirmasi")
+        if (self.audio_start_ms is None) != (self.audio_end_ms is None):
+            raise ValueError("Isi awal dan akhir rentang audio, atau kosongkan keduanya")
+        if self.audio_start_ms is not None and self.audio_end_ms <= self.audio_start_ms:
+            raise ValueError("Akhir rentang audio harus setelah awalnya")
+        if self.audio_start_ms is not None and self.audio_asset_id is None:
+            raise ValueError("Pilih audio sebelum mengisi rentang waktu")
         return self
 
 
@@ -171,6 +185,8 @@ class CandidateOut(BaseModel):
     question_id: uuid.UUID | None
     edited: bool
     duplicate_question_id: uuid.UUID | None
+    screening: dict | None = None        # grup section, bukti, review flags, passage_id, kebutuhan audio
+    passage: dict | None = None          # bacaan bersama (disimpan sekali per job, dirujuk banyak soal)
 
 
 class CandidateList(BaseModel):
@@ -190,3 +206,13 @@ class ApproveOut(BaseModel):
 
 class RejectIn(BaseModel):
     ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+
+
+class AcknowledgePagesIn(BaseModel):
+    pages: list[int] = Field(min_length=1, max_length=500)
+    note: str = Field(min_length=3, max_length=300)
+
+
+class ReprocessIn(BaseModel):
+    scope: Literal["failed", "scans"] = "failed"
+    pages: list[int] | None = Field(default=None, max_length=500)

@@ -266,6 +266,69 @@ def _checklist(item: StudioItem, jobs: list[StudioJob]) -> list[GateCheck]:
     ]
 
 
+def _screening_checks(db: Session, admin: User, files) -> list[GateCheck]:
+    """Publish gate screening JLPT:
+    - pages: setiap halaman dokumen sudah diproses, atau gagal/terlewat tapi di-acknowledge admin (blocking);
+    - listening_audio: soal 聴解 wajib punya audio. Paket tanpa audio padahal ada soal 聴解, atau soal 聴解 tersimpan
+      tanpa audio, memblokir publish;
+    - screening: jumlah soal yang masih punya review flag (informasi, tidak memblokir)."""
+    from app.models import Question
+    from app.models.enums import Category
+    from app.services import import_screening
+    out: list[GateCheck] = []
+    doc_ids = [f.file_id for f in files if f.source == "document"]
+    has_audio = any(f.source == "media" and f.file_type in ("audio", "video") for f in files)
+    blocking_pages: list[str] = []
+    listening_pending = 0
+    open_flags = 0
+    for f in files:
+        if f.source != "document":
+            continue
+        j = db.scalar(select(ExtractionJob).where(ExtractionJob.document_id == f.file_id,
+                                                  ExtractionJob.target == ImportTarget.QUESTIONS)
+                      .order_by(ExtractionJob.created_at.desc()).limit(1))
+        if j is None or j.status in EXTRACTION_ACTIVE or j.status == JobStatus.CANCELLED:
+            continue
+        doc = db.get(Document, f.file_id)
+        man = import_screening.manifest(j, doc) if doc is not None and j.pages else None
+        if man and man["blocking_pages"]:
+            pages = man["blocking_pages"]
+            blocking_pages.append(f"{f.title}: page {', '.join(map(str, pages[:12]))}" + ("…" if len(pages) > 12 else ""))
+        for c in db.scalars(select(ExtractedQuestion).where(ExtractedQuestion.job_id == j.id,
+                                                            ExtractedQuestion.review_status == ReviewStatus.PENDING)):
+            sc = (c.detected or {}).get("screening") or {}
+            resolved = set(sc.get("resolved") or [])
+            if any(fl.get("severity") == "review" and fl.get("code") not in resolved for fl in sc.get("flags") or []):
+                open_flags += 1
+            if sc.get("group") == "listening":
+                listening_pending += 1
+    if doc_ids:
+        out.append(GateCheck(
+            id="pages", ok=not blocking_pages, blocking=True,
+            message="Every page of the document was screened (blank pages are accounted for)." if not blocking_pages
+            else "Some pages failed or were not processed: " + "; ".join(blocking_pages)
+                 + ". Re-run them or acknowledge them in the import review before publishing."))
+    no_audio_q = db.scalar(select(func.count()).select_from(Question).where(
+        Question.source_document_id.in_(doc_ids), Question.deleted_at.is_(None), Question.owner_id == admin.id,
+        Question.category == Category.LISTENING, Question.audio_asset_id.is_(None))) if doc_ids else 0
+    listening_saved = db.scalar(select(func.count()).select_from(Question).where(
+        Question.source_document_id.in_(doc_ids), Question.deleted_at.is_(None), Question.owner_id == admin.id,
+        Question.category == Category.LISTENING)) if doc_ids else 0
+    if listening_pending or listening_saved:
+        ok = has_audio and not no_audio_q
+        msg = ("Every saved listening (聴解) question is linked to its audio." if ok
+               else ("This package has listening (聴解) questions but no audio file. Attach the audio before "
+                     "publishing." if not has_audio
+                     else f"{no_audio_q} saved listening (聴解) question(s) have no linked audio. Link the audio and "
+                          "time range before publishing."))
+        out.append(GateCheck(id="listening_audio", ok=ok, blocking=True, message=msg))
+    if open_flags:
+        out.append(GateCheck(id="screening", ok=False, blocking=False,
+                             message=f"{open_flags} question(s) still have screening warnings (section, underline, "
+                                     "audio link or OCR). Check them in the import review."))
+    return out
+
+
 def detail(db: Session, admin: User, mid: uuid.UUID) -> StudioDetail:
     m = own_material(db, admin, mid)
     facts = lms._Facts(db, admin, [m], include_unverified=False)
@@ -275,7 +338,7 @@ def detail(db: Session, admin: User, mid: uuid.UUID) -> StudioDetail:
     item = _item(m, out, _pending_review(db, [m], facts).get(m.id, 0), facts.category_counts(m, gradable=False))
     files = lms.package_files(db, m)
     jobs = _jobs(db, m, files)
-    checks = _checklist(item, jobs)
+    checks = _checklist(item, jobs) + _screening_checks(db, admin, files)
     if not m.title:
         checks = [GateCheck(id="title", ok=False, blocking=False, message="No curated title. The file name is used.")
                   if c.id == "title" else c for c in checks]

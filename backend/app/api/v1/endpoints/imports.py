@@ -1,17 +1,17 @@
 import uuid
 from urllib.parse import quote
 
-from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Response, UploadFile, status
 
 from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.core.config import get_settings
 from app.schemas.imports import (
-    ApproveIn, ApproveOut, BlobRegisterIn, CandidateData, CandidateList, CandidateOut, DocumentMoveIn, DocumentOut,
+    AcknowledgePagesIn, ApproveIn, ApproveOut, BlobRegisterIn, CandidateData, CandidateList, CandidateOut, DocumentMoveIn, DocumentOut,
     ImportConfig, ImportSummary, JobOut,
-    RejectIn, StartJobIn,
+    RejectIn, ReprocessIn, StartJobIn,
 )
 from app.services import import_service as svc
-from app.services import ocr_dispatch
+from app.services import import_screening, ocr_dispatch
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -133,6 +133,47 @@ def edit_candidate(cid: uuid.UUID, body: CandidateData, user: AdminUser, db: DbS
     c = svc.edit_candidate(db, user, cid, body)
     db.commit()
     return svc.candidate_out(db, user, c)
+
+
+# ------------------------------------------------------------------ screening JLPT (pass 2, manifest, 聴解)
+
+@router.post("/jobs/{job_id}/rescreen", response_model=JobOut)
+def rescreen(job_id: uuid.UUID, user: AdminUser, db: DbSession):
+    """Jalankan ulang pass 2 screening (section, bacaan, 聴解, flags) tanpa OCR ulang. Idempotent."""
+    job, doc = svc.own_job(db, user, job_id)
+    if job.status in svc.ACTIVE:
+        raise HTTPException(409, detail={"code": "job_running", "message": "Proses masih berjalan"})
+    import_screening.run(db, job, doc)
+    db.commit()
+    return svc.job_out(db, job, doc)
+
+
+@router.post("/jobs/{job_id}/reprocess", response_model=JobOut)
+def reprocess(job_id: uuid.UUID, body: ReprocessIn, background: BackgroundTasks, user: AdminUser, db: DbSession):
+    """Baca ulang halaman gagal atau semua halaman scan (OCR lokal di AI Worker VPS) dalam job yang sama."""
+    job, doc = svc.own_job(db, user, job_id)
+    import_screening.reprocess(db, user, job, doc, body.scope, body.pages)
+    db.commit()
+    if ocr_dispatch.needs_worker(job):
+        ocr_dispatch.dispatch(db, job)
+    background.add_task(svc.run_in_background, job.id, user.id)
+    job, doc = svc.own_job(db, user, job_id)
+    return svc.job_out(db, job, doc)
+
+
+@router.post("/jobs/{job_id}/acknowledge-pages", response_model=JobOut)
+def acknowledge_pages(job_id: uuid.UUID, body: AcknowledgePagesIn, user: AdminUser, db: DbSession):
+    job, doc = svc.own_job(db, user, job_id)
+    import_screening.acknowledge_pages(db, user, job, doc, body.pages, body.note)
+    db.commit()
+    return svc.job_out(db, job, doc)
+
+
+@router.get("/jobs/{job_id}/audio")
+def job_audio(job_id: uuid.UUID, user: AdminUser, db: DbSession):
+    """Audio/video paket materi (聴解) dengan URL putar bertanda tangan dan transcript segments ber-timestamp."""
+    job, doc = svc.own_job(db, user, job_id)
+    return {"items": import_screening.package_audio(db, user, job, doc)}
 
 
 @router.post("/candidates/approve", response_model=ApproveOut)

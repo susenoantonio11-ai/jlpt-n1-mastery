@@ -44,11 +44,24 @@ import {
   type Candidate,
   type CandidateData,
   type ImportJob,
+  packageAudioListSchema,
+  type PackageAudio,
+  SCREEN_GROUPS,
 } from "@/lib/import-schemas";
 import { CATEGORY_LABEL } from "@/lib/labels";
 import { DIFFICULTY_LABEL, QUESTION_TYPES } from "@/lib/question-schemas";
 import { CATEGORIES } from "@/lib/schemas";
 import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
+import {
+  CandidateScreeningInfo,
+  GroupHeader,
+  GroupTabs,
+  groupOf,
+  ListeningLink,
+  needsReview,
+  ScreeningPanel,
+  UnderlinedText,
+} from "@/components/import/screening";
 
 type Filter = "pending" | "approved" | "rejected" | "all";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -120,6 +133,8 @@ export function JobReview() {
   const { job, load, run } = runner;
   const [cands, setCands] = useState<Candidate[] | null>(null);
   const [filter, setFilter] = useState<Filter>("pending");
+  const [group, setGroup] = useState("all");
+  const [audios, setAudios] = useState<PackageAudio[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [tags, setTags] = useState("");
   const [busy, setBusy] = useState(false);
@@ -145,10 +160,29 @@ export function JobReview() {
     if (reviewable) void loadCandidates().catch((e) => toast.error(e instanceof Error ? e.message : tNow("imx.gagal_memuat_kandidat")));
   }, [reviewable, loadCandidates]);
 
-  const visible = useMemo(
-    () => (cands ?? []).filter((c) => filter === "all" || c.review_status === filter),
-    [cands, filter],
+  const hasListening = useMemo(
+    () => (cands ?? []).some((c) => c.screening?.requires_audio || c.data?.category === "listening"),
+    [cands],
   );
+  useEffect(() => {
+    if (!hasListening || audios !== null) return;
+    void api(`/imports/jobs/${id}/audio`, packageAudioListSchema)
+      .then((r) => setAudios(r.items))
+      .catch(() => setAudios([]));
+  }, [hasListening, audios, id]);
+
+  const visible = useMemo(() => {
+    const order = [...SCREEN_GROUPS, "unclassified"] as string[];
+    const list = (cands ?? []).filter(
+      (c) =>
+        (filter === "all" || c.review_status === filter) &&
+        (group === "all" || (group === "review" ? needsReview(c) : groupOf(c) === group)),
+    );
+    // Urut per section resmi (文字・語彙 → 文法 → 読解 → 聴解), di dalamnya urutan dokumen
+    return list.some((c) => c.screening)
+      ? [...list].sort((a, b) => order.indexOf(groupOf(a)) - order.indexOf(groupOf(b)) || a.sequence_no - b.sequence_no)
+      : list;
+  }, [cands, filter, group]);
   const counts = useMemo(() => {
     const c = { pending: 0, approved: 0, rejected: 0, all: cands?.length ?? 0 };
     cands?.forEach((x) => (c[x.review_status] += 1));
@@ -310,6 +344,17 @@ export function JobReview() {
         </CardContent>
       </Card>
 
+      {!active && (
+        <ScreeningPanel
+          job={job}
+          onJob={(j) => {
+            runner.setJob(j);
+            if (ACTIVE_STATUSES.includes(j.status)) void run();
+            else void loadCandidates();
+          }}
+        />
+      )}
+
       {!active && job.candidates === 0 && job.status !== "failed" && (
         <Alert>
           <AlertTitle>{tx("imx.tidak_ada_soal_terdeteksi")}</AlertTitle>
@@ -345,6 +390,8 @@ export function JobReview() {
               </Button>
             ))}
           </div>
+
+          {cands && <GroupTabs cands={cands} value={group} onChange={setGroup} />}
 
           {filter === "pending" && selectable.length > 0 && (
             <Card className="bg-muted/40 mb-3">
@@ -383,10 +430,12 @@ export function JobReview() {
             </p>
           ) : (
             <div className="space-y-3">
-              {visible.map((c) => (
-                <CandidateCard
-                  key={c.id}
+              {visible.map((c, i) => (
+                <Fragment key={c.id}>
+                  {c.screening && (i === 0 || groupOf(visible[i - 1]) !== groupOf(c)) && <GroupHeader group={groupOf(c)} />}
+                  <CandidateCard
                   cand={c}
+                  audios={audios}
                   busy={busy}
                   checked={selected.has(c.id)}
                   onCheck={(on) =>
@@ -400,7 +449,8 @@ export function JobReview() {
                   onApprove={() => void approve([c.id])}
                   onReject={() => void reject([c.id])}
                   onSaved={replace}
-                />
+                  />
+                </Fragment>
               ))}
             </div>
           )}
@@ -451,6 +501,7 @@ function ConfidenceMeter({ value }: { value: number | null }) {
 
 function CandidateCard({
   cand,
+  audios,
   busy,
   checked,
   onCheck,
@@ -459,6 +510,7 @@ function CandidateCard({
   onSaved,
 }: {
   cand: Candidate;
+  audios: PackageAudio[] | null;
   busy: boolean;
   checked: boolean;
   onCheck: (on: boolean) => void;
@@ -491,6 +543,8 @@ function CandidateCard({
           {cand.review_status === "approved" && <Badge>{tx("imx.disimpan")}</Badge>}
           {cand.review_status === "rejected" && <Badge variant="secondary">{tx("imx.ditolak")}</Badge>}
         </div>
+
+        <CandidateScreeningInfo cand={cand} />
 
         {cand.duplicate_question_id && pending && (
           <Alert>
@@ -582,6 +636,7 @@ function CandidateCard({
               </p>
             )}
             <FigurePreview cand={cand} data={d} />
+            {pending && <ListeningLink cand={cand} data={d} audios={audios} onSaved={onSaved} />}
           </div>
         )}
 
@@ -612,7 +667,7 @@ function CandidateCard({
         </div>
         {showSource && (
           <pre lang="ja" className="bg-muted max-h-64 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap">
-            {cand.source_excerpt}
+            <UnderlinedText text={cand.source_excerpt} />
           </pre>
         )}
       </CardContent>
