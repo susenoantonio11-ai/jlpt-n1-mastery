@@ -531,6 +531,76 @@ def underline_lines(gray, lines: list[OcrLine]) -> tuple[list[str], list[list[bo
     return [ln.text for ln in lines], flags_all, ambiguous
 
 
+VERTICAL_RATIO = 2.0   # tinggi/lebar bbox: baris tegak (縦書き)
+
+
+def merge_vertical(lines: list[OcrLine], flags: list[list[bool]]) -> tuple[list[OcrLine], list[list[bool]], int]:
+    """Gabungkan blok teks tegak (縦書き) menjadi satu baris berurutan baca: kolom kanan ke kiri, tiap kolom atas ke
+    bawah. Deteksi memecah kolom menjadi potongan (mis. huruf terakhir kolom terdeteksi sendiri), jadi semua potongan
+    di dalam area blok dikelompokkan per kolom menurut posisi x. Garis bawah blok tegak tidak ditebak (flag kosong).
+    Mengembalikan (baris, flag, jumlah blok tegak)."""
+    flags = list(flags) + [[] for _ in range(len(lines) - len(flags))]
+    tall = [i for i, ln in enumerate(lines)
+            if len(norm(ln.text)) >= 2 and (ln.bbox[3] - ln.bbox[1]) >= VERTICAL_RATIO * max(1.0, ln.bbox[2] - ln.bbox[0])]
+    if len(tall) < 3:
+        return lines, flags, 0
+    widths = sorted(lines[i].bbox[2] - lines[i].bbox[0] for i in tall)
+    cw = widths[len(widths) // 2]
+    # blok = kumpulan kolom tegak yang bersebelahan (jarak antarkolom < 3 lebar kolom) dan bertumpuk secara vertikal
+    tall.sort(key=lambda i: lines[i].bbox[0])
+    blocks: list[list[int]] = [[tall[0]]]
+    for i in tall[1:]:
+        prev = lines[blocks[-1][-1]].bbox
+        b = lines[i].bbox
+        if b[0] - prev[2] < 3 * cw and min(b[3], prev[3]) - max(b[1], prev[1]) > 0:
+            blocks[-1].append(i)
+        else:
+            blocks.append([i])
+    used: set[int] = set()
+    merged: list[tuple[OcrLine, list[bool]]] = []
+    n_blocks = 0
+    for blk in blocks:
+        if len(blk) < 3:
+            continue
+        x0 = min(lines[i].bbox[0] for i in blk) - cw * 1.2
+        x1 = max(lines[i].bbox[2] for i in blk) + cw * 1.2
+        y0 = min(lines[i].bbox[1] for i in blk) - cw * 0.5
+        y1 = max(lines[i].bbox[3] for i in blk) + cw * 0.5
+        members = [i for i, ln in enumerate(lines) if i not in used
+                   and x0 <= (ln.bbox[0] + ln.bbox[2]) / 2 <= x1 and y0 <= (ln.bbox[1] + ln.bbox[3]) / 2 <= y1
+                   and (ln.bbox[2] - ln.bbox[0]) <= 2.5 * cw]
+        cols: list[list[int]] = []
+        for i in sorted(members, key=lambda i: -(lines[i].bbox[0] + lines[i].bbox[2]) / 2):
+            cx = (lines[i].bbox[0] + lines[i].bbox[2]) / 2
+            for col in cols:
+                ccx = sum((lines[j].bbox[0] + lines[j].bbox[2]) / 2 for j in col) / len(col)
+                if abs(cx - ccx) <= 0.6 * cw:
+                    col.append(i)
+                    break
+            else:
+                cols.append([i])
+        order = [i for col in cols for i in sorted(col, key=lambda i: lines[i].bbox[1])]
+        if not order:
+            continue
+        text = "".join(norm(lines[i].text) for i in order)
+        ok_chars = all(len(lines[i].chars) == len(norm(lines[i].text)) for i in order)
+        bb = [min(lines[i].bbox[0] for i in order), min(lines[i].bbox[1] for i in order),
+              max(lines[i].bbox[2] for i in order), max(lines[i].bbox[3] for i in order)]
+        statuses = [lines[i].status for i in order]
+        status = "conflict" if "conflict" in statuses else ("corrected" if "corrected" in statuses else "ok")
+        line = OcrLine(text=text, bbox=bb, score=min(lines[i].score for i in order),
+                       chars=[c for i in order for c in lines[i].chars] if ok_chars else [],
+                       source=lines[order[0]].source, status=status,
+                       alternatives={"vertical_columns": len(cols)})
+        merged.append((line, [False] * len(text)))
+        used |= set(order)
+        n_blocks += 1
+    if not n_blocks:
+        return lines, flags, 0
+    rest = [i for i in range(len(lines)) if i not in used]
+    return [lines[i] for i in rest] + [m[0] for m in merged], [flags[i] for i in rest] + [m[1] for m in merged], n_blocks
+
+
 def compose(lines: list[OcrLine], flags: list[list[bool]], page: int, method: str,
             to_points: float) -> tuple[str, list[dict]]:
     """Teks halaman berurutan baca dengan <u>…</u> + daftar span garis bawah. Offset span (char_start/char_end)
@@ -672,7 +742,7 @@ class ImageOcr:
     ambiguous: bool = False
 
 
-def ocr_image(gray, cfg: PipelineConfig) -> ImageOcr:
+def ocr_image(gray, cfg: PipelineConfig, full_page: bool = True) -> ImageOcr:
     """OCR satu gambar grayscale: preprocessing terjaga, PP-OCRv6, cross-check, lalu deteksi garis bawah."""
     import cv2
     eng = get_engine(cfg.size, cfg.model_dir, cfg.threads, cfg.download)
@@ -741,10 +811,27 @@ def ocr_image(gray, cfg: PipelineConfig) -> ImageOcr:
             if ln.status == "ok":
                 ln.status = "normalized"
         if non_jis(ln.text):
+            if full_page and is_furniture(ln, img.shape[0]):
+                # header/footer/watermark berbahasa Cina (mis. "小程序：日语…") di tepi halaman: bukan isi soal.
+                # Tetap disimpan di detail (provenance), tapi tidak masuk teks dan tidak memblokir review.
+                ln.status = "furniture"
+                warns.append(f"header/watermark non-Jepang di tepi halaman dipisahkan: {ln.text[:30]}")
+                continue
             warns.append(f"huruf non-Jepang tersisa: {''.join(non_jis(ln.text))}")
             ln.status = "conflict"
     _, flags, ambiguous = underline_lines(img, lines)
     return ImageOcr(lines, pre, warns, engine, conflicts, img, flags, ambiguous)
+
+
+FURNITURE_TOP = 0.09     # bagian atas halaman (rasio tinggi) tempat header/watermark
+FURNITURE_BOTTOM = 0.94  # mulai dari sini dianggap footer
+
+
+def is_furniture(ln: OcrLine, height: int) -> bool:
+    """Baris tepi halaman yang memuat huruf di luar JIS (Hanzi sederhana) = header/footer/watermark, bukan soal."""
+    if not height or not non_jis(ln.text):
+        return False
+    return ln.bbox[3] <= height * FURNITURE_TOP or ln.bbox[1] >= height * FURNITURE_BOTTOM
 
 
 def process_page(data: bytes, mime: str, page_no: int, route: dict | None, cfg: PipelineConfig) -> PageOcr:
@@ -781,7 +868,7 @@ def process_page(data: bytes, mime: str, page_no: int, route: dict | None, cfg: 
         oflags: list[list[bool]] = []
         for reg in (route or {}).get("ocr_regions") or []:
             gray, z = render_page(data, page_no, cfg.dpi, reg)
-            r = ocr_image(gray, cfg)
+            r = ocr_image(gray, cfg, full_page=False)
             lines, engine = r.lines, r.engine
             for c in r.conflicts:  # bbox konflik -> point PDF halaman
                 b = c["bbox"]
@@ -815,9 +902,21 @@ def process_page(data: bytes, mime: str, page_no: int, route: dict | None, cfg: 
         to_points = 1 / zoom
         for c in conflicts:
             c["bbox"] = [round(v * to_points, 1) for v in c["bbox"]]
-    text, spans = compose(all_lines, flags, page_no, ul.METHOD_SCAN if kind != "mixed" else "mixed_geometry",
+    all_lines, flags, n_vertical = merge_vertical(all_lines, flags)
+    if n_vertical:
+        warns.append(f"{n_vertical} blok teks tegak (縦書き) disusun ulang kanan-ke-kiri; garis bawah samping tidak "
+                     "dideteksi otomatis, periksa manual")
+    if any(ln.status == "furniture" for ln in all_lines):
+        content = [k for k, ln in enumerate(all_lines) if ln.status != "furniture"]
+        furniture = [ln for ln in all_lines if ln.status == "furniture"]
+        all_lines = [all_lines[k] for k in content] + furniture
+        flags = [flags[k] for k in content] if len(flags) >= len(content) else flags
+        content_lines = all_lines[:len(content)]
+    else:
+        content_lines = all_lines
+    text, spans = compose(content_lines, flags, page_no, ul.METHOD_SCAN if kind != "mixed" else "mixed_geometry",
                           to_points)
-    scores = [ln.score for ln in all_lines if ln.source != "text_layer"]
+    scores = [ln.score for ln in content_lines if ln.source != "text_layer"]
     conf = (sum(scores) / len(scores)) if scores else (1.0 if all_lines else None)
     unresolved = [c for c in conflicts if c["resolution"] == "needs_review"]
     status = "extracted"

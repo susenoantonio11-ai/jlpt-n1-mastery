@@ -124,3 +124,122 @@ def test_short_options_never_absorb_following_key_section():
     res = rx.extract(text)
     assert res.questions[0].options[3] == "をよそに"
     assert [(k.number, k.position) for k in res.answer_key] == [("3", 1)]
+
+
+# ---- format hasil OCR nyata (kotak nomor hilang/terbaca salah, spasi hilang, lintas halaman) -------------------
+
+OCR_LIKE = """[[HALAMAN 1]]
+問題1 ＿＿＿の言葉の読み方として最もよいものを、1・2・3・4から一つ選びなさい。
+1会議は予定どおり<u>終了</u>した。
+1しゅうりょう 2しゅりょう 3しゅうりょ 4しゅりょ
+③新しい制度を<u>導入</u>する。
+1どうにゅう 2とうにゅう 3どうにゅ 4とうにゅ
+問題2 （　　）に入れるのに最もよいものを、1・2・3・4から一つ選びなさい。
+4彼は（　　）な性格で、だれとでもすぐ仲良くなる。
+1 気さく 2 頑固 3 臆病 4 内気
+この町は、昔から（ ）産業で知られている。
+1伝統 2伝説3伝達 4伝言
+6祖父は毎朝（　　）散歩に出かける。
+1かならず 2 たとえ
+3まるで 4いかにも
+問題3 次の文の★に入る最もよいものを、1・2・3・4から一つ選びなさい。
+(問題例)
+あそこで ★ は山田さんです。
+1テレビ 2見ている 3を 4人
+(解答の仕方)
+1．正しい文はこうです。
+7駅前の ★
+[[HALAMAN 2]]
+/ 2 /
+店はいつも混んでいる。
+1新しく 2できた 3ラーメン 4の
+問題4 次の文章を読んで、（8）から（9）の中に入る最もよいものを選びなさい。
+父はいつも（8）。そして（9）。
+8 1笑っていた 2怒っていた 3泣いていた 4黙っていた
+9 1 出かけた 2 帰ってきた
+3 眠った 4 食べた
+聴解
+問題1
+1番
+1 駅に行く 2 銀行に行く
+3 店に行く 4 家に帰る
+2 番
+1本を買う 2本を借りる 3本を返す 4本を読む
+"""
+
+
+def test_ocr_like_page_every_question_is_its_own_record():
+    res = rx.extract(OCR_LIKE)
+    qs = {q.number: q for q in res.questions}
+    assert list(qs) == ["1", "3", "4", "5", "6", "7", "8", "9", "1番", "2番"], list(qs)
+    assert all(len(q.options) == 4 for q in res.questions)
+    # kotak nomor 3 terbaca "③": tetap soal 3, pilihan tidak tercampur
+    assert qs["3"].stem_ja.startswith("新しい制度を") and qs["3"].options[0] == "どうにゅう"
+    # soal tanpa nomor terbaca: nomor disimpulkan dari urutan dan DITANDAI untuk ditinjau
+    assert qs["5"].uncertain_spans and qs["5"].options == ["伝統", "伝説", "伝達", "伝言"]
+    # pilihan 2x2 dan pilihan yang menempel ("2伝説3伝達")
+    assert qs["6"].options == ["かならず", "たとえ", "まるで", "いかにも"]
+    # blok contoh (問題例) bukan soal; soal 7 berlanjut ke halaman 2 tanpa terpotong nomor halaman
+    assert "あそこで" not in "".join(q.stem_ja for q in res.questions)
+    assert qs["7"].stem_ja == "駅前の ★店はいつも混んでいる。" and qs["7"].page == 1
+    assert qs["7"].options == ["新しく", "できた", "ラーメン", "の"]
+    # rumpang wacana: "8 1… 2… 3… 4…" = soal 8 dengan stem (8)
+    assert qs["8"].stem_ja == "（8）" and qs["8"].question_type == "text_grammar"
+    assert qs["9"].options == ["出かけた", "帰ってきた", "眠った", "食べた"] and qs["9"].page == 2
+    # 聴解: "N番" jadi soal listening sendiri, "2 番" tidak bocor menjadi pilihan ke-5 soal 1番
+    assert qs["1番"].category.value == "listening" and qs["1番"].options[3] == "家に帰る"
+    assert qs["2番"].options == ["本を買う", "本を借りる", "本を返す", "本を読む"]
+
+
+def test_lost_box_digit_is_corrected_from_sequence_and_flagged():
+    text = """24 1 a 2 b 3 c 4 d
+25彼の話は（　　）信じられない。
+1とても 2まるで 3どうも 4たとえ
+6雨が（　　）、試合は続けられた。
+1降っても 2降れば 3降るなら 4降ったら
+"""
+    qs = {q.number: q for q in rx.extract(text).questions}
+    assert "26" in qs and "6" not in qs
+    assert any("dikoreksi" in u for u in qs["26"].uncertain_spans)
+
+
+def test_section_label_and_footer_never_glued_to_options():
+    text = """問題7 次の文章を読んで、選びなさい。
+45 1育ち続けるのだそうだ 2育ち続けるというのだ
+3育ち続けるからかもしれない 4育ち続けるに違いない
+読解
+問題8 次の文章を読んで、後の問いに対する答えとして最もよいものを、1・2・3・4から一つ
+選びなさい。
+"""
+    q = rx.extract(text).questions[0]
+    assert q.options[3] == "育ち続けるに違いない"
+
+
+def test_state_carries_section_numbering_and_unfinished_question_across_pages():
+    p2 = """問題5 次の文の（　　）に入れるのに最もよいものを、1・2・3・4から一つ選びなさい。
+29雨の日は（　　）家で本を読む。
+1たいてい 2 まるで 3たとえ 4どうも
+30 (会社で)
+山田「この資料、だれが作ったの？」
+田中「わたしです。よく（　　）よ。」
+/ 2 /"""
+    p3 = """1できました 2できています 3できません 4できるか
+1彼は（　　）来なかった。
+1とうとう 2まさか 3たとえ 4どうか
+聴解
+1番
+1 駅 2 店 3 家 4 学校
+"""
+    r2, st = rx.extract_with_state(p2, page=2)
+    assert [q.number for q in r2.questions] == ["29"]
+    assert st["last_num"] == 29 and st["section"] == "問題5" and st["carry"] and st["carry_page"] == 2
+    r3, st3 = rx.extract_with_state(p3, page=3, state=st)
+    qs = {q.number: q for q in r3.questions}
+    # soal 30 dimulai di halaman 2, pilihannya di halaman 3: satu record utuh, halaman asal 2
+    assert qs["30"].page == 2 and qs["30"].options[0] == "できました" and "山田" in qs["30"].stem_ja
+    assert qs["30"].section == "問題5"
+    # kotak 31 terbaca "1": dikoreksi dari urutan halaman sebelumnya
+    assert "31" in qs and any("dikoreksi" in u for u in qs["31"].uncertain_spans)
+    assert st3["listening"] is True and "1番" in qs
+    # tanpa state, halaman 3 sendirian tetap tidak menghasilkan soal dari baris pilihan yatim
+    assert "30" not in {q.number for q in rx.extract(p3, page=3).questions}

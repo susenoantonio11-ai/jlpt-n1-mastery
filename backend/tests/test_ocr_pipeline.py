@@ -327,3 +327,37 @@ def test_real_engine_still_detects_after_line_recognition():
     eng.recognize(crop)
     second = eng.page(img)
     assert first and second and len(second) == len(first)
+
+
+def test_chinese_watermark_in_margin_is_furniture_not_content():
+    top = op.OcrLine(text="小程序：日语轻松考", bbox=[10, 10, 300, 40], score=0.99)
+    mid = op.OcrLine(text="日语の文章", bbox=[10, 1500, 300, 1540], score=0.99)
+    jp_top = op.OcrLine(text="問題1 次の文の", bbox=[10, 10, 300, 40], score=0.99)
+    assert op.is_furniture(top, 3500) is True
+    assert op.is_furniture(mid, 3500) is False      # di tengah halaman: tetap konflik, wajib ditinjau
+    assert op.is_furniture(jp_top, 3500) is False   # teks Jepang biasa di atas halaman bukan watermark
+
+
+def test_vertical_block_is_read_right_to_left_top_to_bottom():
+    L = op.OcrLine
+    # tiga kolom tegak (kanan ke kiri: あいう / えおか / きくけ), kolom tengah terpecah jadi dua potongan
+    lines = [
+        L(text="きくけ", bbox=[100, 100, 114, 160], score=0.99),
+        L(text="えお", bbox=[120, 100, 134, 140], score=0.99),
+        L(text="か", bbox=[120, 145, 134, 160], score=0.95),
+        L(text="あいう", bbox=[140, 100, 154, 160], score=0.99),
+        L(text="問題1 次の文章を読んで", bbox=[20, 20, 400, 40], score=0.99),
+    ]
+    out, flags, n = op.merge_vertical(lines, [[] for _ in lines])
+    assert n == 1
+    texts = [ln.text for ln in out]
+    assert "あいうえおかきくけ" in texts and "問題1 次の文章を読んで" in texts
+    merged = next(ln for ln in out if ln.text == "あいうえおかきくけ")
+    assert flags[out.index(merged)] == [False] * 9   # garis bawah samping tidak ditebak
+
+
+def test_horizontal_page_is_not_treated_as_vertical():
+    L = op.OcrLine
+    lines = [L(text=f"横書きの行{k}", bbox=[20, 20 + 30 * k, 400, 44 + 30 * k], score=0.99) for k in range(5)]
+    out, _, n = op.merge_vertical(lines, [[] for _ in lines])
+    assert n == 0 and [ln.text for ln in out] == [ln.text for ln in lines]

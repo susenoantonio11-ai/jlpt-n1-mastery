@@ -95,3 +95,44 @@ PyMuPDF AGPL-3.0 (kode MANABI publik di GitHub).
 `OCR_ENGINE=tesseract` di env worker lalu restart worker = kembali ke pipeline docs/34 tanpa deploy. Rollback penuh:
 `manabi-deploy.sh rollback`. Tidak ada migrasi database dan tidak ada perubahan bucket. Data baru hanya kunci
 tambahan di JSONB yang diabaikan versi lama.
+
+## Segmentasi soal (detektor pola, `rule_extractor.py`)
+
+Prinsip: satu nomor soal = satu record (stem, pilihan 1-4, garis bawah sendiri). Soal berikutnya, header `問題N`,
+label `読解/文法/聴解`, dan nomor halaman cetak (`/ 2 /`) selalu menutup soal sebelumnya, jadi teks atau pilihan soal
+lain tidak bisa bocor.
+
+Format hasil OCR yang dikenali (semua diuji di `tests/test_rule_extractor_segmentation.py`):
+
+| Format | Contoh | Catatan |
+|---|---|---|
+| Nomor kotak/siku | `[24]もはや`, `［25］`, `【26】` | teks boleh menempel ke nomor |
+| Kotak hilang | `25はなはだしい`, `6宿題が…` | hanya bila pilihan menyusul |
+| Kotak terbaca angka bulat | `③この地域…` | jadi soal 3 |
+| Digit kotak hilang | `6` setelah soal 25 | dikoreksi jadi 26 dari urutan, ditandai di `uncertain_spans` |
+| Nomor tidak terbaca sama sekali | `四帯びる`, kalimat tanpa nomor | nomor disimpulkan dari urutan, ditandai |
+| Pilihan tanpa spasi | `1現代の…`, `2存じ上げています3お目に…` | wajib berurutan 1-4 |
+| Pilihan 2x2 | `1 … 2 …` / `3 … 4 …` | |
+| Rumpang wacana | `41 1 私の 2 そんな彼女の …` | stem `（41）`, tipe text_grammar |
+| Soal lintas halaman | stem di hlm 2, pilihan di hlm 3 | state antarunit (`rule_state_in/out` di unit JSONB) |
+| Blok contoh | `(問題例)` / `(解答の仕方)` | tidak menjadi soal |
+| 聴解 | `1番`, `5 番`, `質問1` | kategori listening, nomor `N番` |
+
+Konteks antarhalaman (section aktif, instruksi, nomor terakhir, mode 聴解, baris soal yang belum selesai) dibawa dari
+unit ke unit. Karena itu `step()` memproses unit berurutan: unit berikutnya menunggu bila unit sebelumnya masih
+menunggu hasil OCR AI Worker.
+
+Benchmark kelengkapan soal: `<gt_dir>/questions.json` (`{"4": {"24": 4, "25": 4}}`) dipakai `scripts/ocr_benchmark.py`
+untuk menghitung soal lengkap (record sendiri, jumlah pilihan sama, tanpa kebocoran) pada hasil OCR dan pada teks GT.
+
+Hasil uji 15-12.pdf (12 halaman, contoh soal N1 dari pengguna), per halaman seperti alur produksi:
+
+| | soal terdeteksi | soal 1-70 lengkap 4 pilihan tanpa bocor |
+|---|---|---|
+| sebelum (Tesseract + detektor lama) | 21 | 4 |
+| Tesseract + detektor baru | 70 | 41 |
+| PP-OCRv6 + detektor baru | 85 (70 + 15 聴解) | 70 |
+
+Catatan jujur: jumlah soal yang diharapkan (1-70 dan 15 butir 聴解) dibaca dari dokumen itu sendiri, belum dari GT
+yang diverifikasi manusia. Kelengkapan struktur tidak sama dengan teks benar 100%: masih ada salah baca huruf
+(mis. kana kecil ゃ/っ terbaca besar, dan teks tegak 縦書き yang kehilangan tanda baca), yang ditandai needs_review.
