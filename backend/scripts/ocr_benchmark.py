@@ -9,6 +9,11 @@ Metrik:
 - CER = jarak Levenshtein / panjang GT, setelah normalisasi NFKC, semua spasi dibuang, dan tanda hubung di antara
   angka diseragamkan. Tidak ada normalisasi lain (kanji/kana salah tetap dihitung salah).
 - Underline recall/precision per halaman (bila underlines.json ada).
+- Kelengkapan soal (bila <gt_dir>/questions.json ada: {"4": {"24": 4, "25": 4}} = halaman -> nomor soal -> jumlah
+  pilihan yang tercetak). Teks hasil OCR dilewatkan ke detektor soal (rule_extractor). Satu soal dihitung lengkap bila
+  muncul sebagai record sendiri dengan jumlah pilihan yang sama dan tanpa teks soal lain yang bocor (nomor soal lain
+  atau header 問題N di stem/pilihannya). Diukur juga pada teks GT itu sendiri, supaya kesalahan segmentasi terpisah
+  dari kesalahan OCR.
 - Detik per halaman.
 
 Mode:
@@ -68,6 +73,31 @@ def errors(hyp: str, ref: str, limit: int = 40) -> list[str]:
     return out[:limit]
 
 
+_BOUNDARY_TXT = re.compile(r"[\[［【〔]\s*\d{1,3}\s*[\]］】〕]|問題\s*\d+")
+
+
+def question_completeness(text: str, page: int, expected: dict[str, int]) -> dict:
+    """Bandingkan soal yang terdeteksi dari `text` dengan daftar nomor soal + jumlah pilihan yang diharapkan."""
+    from app.services import rule_extractor as rx
+    res = rx.extract(f"[[HALAMAN {page}]]\n{_TAG.sub('', text)}", page=page)
+    got = {}
+    for q in res.questions:
+        got.setdefault(q.number, q)
+    rows = []
+    for num, n_opt in expected.items():
+        q = got.get(num)
+        if q is None:
+            rows.append({"number": num, "ok": False, "reason": "missing"})
+            continue
+        leak = any(_BOUNDARY_TXT.search(x or "") for x in [q.stem_ja, *(q.options or [])])
+        ok = len(q.options or []) == n_opt and not leak
+        reason = None if ok else ("leak" if leak else f"options {len(q.options or [])}/{n_opt}")
+        rows.append({"number": num, "ok": ok, "reason": reason})
+    extra = sorted(set(got) - set(expected), key=lambda x: int(x) if x.isdigit() else 0)
+    return {"expected": len(expected), "complete": sum(r["ok"] for r in rows), "extra": extra,
+            "problems": [r for r in rows if not r["ok"]]}
+
+
 def run_baseline(data: bytes, page: int, cmd: str) -> tuple[str, list[str]]:
     from app.services import local_ocr as lo
     st = lo.detect(cmd, "jpn+eng")
@@ -97,7 +127,12 @@ def main(argv: list[str] | None = None) -> int:
     gt_dir = Path(a.gt)
     gts = {int(p.stem[1:]): p.read_text(encoding="utf-8") for p in sorted(gt_dir.glob("p*.txt"))}
     uls = json.loads((gt_dir / "underlines.json").read_text()) if (gt_dir / "underlines.json").exists() else {}
+    qexp = json.loads((gt_dir / "questions.json").read_text()) if (gt_dir / "questions.json").exists() else {}
     report: dict = {"pdf": Path(a.pdf).name, "pages": sorted(gts), "modes": {}}
+    if qexp:
+        seg = {p: question_completeness(gts[int(p)], int(p), e) for p, e in qexp.items() if int(p) in gts}
+        report["segmentation_on_gt"] = {"complete": sum(v["complete"] for v in seg.values()),
+                                        "expected": sum(v["expected"] for v in seg.values()), "pages": seg}
     cfg = routes = None
     if "pipeline" in a.mode:
         from app.services import ocr_pipeline as op
@@ -110,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
         rows = []
         ul_tp = ul_fp = ul_fn = 0
         secs = 0.0
+        q_ok = q_n = 0
         for page, ref in gts.items():
             t0 = time.monotonic()
             if mode == "baseline":
@@ -132,6 +168,11 @@ def main(argv: list[str] | None = None) -> int:
                 ul_fn += len(want) - tp
                 ul_fp += sum(1 for g in got if g not in want)
                 row["underline"] = {"expected": uls[str(page)], "found": found}
+            if str(page) in qexp:
+                qc = question_completeness(hyp, page, qexp[str(page)])
+                q_ok += qc["complete"]
+                q_n += qc["expected"]
+                row["questions"] = qc
             if extra:
                 row["status"] = extra.get("status")
                 row["conflicts"] = len(extra.get("conflicts") or [])
@@ -143,6 +184,8 @@ def main(argv: list[str] | None = None) -> int:
             summ["underline"] = {"tp": ul_tp, "fp": ul_fp, "fn": ul_fn,
                                  "recall": round(ul_tp / max(1, ul_tp + ul_fn), 4),
                                  "precision": round(ul_tp / max(1, ul_tp + ul_fp), 4)}
+        if q_n:
+            summ["question_completeness"] = {"complete": q_ok, "expected": q_n, "rate": round(q_ok / q_n, 4)}
         report["modes"][mode] = summ
         print(f"[{mode}] TOTAL CER {summ['cer'] * 100:.2f}% ({tot_d}/{tot_n})", file=sys.stderr)
     out = json.dumps(report, ensure_ascii=False, indent=1)

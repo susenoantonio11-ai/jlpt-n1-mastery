@@ -173,7 +173,8 @@ class PaddleEngine:
     def page(self, img) -> list[OcrLine]:
         """Deteksi + recognisi satu gambar BGR/grayscale (numpy). Baris dengan bbox dan bbox per huruf."""
         with self._lock:
-            r = self._ocr(img, return_word_box=True)
+            # flag use_* selalu eksplisit: RapidOCR menyimpan argumen panggilan sebelumnya (recognize() tanpa deteksi)
+            r = self._ocr(img, use_det=True, use_cls=False, use_rec=True, return_word_box=True)
         if not r or r.txts is None:
             return []
         words = getattr(r, "word_results", None) or [None] * len(r.txts)

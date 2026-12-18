@@ -311,3 +311,19 @@ def test_admin_page_ocr_review_and_page_image(client, worker, db):
     assert body["engine"] == "pp-ocrv6-small" and body["lines"][0]["bbox"] == [10, 20, 90, 40]
     assert body["warnings"] == ["contoh"] and body["coord_unit"] == "px" and "問題1" in body["text"]
     assert client.get(f"{API}/jobs/{jid}/pages/9/ocr").status_code == 404
+
+
+@real_models
+def test_real_engine_still_detects_after_line_recognition():
+    """Regresi: RapidOCR menyimpan use_det=False dari recognize() ke panggilan berikutnya, sehingga page() halaman
+    berikutnya gagal ('TextRecOutput' has no attribute 'boxes') dan diam-diam jatuh ke Tesseract."""
+    import numpy as np
+    from PIL import Image
+    import io
+    eng = op.get_engine("small", Path(MODEL_DIR), download=False)
+    img = np.array(Image.open(io.BytesIO(_scan_png(["決勝の試合に観客は興奮した。"]))).convert("RGB"))
+    first = eng.page(img)
+    crop = img[: img.shape[0] // 3]
+    eng.recognize(crop)
+    second = eng.page(img)
+    assert first and second and len(second) == len(first)

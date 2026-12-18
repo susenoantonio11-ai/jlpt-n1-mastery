@@ -32,6 +32,14 @@ ANSWER_INLINE = re.compile(r"(?:正解|答え|こたえ|解答|kunci|jawaban)[\s
 KEY_HEADER = re.compile(r"^[\s　]*(?:【)?(?:解答|正解|答え|kunci jawaban)(?:】)?[\s　:：]*$", re.I)
 KEY_PAIR = re.compile(r"(?:問)?(\d{1,3})[\s　]*[-ー－:：=．.)）][\s　]*({MARK})".replace("{MARK}", MARK))
 SECTION = re.compile(r"^[\s　]*(問題[\s　]*\d+|もんだい[\s　]*\d+)")
+# Nomor soal dalam kotak/kurung siku, seperti di lembar resmi: [24]もはや, ［25］ はなはだしい, 【26】…
+# Teks boleh menempel langsung ke nomor karena kurung penutup sudah jelas memisahkannya.
+BRACKET_Q = re.compile(r"^[\s　]*[\[［【〔][\s　]*(\d{1,3})[\s　]*[\]］】〕][\s　]*(.+)$")
+# Kotak nomor yang kurungnya hilang saat OCR: "25はなはだしい" (angka menempel ke kata pendek). Hanya dianggap soal
+# bila baris berikutnya adalah pilihan nomor 1, supaya kalimat biasa yang diawali angka tidak ikut terpecah.
+GLUED_Q = re.compile(r"^[\s　]*(\d{1,3})([぀-ヿ㐀-鿿][぀-ヿ㐀-鿿ー々]{0,11})[\s　]*$")
+OPT_LINE = re.compile(rf"^[\s　]*[\(（]?({MARK})[\)）\.．、:：]?[\s　]+(.+)$")
+SENT_END = ("。", "．", ".", "？", "?", "！", "!", "」", "）", ")")
 JP = re.compile(r"[぀-ヿ㐀-鿿]")
 
 
@@ -66,6 +74,29 @@ def _split_options(line: str, orig: str | None = None) -> list[str] | None:
     if any(not t for t in texts):
         return None
     return texts
+
+
+def _glued_q(lines: list[str], i: int) -> re.Match | None:
+    m = GLUED_Q.match(lines[i])
+    if not m:
+        return None
+    k = i + 1
+    while k < len(lines) and not lines[k].strip():
+        k += 1
+    om = OPT_LINE.match(lines[k]) if k < len(lines) else None
+    return m if om and _pos(om.group(1)) == 1 else None
+
+
+def _qstart(line: str) -> re.Match | None:
+    """Baris pembuka soal: nomor berkurung siku ([24]…) atau nomor biasa diikuti spasi (24　…)."""
+    return BRACKET_Q.match(line) or QNUM.match(line)
+
+
+def _is_boundary(line: str, lines: list[str] | None = None, i: int | None = None) -> bool:
+    """Baris yang pasti menutup soal sebelumnya: nomor soal baru, header 問題N, atau penanda halaman."""
+    if BRACKET_Q.match(line) or SECTION.match(line) or re.match(r"^\[\[HALAMAN \d+\]\]$", line.strip()):
+        return True
+    return lines is not None and i is not None and _glued_q(lines, i) is not None
 
 
 def _guess_category(stem: str, prompt: str | None, section: str | None) -> tuple[Category, str | None]:
@@ -129,21 +160,21 @@ def extract(text: str, page: int | None = None) -> ExtractionResult:
             prompt = rest or prompt
             i += 1
             continue
-        if ("選びなさい" in line or "選んでください" in line) and not QNUM.match(line):
+        if ("選びなさい" in line or "選んでください" in line) and not _qstart(line):
             prompt = raw[i].strip()
             i += 1
             continue
 
-        qm = QNUM.match(line)
-        if qm and JP.search(qm.group(2)) and _split_options(line) is None:
+        qm = BRACKET_Q.match(line) or _glued_q(lines, i) or (QNUM.match(line) if _split_options(line) is None else None)
+        if qm and JP.search(qm.group(2)):
             number = qm.group(1)
             # Stem diambil dari baris bermarkup supaya garis bawah (<u>) ikut terbawa
             stem = tagged[i][ul.tagged_index(tagged[i], qm.start(2)):].strip()
             q_line = i
             j = i + 1
             # Baris lanjutan soal (tanpa penanda) digabung ke stem
-            while j < len(lines) and lines[j].strip() and not OPT_SPLIT.match(lines[j]) and not QNUM.match(lines[j]) \
-                    and _split_options(lines[j]) is None and len(stem) < 400:
+            while j < len(lines) and lines[j].strip() and not OPT_SPLIT.match(lines[j]) and not _qstart(lines[j]) \
+                    and not _is_boundary(lines[j], lines, j) and _split_options(lines[j]) is None and len(stem) < 400:
                 stem += tagged[j].strip()
                 j += 1
             options: list[str] | None = None
@@ -158,11 +189,24 @@ def extract(text: str, page: int | None = None) -> ExtractionResult:
                     collected = []
                     k = j
                     while k < len(lines):
-                        m = re.match(rf"^[\s　]*[\(（]?({MARK})[\)）\.．、:：]?[\s　]+(.+)$", lines[k])
-                        if not m or _pos(m.group(1)) != len(collected) + 1:
-                            break
-                        collected.append(raw[k][m.start(2):].strip())
-                        k += 1
+                        if _is_boundary(lines[k], lines, k):
+                            break   # soal berikutnya / 問題N tidak boleh ikut menjadi pilihan
+                        m = OPT_LINE.match(lines[k])
+                        if m and _pos(m.group(1)) == len(collected) + 1:
+                            collected.append(raw[k][m.start(2):].strip())
+                            k += 1
+                            continue
+                        # Pilihan kalimat panjang yang terpotong ke baris berikutnya (format 用法)
+                        # Hanya untuk pilihan berupa kalimat (>= 8 huruf) yang belum berakhir tanda titik, dan bukan
+                        # baris kunci/header: pilihan kata pendek seperti "をよそに" tidak pernah disambung.
+                        if collected and lines[k].strip() and not m and not QNUM.match(lines[k]) \
+                                and len(collected[-1]) >= 8 and not collected[-1].endswith(SENT_END) \
+                                and not ANSWER_INLINE.search(lines[k]) and not KEY_HEADER.match(lines[k]) \
+                                and not re.match(r"^[\s　]*[【〔\[［(（]", lines[k]):
+                            collected[-1] += raw[k].strip()
+                            k += 1
+                            continue
+                        break
                     if len(collected) >= 2:
                         options, j = collected, k
             if options:
@@ -184,6 +228,8 @@ def extract(text: str, page: int | None = None) -> ExtractionResult:
                     if tm:
                         target = tm.group(1)
                 cat, qtype = _guess_category(stem, prompt, section)
+                if target is None and qtype == "usage" and len(stem) <= 20:
+                    target = stem   # 用法: baris nomor hanya berisi kata yang diuji
                 questions.append(RuleQuestion(
                     number=number, section=section, page=current_page, category=cat, question_type=qtype,
                     prompt_ja=prompt, stem_ja=stem, target_text=target, options=options, answer=answer,
