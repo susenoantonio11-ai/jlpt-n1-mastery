@@ -14,6 +14,7 @@ export function ProcessBox({ item, onDone }: { item: StudioDetail; onDone: (d: S
   const [config, setConfig] = useState<ImportConfig | null>(null);
   const [rights, setRights] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [useAi, setUseAi] = useState(false); // AI eksternal opsional, mati secara default
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     api("/imports/config", importConfigSchema)
@@ -22,14 +23,14 @@ export function ProcessBox({ item, onDone }: { item: StudioDetail; onDone: (d: S
   }, []);
   const ai = config?.ai_configured ?? false;
   const hasDoc = item.files.some((f) => f.source === "document");
-  const needsConsent = ai && hasDoc;
+  const needsConsent = ai && useAi && hasDoc;
 
   async function start() {
     setBusy(true);
     try {
       const out = await api(`/content-studio/items/${item.id}/process`, processOutSchema, {
         method: "POST",
-        body: { rights_confirmed: rights, use_ai: ai, ai_consent: consent, vision: false },
+        body: { rights_confirmed: rights, use_ai: ai && useAi, ai_consent: consent, vision: false },
       });
       const failed = out.started.filter((s) => s.status === "failed");
       if (failed.length) toast.warning(t("cs2.processPartial", { msg: failed.map((f) => f.message).filter(Boolean).join(" ") }));
@@ -49,6 +50,17 @@ export function ProcessBox({ item, onDone }: { item: StudioDetail; onDone: (d: S
         <input type="checkbox" className="cs-check mt-0.5" checked={rights} onChange={(e) => setRights(e.target.checked)} />
         <span>{t("cs2.rights")}</span>
       </label>
+      {hasDoc && config && !(ai && useAi) && (
+        <p className="text-xs text-[var(--cs-muted)]" data-testid="cs-local-ocr-note">
+          {config.local_ocr_available ? t("cs2.localOcrNote") : t("cs2.localOcrMissing", { msg: config.local_ocr_message ?? "" })}
+        </p>
+      )}
+      {ai && hasDoc && (
+        <label className="flex items-start gap-2 text-xs">
+          <input type="checkbox" className="cs-check mt-0.5" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} />
+          <span>{t("cs2.useExternalAi", { provider: config?.ai_provider ?? "AI" })}</span>
+        </label>
+      )}
       {needsConsent && (
         <label className="flex items-start gap-2 text-xs">
           <input type="checkbox" className="cs-check mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />

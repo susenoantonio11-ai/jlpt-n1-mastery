@@ -57,6 +57,8 @@ def import_history(user: CurrentUser, db: DbSession):
 def start_import(body: GrammarStartIn, user: AdminUser, db: DbSession):
     job, reused = gimp.start(db, user, body.document_id, ai_consent=body.ai_consent, vision=body.vision, force=body.force)
     db.commit()
+    from app.services import ocr_dispatch
+    ocr_dispatch.ensure(db, job)
     return gimp.get_job(db, user, job.id, reused=reused)
 
 
@@ -68,6 +70,11 @@ def get_import(job_id: uuid.UUID, user: CurrentUser, db: DbSession):
 @router.post("/imports/jobs/{job_id}/step", response_model=GrammarJobOut)
 def step_import(job_id: uuid.UUID, user: AdminUser, db: DbSession):
     gimp.step(db, user, job_id)
+    from app.models import ExtractionJob
+    from app.services import ocr_dispatch
+    j = db.get(ExtractionJob, job_id)
+    if j is not None:
+        ocr_dispatch.ensure(db, j)
     return gimp.get_job(db, user, job_id)
 
 

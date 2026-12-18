@@ -221,8 +221,15 @@ def test_import_settings_categories_process_and_jlpt_library(client, mock_ai, db
     _admin(client)
     doc = upload_doc(client).json()
     mid = client.get(f"{CS}/by-file/document/{doc['id']}").json()["id"]
-    # Kategori multi-select: minimal satu, urutan baku, duplikat dibuang
-    assert client.patch(f"{CS}/items/{mid}", json={"target_categories": []}).status_code == 422
+    # Kategori opsional: [] = mode auto (kelima kategori dideteksi), tidak memblokir Save maupun publish gate
+    auto = client.patch(f"{CS}/items/{mid}", json={"target_categories": []})
+    assert auto.status_code == 200 and auto.json()["target_categories"] == [] and auto.json()["category_mode"] == "auto"
+    cat_check = next(c for c in auto.json()["checklist"] if c["id"] == "categories")
+    assert cat_check["ok"] is True and "Auto-detect" in cat_check["message"]
+    one = client.patch(f"{CS}/items/{mid}", json={"target_categories": ["grammar"]}).json()
+    assert one["target_categories"] == ["grammar"] and one["category_mode"] == "selected"
+    sub = client.patch(f"{CS}/items/{mid}", json={"target_categories": ["reading", "kanji"]}).json()
+    assert sub["target_categories"] == ["kanji", "reading"]
     assert client.patch(f"{CS}/items/{mid}", json={"target_categories": ["bogus"]}).status_code == 422
     d = client.patch(f"{CS}/items/{mid}", json={
         "title": "JLPT N3 Latihan", "jlpt_level": 3,

@@ -86,6 +86,10 @@ class Settings(BaseSettings):
     max_pages_per_document: int = 60
     # OCR Jepang untuk PDF hasil scan (Choukai Studio). Kosong = OCR dimatikan (halaman scan dilaporkan gagal).
     ocr_tesseract_cmd: str | None = "tesseract"
+    # OCR lokal untuk Document Import / Content Studio (PDF scan dan gambar). Tanpa API eksternal.
+    ocr_languages: str = "jpn+eng"               # paket bahasa Tesseract; jpn wajib, eng dipakai bila terpasang
+    ocr_page_timeout_seconds: int = 120          # batas waktu OCR per halaman
+    ocr_max_concurrency: int = 2                 # OCR berjalan paralel maksimal sekian halaman per proses backend
 
     # Worker transkripsi di VPS (pola push + callback, lihat ai-worker/). Bila AI_WORKER_URL kosong, job
     # tetap di tabel transcription_jobs untuk worker mode database (python -m app.worker, development).

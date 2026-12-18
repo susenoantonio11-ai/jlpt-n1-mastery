@@ -29,6 +29,9 @@ export const importConfigSchema = z.object({
   ai_model: z.string().nullable(),
   ai_configured: z.boolean(),
   ai_data_notice: z.string().nullable(),
+  local_ocr_available: z.boolean().default(false),
+  local_ocr_engine: z.string().nullable().default(null),
+  local_ocr_message: z.string().nullable().default(null),
 });
 export type ImportConfig = z.infer<typeof importConfigSchema>;
 

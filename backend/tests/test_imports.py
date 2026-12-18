@@ -191,12 +191,18 @@ def test_rule_mode_without_ai_and_docx(client, no_ai):
     assert any("tanpa AI" in w for w in job["warnings"])
 
 
-def test_image_needs_ai_in_rule_mode(client, no_ai):
+def test_image_in_rule_mode_uses_local_ocr_not_ai(client, no_ai, monkeypatch):
+    """Gambar/scan tanpa AI tidak lagi ditolak "aktifkan AI": dibaca OCR lokal. Gambar rusak = unit gagal jelas."""
+    from app.services import local_ocr
+    monkeypatch.setattr(local_ocr, "detect", lambda *a: local_ocr.OcrStatus(True, "tesseract-test jpn", "jpn", None))
     register(client)
     png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
     doc = _upload(client, name="scan.png", data=png).json()
     r = client.post(f"{API}/documents/{doc['id']}/jobs", json={"rights_confirmed": True, "use_ai": False})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "needs_ai"
+    assert r.status_code == 201, r.text
+    assert r.json()["units"][0]["method"] == "local_ocr" and "Aktifkan AI" not in r.text
+    job = client.post(f"{API}/jobs/{r.json()['id']}/step").json()
+    assert job["units"][0]["status"] == "failed" and "Gambar tidak bisa dibuka" in job["units"][0]["error"]
 
 
 def test_isolation_between_users(client, mock_ai):

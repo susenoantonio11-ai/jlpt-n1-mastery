@@ -63,8 +63,8 @@ class ManabiClient:
             h["x-proxy-secret"] = proxy
         return h
 
-    def _post(self, path: str, body: dict, attempts: int) -> dict:
-        url = f"{self.base}/api/v1/internal/transcriptions{path}"
+    def _post(self, path: str, body: dict, attempts: int, prefix: str = "/api/v1/internal/transcriptions") -> dict:
+        url = f"{self.base}{prefix}{path}"
         delay = 2.0
         for i in range(1, attempts + 1):
             try:
@@ -105,6 +105,51 @@ class ManabiClient:
     def pending(self, running: list[str]) -> tuple[list[dict], int | None]:
         r = self._post("/pending", {"worker_id": self.cfg.worker_id, "running": running}, 3)
         return r.get("jobs", []), r.get("retry_after_seconds")
+
+    # ------------------------------------------------------------------ OCR dokumen
+    DOCS = "/api/v1/internal/documents"
+
+    def doc_start(self, job_id: str, run: int) -> dict:
+        uuid.UUID(job_id)
+        return self._post(f"/{job_id}/start", {"run": run, "worker_id": self.cfg.worker_id}, 5, self.DOCS)
+
+    def doc_page(self, job_id: str, run: int, index: int, text: str, confidence: float | None, engine: str | None,
+                 error: str | None = None) -> bool:
+        """Kirim hasil OCR satu halaman. Mengembalikan True bila job dibatalkan admin."""
+        r = self._post(f"/{job_id}/page", {"run": run, "worker_id": self.cfg.worker_id, "index": index, "text": text,
+                                           "confidence": confidence, "engine": engine, "error": error},
+                       self.cfg.callback_attempts, self.DOCS)
+        return bool(r.get("cancel"))
+
+    def doc_failed(self, job_id: str, run: int, message: str, fatal: bool) -> None:
+        self._post(f"/{job_id}/failed", {"run": run, "worker_id": self.cfg.worker_id, "message": message[:500],
+                                         "fatal": fatal}, self.cfg.callback_attempts, self.DOCS)
+
+    def download_url(self, url: str, dst: Path) -> Path:
+        """Unduh file dokumen dari URL yang diberikan MANABI (URL S3 bertanda tangan, atau path MANABI untuk dev).
+        Host di luar MANABI wajib lolos allowlist + cek IP publik seperti unduhan media."""
+        url = urljoin(self.base + "/", url)
+        with_auth = self._check_redirect(url)
+        timeout = (15.0, 120.0, 60.0, 60.0)  # connect, read, write, pool
+        start = time.monotonic()
+        headers = self._auth() if with_auth else {}
+        with self.http.stream("GET", url, headers=headers, timeout=timeout) as r:
+            if r.status_code in (404, 410):
+                raise DownloadError(f"File sumber tidak tersedia (HTTP {r.status_code})", retryable=False)
+            if r.status_code >= 300:
+                raise DownloadError(f"Unduhan gagal (HTTP {r.status_code})")
+            total = 0
+            with open(dst, "wb") as f:
+                for chunk in r.iter_bytes(1024 * 1024):
+                    total += len(chunk)
+                    if total > self.cfg.max_media_bytes:
+                        raise DownloadError("Ukuran file melebihi batas", "MEDIA_TOO_LARGE", retryable=False)
+                    if time.monotonic() - start > self.cfg.download_timeout_seconds:
+                        raise DownloadError("Unduhan melebihi batas waktu")
+                    f.write(chunk)
+        if total == 0:
+            raise DownloadError("File sumber kosong", "MEDIA_INVALID", retryable=False)
+        return dst
 
     # ------------------------------------------------------------------ media
     def _check_redirect(self, url: str) -> bool:

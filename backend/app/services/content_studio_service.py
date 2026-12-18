@@ -109,7 +109,8 @@ def _item(m: LearningMaterial, out: MaterialOut, pending: int = 0, counts: dict[
     targets = list(m.target_categories or [])
     outside = sum(v for k, v in counts.items() if targets and k not in targets)
     return StudioItem(
-        target_categories=targets, category_counts=counts, out_of_scope_count=outside,
+        target_categories=targets, category_mode="selected" if targets else "auto", category_counts=counts,
+        out_of_scope_count=outside,
         level_source="admin" if m.jlpt_level else ("folder" if out.jlpt_level else None),
         id=m.id, title=out.title, description=m.description, category=out.category,
         category_source="admin" if m.category else ("detected" if out.category else None),
@@ -166,6 +167,34 @@ def own_material(db: Session, admin: User, mid: uuid.UUID) -> LearningMaterial:
     return m
 
 
+def _extraction_stage(j: ExtractionJob) -> tuple[str | None, str | None]:
+    """Tahap nyata job ekstraksi dari unit-unitnya: engine (Local OCR / AI / text layer) dan halaman yang selesai.
+    Mengembalikan (stage_message, error) dengan error berisi halaman yang gagal bila ada."""
+    units = list(j.pages or [])
+    if not units:
+        return None, None
+    active = j.status in EXTRACTION_ACTIVE
+    ocr = [u for u in units if u.get("method") == "local_ocr"]
+    done = sum(1 for u in units if u.get("status") != "pending")
+    failed = [u for u in units if u.get("status") == "failed"]
+    if ocr:
+        engine = f"Local OCR ({j.ocr_engine})" if j.ocr_engine else "Local OCR"
+        ocr_done = sum(1 for u in ocr if u.get("status") != "pending")
+        msg = (f"{engine}: {ocr_done}/{len(ocr)} scanned page(s) read" if active
+               else f"{engine} read {sum(1 for u in ocr if u.get('status') == 'done')} of {len(ocr)} scanned page(s). "
+                    "No external AI API was used.")
+    elif j.engine == "ai":
+        msg = f"AI extraction ({j.llm_provider or 'AI'}): {done}/{len(units)} part(s)" if active else None
+    else:
+        msg = f"Text layer: {done}/{len(units)} part(s)" if active else None
+    err = None
+    if failed and not active:
+        pages = sorted({p for u in failed for p in (u.get("pages") or [])})
+        reason = failed[0].get("error") or "failed"
+        err = f"{len(failed)} part(s) failed" + (f" (page {', '.join(map(str, pages[:10]))})" if pages else "") + f": {reason}"
+    return msg, err
+
+
 def _jobs(db: Session, m: LearningMaterial, files) -> list[StudioJob]:
     out: list[StudioJob] = []
     for f in files:
@@ -177,10 +206,11 @@ def _jobs(db: Session, m: LearningMaterial, files) -> list[StudioJob]:
                 continue
             pending = db.scalar(select(func.count()).select_from(ExtractedQuestion).where(
                 ExtractedQuestion.job_id == j.id, ExtractedQuestion.review_status == ReviewStatus.PENDING)) or 0
+            msg, err = _extraction_stage(j)
             out.append(StudioJob(
                 id=j.id, kind="extraction", file_id=f.file_id, file_title=f.title,
                 status=j.status.value if hasattr(j.status, "value") else str(j.status), progress=j.progress_pct,
-                stage_message=None, error=j.error_message, pending_review=pending, created_at=j.created_at,
+                stage_message=msg, error=j.error_message or err, pending_review=pending, created_at=j.created_at,
                 finished_at=j.finished_at, retryable=False))
         else:
             j = db.scalar(select(TranscriptionJob).where(TranscriptionJob.media_id == f.file_id)
@@ -220,9 +250,10 @@ def _checklist(item: StudioItem, jobs: list[StudioJob]) -> list[GateCheck]:
                   else f"{unverified} question(s) have no verified answer key. Learners will not get them in graded "
                        "sessions until a key is verified."),
         GateCheck(id="title", ok=True, blocking=False, message="Title is set."),
-        GateCheck(id="categories", ok=bool(item.target_categories or item.category), blocking=False,
-                  message="Target categories are set." if item.target_categories or item.category
-                  else "No target category. Choose at least one so learners can filter."),
+        GateCheck(id="categories", ok=True, blocking=False,
+                  message=(f"Target categories: {', '.join(item.target_categories)}." if item.target_categories
+                           else "Auto-detect: all five categories (kanji, vocabulary, grammar, reading, listening) "
+                                "are detected from the content.")),
         GateCheck(id="scope", ok=item.out_of_scope_count == 0, blocking=False,
                   message="Every question matches the selected categories." if item.out_of_scope_count == 0
                   else f"{item.out_of_scope_count} question(s) fall outside the selected categories. Check them "
@@ -323,6 +354,7 @@ def process(db: Session, admin: User, mid: uuid.UUID, body: ProcessIn) -> Proces
                                                    ai_consent=body.ai_consent, vision=body.vision)
                     meta = dict(job.meta or {})
                     meta["target_categories"] = list(m.target_categories or [])
+                    meta["category_mode"] = "selected" if m.target_categories else "auto"
                     meta["jlpt_level"] = m.jlpt_level
                     meta["learning_material_id"] = str(m.id)
                     job.meta = meta
@@ -350,7 +382,8 @@ def process(db: Session, admin: User, mid: uuid.UUID, body: ProcessIn) -> Proces
     n = sum(1 for x in started if x.status == "started")
     if n:
         audit.record(db, "content.process_started", admin.id, "learning_material", str(m.id),
-                     meta={"jobs": n, "target_categories": list(m.target_categories or [])})
+                     meta={"jobs": n, "target_categories": list(m.target_categories or []),
+                           "category_mode": "selected" if m.target_categories else "auto"})
     m.updated_at = datetime.now(UTC)
     db.flush()
     return ProcessOut(item=detail(db, admin, m.id), started=started)

@@ -52,6 +52,7 @@ export const studioItemSchema = z.object({
   updated_at: z.string(),
   published_at: z.string().nullable(),
   target_categories: z.array(z.string()).default([]),
+  category_mode: z.enum(["auto", "selected"]).default("auto"),
   category_counts: z.record(z.string(), z.number()).default({}),
   out_of_scope_count: z.number().default(0),
   level_source: z.enum(["admin", "folder"]).nullable().optional(),

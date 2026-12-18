@@ -211,6 +211,90 @@ def process_job(job: dict):
         pull_pending.apply_async()
 
 
+# ------------------------------------------------------------------ OCR dokumen scan (lokal, tanpa API eksternal)
+
+def enqueue_document(job_id: str, run: int) -> bool:
+    """Masukkan job OCR dokumen ke antrean bila (job_id, run) belum pernah diterima. True = job baru.
+    Memakai antrean `transcription` yang sudah dikonsumsi worker (satu worker, tanpa layanan baru)."""
+    key = f"manabi:doc:{job_id}:{run}"
+    if not rds().set(key, "1", nx=True, ex=DEDUPE_TTL):
+        return False
+    ocr_document.apply_async(args=[{"job_id": job_id, "run": run}])
+    return True
+
+
+@celery_app.task(name="manabi.ocr_document", ignore_result=True,
+                 time_limit=cfg.ocr_job_timeout_seconds, soft_time_limit=max(60, cfg.ocr_job_timeout_seconds - 60))
+def ocr_document(job: dict):
+    """OCR halaman scan satu dokumen: unduh dari object storage VPS (URL bertanda tangan dari MANABI), render
+    per halaman (pdfium 300 DPI), Tesseract jpn per halaman, kirim teks + confidence + engine per halaman."""
+    from app.services import local_ocr as lo
+    job_id, run = job["job_id"], int(job["run"])
+    api = client()
+    work = Path(tempfile.mkdtemp(prefix=f"doc-{job_id}-", dir=cfg.tmp_dir)) if Path(cfg.tmp_dir).exists() \
+        else Path(tempfile.mkdtemp(prefix=f"doc-{job_id}-"))
+    t0 = time.monotonic()
+    try:
+        st = lo.detect(cfg.ocr_tesseract_cmd, cfg.ocr_languages)
+        try:
+            info = api.doc_start(job_id, run)
+        except StaleJob:
+            log.info("Job OCR %s run %d sudah tidak berlaku", job_id, run)
+            return
+        if not st.available:
+            api.doc_failed(job_id, run, st.message or "OCR lokal tidak tersedia di AI Worker", True)
+            log.error("Job OCR %s: %s", job_id, st.message)
+            return
+        pages = info.get("pages") or []
+        if len(pages) > cfg.ocr_max_pages:
+            api.doc_failed(job_id, run, f"Dokumen melebihi batas {cfg.ocr_max_pages} halaman scan per job", False)
+            return
+        src = api.download_url(info["url"], work / "source.bin")
+        data = src.read_bytes()
+        mime = info.get("mime_type") or "application/pdf"
+        n = lo.page_count(data, mime)
+        log.info("Job OCR %s: %d halaman scan dari %d, engine %s", job_id, len(pages), n, st.engine)
+        for p in pages:
+            if _stopping:
+                log.info("Job OCR %s berhenti karena worker dimatikan, dilanjutkan MANABI nanti", job_id)
+                return
+            try:
+                res = lo.run_ocr(data, mime, int(p["page"]), cfg.ocr_tesseract_cmd, st.languages or "jpn",
+                                 cfg.ocr_page_timeout_seconds)
+                cancel = api.doc_page(job_id, run, int(p["index"]), res.text, res.confidence, st.engine)
+            except lo.LocalOcrError as e:
+                if e.fatal:
+                    api.doc_failed(job_id, run, str(e), True)
+                    return
+                cancel = api.doc_page(job_id, run, int(p["index"]), "", None, st.engine, error=str(e))
+            if cancel:
+                log.info("Job OCR %s dibatalkan admin", job_id)
+                return
+        log.info("Job OCR %s selesai: %d halaman, %.0f dtk", job_id, len(pages), time.monotonic() - t0)
+    except StaleJob:
+        log.info("Job OCR %s run %d basi di tengah jalan, dihentikan", job_id, run)
+    except DownloadError as e:
+        log.warning("Job OCR %s gagal unduh: %s", job_id, e)
+        _safe_doc_failed(job_id, run, f"File sumber tidak bisa diunduh worker: {e}", False)
+    except SoftTimeLimitExceeded:
+        _safe_doc_failed(job_id, run, "OCR melebihi batas waktu job", False)
+    except CallbackError as e:
+        # hasil tidak terkirim: MANABI mengirim ulang job (run baru) setelah worker diam terlalu lama
+        log.error("Job OCR %s: %s", job_id, e)
+    except Exception as e:  # noqa: BLE001
+        log.error("Job OCR %s error tak terduga:\n%s", job_id, traceback.format_exc())
+        _safe_doc_failed(job_id, run, f"OCR gagal di AI Worker ({type(e).__name__})", False)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _safe_doc_failed(job_id: str, run: int, message: str, fatal: bool) -> None:
+    try:
+        client().doc_failed(job_id, run, message, fatal)
+    except (StaleJob, CallbackError, httpx.HTTPError) as e:
+        log.warning("Laporan gagal OCR %s tidak terkirim: %s", job_id, type(e).__name__)
+
+
 def _safe_failed(job_id: str, attempt: int, code: str, retryable: bool, metrics: dict) -> None:
     try:
         client().failed(job_id, attempt, code, retryable, metrics)

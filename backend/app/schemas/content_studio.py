@@ -38,6 +38,7 @@ class StudioItem(BaseModel):
     published_at: datetime | None
     # Kategori target yang dipilih admin saat import (multi-select) dan jumlah soal NYATA per kategori
     target_categories: list[str] = []
+    category_mode: Literal["auto", "selected"] = "auto"   # auto = target kosong, semua kategori dideteksi
     category_counts: dict[str, int] = {}
     # Soal yang kategorinya di luar pilihan admin: ditandai untuk review, tidak otomatis dibuang/diterbitkan
     out_of_scope_count: int = 0
@@ -106,10 +107,8 @@ class StudioPatch(BaseModel):
         if v is None:
             return None
         order = ("kanji", "vocabulary", "grammar", "reading", "listening")
-        uniq = [c for c in order if c in set(v)]
-        if not uniq:
-            raise ValueError("Select at least one category")
-        return uniq
+        # [] = mode otomatis (kelima kategori dideteksi). Tidak wajib memilih kategori.
+        return [c for c in order if c in set(v)]
 
 
 class ProcessIn(BaseModel):

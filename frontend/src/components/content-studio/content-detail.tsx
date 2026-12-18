@@ -297,7 +297,7 @@ export function ContentDetail() {
               </div>
               <fieldset className="sm:col-span-2">
                 <legend className="text-sm font-medium">
-                  {t("cs2.categories")} <span className="text-[var(--cs-accent)]">*</span>
+                  {t("cs2.categories")} <span className="font-normal text-[var(--cs-muted)]">{t("cs2.optional")}</span>
                 </legend>
                 <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-5">
                   {JLPT_CATEGORIES.map((c) => {
@@ -329,6 +329,9 @@ export function ContentDetail() {
                   })}
                 </div>
                 <p className="mt-1 text-[11px] text-[var(--cs-muted)]">{t("cs2.categoryRule")}</p>
+                <p className="mt-1 text-[11px] font-semibold text-[var(--cs-accent)]" data-testid="cs-cat-mode">
+                  {meta.cats.length ? t("cs2.categoryModeSelected", { n: meta.cats.length }) : t("cs2.categoryAuto")}
+                </p>
               </fieldset>
               <div className="sm:col-span-2">
                 <Label htmlFor="m-desc">{t("cs.field.description")}</Label>
@@ -340,7 +343,7 @@ export function ContentDetail() {
               <button
                 type="button"
                 className="cs-primary"
-                disabled={!dirty || !meta.title.trim() || !meta.cats.length || !!busy}
+                disabled={!dirty || !meta.title.trim() || !!busy}
                 data-testid="cs-save"
                 onClick={() =>
                   (d.publish_status !== "published" ||

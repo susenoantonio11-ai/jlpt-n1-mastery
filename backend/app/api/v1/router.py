@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import ai, analytics, auth, choukai, collect, content_studio, dashboard, grammar, health, imports, kanji_library, learning_materials, library, media, planner, practice, questions, study_cards, transcriptions, transcriptions_internal, uploads, users, vocab
+from app.api.v1.endpoints import ai, analytics, auth, choukai, collect, content_studio, dashboard, grammar, health, imports, kanji_library, learning_materials, library, media, planner, practice, questions, study_cards, transcriptions, transcriptions_internal, documents_internal, uploads, users, vocab
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -18,6 +18,7 @@ api_router.include_router(planner.router)
 api_router.include_router(study_cards.router)
 api_router.include_router(transcriptions.router)
 api_router.include_router(transcriptions_internal.router)
+api_router.include_router(documents_internal.router)
 api_router.include_router(media.router)
 api_router.include_router(library.router)
 api_router.include_router(collect.router)
