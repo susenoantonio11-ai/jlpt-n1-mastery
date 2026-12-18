@@ -138,6 +138,8 @@ _JP_GAP = re.compile(rf"(?<=[{_JP}])[ \t]+(?=[{_JP}])")
 _BLANK = re.compile(r"[\(（][\s　。.・]*[\)）]")
 _LEAD = re.compile(r"^([\(（]?(?:[1-6]|[①-⑥])[\)）\.．、]?)(?=[^\s　\d\.．\-ー－])")
 _CIRCLED_GLUED = re.compile(r"(?<=\S)([②-⑥])")
+_CIRCLED = "①②③④⑤⑥"
+_MISREAD_CIRCLE = re.compile(r"^[@©®Ⓒ○〇◎][\s　]*")
 
 
 def normalize_ocr_text(text: str) -> str:
@@ -148,9 +150,15 @@ def normalize_ocr_text(text: str) -> str:
     - pisahkan pilihan yang menempel dalam satu baris ("3.ものの4.どころか" -> "3. ものの 4. どころか"),
       hanya bila nomornya berurutan dari 1 sehingga angka di dalam kalimat tidak ikut terpecah."""
     out = []
+    circled = 0  # nomor ①..⑥ terakhir di awal baris sebelumnya (0 = bukan daftar pilihan bulat)
     for raw in text.splitlines():
         line = _BLANK.sub("（　　）", raw.strip())
         line = _JP_GAP.sub("", line)
+        # Tesseract sering membaca ②/③ sebagai "@"/"©" di daftar pilihan per baris: pulihkan dari urutannya
+        if circled and circled < 6 and _MISREAD_CIRCLE.match(line):
+            line = _CIRCLED[circled] + _MISREAD_CIRCLE.sub("", line, count=1)
+        m = re.match(r"^([①-⑥])", line)
+        circled = (_CIRCLED.index(m.group(1)) + 1) if m else 0
         line = _LEAD.sub(r"\1 ", line)
         if re.match(r"^[\(（]?1[\)）\.．、]", line):
             pos, nxt = 0, 2
