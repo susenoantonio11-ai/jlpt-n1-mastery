@@ -41,7 +41,6 @@ import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
 import { I18nProvider, INTL_LOCALE, useI18n, type I18nKey, type TVars } from "@/lib/i18n/auth-i18n";
 import { CATEGORY_LABEL } from "@/lib/labels";
-import { LearningMaterials } from "@/components/practice/learning-materials";
 import {
   availabilitySchema,
   PRACTICE_MODES,
@@ -521,16 +520,6 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
             )}
           </div>
           </div>
-          {!isExam && (
-            <LearningMaterials
-              level={level}
-              onLevel={setLevel}
-              category={cats[0] ?? null}
-              onCategory={(c) => setCats(c ? [c] : [])}
-              includeUnverified={unverified}
-              practice={{ ready: !!pool && !busy, busy, start: () => void start() }}
-            />
-          )}
         </div>
 
         <div className={cn("mt-5 grid items-center gap-3 lg:gap-4", isExam ? "lg:grid-cols-[1fr_1.12fr_auto]" : "lg:grid-cols-2")}>

@@ -9,7 +9,7 @@ import uuid
 from collections import Counter
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import ExamSession, LearningMaterial, Question, User
@@ -20,6 +20,7 @@ from app.schemas.question_bank import (
     CATEGORY_ORDER,
     AnalyticsResource,
     CatalogLevel,
+    CatalogCountOut,
     CatalogMaterial,
     CatalogSessionIn,
     CatalogSessionOut,
@@ -111,13 +112,18 @@ def _transferred_materials(db: Session) -> list[LearningMaterial]:
                QuestionBankRecord.status == "saved")))
 
 
-def catalog(db: Session, user: User, level: int) -> LearningCatalog:
+def catalog(db: Session, user: User, level: int, *, q: str | None = None,
+            include_unverified: bool = False) -> LearningCatalog:
+    """Katalog Learning Materials per level. `q` hanya menyaring daftar materi (judul/folder/sumber); jumlah per
+    level dan per kategori tetap dihitung dari semua materi supaya chip filter tidak ikut berubah saat mencari."""
     mats = _transferred_materials(db)
     levels: dict[int, list] = {lv: [0, 0] for lv in (1, 2, 3, 4, 5)}
     out: list[CatalogMaterial] = []
     cats: Counter = Counter()
+    cat_mats: Counter = Counter()
+    needle = " ".join((q or "").split()).lower()
     if mats:
-        facts = lms._Facts(db, user, mats, include_unverified=False)
+        facts = lms._Facts(db, user, mats, include_unverified=include_unverified)
         folders = lms._folders(db, user, {m.owner_id for m in mats})
         for m in mats:
             o = lms._out(m, facts, folders)
@@ -131,35 +137,54 @@ def catalog(db: Session, user: User, level: int) -> LearningCatalog:
             if o.jlpt_level != level:
                 continue
             cats.update(counts)
-            out.append(CatalogMaterial(id=m.id, title=o.title, folder_path=o.folder_path, category_counts=counts,
-                                       question_total=sum(counts.values())))
+            cat_mats.update(counts.keys())
+            hay = " ".join(x for x in (o.title, o.folder_path, o.source_note) if x).lower()
+            if needle and needle not in hay:
+                continue
+            out.append(CatalogMaterial(
+                id=m.id, title=o.title, folder_path=o.folder_path, category_counts=counts,
+                question_total=sum(counts.values()), jlpt_level=o.jlpt_level, source=o.source,
+                file_type=str(o.file_type), source_note=o.source_note,
+                published_at=m.published_at or o.updated_at))
     out.sort(key=lambda x: x.title.lower())
     return LearningCatalog(level=level, levels=[CatalogLevel(level=lv, materials=a, questions=b)
                                                 for lv, (a, b) in levels.items()],
-                           categories={c: cats.get(c, 0) for c in CATEGORY_ORDER}, materials=out)
+                           categories={c: cats.get(c, 0) for c in CATEGORY_ORDER}, materials=out,
+                           category_materials={c: cat_mats.get(c, 0) for c in CATEGORY_ORDER},
+                           query=needle or None)
 
 
-def _filter_key(level: int, categories: list[str]) -> str:
-    return f"N{level}:" + "+".join(categories)
+def _filter_key(body: CatalogSessionIn) -> str:
+    key = f"N{body.level}:" + "+".join(body.categories)
+    extra = []
+    if body.material_ids:
+        extra.append("m=" + ",".join(sorted(str(x) for x in body.material_ids)))
+    if body.count:
+        extra.append(f"n={body.count}")
+    if body.include_unverified_keys:
+        extra.append("ai=1")
+    if body.difficulty:
+        extra.append("d=" + "".join(str(d) for d in body.difficulty))
+    if body.recommend:
+        extra.append("rec=1")
+    # Format lama (tanpa tambahan) dipertahankan supaya sesi yang sedang berjalan tetap bisa dilanjutkan
+    return key + ("|" + ";".join(extra) if extra else "")
 
 
-def start_session(db: Session, user: User, body: CatalogSessionIn) -> CatalogSessionOut:
-    """Start Learning dari Learning Materials: sesi mode Learning berisi soal dari materi yang ditransfer pada level
-    terpilih, HANYA kategori yang dipilih. Memakai mesin sesi Practice (ExamSession) yang sama."""
-    from app.services.practice_service import _gradable, _store
-    key = _filter_key(body.level, body.categories)
-    if not body.restart:
-        cur = db.scalar(select(ExamSession).where(
-            ExamSession.user_id == user.id, ExamSession.status == ExamStatus.IN_PROGRESS,
-            ExamSession.config["learning_filter"]["key"].astext == key).order_by(ExamSession.started_at.desc()).limit(1))
-        if cur is not None:
-            return CatalogSessionOut(session_id=cur.id, resumed=True, total_questions=cur.total_questions)
+def _pool(db: Session, user: User, body: CatalogSessionIn):
+    """Soal yang boleh masuk sesi: dari materi yang ditransfer + published pada level terpilih (opsional hanya
+    materi yang dipilih), hanya kategori terpilih, aturan "layak dikerjakan" mesin Practice, lalu scope mode."""
+    from datetime import UTC, datetime
+
+    from app.services.practice_service import _gradable, _mode_scope
     mats = _transferred_materials(db)
-    facts = lms._Facts(db, user, mats, include_unverified=False) if mats else None
+    facts = lms._Facts(db, user, mats, include_unverified=body.include_unverified_keys) if mats else None
     folders = lms._folders(db, user, {m.owner_id for m in mats}) if mats else {}
-    chosen = [m for m in mats if (o := lms._out(m, facts, folders)) is not None and o.jlpt_level == body.level]
+    picked = set(body.material_ids)
+    chosen = [m for m in mats if (o := lms._out(m, facts, folders)) is not None and o.jlpt_level == body.level
+              and (not picked or m.id in picked)]
     if not chosen:
-        raise HTTPException(422, detail={"code": "no_materials", "message": "No learning material for this level yet."})
+        return None, []
     docs, media = [], []
     for m in chosen:
         (docs if m.document_id else media).append(m.document_id or m.media_asset_id)
@@ -170,31 +195,78 @@ def start_session(db: Session, user: User, body: CatalogSessionIn) -> CatalogSes
         src.append(Question.source_document_id.in_(docs))
     if media:
         src.append(Question.audio_asset_id.in_(media))
-    rows = db.execute(select(Question.id, Question.category).where(
-        or_(*src), Question.category.in_(body.categories), _gradable(user, False))
-        .order_by(Question.source_document_id, Question.audio_start_ms.asc().nulls_last(),
-                  Question.source_page.asc().nulls_last(), Question.code)).all()
-    seen: set[uuid.UUID] = set()
-    ordered = []
-    for cat in body.categories:  # urut per kategori pilihan, lalu urutan sumber
-        for qid, c in rows:
-            cv = c.value if hasattr(c, "value") else str(c)
-            if cv == cat and qid not in seen:
-                seen.add(qid)
-                ordered.append(qid)
-    ids = ordered[:MAX_SESSION_QUESTIONS]
+    stmt = select(Question.id, Question.category).where(
+        or_(*src), Question.category.in_(body.categories), _gradable(user, body.include_unverified_keys))
+    if body.difficulty:
+        stmt = stmt.where(Question.difficulty.in_(body.difficulty))
+    stmt = _mode_scope(stmt, user, body.mode, datetime.now(UTC))
+    return stmt, chosen
+
+
+def count_matching(db: Session, user: User, body: CatalogSessionIn) -> CatalogCountOut:
+    stmt, chosen = _pool(db, user, body)
+    if stmt is None:
+        return CatalogCountOut(matching=0, materials=0)
+    n = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    return CatalogCountOut(matching=n, materials=len(chosen))
+
+
+def start_session(db: Session, user: User, body: CatalogSessionIn) -> CatalogSessionOut:
+    """Start Learning dari Learning Center: sesi berisi soal dari materi yang ditransfer pada level terpilih, HANYA
+    kategori yang dipilih, dengan mode Learning Setup (Study/Random/Review/Bookmarks) dan jumlah soal. Memakai
+    mesin sesi Practice (ExamSession) yang sama. Sesi Study yang belum selesai dilanjutkan (resume)."""
+    from app.services.practice_service import _recommend_order, _store
+    key = _filter_key(body)
+    resumable = body.mode == "learning"
+    if resumable and not body.restart:
+        cur = db.scalar(select(ExamSession).where(
+            ExamSession.user_id == user.id, ExamSession.status == ExamStatus.IN_PROGRESS,
+            ExamSession.config["learning_filter"]["key"].astext == key).order_by(ExamSession.started_at.desc()).limit(1))
+        if cur is not None:
+            return CatalogSessionOut(session_id=cur.id, resumed=True, total_questions=cur.total_questions)
+    stmt, chosen = _pool(db, user, body)
+    if stmt is None:
+        raise HTTPException(422, detail={"code": "no_materials", "message": "No learning material for this level yet."})
+    limit = min(body.count or MAX_SESSION_QUESTIONS, MAX_SESSION_QUESTIONS)
+    if body.recommend:
+        from datetime import UTC, datetime
+        order = _recommend_order(db, user, datetime.now(UTC))
+        ids = list(db.scalars(stmt.with_only_columns(Question.id).order_by(order).limit(limit)))
+    elif body.mode == "random":
+        ids = list(db.scalars(stmt.with_only_columns(Question.id).order_by(func.random()).limit(limit)))
+    else:
+        rows = db.execute(stmt.order_by(Question.source_document_id, Question.audio_start_ms.asc().nulls_last(),
+                                        Question.source_page.asc().nulls_last(), Question.code)).all()
+        seen: set[uuid.UUID] = set()
+        ordered = []
+        for cat in body.categories:  # urut per kategori pilihan, lalu urutan sumber
+            for qid, c in rows:
+                cv = c.value if hasattr(c, "value") else str(c)
+                if cv == cat and qid not in seen:
+                    seen.add(qid)
+                    ordered.append(qid)
+        ids = ordered[:limit]
     if not ids:
-        raise HTTPException(422, detail={"code": "no_questions",
-                                         "message": "No question is available for the selected categories."})
-    if body.restart:
+        msg = {"review": "No question needs review for this selection yet.",
+               "bookmark": "No bookmarked question for this selection yet."}.get(
+            body.mode, "No question is available for the selected categories.")
+        raise HTTPException(422, detail={"code": "no_questions", "message": msg})
+    if resumable and body.restart:
         for old in db.scalars(select(ExamSession).where(
                 ExamSession.user_id == user.id, ExamSession.status == ExamStatus.IN_PROGRESS,
                 ExamSession.config["learning_filter"]["key"].astext == key)):
             old.status = ExamStatus.ABANDONED
-    s = ExamSession(user_id=user.id, kind=ExamKind.PRACTICE, mode=PracticeMode.LEARNING, status=ExamStatus.IN_PROGRESS,
-                    config={"title": f"Learning Materials N{body.level}: " + ", ".join(body.categories),
-                            "learning_filter": {"key": key, "level": body.level, "categories": body.categories},
-                            "filters": {"include_unverified_keys": False}, "requested": len(ids)},
+    mode = PracticeMode(body.mode)
+    label = {"learning": "Learning Materials", "random": "Random", "review": "Review", "bookmark": "Bookmarks"}[body.mode]
+    s = ExamSession(user_id=user.id, kind=ExamKind.PRACTICE, mode=mode, status=ExamStatus.IN_PROGRESS,
+                    config={"title": f"{label} N{body.level}: " + ", ".join(body.categories),
+                            "learning_filter": {"key": key, "level": body.level, "categories": body.categories,
+                                                "material_ids": [str(m.id) for m in chosen] if body.material_ids else [],
+                                                "mode": body.mode},
+                            "filters": {"include_unverified_keys": body.include_unverified_keys,
+                                        "categories": body.categories, "level": body.level,
+                                        "difficulty": body.difficulty},
+                            "recommend": body.recommend, "requested": body.count or len(ids)},
                     total_questions=len(ids))
     s = _store(db, user, s, ids)
     db.flush()

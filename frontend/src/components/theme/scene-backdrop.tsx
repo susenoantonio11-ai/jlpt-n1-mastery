@@ -18,7 +18,7 @@ import { Snowfall } from "./snowfall";
  * pastel, dan jenis partikel). Semua lapisan fixed di belakang konten (-z-10), aria-hidden,
  * pointer-events none. Animasi mati saat prefers-reduced-motion.
  */
-export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival" | "samurai-torii" | "tutor-autumn" | "winter-village" | "hatsumode-night";
+export type SceneTheme = "sakura" | "momiji" | "winter" | "hanabi" | "shinkansen" | "torii" | "kyoto-festival" | "fuji-koi" | "gion" | "samurai" | "tutor-momiji" | "omatsuri" | "winter-momiji" | "media-fuji" | "hanabi-river" | "nara-spring" | "kanji-shrine" | "oshogatsu" | "four-seasons" | "fuji-temple" | "gion-festival" | "samurai-torii" | "tutor-autumn" | "winter-village" | "hatsumode-night" | "learning-fuji";
 
 type ThemeConfig = {
   image: string;
@@ -291,6 +291,18 @@ const THEMES: Record<SceneTheme, ThemeConfig> = {
     base: "bg-[#fde7e0] dark:bg-[#1a1214]",
     particles: "leaves",
     count: 12,
+    scrollAway: true,
+  },
+  // Learning Center (desain MANABI Design System): gambar "Autumn Fuji Temple" yang sama dengan Analytics, tapi
+  // hanya sebagai pita pemandangan di kanan atas yang memudar ke krem (mask) supaya judul, tab dan panel tetap
+  // terbaca. Ukuran dan fade diatur di .manabi-lc-scene (globals.css).
+  "learning-fuji": {
+    image: "/themes/fuji-temple-background.webp",
+    imageClass: "manabi-lc-scene",
+    overlayClass: "manabi-lc-fade",
+    base: "bg-[#fcf4ef] dark:bg-[#1a1214]",
+    particles: "leaves",
+    count: 8,
     scrollAway: true,
   },
   // Practice Center: "Dreamy Japanese Riverside Festival Panorama" bersih dari antonio (momiji, furin,

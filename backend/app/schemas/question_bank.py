@@ -245,6 +245,12 @@ class CatalogMaterial(BaseModel):
     folder_path: str | None
     category_counts: dict[str, int]
     question_total: int
+    # Metadata tampilan Learning Center (baris materi): sumber, tipe file, tanggal terbit. Tanpa isi soal.
+    jlpt_level: int | None = None
+    source: Literal["document", "media"] = "document"
+    file_type: str | None = None
+    source_note: str | None = None
+    published_at: datetime | None = None
 
 
 class CatalogLevel(BaseModel):
@@ -258,12 +264,33 @@ class LearningCatalog(BaseModel):
     levels: list[CatalogLevel]
     categories: dict[str, int]          # 5 kategori internal -> jumlah soal siap belajar
     materials: list[CatalogMaterial]
+    # Jumlah materi per kategori pada level ini (chip filter Learning Materials). Tidak terpengaruh pencarian.
+    category_materials: dict[str, int] = Field(default_factory=dict)
+    query: str | None = None
+
+
+CatalogMode = Literal["learning", "random", "review", "bookmark"]
 
 
 class CatalogSessionIn(BaseModel):
+    """Learning Setup di Learning Center. Default = perilaku lama (mode Learning, semua soal, tanpa kunci AI)."""
     level: int = Field(ge=1, le=5)
     categories: list[CategoryValue] = Field(min_length=1, max_length=5)
     restart: bool = False
+    mode: CatalogMode = "learning"
+    count: int | None = Field(default=None, ge=1, le=200)
+    # Kosong = semua materi yang ditransfer pada level ini. Diisi = hanya materi yang dipilih learner.
+    material_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+    include_unverified_keys: bool = False
+    recommend: bool = False
+    difficulty: list[int] = Field(default_factory=list, max_length=5)
+
+    @field_validator("difficulty")
+    @classmethod
+    def _diff(cls, v: list[int]) -> list[int]:
+        if any(d < 1 or d > 5 for d in v):
+            raise ValueError("difficulty must be 1..5")
+        return sorted(set(v))
 
     @field_validator("categories")
     @classmethod
@@ -275,3 +302,9 @@ class CatalogSessionOut(BaseModel):
     session_id: uuid.UUID
     resumed: bool
     total_questions: int
+
+
+class CatalogCountOut(BaseModel):
+    """Berapa soal yang cocok dengan Learning Setup (mode + level + kategori + materi + opsi), dihitung server."""
+    matching: int
+    materials: int

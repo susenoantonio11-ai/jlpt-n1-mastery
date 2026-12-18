@@ -202,7 +202,7 @@ export function SessionPlayer() {
     <>
       <PageHeader
         title={localizeTitle(s.title)}
-        description={tx("ses.total_questions_soal_instant_feedback", { total_questions: s.total_questions, instant_feedback_umpan_balik_langsung_hasil_setelah_dikumpulkan: s.instant_feedback ? "umpan balik langsung" : "hasil setelah dikumpulkan" })}
+        description={tx("ses.total_questions_soal_instant_feedback", { n: s.total_questions, fb: tx(s.instant_feedback ? "ses.fbInstant" : "ses.fbAfter") })}
         actions={
           <div className="flex items-center gap-2">
             {remaining !== null && inProgress && (
