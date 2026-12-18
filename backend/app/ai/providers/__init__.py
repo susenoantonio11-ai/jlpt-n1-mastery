@@ -19,5 +19,6 @@ def get_provider() -> "LLMProvider":
         return MockProvider()
     if name == "anthropic":
         from app.ai.providers.anthropic import AnthropicProvider
-        return AnthropicProvider(s.anthropic_api_key.get_secret_value().strip(), s.ai_model, s.ai_timeout_seconds)
+        return AnthropicProvider(s.anthropic_api_key.get_secret_value().strip(), s.ai_model, s.ai_timeout_seconds,
+                                 effort=s.ai_effort)
     return NotConfiguredProvider()

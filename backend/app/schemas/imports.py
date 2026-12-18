@@ -81,6 +81,9 @@ class ImportSummary(BaseModel):
 class StartJobIn(BaseModel):
     rights_confirmed: bool
     use_ai: bool = True
+    # Menu ekstraksi untuk admin: "local" = tanpa AI (OCR PP-OCRv6 + detektor pola di VPS), "ai" = AI eksternal untuk
+    # akurasi tinggi (mis. 読解). Bila diisi, menggantikan use_ai. "ai" ditolak dengan pesan jelas bila API key kosong.
+    extraction_mode: Literal["local", "ai"] | None = None
     ai_consent: bool = False
     # Baca setiap halaman PDF sebagai gambar agar ilustrasi/pilihan bergambar (mis. choukai) ikut terbaca
     vision: bool = False

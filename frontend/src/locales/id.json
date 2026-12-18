@@ -3711,7 +3711,14 @@
     "levelChangeConfirm": "Materi ini sudah terbit. Mengubah level dari N{from} ke N{to} memindahkan grupnya di Media Library dan dicatat di audit log. Lanjutkan?",
     "libraryHint": "Semua materi yang kamu impor, apa pun statusnya. Pakai File Manager untuk folder dan file asli.",
     "fileManager": "File Manager",
-    "libraryCount": "{n} dari {total} materi"
+    "libraryCount": "{n} dari {total} materi",
+    "processLocal": "Proses tanpa AI",
+    "processAi": "Proses dengan AI",
+    "modeTitle": "Pilih cara ekstraksi",
+    "modeLocalHint": "Tanpa AI: OCR PP-OCRv6 + detektor soal di server MANABI. Gratis, tidak ada data keluar.",
+    "modeAiHint": "Dengan AI ({provider}): halaman dibaca langsung oleh model AI. Paling akurat untuk 読解, teks tegak, dan tata letak rumit. Berbayar per halaman.",
+    "aiKeyMissing": "Tombol AI belum aktif: API key AI belum diisi di server (GEMINI_API_KEY atau ANTHROPIC_API_KEY).",
+    "aiConsentShort": "Saya setuju isi dokumen dikirim ke {provider} bila memakai tombol AI."
   },
   "ml2": {
     "title": "Media Library",

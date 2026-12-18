@@ -425,13 +425,30 @@ def has_runnable(job: ExtractionJob) -> bool:
     return first is not None and not waiting_for_worker(job, first)
 
 
+AI_NOT_CONFIGURED_MSG = ("Mode AI belum bisa dipakai: API key AI belum diisi di server (GEMINI_API_KEY atau "
+                         "ANTHROPIC_API_KEY di env backend). Pilih mode tanpa AI, atau isi API key lalu coba lagi.")
+
+
+def resolve_mode(extraction_mode: str | None, use_ai: bool, vision: bool) -> tuple[bool, bool]:
+    """Terjemahkan menu ekstraksi admin ke (use_ai, vision). Mode "ai" wajib punya provider: tidak diam-diam turun ke
+    mode lokal. Mode AI membaca halaman sebagai gambar (vision), paling akurat untuk 読解 dan teks tegak."""
+    if extraction_mode == "local":
+        return False, False
+    if extraction_mode == "ai":
+        if get_settings().resolved_ai_provider == "none":
+            raise _err(422, "ai_not_configured", AI_NOT_CONFIGURED_MSG)
+        return True, True
+    return use_ai, vision
+
+
 def start_job(db: Session, user: User, doc_id: uuid.UUID, *, use_ai: bool, ai_consent: bool,
-              vision: bool = False) -> ExtractionJob:
+              vision: bool = False, extraction_mode: str | None = None) -> ExtractionJob:
     doc = own_document(db, user, doc_id)
     active = db.scalar(select(ExtractionJob).where(ExtractionJob.document_id == doc.id, ExtractionJob.status.in_(ACTIVE),
                                                    ExtractionJob.target == ImportTarget.QUESTIONS))
     if active is not None:
         return active
+    use_ai, vision = resolve_mode(extraction_mode, use_ai, vision)
     s = get_settings()
     engine = "ai" if use_ai and s.resolved_ai_provider != "none" else "rule"
     if engine == "ai" and not ai_consent:

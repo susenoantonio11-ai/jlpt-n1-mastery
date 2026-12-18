@@ -3711,7 +3711,14 @@
     "levelChangeConfirm": "This material is published. Changing the level from N{from} to N{to} moves it to another Media Library group and is recorded in the audit log. Continue?",
     "libraryHint": "Every material you imported, in any status. Use the File Manager for folders and original files.",
     "fileManager": "File Manager",
-    "libraryCount": "{n} of {total} materials"
+    "libraryCount": "{n} of {total} materials",
+    "processLocal": "Process without AI",
+    "processAi": "Process with AI",
+    "modeTitle": "Choose extraction method",
+    "modeLocalHint": "Without AI: PP-OCRv6 OCR + question detector on the MANABI server. Free, no data leaves the server.",
+    "modeAiHint": "With AI ({provider}): pages are read directly by the AI model. Most accurate for 読解, vertical text and complex layouts. Paid per page.",
+    "aiKeyMissing": "AI button not active yet: no AI API key on the server (GEMINI_API_KEY or ANTHROPIC_API_KEY).",
+    "aiConsentShort": "I agree the document content is sent to {provider} when using the AI button."
   },
   "ml2": {
     "title": "Media Library",

@@ -3711,7 +3711,14 @@
     "levelChangeConfirm": "この教材は公開中です。レベルを N{from} から N{to} に変えるとメディアライブラリの分類が移動し、監査ログに記録されます。続けますか？",
     "libraryHint": "取り込んだすべての教材（全ステータス）。フォルダや元ファイルはファイルマネージャーで管理します。",
     "fileManager": "ファイルマネージャー",
-    "libraryCount": "{total} 件中 {n} 件"
+    "libraryCount": "{total} 件中 {n} 件",
+    "processLocal": "AIなしで処理",
+    "processAi": "AIで処理",
+    "modeTitle": "抽出方法を選択",
+    "modeLocalHint": "AIなし: MANABIサーバー上のPP-OCRv6 OCRと問題検出。無料で、データは外部に送信されません。",
+    "modeAiHint": "AIあり ({provider}): AIモデルがページを直接読み取ります。読解・縦書き・複雑なレイアウトに最も正確です。ページごとに課金されます。",
+    "aiKeyMissing": "AIボタンはまだ使えません: サーバーにAI APIキーが未設定です (GEMINI_API_KEY または ANTHROPIC_API_KEY)。",
+    "aiConsentShort": "AIボタンを使う場合、文書の内容を{provider}に送信することに同意します。"
   },
   "ml2": {
     "title": "メディアライブラリ",
