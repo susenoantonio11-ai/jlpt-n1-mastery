@@ -152,13 +152,21 @@ def page_manifest(units: list[dict], page_count: int | None, acknowledged: list[
         for p in u.get("pages") or []:
             if st == "done":
                 status = "extracted" if body else "blank_or_noncontent"
+                if body and u.get("ocr_status") == "needs_review":
+                    status = "needs_review"   # konflik OCR yang belum terselesaikan / garis bawah tidak pasti
             elif st == "pending":
                 status = "queued"
             else:
                 status = st or "queued"   # failed | skipped
             pages[p] = {"page": p, "status": status, "unit": u.get("index"), "method": u.get("method"),
                         "ocr_confidence": u.get("ocr_confidence"), "error": u.get("error"),
-                        "questions": u.get("questions", 0), "underline": (u.get("underline") or {}).get("count")}
+                        "questions": u.get("questions", 0), "underline": (u.get("underline") or {}).get("count"),
+                        "route": (u.get("route") or {}).get("route") or (u.get("ocr_detail") or {}).get("route"),
+                        "engine": u.get("ocr_engine"),
+                        "conflicts": len((u.get("ocr_detail") or {}).get("conflicts") or []),
+                        "unresolved_conflicts": sum(1 for c in (u.get("ocr_detail") or {}).get("conflicts") or []
+                                                    if c.get("resolution") == "needs_review"),
+                        "ocr_warnings": ((u.get("ocr_detail") or {}).get("warnings") or [])[:10]}
     total = max([page_count or 0, *pages.keys()]) if (page_count or pages) else 0
     for p in range(1, total + 1):
         pages.setdefault(p, {"page": p, "status": "not_processed", "unit": None, "method": None,
@@ -170,7 +178,8 @@ def page_manifest(units: list[dict], page_count: int | None, acknowledged: list[
     counts: dict[str, int] = {}
     for r in rows:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
-    blocking = [r["page"] for r in rows if r["status"] in ("failed", "skipped", "not_processed", "queued")
+    blocking = [r["page"] for r in rows
+                if r["status"] in ("failed", "skipped", "not_processed", "queued", "needs_review")
                 and not r["acknowledged"]]
     low = [r["page"] for r in rows if r["status"] == "extracted" and r["ocr_confidence"] is not None
            and r["ocr_confidence"] < LOW_OCR]

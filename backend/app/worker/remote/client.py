@@ -114,11 +114,16 @@ class ManabiClient:
         return self._post(f"/{job_id}/start", {"run": run, "worker_id": self.cfg.worker_id}, 5, self.DOCS)
 
     def doc_page(self, job_id: str, run: int, index: int, text: str, confidence: float | None, engine: str | None,
-                 error: str | None = None) -> bool:
-        """Kirim hasil OCR satu halaman. Mengembalikan True bila job dibatalkan admin."""
-        r = self._post(f"/{job_id}/page", {"run": run, "worker_id": self.cfg.worker_id, "index": index, "text": text,
-                                           "confidence": confidence, "engine": engine, "error": error},
-                       self.cfg.callback_attempts, self.DOCS)
+                 error: str | None = None, detail: dict | None = None, status: str | None = None) -> bool:
+        """Kirim hasil OCR satu halaman. Mengembalikan True bila job dibatalkan admin.
+        detail = provenance pipeline hybrid (baris+bbox, konflik cross-check, garis bawah, preprocessing)."""
+        body = {"run": run, "worker_id": self.cfg.worker_id, "index": index, "text": text,
+                "confidence": confidence, "engine": engine, "error": error}
+        if detail is not None:
+            body["detail"] = detail
+        if status:
+            body["status"] = status
+        r = self._post(f"/{job_id}/page", body, self.cfg.callback_attempts, self.DOCS)
         return bool(r.get("cancel"))
 
     def doc_failed(self, job_id: str, run: int, message: str, fatal: bool) -> None:

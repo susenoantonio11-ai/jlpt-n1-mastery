@@ -34,6 +34,16 @@ class RemoteSettings(WorkerSettings):
     ocr_page_timeout_seconds: int = 120
     ocr_max_pages: int = 200
     ocr_job_timeout_seconds: int = 2 * 3600
+    # Pipeline OCR hybrid (docs/36): PP-OCRv6 Jepang (ONNX, CPU) + cross-check. "tesseract" = perilaku lama.
+    ocr_engine: str = "ppocrv6"
+    ocr_model_dir: str = "/models/ocr"        # cache model di volume /models yang sudah ada (bersama Whisper)
+    ocr_model_size: str = "small"             # detektor + recognizer utama
+    ocr_crosscheck_size: str = "medium"       # recognizer pembanding untuk baris mencurigakan ("none" = mati)
+    ocr_threads: int = 2                      # thread onnxruntime (container worker dibatasi 2 CPU)
+    ocr_model_download: bool = True           # unduh model sekali bila belum ada di cache (diverifikasi sha256)
+    # False: model OCR dilepas setelah tiap dokumen (RAM ~0,9 GB) supaya transkripsi Whisper di container yang sama
+    # tidak kehabisan memori. Model tetap dimuat sekali per dokumen, tidak per halaman.
+    ocr_keep_models_loaded: bool = False
 
     @property
     def allowed_suffixes(self) -> list[str]:

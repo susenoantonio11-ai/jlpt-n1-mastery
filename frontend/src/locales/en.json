@@ -3744,7 +3744,8 @@
       "failed": "Failed",
       "skipped": "Skipped",
       "not_processed": "Not processed",
-      "queued": "Waiting"
+      "queued": "Waiting",
+      "needs_review": "Needs review"
     },
     "complete": "All pages accounted for",
     "blocking": "{n} page(s) failed or were not processed. Publishing is blocked until they are re-read or acknowledged.",
@@ -3822,6 +3823,23 @@
       "low_ocr": "Low OCR confidence on this page. Compare with the original text.",
       "option_count": "The number of options is not 4. Check for missing or merged options.",
       "no_answer_key": "No answer key in the document. It is not guessed."
-    }
+    },
+    "ocrReviewTitle": "OCR review, page {n}",
+    "ocrRoute": "Route",
+    "ocrClose": "Close",
+    "ocrOriginal": "Original page {n}",
+    "ocrLegendConflict": "Red box = engines disagree (needs review)",
+    "ocrLegendCorrected": "Amber = corrected by cross-check",
+    "ocrLegendRecovered": "Blue = text found outside detected lines",
+    "ocrLegendUnderline": "Pink bar = detected underline",
+    "ocrPreprocessing": "Preprocessing",
+    "ocrConflicts": "{n} OCR conflict(s)",
+    "ocrUnresolved": "Unresolved: engines disagree, check against the original",
+    "ocrResolved": "Resolved ({how})",
+    "ocrPrimary": "Primary",
+    "ocrChosen": "Used",
+    "ocrText": "Extracted text",
+    "ocrEditHint": "Fix wrong text in the question candidates below (Edit/Save). The original OCR text stays stored for audit.",
+    "ocrPickPage": "Click a page number to compare the OCR result with the original page."
   }
 }

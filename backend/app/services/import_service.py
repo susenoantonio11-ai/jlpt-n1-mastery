@@ -39,7 +39,7 @@ from app.services import audit, question_service
 from app.services.document_reader import (
     ALLOWED_EXT, MIME_BY_EXT, DocumentReadError, Unit, ext_of, page_pdf_bytes, read_units, sniff_mime,
 )
-from app.services.rule_extractor import extract as rule_extract
+from app.services.rule_extractor import extract_with_state as rule_extract_state
 from app.services.figures import FigureError, crop_png
 from app.services.local_ocr import LOW_CONFIDENCE as LOW_OCR_CONFIDENCE, LocalOcrError
 from app.services.storage import StorageError, get_storage, media_prefix, sha256, tmp_cache_path, user_prefix
@@ -419,6 +419,12 @@ def waiting_for_worker(job: ExtractionJob, u: dict) -> bool:
             and u.get("status") == "pending" and not u.get("ocr_done") and get_settings().remote_worker_enabled)
 
 
+def has_runnable(job: ExtractionJob) -> bool:
+    """Ada unit yang bisa diproses sekarang: unit pending pertama (berurutan) tidak sedang menunggu AI Worker."""
+    first = next((u for u in job.pages or [] if u.get("status") == "pending"), None)
+    return first is not None and not waiting_for_worker(job, first)
+
+
 def start_job(db: Session, user: User, doc_id: uuid.UUID, *, use_ai: bool, ai_consent: bool,
               vision: bool = False) -> ExtractionJob:
     doc = own_document(db, user, doc_id)
@@ -476,7 +482,7 @@ def run_in_background(job_id: uuid.UUID, owner_id: uuid.UUID, max_seconds: int =
                 before = db.get(ExtractionJob, job_id)
                 if before is None or before.status not in ACTIVE:
                     return
-                if not any(u.get("status") == "pending" and not waiting_for_worker(before, u) for u in before.pages or []):
+                if not has_runnable(before):
                     return  # sisa unit menunggu AI Worker; callback worker yang melanjutkan job
                 progress_before = before.progress_pct
                 job = step(db, user, job_id)
@@ -545,7 +551,9 @@ def step(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
             if u["status"] != "pending":
                 continue
             if waiting_for_worker(job, u):
-                continue  # hasil OCR dari AI Worker belum masuk (callback /internal/documents)
+                # hasil OCR dari AI Worker belum masuk (callback /internal/documents). Detektor pola membawa konteks
+                # antarhalaman (soal lintas halaman, nomor terakhir), jadi unit berikutnya menunggu urutannya.
+                break
             if time.monotonic() - started > STEP_TIME_BUDGET_S:
                 break
             job.status = JobStatus.STRUCTURING if u["kind"] == "text" else JobStatus.EXTRACTING
@@ -689,7 +697,15 @@ def _process_unit(job: ExtractionJob, doc: Document, u: dict, data: bytes | None
             mark_pdf_underlines(u, data)
         if u["kind"] == "scan":
             ocr_unit(doc, u, data)
-        res = rule_extract(u["text"], page=u["pages"][0] if len(u["pages"]) == 1 else None)
+        # konteks dari unit sebelumnya (section aktif, nomor terakhir, soal lintas halaman); disimpan di unit supaya
+        # proses ulang satu unit memakai konteks yang sama
+        state_in = u.get("rule_state_in")
+        if state_in is None:
+            prev = next((x for x in _units(job) if x.get("index") == u.get("index", 0) - 1), None)
+            state_in = (prev or {}).get("rule_state_out") or {}
+        res, state_out = rule_extract_state(u["text"], page=u["pages"][0] if len(u["pages"]) == 1 else None,
+                                            state=state_in)
+        u["rule_state_in"], u["rule_state_out"] = state_in, state_out
         if u["kind"] == "scan":
             res.transcribed_text = u["text"]
         return res

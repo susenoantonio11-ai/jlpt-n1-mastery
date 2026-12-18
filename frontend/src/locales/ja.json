@@ -3744,7 +3744,8 @@
       "failed": "失敗",
       "skipped": "スキップ",
       "not_processed": "未処理",
-      "queued": "待機中"
+      "queued": "待機中",
+      "needs_review": "要確認"
     },
     "complete": "全ページ確認済み",
     "blocking": "{n} ページが失敗または未処理です。再読み取りか確認済みにするまで公開できません。",
@@ -3822,6 +3823,23 @@
       "low_ocr": "このページの OCR 信頼度が低いです。原文と照合してください。",
       "option_count": "選択肢が4つではありません。欠落・結合を確認してください。",
       "no_answer_key": "文書に解答がありません。推測はしません。"
-    }
+    },
+    "ocrReviewTitle": "OCR確認（{n}ページ）",
+    "ocrRoute": "処理経路",
+    "ocrClose": "閉じる",
+    "ocrOriginal": "元のページ {n}",
+    "ocrLegendConflict": "赤枠＝エンジン間で不一致（要確認）",
+    "ocrLegendCorrected": "黄＝照合で修正",
+    "ocrLegendRecovered": "青＝検出外の文字を再認識",
+    "ocrLegendUnderline": "ピンク＝下線を検出",
+    "ocrPreprocessing": "前処理",
+    "ocrConflicts": "OCR不一致 {n} 件",
+    "ocrUnresolved": "未解決：エンジン間で不一致。原本と照合してください",
+    "ocrResolved": "解決済み（{how}）",
+    "ocrPrimary": "主エンジン",
+    "ocrChosen": "採用",
+    "ocrText": "抽出テキスト",
+    "ocrEditHint": "誤りは下の問題候補で修正してください（編集・保存）。元のOCRテキストは監査用に保存されます。",
+    "ocrPickPage": "ページ番号をクリックすると、OCR結果と元のページを比較できます。"
   }
 }

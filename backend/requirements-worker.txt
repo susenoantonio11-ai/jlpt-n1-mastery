@@ -7,3 +7,7 @@ numpy==2.5.5
 psutil==7.2.2
 # Mode push + callback di VPS (app.worker.remote): antrean internal Redis, tidak dibuka ke internet
 celery[redis]==5.7.0           # BSD-3-Clause
+# OCR hybrid (docs/36): PP-OCRv6 Jepang lewat ONNX Runtime CPU, preprocessing OpenCV. Tanpa paddlepaddle/GPU.
+rapidocr==3.10.1               # Apache-2.0, runtime model PaddleOCR PP-OCRv6 (ONNX)
+onnxruntime==1.32.0            # MIT
+opencv-python-headless==5.1.0.95  # Apache-2.0

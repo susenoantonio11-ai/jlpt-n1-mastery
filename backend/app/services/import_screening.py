@@ -297,3 +297,76 @@ def after_edit(c: ExtractedQuestion, data) -> None:
     d["screening"] = sc
     c.detected = d
     flag_modified(c, "detected")
+
+
+# ------------------------------------------------------------------ review OCR per halaman (Content Studio)
+
+def _unit_for_page(job, page: int) -> dict | None:
+    for u in job.pages or []:
+        if page in (u.get("pages") or []) and len(u.get("pages") or []) == 1:
+            return u
+    for u in job.pages or []:
+        if page in (u.get("pages") or []):
+            return u
+    return None
+
+
+def page_ocr_review(job, doc, page: int, data: bytes | None) -> dict:
+    """Detail hasil ekstraksi satu halaman untuk admin: metode, engine, status, baris + bbox, konflik cross-check,
+    garis bawah, preprocessing, peringatan, dan ukuran sistem koordinat bbox (point PDF / piksel gambar)."""
+    u = _unit_for_page(job, page)
+    if u is None:
+        raise HTTPException(404, detail={"code": "page_not_found", "message": f"Halaman {page} tidak ada di job ini"})
+    detail = u.get("ocr_detail") or {}
+    width = height = None
+    if data:
+        try:
+            if doc.mime_type == "application/pdf":
+                import pymupdf
+                with pymupdf.open(stream=data, filetype="pdf") as d:
+                    r = d[page - 1].rect
+                    width, height = round(r.width, 1), round(r.height, 1)
+            else:  # koordinat OCR gambar = piksel setelah ImageOps.exif_transpose dan perbesaran ke lebar >= 1600
+                import io
+
+                from PIL import Image, ImageOps
+                img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+                width, height = img.size
+                if width < 1600:
+                    width, height = 1600, int(height * 1600 / width)
+        except Exception:  # noqa: BLE001 - ukuran hanya untuk overlay, review tetap bisa dibuka
+            width = height = None
+    text = u.get("text") or ""
+    return {
+        "page": page, "unit": u.get("index"), "kind": u.get("kind"), "status": u.get("status"),
+        "ocr_status": u.get("ocr_status"), "method": u.get("method"), "engine": u.get("ocr_engine"),
+        "confidence": u.get("ocr_confidence"), "error": u.get("error"),
+        "route": (u.get("route") or {}).get("route") or detail.get("route"),
+        "route_reason": (u.get("route") or {}).get("reason"),
+        "coord_width": width, "coord_height": height,
+        "coord_unit": "pt" if doc.mime_type == "application/pdf" else "px",
+        "text": text[:20000],
+        "lines": detail.get("lines") or [], "conflicts": detail.get("conflicts") or [],
+        "underlines": detail.get("underlines") or [], "underline_ambiguous": bool(detail.get("underline_ambiguous")),
+        "preprocessing": detail.get("preprocessing") or [], "warnings": detail.get("warnings") or [],
+        "seconds": detail.get("seconds"), "lines_truncated": bool(detail.get("lines_truncated")),
+    }
+
+
+def page_image(doc, page: int, data: bytes, dpi: int = 110) -> bytes:
+    """Render halaman asli (PNG) untuk dibandingkan dengan hasil OCR di review admin."""
+    import io
+    if doc.mime_type == "application/pdf":
+        import pymupdf
+        with pymupdf.open(stream=data, filetype="pdf") as d:
+            if not 1 <= page <= d.page_count:
+                raise HTTPException(404, detail={"code": "page_not_found", "message": "Halaman tidak ada"})
+            return d[page - 1].get_pixmap(dpi=dpi).tobytes("png")
+    if page != 1:
+        raise HTTPException(404, detail={"code": "page_not_found", "message": "Halaman tidak ada"})
+    from PIL import Image, ImageOps
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+    img.thumbnail((1400, 1400 * 3))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()

@@ -160,7 +160,8 @@ def start(db: Session, job_id: uuid.UUID, run: int, worker_id: str) -> dict | No
             return None
         _set_ocr(job, status="running", worker_id=worker_id[:64], started_at=_now().isoformat(),
                  last_at=_now().isoformat(), message="AI Worker membaca halaman scan (OCR lokal)")
-        pages = [{"index": u["index"], "page": (u.get("pages") or [1])[0]} for u in worker_units(job)]
+        pages = [{"index": u["index"], "page": (u.get("pages") or [1])[0],
+                  **({"route": u["route"]} if u.get("route") else {})} for u in worker_units(job)]
         return {"mime_type": doc.mime_type, "storage_backend": doc.storage_backend,
                 "url": signed_url(doc.storage_backend, doc.storage_key, None, doc.mime_type), "pages": pages}
     finally:
@@ -180,8 +181,28 @@ def _continue(db: Session, job: ExtractionJob, doc: Document) -> None:
         import_service.step(db, user, job.id)
 
 
+OCR_PAGE_STATUSES = ("extracted", "needs_review", "blank_or_noncontent", "failed")
+
+
+def compact_detail(detail: dict, max_bytes: int = 200_000) -> dict:
+    """Provenance OCR per halaman yang disimpan di unit job (JSONB, tabel yang sudah ada). Dibatasi ukurannya:
+    baris dipangkas lebih dulu, konflik dan garis bawah (yang dibutuhkan review) dipertahankan."""
+    import json
+    keep = ("route", "status", "engine", "confidence", "lines", "conflicts", "underlines", "underline_ambiguous",
+            "preprocessing", "warnings", "seconds", "chars", "page")
+    d = {k: detail[k] for k in keep if k in detail}
+    for k in ("lines", "conflicts", "underlines", "warnings", "preprocessing"):
+        if k in d and not isinstance(d[k], list):
+            d.pop(k)
+    while len(json.dumps(d, ensure_ascii=False)) > max_bytes and d.get("lines"):
+        d["lines"] = d["lines"][: len(d["lines"]) // 2]
+        d["lines_truncated"] = True
+    return d
+
+
 def page_result(db: Session, job_id: uuid.UUID, run: int, index: int, text: str, confidence: float | None,
-                engine: str | None, error: str | None = None) -> bool | None:
+                engine: str | None, error: str | None = None, detail: dict | None = None,
+                status: str | None = None) -> bool | None:
     """Simpan hasil OCR satu halaman (idempotent). Mengembalikan cancel flag, atau None bila run basi."""
     job, doc = _job(db, job_id)
     _locked(db, job)
@@ -199,6 +220,14 @@ def page_result(db: Session, job_id: uuid.UUID, run: int, index: int, text: str,
                 text = normalize_ocr_text(text)
                 u["text"] = f"[[HALAMAN {page}]]\n{text}"[:20000] if text.strip() else ""
                 u["ocr_confidence"] = round(confidence, 3) if confidence is not None else None
+                if detail is not None:
+                    u["ocr_detail"] = compact_detail(detail)
+                    spans = u["ocr_detail"].get("underlines") or []
+                    u["underline"] = {"method": (spans[0].get("method") if spans else "scan_line_geometry"),
+                                      "count": len(spans),
+                                      "ambiguous": ["garis tidak pasti"] if detail.get("underline_ambiguous") else []}
+                if status in OCR_PAGE_STATUSES:
+                    u["ocr_status"] = status
             u["ocr_engine"] = (engine or "")[:64] or None
             u["ocr_done"] = True
             u["method"] = "local_ocr"

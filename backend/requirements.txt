@@ -22,6 +22,9 @@ python-docx==1.2.0
 python-pptx==1.0.2
 # Render halaman PDF dan potong gambar soal (figure) untuk soal bergambar/choukai
 pypdfium2==5.15.2
+# Routing halaman PDF (digital/scan/campuran) + text layer dengan bbox per huruf (docs/36). AGPL-3.0: kode MANABI
+# publik di GitHub sehingga kewajiban penyediaan source terpenuhi.
+PyMuPDF==1.28.2
 pillow==13.0.0
 anthropic==2.20.0
 SudachiPy==0.7.0

@@ -1,5 +1,5 @@
 # AI Worker MANABI di VPS: transkripsi (faster-whisper + Sentence Transformers) dan OCR lokal dokumen scan
-# (Tesseract jpn). BUKAN untuk Vercel.
+# (PP-OCRv6 Jepang via ONNX + Tesseract jpn sebagai pembanding/fallback). BUKAN untuk Vercel.
 # Build dari folder backend:  docker build -f Dockerfile.worker -t manabi-worker .
 FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -11,7 +11,10 @@ WORKDIR /app
 # torch versi CPU dari index resmi PyTorch (tanpa library CUDA berukuran GB)
 RUN pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 COPY requirements.txt requirements-worker.txt ./
-RUN pip install -r requirements-worker.txt
+RUN pip install -r requirements-worker.txt \
+    && python -c "import rapidocr, cv2, onnxruntime, pymupdf; print('ocr deps ok', cv2.__version__, pymupdf.VersionBind)"
+# Model PP-OCRv6 (det/rec small + rec medium, ~110 MB) diunduh sekali ke volume /models/ocr saat job OCR pertama,
+# diverifikasi sha256 (app/services/ocr_models.py). Prefetch manual: python -m app.services.ocr_models /models/ocr all
 COPY app ./app
 RUN useradd --create-home --uid 10001 worker && mkdir -p /models /tmp/manabi-worker \
     && chown -R worker /models /tmp/manabi-worker

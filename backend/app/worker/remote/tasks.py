@@ -253,15 +253,24 @@ def ocr_document(job: dict):
         data = src.read_bytes()
         mime = info.get("mime_type") or "application/pdf"
         n = lo.page_count(data, mime)
-        log.info("Job OCR %s: %d halaman scan dari %d, engine %s", job_id, len(pages), n, st.engine)
+        routes = _routes(data, mime)
+        log.info("Job OCR %s: %d halaman scan dari %d, engine %s", job_id, len(pages), n,
+                 cfg.ocr_engine if cfg.ocr_engine != "tesseract" else st.engine)
         for p in pages:
             if _stopping:
                 log.info("Job OCR %s berhenti karena worker dimatikan, dilanjutkan MANABI nanti", job_id)
                 return
+            page_no = int(p["page"])
+            route = p.get("route") or routes.get(page_no)
             try:
-                res = lo.run_ocr(data, mime, int(p["page"]), cfg.ocr_tesseract_cmd, st.languages or "jpn",
-                                 cfg.ocr_page_timeout_seconds)
-                cancel = api.doc_page(job_id, run, int(p["index"]), res.text, res.confidence, st.engine)
+                hybrid = _hybrid_page(data, mime, page_no, route)
+                if hybrid is not None:
+                    cancel = api.doc_page(job_id, run, int(p["index"]), hybrid.text, hybrid.confidence,
+                                          hybrid.engine, detail=hybrid.detail(), status=hybrid.status)
+                else:
+                    res = lo.run_ocr(data, mime, page_no, cfg.ocr_tesseract_cmd, st.languages or "jpn",
+                                     cfg.ocr_page_timeout_seconds)
+                    cancel = api.doc_page(job_id, run, int(p["index"]), res.text, res.confidence, st.engine)
             except lo.LocalOcrError as e:
                 if e.fatal:
                     api.doc_failed(job_id, run, str(e), True)
@@ -286,6 +295,50 @@ def ocr_document(job: dict):
         _safe_doc_failed(job_id, run, f"OCR gagal di AI Worker ({type(e).__name__})", False)
     finally:
         shutil.rmtree(work, ignore_errors=True)
+        if not cfg.ocr_keep_models_loaded:
+            try:
+                from app.services import ocr_pipeline as op
+                op.release_engines()
+            except ImportError:
+                pass
+
+
+def _routes(data: bytes, mime: str) -> dict[int, dict]:
+    """Manifest routing per halaman (digital/scan/mixed/blank) dari PyMuPDF. Kosong bila tidak tersedia."""
+    if mime != "application/pdf" or cfg.ocr_engine == "tesseract":
+        return {}
+    try:
+        from app.services import page_router as pr
+        return {r.page: r.to_dict() for r in pr.route_document(data)}
+    except Exception as e:  # noqa: BLE001 - routing gagal = setiap halaman diperlakukan scan penuh
+        log.warning("Routing halaman gagal (%s), semua halaman di-OCR penuh", type(e).__name__)
+        return {}
+
+
+def _pipeline_cfg():
+    from app.services import ocr_pipeline as op
+    xs = (cfg.ocr_crosscheck_size or "").strip().lower()
+    return op.PipelineConfig(model_dir=Path(cfg.ocr_model_dir), size=cfg.ocr_model_size,
+                             crosscheck_size=None if xs in ("", "none", "off") else xs,
+                             tesseract_cmd=cfg.ocr_tesseract_cmd or None, tesseract_lang="jpn",
+                             threads=cfg.ocr_threads, download=cfg.ocr_model_download)
+
+
+def _hybrid_page(data: bytes, mime: str, page_no: int, route: dict | None):
+    """Pipeline hybrid PP-OCRv6. None = engine tidak tersedia/dimatikan, pemanggil memakai Tesseract (lama).
+    Error tak terduga di satu halaman juga jatuh ke Tesseract supaya halaman tidak hilang."""
+    if cfg.ocr_engine == "tesseract":
+        return None
+    from app.services import ocr_pipeline as op
+    pc = _pipeline_cfg()
+    if op.get_engine(pc.size, pc.model_dir, pc.threads, pc.download) is None:
+        log.warning("PP-OCRv6 tidak tersedia (%s), memakai Tesseract", op.engine_error(pc.size, pc.model_dir))
+        return None
+    try:
+        return op.process_page(data, mime, page_no, route, pc)
+    except Exception:  # noqa: BLE001
+        log.error("Pipeline hybrid gagal di halaman %d, fallback Tesseract:\n%s", page_no, traceback.format_exc())
+        return None
 
 
 def _safe_doc_failed(job_id: str, run: int, message: str, fatal: bool) -> None:

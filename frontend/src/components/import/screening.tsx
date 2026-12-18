@@ -33,6 +33,7 @@ import {
   type ScreenGroup,
 } from "@/lib/import-schemas";
 import { useI18n, type AuthKey } from "@/lib/i18n/auth-i18n";
+import { OcrPageReview } from "./ocr-page-review";
 
 const PAGE_TONE: Record<string, string> = {
   extracted:
@@ -44,6 +45,8 @@ const PAGE_TONE: Record<string, string> = {
   not_processed:
     "bg-red-500/10 text-red-800 border-red-500/40 dark:text-red-300",
   queued: "bg-sky-500/10 text-sky-800 border-sky-500/40 dark:text-sky-300",
+  needs_review:
+    "bg-orange-500/15 text-orange-800 border-orange-500/50 dark:text-orange-300",
 };
 
 /** Flag yang belum diselesaikan admin (resolved) dan bukan sekadar informasi. */
@@ -106,6 +109,7 @@ export function ScreeningPanel({
   const sc = job.screening;
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [reviewPage, setReviewPage] = useState<number | null>(null);
   if (!man) return null;
   const hasScans = job.units.some((u) => u.kind === "scan");
   const failed = man.pages.filter((p) =>
@@ -212,14 +216,24 @@ export function ScreeningPanel({
             aria-label={t("scr.pagesTitle", { n: man.page_count })}
           >
             {man.pages.map((p) => (
-              <span
+              <button
+                type="button"
                 key={p.page}
-                className={`inline-flex h-7 min-w-7 items-center justify-center rounded border px-1 text-xs tabular-nums ${PAGE_TONE[p.status] ?? ""} ${p.acknowledged ? "line-through opacity-70" : ""}`}
+                onClick={() =>
+                  setReviewPage(reviewPage === p.page ? null : p.page)
+                }
+                aria-pressed={reviewPage === p.page}
+                className={`inline-flex h-7 min-w-7 items-center justify-center rounded border px-1 text-xs tabular-nums ${PAGE_TONE[p.status] ?? ""} ${p.acknowledged ? "line-through opacity-70" : ""} ${reviewPage === p.page ? "ring-primary ring-2" : ""}`}
                 title={[
                   `p. ${p.page}`,
                   t(`scr.pageStatus.${p.status}` as AuthKey),
+                  p.route ? `${t("scr.ocrRoute")}: ${p.route}` : null,
+                  p.engine,
                   p.ocr_confidence != null
                     ? `OCR ${Math.round(p.ocr_confidence * 100)}%`
+                    : null,
+                  p.unresolved_conflicts
+                    ? t("scr.ocrConflicts", { n: p.unresolved_conflicts })
                     : null,
                   p.questions ? `${p.questions} Q` : null,
                   p.underline ? `__ ${p.underline}` : null,
@@ -229,10 +243,22 @@ export function ScreeningPanel({
                   .join(" · ")}
               >
                 {p.page}
-              </span>
+              </button>
             ))}
           </div>
+          <p className="text-muted-foreground mt-1 text-xs">
+            {t("scr.ocrPickPage")}
+          </p>
         </div>
+
+        {reviewPage != null && (
+          <OcrPageReview
+            key={reviewPage}
+            jobId={job.id}
+            page={reviewPage}
+            onClose={() => setReviewPage(null)}
+          />
+        )}
 
         {man.low_confidence_pages.length > 0 && (
           <p className="text-xs text-amber-700 dark:text-amber-400">

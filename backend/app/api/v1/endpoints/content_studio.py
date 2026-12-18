@@ -60,8 +60,7 @@ def _kick_jobs(db, detail: StudioDetail, background: BackgroundTasks, owner_id: 
             kicked = True
         lease = (job.meta or {}).get("lease_until")
         idle = (datetime.now(UTC) - job.updated_at).total_seconds() if job.updated_at else 0
-        local_left = any(u.get("status") == "pending" and not import_service.waiting_for_worker(job, u)
-                         for u in job.pages or [])
+        local_left = import_service.has_runnable(job)
         if local_left and idle > 60 and (not lease or datetime.fromisoformat(lease) < datetime.now(UTC)):
             background.add_task(import_service.run_in_background, job.id, owner_id)
     return kicked

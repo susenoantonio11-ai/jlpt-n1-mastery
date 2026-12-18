@@ -226,7 +226,7 @@ def test_ai_worker_task_runs_tesseract_and_reports_pages_end_to_end(client, work
 
     cfg = RemoteSettings(manabi_base_url="http://testserver", allow_insecure_http=True, worker_id="awan-test",
                          worker_api_token=SecretStr("a" * 40), manabi_callback_token=SecretStr(CB),
-                         tmp_dir=str(tmp_path / "work"))
+                         tmp_dir=str(tmp_path / "work"), ocr_engine="tesseract")
     (tmp_path / "work").mkdir()
     monkeypatch.setattr(tasks, "cfg", cfg)
     monkeypatch.setattr(tasks, "_client", ManabiClient(cfg, http=client))

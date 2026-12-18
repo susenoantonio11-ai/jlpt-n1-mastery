@@ -28,6 +28,10 @@ class PageIn(StartIn):
     confidence: float | None = Field(default=None, ge=0, le=1)
     engine: str | None = Field(default=None, max_length=64)
     error: str | None = Field(default=None, max_length=500)
+    # Pipeline hybrid: provenance per halaman (baris + bbox, konflik cross-check, garis bawah). Opsional, worker
+    # lama tetap kompatibel.
+    detail: dict | None = None
+    status: str | None = Field(default=None, pattern="^(extracted|needs_review|blank_or_noncontent|failed)$")
 
 
 class FailedIn(StartIn):
@@ -71,7 +75,8 @@ def local_file(job_id: uuid.UUID, db: DbSession):
 @router.post("/{job_id}/page")
 def page(job_id: uuid.UUID, body: PageIn, db: DbSession):
     try:
-        cancel = od.page_result(db, job_id, body.run, body.index, body.text, body.confidence, body.engine, body.error)
+        cancel = od.page_result(db, job_id, body.run, body.index, body.text, body.confidence, body.engine, body.error,
+                                body.detail, body.status)
     except od.Busy as e:
         raise _busy() from e
     if cancel is None:
