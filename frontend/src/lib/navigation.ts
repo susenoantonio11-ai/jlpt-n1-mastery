@@ -6,9 +6,11 @@ import {
   Bot,
   CalendarCheck,
   ClipboardList,
+  Database,
   FileUp,
   FolderOpen,
   GraduationCap,
+  Layers,
   LayoutDashboard,
   LibraryBig,
   Route,
@@ -54,6 +56,8 @@ export const NAV: NavEntry[] = [
       // Practice Center di-rename menjadi Learning Center. Choukai Studio (/practice/choukai) dan
       // Kosakata & Kanji (/cards) diakses dari dalamnya.
       { id: "learning", href: "/practice", icon: BookOpen, match: ["/cards"] },
+      // Learning Materials: materi yang ditransfer dari Question Bank, pilih level + kategori, Start Learning
+      { id: "learningMaterials", href: "/practice/materials", icon: Layers },
       { id: "exam", href: "/exam", icon: ClipboardList },
       { id: "mockExam", href: "/mock-exam", icon: Timer },
     ],
@@ -76,9 +80,10 @@ export const NAV: NavEntry[] = [
     icon: FolderOpen,
     defaultOpen: false,
     items: [
-      // Tepat dua item. Content Studio (admin only) menggantikan menu Document Import: alur import, review,
-      // proses, dan publish ada di sana (route lama /import, /grammar/import, /media/chokai tetap ada, khusus admin).
-      // Question Bank tidak tampil di sidebar (permintaan user); route /questions, API, dan data tetap utuh.
+      // Content Studio (admin) -> Save -> Question Bank (admin, sumber kanonik) -> transfer terpisah ke
+      // Learning Materials (Learning Center) dan Media Library (dashboard analitik baca-saja, semua user).
+      // Route lama /import, /grammar/import, /media/chokai tetap ada (admin) dan menyorot Content Studio.
+      // /questions (daftar soal + bookmark learner) tetap ada tanpa menu agar fitur bookmark tidak hilang.
       {
         id: "contentStudio",
         href: "/resources/content-studio",
@@ -86,7 +91,8 @@ export const NAV: NavEntry[] = [
         adminOnly: true,
         match: ["/import", "/grammar/import", "/media/chokai"],
       },
-      { id: "media", href: "/media", icon: FolderOpen, match: ["/resources/media-library"] },
+      { id: "questionBank", href: "/resources/question-bank", icon: Database, adminOnly: true },
+      { id: "media", href: "/media", icon: BarChart3, match: ["/resources/media-library"] },
     ],
   },
   {
@@ -109,6 +115,8 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
 export function isNavActive(path: string, link: NavLink): boolean {
   // /media/chokai milik Content Studio, jadi Media Library tidak ikut aktif di sana
   if (link.id === "media" && under(path, "/media/chokai")) return false;
+  // Learning Materials (/practice/materials) punya menu sendiri, jadi Learning Center tidak ikut aktif di sana
+  if (link.id === "learning" && under(path, "/practice/materials")) return false;
   return [link.href, ...(link.match ?? [])].some((p) => under(path, p));
 }
 

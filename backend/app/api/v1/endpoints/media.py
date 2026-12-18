@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import FileResponse
@@ -9,6 +10,8 @@ from app.schemas.media import (
     AssetBlobIn, AssetLocation, AssetOut, AssetPatch, BrowseOut, CatalogItem, FolderIn, FolderOption, FolderOut, FolderPatch,
     LibraryOut,
 )
+from app.schemas.question_bank import MediaAnalytics
+from app.services import learning_catalog_service as catalog_svc
 from app.services import media_service as svc
 from app.services.storage import StorageError, get_storage
 
@@ -25,6 +28,16 @@ def published(user: CurrentUser, db: DbSession, q: str | None = Query(default=No
               file_type: str | None = Query(default=None, pattern=r"^(pdf|document|image|audio|video)$")):
     """Katalog file dari materi yang sudah diterbitkan admin. Baca-saja; file dibuka lewat endpoint berizin."""
     return svc.published_catalog(db, user, q, file_type)
+
+
+@router.get("/analytics", response_model=MediaAnalytics)
+def analytics(user: CurrentUser, db: DbSession, level: int | None = Query(default=None, ge=1, le=5),
+              group: Literal["language_knowledge", "grammar", "reading", "listening"] | None = None):
+    """Media Library: dashboard analitik BACA-SAJA dari resources yang ditransfer dari Question Bank.
+    Hanya agregat jumlah dan judul. Tidak ada teks soal, pilihan, kunci, pembahasan, transkrip, atau file."""
+    out = catalog_svc.media_analytics(db, level=level, group=group)
+    db.commit()
+    return out
 
 
 @router.get("/library", response_model=LibraryOut)

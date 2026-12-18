@@ -15,7 +15,7 @@ import {
   Loader2,
   Paperclip,
   RefreshCw,
-  Rocket,
+  Database,
   Save,
   Trash2,
   Undo2,
@@ -41,6 +41,7 @@ import {
 } from "@/lib/content-studio-schemas";
 import { INTL_LOCALE, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 import { fmtDuration } from "@/lib/learning-material-schemas";
+import { saveOutSchema } from "@/lib/question-bank-schemas";
 import { cn } from "@/lib/utils";
 import { ExtractionRunner } from "./pipeline-tabs";
 import { ProcessBox } from "./process-box";
@@ -121,6 +122,21 @@ export function ContentDetail() {
     }
   }
 
+  // Save ke Question Bank: syarat = isi ada, proses selesai, review selesai (subset publish gate)
+  async function saveToBank() {
+    setBusy("save-qb");
+    try {
+      await api(`/content-studio/items/${id}/save`, saveOutSchema, { method: "POST" });
+      toast.success(t("csq.saved"));
+      await load();
+    } catch (e) {
+      const checks = e instanceof ApiError ? (e.extra?.checks as string[] | undefined) : undefined;
+      toast.error(checks?.length ? checks.join(" ") : e instanceof Error ? e.message : t("cs.actionError"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function loadOptions() {
     try {
       setOptions(await api(`/content-studio/items/${id}/file-options`, fileOptionSchema.array()));
@@ -153,7 +169,8 @@ export function ContentDetail() {
 
   const dateFmt = new Intl.DateTimeFormat(INTL_LOCALE[locale], { dateStyle: "medium", timeStyle: "short" });
   const dirty = JSON.stringify(meta) !== JSON.stringify(toMeta(d));
-  const blocking = d.checklist.filter((c) => c.blocking && !c.ok);
+  const saveBlocking = d.checklist.filter((c) => ["content", "processing", "review"].includes(c.id) && !c.ok);
+  const saveReady = saveBlocking.length === 0;
   const retryable = d.jobs.some((j) => j.retryable);
 
   return (
@@ -227,19 +244,24 @@ export function ContentDetail() {
               <XCircle className="size-4" aria-hidden /> {t("cs.unpublish")}
             </button>
           ) : (
-            d.publish_status !== "archived" && (
+            d.publish_status !== "archived" &&
+            (d.question_bank_id ? (
+              <Link href="/resources/question-bank" className="cs-primary" data-testid="cs-open-qb">
+                <Database className="size-4" aria-hidden /> {t("csq.openQB")}
+              </Link>
+            ) : (
               <button
                 type="button"
                 className="cs-primary"
-                disabled={!d.can_publish || !!busy || dirty}
-                title={dirty ? t("cs.saveFirst") : blocking.length ? blocking.map((c) => c.message).join(" ") : undefined}
-                data-testid="cs-publish"
-                onClick={() => window.confirm(t("cs.publishConfirm")) && void act("publish", `/content-studio/items/${d.id}/publish`, { method: "POST" }, t("cs.publishedToast"))}
+                disabled={!saveReady || !!busy || dirty}
+                title={dirty ? t("cs.saveFirst") : saveBlocking.length ? saveBlocking.map((c) => c.message).join(" ") : undefined}
+                data-testid="cs-save-qb"
+                onClick={() => window.confirm(t("csq.saveConfirm", { title: d.title })) && void saveToBank()}
               >
-                {busy === "publish" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Rocket className="size-4" aria-hidden />}
-                {t("cs.publish")}
+                {busy === "save-qb" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Save className="size-4" aria-hidden />}
+                {t("csq.save")}
               </button>
-            )
+            ))
           )}
         </div>
       </header>

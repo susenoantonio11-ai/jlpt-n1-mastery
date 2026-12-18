@@ -1,0 +1,191 @@
+import { z } from "zod";
+
+/** Question Bank (admin), Media Library analytics, dan Learning Materials per kategori. Data nyata dari API. */
+export const DESTINATIONS = ["learning_material", "media_library"] as const;
+export type Destination = (typeof DESTINATIONS)[number];
+export const TRANSFER_STATUSES = ["not_transferred", "queued", "transferred", "failed", "outdated"] as const;
+export type TransferStatus = (typeof TRANSFER_STATUSES)[number];
+
+/** Empat Learning Category tampilan. 言語知識 = label gabungan; data kanji dan vocabulary tetap terpisah. */
+export const LEARNING_GROUPS = [
+  { id: "language_knowledge", ja: "言語知識（漢字、語彙）", cats: ["kanji", "vocabulary"] },
+  { id: "grammar", ja: "文法", cats: ["grammar"] },
+  { id: "reading", ja: "読解", cats: ["reading"] },
+  { id: "listening", ja: "聴解", cats: ["listening"] },
+] as const;
+export type LearningGroup = (typeof LEARNING_GROUPS)[number]["id"];
+export const GROUP_JA: Record<string, string> = Object.fromEntries(LEARNING_GROUPS.map((g) => [g.id, g.ja]));
+
+const transferState = z.object({
+  status: z.enum(TRANSFER_STATUSES),
+  source_version: z.number().nullable(),
+  transferred_at: z.string().nullable(),
+  last_error: z.string().nullable(),
+  attempts: z.number(),
+});
+export type TransferState = z.infer<typeof transferState>;
+
+export const qbRecordSchema = z.object({
+  id: z.string(),
+  material_id: z.string(),
+  name: z.string(),
+  folder_id: z.string().nullable(),
+  folder_path: z.string().nullable(),
+  jlpt_level: z.number().nullable(),
+  target_categories: z.array(z.string()),
+  learning_groups: z.array(z.string()),
+  category_counts: z.record(z.string(), z.number()),
+  question_count: z.number(),
+  gradable_count: z.number(),
+  pending_review: z.number(),
+  review_state: z.enum(["approved", "in_review", "empty"]),
+  file_type: z.string(),
+  source_files: z.array(z.string()),
+  description: z.string().nullable(),
+  source_note: z.string().nullable(),
+  publish_status: z.string(),
+  version: z.number(),
+  saved_at: z.string(),
+  updated_at: z.string(),
+  transfers: z.record(z.string(), transferState),
+});
+export type QBRecord = z.infer<typeof qbRecordSchema>;
+
+export const qbFolderSchema = z.object({
+  id: z.string(),
+  parent_id: z.string().nullable(),
+  name: z.string(),
+  path: z.string(),
+  record_count: z.number(),
+  question_count: z.number(),
+});
+export type QBFolder = z.infer<typeof qbFolderSchema>;
+
+export const qbListSchema = z.object({
+  items: z.array(qbRecordSchema),
+  total: z.number(),
+  page: z.number(),
+  page_size: z.number(),
+  summary: z.object({
+    total_records: z.number(),
+    total_questions: z.number(),
+    levels: z.record(z.string(), z.number()),
+    level_records: z.record(z.string(), z.number()),
+    groups: z.record(z.string(), z.number()),
+    in_review: z.number(),
+    ready_to_transfer: z.number(),
+    unassigned_level: z.number(),
+  }),
+  folders: z.array(qbFolderSchema),
+});
+export type QBList = z.infer<typeof qbListSchema>;
+
+export const transferPreviewSchema = z.object({
+  destination: z.enum(DESTINATIONS),
+  items: z.array(
+    z.object({
+      record_id: z.string(),
+      name: z.string(),
+      jlpt_level: z.number().nullable(),
+      learning_groups: z.array(z.string()),
+      question_count: z.number(),
+      current_status: z.enum(TRANSFER_STATUSES),
+      ok: z.boolean(),
+      warnings: z.array(z.string()),
+    }),
+  ),
+  total_questions: z.number(),
+  ready: z.number(),
+  blocked: z.number(),
+});
+export type TransferPreview = z.infer<typeof transferPreviewSchema>;
+
+export const transferOutSchema = z.object({
+  destination: z.enum(DESTINATIONS),
+  results: z.array(
+    z.object({
+      record_id: z.string(),
+      name: z.string().nullable(),
+      status: z.enum(TRANSFER_STATUSES),
+      outcome: z.string(),
+      message: z.string().nullable(),
+    }),
+  ),
+  transferred: z.number(),
+  failed: z.number(),
+});
+
+export const qbHistorySchema = z.object({
+  record_id: z.string(),
+  name: z.string(),
+  version: z.number(),
+  entries: z.array(
+    z.object({
+      kind: z.enum(["revision", "transfer"]),
+      action: z.string(),
+      version: z.number().nullable(),
+      actor_name: z.string().nullable(),
+      created_at: z.string(),
+      changes: z.record(z.string(), z.unknown()).default({}),
+      destination: z.string().nullable(),
+      from_status: z.string().nullable(),
+      to_status: z.string().nullable(),
+      error: z.string().nullable(),
+    }),
+  ),
+});
+export type QBHistory = z.infer<typeof qbHistorySchema>;
+
+export const saveOutSchema = z.object({ record_id: z.string(), created: z.boolean(), version: z.number() });
+
+export const mediaAnalyticsSchema = z.object({
+  total_resources: z.number(),
+  total_questions: z.number(),
+  levels_covered: z.array(z.number()),
+  categories_covered: z.number(),
+  library_studio_total: z.number(),
+  by_level: z.array(z.object({ level: z.number(), resources: z.number(), questions: z.number() })),
+  by_group: z.array(z.object({ group: z.string(), resources: z.number(), questions: z.number() })),
+  library_studio: z.record(z.string(), z.record(z.string(), z.number())),
+  resources: z.array(
+    z.object({
+      record_id: z.string(),
+      title: z.string(),
+      jlpt_level: z.number(),
+      learning_groups: z.array(z.string()),
+      category_counts: z.record(z.string(), z.number()),
+      question_total: z.number(),
+      source_note: z.string().nullable(),
+      file_types: z.array(z.string()),
+      in_learning_center: z.boolean(),
+      material_id: z.string().nullable(),
+      transferred_at: z.string().nullable(),
+    }),
+  ),
+  last_updated: z.string().nullable(),
+});
+export type MediaAnalytics = z.infer<typeof mediaAnalyticsSchema>;
+
+export const learningCatalogSchema = z.object({
+  level: z.number(),
+  levels: z.array(z.object({ level: z.number(), materials: z.number(), questions: z.number() })),
+  categories: z.record(z.string(), z.number()),
+  materials: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      folder_path: z.string().nullable(),
+      category_counts: z.record(z.string(), z.number()),
+      question_total: z.number(),
+    }),
+  ),
+});
+export type LearningCatalog = z.infer<typeof learningCatalogSchema>;
+
+export const catalogSessionSchema = z.object({ session_id: z.string(), resumed: z.boolean(), total_questions: z.number() });
+
+/** Kunci idempotensi per klik/konfirmasi transfer. */
+export function newIdempotencyKey(): string {
+  const r = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+  return `qb-${r}`.replace(/[^A-Za-z0-9._:-]/g, "");
+}

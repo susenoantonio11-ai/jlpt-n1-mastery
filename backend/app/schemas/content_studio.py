@@ -43,6 +43,8 @@ class StudioItem(BaseModel):
     # Soal yang kategorinya di luar pilihan admin: ditandai untuk review, tidak otomatis dibuang/diterbitkan
     out_of_scope_count: int = 0
     level_source: Literal["admin", "folder"] | None = None
+    # Record Question Bank (dibuat saat admin menekan Save setelah review). NULL = belum di-Save.
+    question_bank_id: uuid.UUID | None = None
 
 
 class StudioSummary(BaseModel):
