@@ -17,7 +17,7 @@ API = "/api/v1/imports"
 DOCS = "/api/v1/internal/documents"
 CB = "c" * 40
 H = {"Authorization": f"Bearer {CB}"}
-FONTS = ["/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
+FONTS = ["/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
          "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf"]
 
 
@@ -57,12 +57,15 @@ def _run_rule(client, doc_id):
 
 
 def test_normalize_ocr_text_repairs_tesseract_spacing():
-    raw = "1.彼は忙しい(。) 、毎日ジム に 通っている 。\n1.にもかかわらず2.からには 3.ものの4.どころか\n①なしには②ばかりか\n1-13-1"
+    raw = ("1.彼は忙しい(。) 、毎日ジム に 通っている 。\n1.にもかかわらず2.からには 3.ものの4.どころか\n"
+           "①なしには②ばかりか\n1-13-1\n①なしには\n@ばか りか\n@ のみならず\n④をよそに")
     out = local_ocr.normalize_ocr_text(raw).splitlines()
     assert out[0] == "1. 彼は忙しい（　　）、毎日ジムに通っている。"
     assert out[1] == "1. にもかかわらず 2. からには 3. ものの 4. どころか"
     assert out[2] == "① なしには ② ばかりか"
     assert out[3] == "1-13-1"  # baris kunci tidak diubah
+    # ②/③ yang terbaca "@" dipulihkan dari urutan daftar pilihan per baris
+    assert out[4:] == ["① なしには", "② ばかりか", "③ のみならず", "④ をよそに"]
 
 
 @real_ocr
