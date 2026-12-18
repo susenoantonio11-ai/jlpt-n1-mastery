@@ -136,3 +136,24 @@ Hasil uji 15-12.pdf (12 halaman, contoh soal N1 dari pengguna), per halaman sepe
 Catatan jujur: jumlah soal yang diharapkan (1-70 dan 15 butir 聴解) dibaca dari dokumen itu sendiri, belum dari GT
 yang diverifikasi manusia. Kelengkapan struktur tidak sama dengan teks benar 100%: masih ada salah baca huruf
 (mis. kana kecil ゃ/っ terbaca besar, dan teks tegak 縦書き yang kehilangan tanda baca), yang ditandai needs_review.
+
+## Update 2026-12-18: 縦書き re-read, official PaddleOCR evaluation, extraction mode menu
+
+**Vertical text (縦書き).** The PP-OCRv6 recognizer is trained on horizontal lines, so vertical columns lost
+characters (ー, small kana, brackets, punctuation). After `merge_vertical`, each vertical block on a scanned page is
+re-read by `reread_vertical`: columns are cut into character cells by ink projection, rotated glyphs (ー, brackets)
+are turned back, 、。 and small kana are moved to their horizontal position, and each column is recognized as one
+horizontal line. The re-read replaces the text only when its length is close to the original (the old text stays in
+`alternatives.before_vertical_reread`). Measured on a 読解 page of the user's 15-12 sample (vertical passage, 209
+chars, ground truth kept outside the repo): CER 13.4% -> 1.4%. The 2015.12.N1 GT pages are unchanged (0.02%).
+
+**Official PaddleOCR (paddleocr 3.8.0 + paddlepaddle 3.3.1, CPU) was evaluated and not adopted.** Same PP-OCRv6
+medium weights we already run through ONNX, but on the 2015.12.N1 GT pages (2 threads, oneDNN off because it crashes
+in 3.3.1): CER 0.29% (current pipeline 0.02%), ~100 s/page (current ~12 s), peak RSS ~7 GB (worker limit 2.44 GiB),
+and the vertical passage was worse than ours. PP-StructureV3 adds more models on top of that, so it does not fit the
+existing worker either. The pipeline keeps PaddleOCR's models (PP-OCRv6) through RapidOCR/ONNX Runtime.
+
+**Extraction mode menu.** Content Studio offers two adjacent buttons for every extraction: "Process without AI"
+(this pipeline) and "Process with AI" (`extraction_mode: "ai"`, pages read as images by the configured provider).
+With no GEMINI_API_KEY / ANTHROPIC_API_KEY the AI button is disabled and the API answers 422 `ai_not_configured`.
+Anthropic effort is `AI_EFFORT` (default high).

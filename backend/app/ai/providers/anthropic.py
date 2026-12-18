@@ -13,8 +13,9 @@ DEFAULT_MODEL = "claude-opus-5-5"
 class AnthropicProvider:
     name = "anthropic"
 
-    def __init__(self, api_key: str, model: str | None = None, timeout: int = 120):
+    def __init__(self, api_key: str, model: str | None = None, timeout: int = 120, effort: str = "high"):
         self.model = model or DEFAULT_MODEL
+        self.effort = effort
         self._client = anthropic.Anthropic(api_key=api_key, timeout=float(timeout))
 
     def generate_structured(self, *, system: str, user_content: str, schema: type[T], prompt_version: str,
@@ -34,7 +35,7 @@ class AnthropicProvider:
             resp = self._client.messages.parse(
                 model=self.model, max_tokens=16000, system=system,
                 messages=[{"role": "user", "content": content}],
-                output_format=schema, output_config={"effort": "low"},
+                output_format=schema, output_config={"effort": self.effort},
             )
         except anthropic.RateLimitError as e:
             raise LLMProviderError("Batas pemakaian AI tercapai. Coba lagi nanti.", retryable=True,

@@ -414,7 +414,8 @@ def process(db: Session, admin: User, mid: uuid.UUID, body: ProcessIn) -> Proces
             try:
                 with db.begin_nested():
                     job = import_service.start_job(db, admin, f.file_id, use_ai=body.use_ai,
-                                                   ai_consent=body.ai_consent, vision=body.vision)
+                                                   ai_consent=body.ai_consent, vision=body.vision,
+                                                   extraction_mode=body.extraction_mode)
                     meta = dict(job.meta or {})
                     meta["target_categories"] = list(m.target_categories or [])
                     meta["category_mode"] = "selected" if m.target_categories else "auto"

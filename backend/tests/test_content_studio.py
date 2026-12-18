@@ -306,3 +306,35 @@ def test_process_audio_queues_one_transcription(client, mock_ai, local_storage, 
     assert again["started"][0]["status"] == "running"
     assert db.scalar(select(func.count()).select_from(TranscriptionJob)) == 1
     assert out["item"]["publish_status"] == "draft"
+
+
+def test_extraction_mode_menu_local_and_ai_without_key(client, db, monkeypatch):
+    """Menu ekstraksi: mode lokal selalu bisa; mode AI tanpa API key gagal dengan pesan jelas (tidak diam-diam lokal)."""
+    from app.core.config import get_settings
+    from app.services import import_service
+    register(client)
+    monkeypatch.setattr(get_settings(), "ai_provider", "none")
+    with __import__("pytest").raises(Exception) as ei:
+        import_service.resolve_mode("ai", False, False)
+    assert getattr(ei.value, "status_code", None) == 422 and "API key" in str(ei.value.detail)
+    assert import_service.resolve_mode("local", True, True) == (False, False)
+    assert import_service.resolve_mode(None, True, False) == (True, False)
+    monkeypatch.setattr(get_settings(), "ai_provider", "mock")
+    assert import_service.resolve_mode("ai", False, False) == (True, True)
+
+
+def test_process_with_ai_mode_but_no_key_reports_clear_failure(client, db, monkeypatch):
+    from app.core.config import get_settings
+    _admin(client)
+    monkeypatch.setattr(get_settings(), "ai_provider", "none")
+    upload_doc(client)
+    mid = client.get(f"{CS}/items").json()["items"][0]["id"]
+    r = client.post(f"{CS}/items/{mid}/process", json={"rights_confirmed": True, "extraction_mode": "ai",
+                                                       "ai_consent": True})
+    assert r.status_code == 200, r.text
+    [s] = [x for x in r.json()["started"] if x["kind"] == "extraction"]
+    assert s["status"] == "failed" and "API key" in (s["message"] or "")
+    # mode lokal tetap jalan tanpa AI
+    r = client.post(f"{CS}/items/{mid}/process", json={"rights_confirmed": True, "extraction_mode": "local"})
+    [s] = [x for x in r.json()["started"] if x["kind"] == "extraction"]
+    assert s["status"] == "started"

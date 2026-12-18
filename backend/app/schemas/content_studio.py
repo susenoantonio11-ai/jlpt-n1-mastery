@@ -117,6 +117,9 @@ class ProcessIn(BaseModel):
     use_ai: bool = True
     ai_consent: bool = False
     vision: bool = False
+    # Menu ekstraksi untuk admin: "local" = tanpa AI, "ai" = AI eksternal (akurasi tinggi, mis. 読解). Bila diisi,
+    # menggantikan use_ai. Mode "ai" ditolak dengan pesan jelas bila API key AI belum diisi di server.
+    extraction_mode: Literal["local", "ai"] | None = None
 
 
 class ProcessStarted(BaseModel):

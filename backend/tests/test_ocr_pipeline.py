@@ -361,3 +361,24 @@ def test_horizontal_page_is_not_treated_as_vertical():
     lines = [L(text=f"横書きの行{k}", bbox=[20, 20 + 30 * k, 400, 44 + 30 * k], score=0.99) for k in range(5)]
     out, _, n = op.merge_vertical(lines, [[] for _ in lines])
     assert n == 0 and [ln.text for ln in out] == [ln.text for ln in lines]
+
+
+@real_models
+def test_vertical_block_reread_reads_columns_as_lines():
+    """縦書き: model recognisi dilatih mendatar, jadi tiap kolom dipotong per huruf dan dibaca ulang mendatar."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    cols = ["今日は朝から雨が", "降っていたので、", "私は家で本を読み", "ながら過ごした。"]
+    size = 40
+    font = ImageFont.truetype(_font(), size)
+    img = Image.new("L", (900, 700), 255)
+    d = ImageDraw.Draw(img)
+    for c, col in enumerate(cols):          # kolom pertama paling kanan
+        x = 700 - c * int(size * 1.6)
+        for k, ch in enumerate(col):
+            d.text((x, 100 + k * int(size * 1.15)), ch, font=font, fill=0)
+    gray = np.array(img)
+    eng = op.get_engine("small", Path(MODEL_DIR))
+    bbox = [700 - 3 * int(size * 1.6) - 2, 98, 700 + size + 2, 100 + 8 * int(size * 1.15) + 4]
+    got = op.reread_vertical(gray, bbox, eng)
+    assert got == op.norm("".join(cols))

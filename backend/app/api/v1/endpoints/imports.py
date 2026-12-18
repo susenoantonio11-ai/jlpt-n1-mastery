@@ -94,7 +94,8 @@ def delete_document(doc_id: uuid.UUID, user: AdminUser, db: DbSession):
 
 @router.post("/documents/{doc_id}/jobs", response_model=JobOut, status_code=status.HTTP_201_CREATED)
 def start_job(doc_id: uuid.UUID, body: StartJobIn, user: AdminUser, db: DbSession):
-    job = svc.start_job(db, user, doc_id, use_ai=body.use_ai, ai_consent=body.ai_consent, vision=body.vision)
+    job = svc.start_job(db, user, doc_id, use_ai=body.use_ai, ai_consent=body.ai_consent, vision=body.vision,
+                        extraction_mode=body.extraction_mode)
     db.commit()
     ocr_dispatch.ensure(db, job)  # halaman scan: kirim ke AI Worker VPS (no-op tanpa AI_WORKER_URL)
     job, doc = svc.own_job(db, user, job.id)

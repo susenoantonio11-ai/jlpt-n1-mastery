@@ -601,6 +601,83 @@ def merge_vertical(lines: list[OcrLine], flags: list[list[bool]]) -> tuple[list[
     return [lines[i] for i in rest] + [m[0] for m in merged], [flags[i] for i in rest] + [m[1] for m in merged], n_blocks
 
 
+def _runs(mask, gap: int) -> list[list[int]]:
+    """Rentang indeks True yang berurutan; celah <= gap dianggap menyambung."""
+    import numpy as np
+    idx = np.where(mask)[0]
+    if not len(idx):
+        return []
+    out = [[int(idx[0]), int(idx[0])]]
+    for v in idx[1:]:
+        if v - out[-1][1] > gap + 1:
+            out.append([int(v), int(v)])
+        else:
+            out[-1][1] = int(v)
+    return out
+
+
+def reread_vertical(gray, bbox: list[float], eng: PaddleEngine) -> str | None:
+    """Baca ulang satu blok 縦書き. Model recognisi PP-OCRv6 dilatih untuk baris mendatar, jadi kolom tegak dipotong
+    per huruf (proyeksi tinta) lalu huruf-hurufnya disusun mendatar dan dibaca sebagai satu baris per kolom.
+    Glyph yang di 縦書き diputar (ー, kurung) diputar balik; 、。 dan kana kecil dipindah ke posisi mendatarnya.
+    Mengembalikan teks kolom kanan ke kiri, atau None bila struktur kolom tidak jelas."""
+    import numpy as np
+    x0, y0, x1, y1 = (round(v) for v in bbox)
+    hgt, wid = gray.shape[:2]
+    x0, y0, x1, y1 = max(0, x0 - 4), max(0, y0 - 6), min(wid, x1 + 4), min(hgt, y1 + 6)
+    blk = gray[y0:y1, x0:x1] < 128
+    if blk.size == 0:
+        return None
+    blk[blk.sum(1) > blk.shape[1] * 0.5, :] = False   # garis bingkai mendatar
+    blk[:, blk.sum(0) > blk.shape[0] * 0.9] = False   # garis bingkai tegak
+    runs = _runs(blk.any(0), 7)
+    if len(runs) < 2:
+        return None
+    w_col = int(np.median([b - a for a, b in runs])) + 1
+    if w_col < 8:
+        return None
+    cols: list[list[int]] = []
+    for a, b in runs:   # tanda baca yang menjorok ke kanan ikut kolomnya
+        if cols and a - cols[-1][1] < w_col * 0.35:
+            cols[-1][1] = b
+        else:
+            cols.append([a, b])
+    size = w_col + 12
+    texts = []
+    for a, b in sorted(cols, key=lambda c: -c[0]):
+        cx = (a + b) // 2
+        strip = blk[:, max(0, cx - w_col // 2 - 4): cx + w_col // 2 + 5]
+        cells: list[list[int]] = []
+        for ra, rb in _runs(strip.any(1), 0):
+            if cells and rb - cells[-1][0] <= w_col * 1.05 and ra - cells[-1][1] < w_col * 0.3:
+                cells[-1][1] = rb
+            else:
+                cells.append([ra, rb])
+        if not cells:
+            continue
+        canvas = np.full((size, size * len(cells) + 20), 255, np.uint8)
+        for k, (ra, rb) in enumerate(cells):
+            sub = strip[ra:rb + 1]
+            xi = np.where(sub.any(0))[0]
+            sub = sub[:, xi[0]:xi[-1] + 1]
+            h, w = sub.shape
+            if (h > 2.6 * w or w > 2.6 * h) and max(h, w) > w_col * 0.45:
+                sub = np.rot90(sub, 1)          # ー / kurung tegak -> bentuk mendatar
+                h, w = sub.shape
+            h, w = min(h, size), min(w, size)
+            sub = sub[:h, :w]
+            ox, oy = 10 + k * size + (size - w) // 2, (size - h) // 2
+            if h < w_col * 0.42 and w < w_col * 0.42:       # 、。 -> kiri bawah
+                ox, oy = 10 + k * size + 6, size - h - 6
+            elif h < w_col * 0.6 and w < w_col * 0.6:       # kana kecil -> bawah
+                oy = size - h - 6
+            canvas[oy:oy + h, ox:ox + w] = np.where(sub, 0, canvas[oy:oy + h, ox:ox + w])
+        t, _ = eng.recognize(np.stack([canvas] * 3, -1))
+        texts.append(t)
+    out = norm("".join(texts))
+    return out or None
+
+
 def compose(lines: list[OcrLine], flags: list[list[bool]], page: int, method: str,
             to_points: float) -> tuple[str, list[dict]]:
     """Teks halaman berurutan baca dengan <u>…</u> + daftar span garis bawah. Offset span (char_start/char_end)
@@ -848,8 +925,10 @@ def process_page(data: bytes, mime: str, page_no: int, route: dict | None, cfg: 
     ambiguous = False
     engine = ""
     to_points = 1.0
+    page_img = None  # gambar halaman penuh (piksel) bila bbox baris dalam piksel; dipakai baca ulang 縦書き
     if mime != "application/pdf":
         r = ocr_image(load_image(data), cfg)
+        page_img = r.image
         all_lines, flags, ambiguous = r.lines, r.flags, r.ambiguous
         pre, warns, engine, conflicts = r.preprocessing, r.warnings, r.engine, r.conflicts
     elif kind == "mixed":
@@ -897,12 +976,25 @@ def process_page(data: bytes, mime: str, page_no: int, route: dict | None, cfg: 
     else:
         gray, zoom = render_page(data, page_no, cfg.dpi)
         r = ocr_image(gray, cfg)
+        page_img = r.image
         all_lines, flags, ambiguous = r.lines, r.flags, r.ambiguous
         pre, warns, engine, conflicts = r.preprocessing, r.warnings, r.engine, r.conflicts
         to_points = 1 / zoom
         for c in conflicts:
             c["bbox"] = [round(v * to_points, 1) for v in c["bbox"]]
     all_lines, flags, n_vertical = merge_vertical(all_lines, flags)
+    if n_vertical and page_img is not None:
+        eng = get_engine(cfg.size, cfg.model_dir, cfg.threads, cfg.download)
+        for ln in all_lines:
+            if not ln.alternatives.get("vertical_columns") or eng is None:
+                continue
+            new = reread_vertical(page_img, ln.bbox, eng)
+            old_n = len(norm(ln.text))
+            if new and 0.8 * old_n <= len(new) <= 1.25 * old_n + 2:
+                fixed, _ = jp_fixups(new)
+                if fixed != ln.text:
+                    ln.alternatives = {**ln.alternatives, "before_vertical_reread": ln.text}
+                    ln.text, ln.chars = fixed, []
     if n_vertical:
         warns.append(f"{n_vertical} blok teks tegak (縦書き) disusun ulang kanan-ke-kiri; garis bawah samping tidak "
                      "dideteksi otomatis, periksa manual")
