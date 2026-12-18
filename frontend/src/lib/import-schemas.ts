@@ -82,6 +82,100 @@ export const importSummarySchema = z.object({
 });
 export type ImportSummary = z.infer<typeof importSummarySchema>;
 
+// ------------------------------------------------------------------ screening JLPT (pass 2)
+export const SCREEN_GROUPS = ["moji_goi", "grammar", "reading", "listening"] as const;
+export type ScreenGroup = (typeof SCREEN_GROUPS)[number];
+
+export const pageManifestSchema = z.object({
+  page_count: z.number(),
+  pages: z.array(
+    z.object({
+      page: z.number(),
+      status: z.string(),
+      method: z.string().nullable().optional(),
+      ocr_confidence: z.number().nullable().optional(),
+      error: z.string().nullable().optional(),
+      questions: z.number().nullable().optional(),
+      underline: z.number().nullable().optional(),
+      acknowledged: z.boolean().optional(),
+    }),
+  ),
+  counts: z.record(z.string(), z.number()),
+  blocking_pages: z.array(z.number()),
+  low_confidence_pages: z.array(z.number()),
+  complete: z.boolean(),
+});
+export type PageManifest = z.infer<typeof pageManifestSchema>;
+
+export const screeningSummarySchema = z.object({
+  version: z.string().optional(),
+  level: z.number().nullable().optional(),
+  sections: z.array(
+    z.object({
+      code: z.string(),
+      label_ja: z.string(),
+      label_en: z.string(),
+      start_page: z.number().nullable(),
+      end_page: z.number().nullable(),
+      heading_text: z.string().nullable().optional(),
+    }),
+  ),
+  passages: z.array(
+    z.object({ id: z.string(), page: z.number().nullable(), role: z.string(), question_ids: z.array(z.string()) }).passthrough(),
+  ),
+  group_counts: z.record(z.string(), z.number()),
+  flag_counts: z.record(z.string(), z.number()),
+});
+
+export const screeningFlagSchema = z.object({ code: z.string(), severity: z.string(), message: z.string() });
+export const candidateScreeningSchema = z
+  .object({
+    group: z.string().nullable(),
+    evidence: z.array(z.string()),
+    flags: z.array(screeningFlagSchema),
+    passage_id: z.string().nullable().optional(),
+    requires_audio: z.boolean().optional(),
+    audio_track_refs: z.array(z.string()).optional(),
+    confidence: z.number().optional(),
+    resolved: z.array(z.string()).optional(),
+  })
+  .passthrough();
+export type CandidateScreening = z.infer<typeof candidateScreeningSchema>;
+
+export const passageSchema = z.object({
+  id: z.string(),
+  page: z.number().nullable(),
+  text: z.string(),
+  role: z.string().nullable().optional(),
+  question_ids: z.array(z.string()).optional(),
+});
+
+export const audioSegmentSchema = z.object({
+  id: z.string(),
+  seq: z.number(),
+  start_ms: z.number(),
+  end_ms: z.number(),
+  text: z.string(),
+  confidence: z.number().nullable(),
+  edited: z.boolean(),
+});
+export const packageAudioSchema = z.object({
+  asset_id: z.string(),
+  title: z.string(),
+  filename: z.string().nullable().optional(),
+  mime_type: z.string(),
+  duration_seconds: z.number().nullable(),
+  role: z.string(),
+  url: z.string(),
+  transcript_id: z.string().nullable(),
+  transcription_status: z.string().nullable(),
+  engine: z.string().nullable().optional(),
+  track_numbers: z.array(z.string()),
+  segments: z.array(audioSegmentSchema),
+});
+export type PackageAudio = z.infer<typeof packageAudioSchema>;
+export const packageAudioListSchema = z.object({ items: z.array(packageAudioSchema) });
+
 export const jobSchema = jobBriefSchema.extend({
   document_id: z.string(),
   document_filename: z.string(),
@@ -94,6 +188,8 @@ export const jobSchema = jobBriefSchema.extend({
       error: z.string().nullable(),
       questions: z.number().nullable(),
       method: z.string().nullable(),
+      ocr_confidence: z.number().nullable().optional(),
+      underline: z.record(z.string(), z.unknown()).nullable().optional(),
     }),
   ),
   warnings: z.array(z.string()),
@@ -102,6 +198,8 @@ export const jobSchema = jobBriefSchema.extend({
   llm_model: z.string().nullable(),
   retry_after_seconds: z.number().nullable(),
   last_error_code: z.string().nullable(),
+  page_manifest: pageManifestSchema.nullable().optional(),
+  screening: screeningSummarySchema.nullable().optional(),
 });
 export type ImportJob = z.infer<typeof jobSchema>;
 
@@ -119,6 +217,9 @@ export const candidateDataSchema = z.object({
   difficulty: z.number(),
   figure_description: z.string().nullable().optional(),
   include_figure: z.boolean().optional(),
+  audio_asset_id: z.string().nullable().optional(),
+  audio_start_ms: z.number().nullable().optional(),
+  audio_end_ms: z.number().nullable().optional(),
 });
 export type CandidateData = z.infer<typeof candidateDataSchema>;
 
@@ -141,6 +242,8 @@ export const candidateSchema = z.object({
   question_id: z.string().nullable(),
   edited: z.boolean(),
   duplicate_question_id: z.string().nullable(),
+  screening: candidateScreeningSchema.nullable().optional(),
+  passage: passageSchema.nullable().optional(),
 });
 export type Candidate = z.infer<typeof candidateSchema>;
 

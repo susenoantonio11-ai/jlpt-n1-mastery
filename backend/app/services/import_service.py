@@ -8,6 +8,7 @@ Desain untuk serverless (Vercel Function, tanpa disk permanen dan tanpa worker):
 - Batas pemakaian AI (429) tidak menggagalkan job: unit tetap pending dan klien diminta menunggu.
 """
 import logging
+import re
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -361,7 +362,23 @@ def job_out(db: Session, job: ExtractionJob, doc: Document) -> JobOut:
                   units=[UnitOut(**{k: u.get(k) for k in UnitOut.model_fields}) for u in _units(job)],
                   warnings=meta.get("warnings", []), answer_key_found=len(meta.get("answer_key", [])),
                   llm_provider=job.llm_provider, llm_model=job.llm_model,
-                  retry_after_seconds=meta.get("retry_after_seconds"), last_error_code=meta.get("last_error_code"))
+                  retry_after_seconds=meta.get("retry_after_seconds"), last_error_code=meta.get("last_error_code"),
+                  page_manifest=_manifest(job, doc), screening=_screening_brief(meta.get("screening")))
+
+
+def _manifest(job: ExtractionJob, doc: Document) -> dict | None:
+    from app.services import import_screening
+    return import_screening.manifest(job, doc) if job.pages else None
+
+
+def _screening_brief(sc: dict | None) -> dict | None:
+    """Ringkasan screening tanpa teks bacaan penuh (teks bacaan dikirim lewat kandidat yang merujuknya)."""
+    if not sc:
+        return None
+    out = {k: v for k, v in sc.items() if k != "passages"}
+    out["passages"] = [{k: v for k, v in p.items() if k != "text"} | {"chars": (p.get("features") or {}).get("chars")}
+                       for p in sc.get("passages", [])]
+    return out
 
 
 # ------------------------------------------------------------------ job
@@ -533,7 +550,7 @@ def step(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
                 break
             job.status = JobStatus.STRUCTURING if u["kind"] == "text" else JobStatus.EXTRACTING
             try:
-                if u["kind"] == "scan" and data is None and not u.get("ocr_done"):
+                if data is None and ((u["kind"] == "scan" and not u.get("ocr_done")) or _wants_pdf_underline(job, doc, u)):
                     data = _load_bytes(doc)
                 result = _process_unit(job, doc, u, data)
             except LLMProviderError as e:
@@ -565,6 +582,8 @@ def step(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
                 continue
             if u["kind"] == "scan" and result.transcribed_text:
                 u["text"] = result.transcribed_text[:20000]
+            if u["kind"] == "scan" and job.engine == "rule" and "underline" not in u:
+                u["underline"] = {"method": "scan_line_geometry", "count": (u.get("text") or "").count("<u>")}
             conf = u.get("ocr_confidence")
             if u.get("method") == "local_ocr":
                 if not u.get("text"):
@@ -580,9 +599,11 @@ def step(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
                 seq += 1
                 if q.page is None and len(u["pages"]) == 1:
                     q.page = u["pages"][0]
+                detected = q.model_dump(mode="json")
+                detected["unit_index"] = u["index"]  # posisi di dokumen untuk timeline section (pass 2)
                 db.add(ExtractedQuestion(
                     job_id=job.id, sequence_no=seq, page_number=q.page, source_excerpt=_excerpt(u.get("text", ""), q),
-                    detected=q.model_dump(mode="json"), answer_origin=_origin(q.answer.source),
+                    detected=detected, answer_origin=_origin(q.answer.source),
                     confidence=q.confidence, uncertain_spans=q.uncertain_spans or None,
                 ))
             u["status"], u["questions"], u["error"] = "done", len(result.questions), None
@@ -625,9 +646,47 @@ def ocr_unit(doc: Document, u: dict, data: bytes | None) -> None:
     u["ocr_done"] = True
 
 
+def _wants_pdf_underline(job: ExtractionJob, doc: Document, u: dict) -> bool:
+    return (job.engine == "rule" and u.get("kind") == "text" and doc.mime_type == MIME_BY_EXT["pdf"]
+            and "underline" not in u)
+
+
+def mark_pdf_underlines(u: dict, data: bytes | None) -> None:
+    """PDF digital: bungkus kata bergaris bawah di teks unit dengan <u>…</u> (posisi huruf text layer + garis pada
+    render halaman). Kemunculan ganda tidak ditebak, dicatat sebagai ambigu. Kegagalan tidak menggagalkan unit."""
+    from app.services import underline as ul
+    info = {"method": ul.METHOD_PDF, "count": 0, "ambiguous": []}
+    if not data:
+        u["underline"] = info
+        return
+    parts = re.split(r"(\[\[HALAMAN \d+\]\])", u.get("text") or "")
+    page = u["pages"][0] if u.get("pages") else None
+    out = []
+    try:
+        for part in parts:
+            m = re.match(r"\[\[HALAMAN (\d+)\]\]", part)
+            if m:
+                page = int(m.group(1))
+                out.append(part)
+                continue
+            if page and part.strip():
+                found, amb = ul.pdf_underlined_strings(data, page)
+                part, dup = ul.mark_text(part, found)
+                info["count"] += len(found) - len(dup)
+                info["ambiguous"] += dup + (["garis tidak pasti"] if amb else [])
+            out.append(part)
+        u["text"] = "".join(out)[:20000]
+    except Exception as e:  # noqa: BLE001
+        log.warning("deteksi garis bawah PDF gagal untuk unit %s: %s", u.get("index"), type(e).__name__)
+        info["error"] = "deteksi garis bawah gagal"
+    u["underline"] = info
+
+
 def _process_unit(job: ExtractionJob, doc: Document, u: dict, data: bytes | None) -> ExtractionResult:
     hint = f"halaman {', '.join(map(str, u['pages']))}" if u["pages"] else "dokumen"
     if job.engine == "rule":
+        if _wants_pdf_underline(job, doc, u):
+            mark_pdf_underlines(u, data)
         if u["kind"] == "scan":
             ocr_unit(doc, u, data)
         res = rule_extract(u["text"], page=u["pages"][0] if len(u["pages"]) == 1 else None)
@@ -654,10 +713,12 @@ def _origin(source: str) -> AnswerOrigin:
 
 def _excerpt(text: str, q: DetectedQuestion) -> str:
     if text:
+        from app.services import underline as ul
         probe = q.stem_ja[:12]
-        i = text.find(probe) if probe else -1
+        i = ul.plain(text).find(probe) if probe else -1
         if i >= 0:
-            return text[max(0, i - 150): i + len(q.stem_ja) + 250].strip()
+            a, b = ul.tagged_index(text, max(0, i - 150)), ul.tagged_index(text, i + len(q.stem_ja) + 250)
+            return text[a:b].strip()
     return (q.stem_ja + "\n" + "\n".join(f"{i + 1}. {o}" for i, o in enumerate(q.options)))[:1000]
 
 
@@ -696,6 +757,16 @@ def _finalize(db: Session, job: ExtractionJob, doc: Document) -> None:
     if ocr_text:
         # Teks hasil OCR lokal ikut disimpan apa adanya (raw_text) agar bisa diaudit dan dibaca sebagai teks halaman
         job.raw_text = "\n\n".join(u.get("text", "") for u in job.pages if u.get("text"))[:500_000]
+    db.flush()
+    try:
+        # Pass 2: peta section seluruh dokumen, bacaan N1 tanpa heading, 聴解, garis bawah, confidence dari bukti
+        from app.services import import_screening
+        import_screening.run(db, job, doc)
+    except Exception:  # noqa: BLE001 - screening gagal tidak boleh menghilangkan hasil ekstraksi
+        log.exception("screening job %s gagal", job.id)
+        meta = dict(job.meta or {})
+        meta["warnings"] = meta.get("warnings", []) + ["Screening section otomatis gagal. Kandidat tetap bisa direview."]
+        job.meta = meta
     job.status = JobStatus.AWAITING_REVIEW
     job.progress_pct = 100
     job.finished_at = datetime.now(UTC)
@@ -739,9 +810,14 @@ def _duplicate_of(db: Session, user: User, data: CandidateData | None) -> uuid.U
     return None
 
 
-def candidate_out(db: Session, user: User, c: ExtractedQuestion) -> CandidateOut:
+def candidate_out(db: Session, user: User, c: ExtractedQuestion, job: ExtractionJob | None = None) -> CandidateOut:
+    from app.services import import_screening
     data, invalid = _candidate_data(c)
     ans = c.detected.get("answer") or {}
+    sc = c.detected.get("screening")
+    if job is None and sc and sc.get("passage_id"):
+        job = db.get(ExtractionJob, c.job_id)
+    passage = import_screening.passage_text(job, (sc or {}).get("passage_id")) if job is not None else None
     return CandidateOut(
         id=c.id, sequence_no=c.sequence_no, number=c.detected.get("number"), section=c.detected.get("section"),
         page=c.page_number, source_excerpt=c.source_excerpt, data=data, raw=c.detected, invalid_reason=invalid,
@@ -749,13 +825,15 @@ def candidate_out(db: Session, user: User, c: ExtractedQuestion) -> CandidateOut
         confidence=c.confidence, uncertain_spans=c.uncertain_spans or [], review_status=c.review_status,
         question_id=c.question_id, edited=c.edited is not None,
         duplicate_question_id=_duplicate_of(db, user, data) if c.review_status == ReviewStatus.PENDING else None,
+        screening=sc,
+        passage={k: passage.get(k) for k in ("id", "page", "text", "role", "features", "question_ids")} if passage else None,
     )
 
 
 def list_candidates(db: Session, user: User, job_id: uuid.UUID) -> list[CandidateOut]:
     job, _ = own_job(db, user, job_id)
     cands = db.scalars(select(ExtractedQuestion).where(ExtractedQuestion.job_id == job.id).order_by(ExtractedQuestion.sequence_no))
-    return [candidate_out(db, user, c) for c in cands]
+    return [candidate_out(db, user, c, job) for c in cands]
 
 
 def _own_candidate(db: Session, user: User, cid: uuid.UUID) -> tuple[ExtractedQuestion, ExtractionJob, Document]:
@@ -772,7 +850,10 @@ def edit_candidate(db: Session, user: User, cid: uuid.UUID, data: CandidateData)
     c, _, _ = _own_candidate(db, user, cid)
     if c.review_status == ReviewStatus.APPROVED:
         raise _err(409, "already_approved", "Soal sudah disimpan ke bank soal. Edit dari Question Bank.")
+    from app.services import import_screening
+    import_screening.validate_audio_link(db, user, data.audio_asset_id, data.audio_start_ms, data.audio_end_ms)
     c.edited = data.model_dump(mode="json")
+    import_screening.after_edit(c, data)
     return c
 
 
@@ -800,6 +881,20 @@ def approve(db: Session, user: User, ids: list[uuid.UUID], tags: list[str]) -> A
             origin = AnswerOrigin.AI_SUGGESTED
         verification = (VerificationStatus.VERIFIED if origin in (AnswerOrigin.USER_VERIFIED, AnswerOrigin.SOURCE_DOCUMENT)
                         else VerificationStatus.NEEDS_REVIEW)
+        from app.services import import_screening
+        try:
+            audio = import_screening.validate_audio_link(db, user, data.audio_asset_id, data.audio_start_ms,
+                                                         data.audio_end_ms)
+        except HTTPException as e:
+            skipped.append({"id": str(cid), "reason": e.detail.get("message") if isinstance(e.detail, dict) else str(e.detail)})
+            continue
+        sc = c.detected.get("screening") or {}
+        if not data.passage_ja and sc.get("passage_id"):
+            # bacaan bersama dari screening (disimpan sekali per job) ikut ke soal agar learner bisa membacanya
+            p = import_screening.passage_text(job, sc["passage_id"])
+            if p and p.get("role") in ("reading", "text_grammar"):
+                from app.services import underline as ul
+                data = data.model_copy(update={"passage_ja": ul.plain(p["text"])[:20000]})
         qin = QuestionIn(
             category=data.category, question_type=data.question_type, prompt_ja=data.prompt_ja, stem_ja=data.stem_ja,
             target_text=data.target_text, passage_ja=data.passage_ja,
@@ -810,6 +905,10 @@ def approve(db: Session, user: User, ids: list[uuid.UUID], tags: list[str]) -> A
         q = question_service.create_question(db, user, qin, source_type=SourceType.DOCUMENT, source_document_id=doc.id,
                                              source_page=c.page_number, answer_origin=origin)
         q.folder_id = doc.folder_id  # soal masuk ke folder yang sama dengan dokumennya
+        if audio is not None:
+            # 聴解: audio master yang dikonfirmasi admin + rentang waktu (tanpa menyalin file audio)
+            q.audio_asset_id = audio.id
+            q.audio_start_ms, q.audio_end_ms = data.audio_start_ms, data.audio_end_ms
         # Kategori dari AI dengan keyakinan rendah dan belum disentuh user: tandai, jangan dianggap pasti
         q.needs_classification = c.edited is None and c.confidence is not None and c.confidence < CLASSIFY_CONFIDENCE
         _attach_figure(db, user, q, c, doc)

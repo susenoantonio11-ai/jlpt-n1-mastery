@@ -41,6 +41,7 @@ class Glyph:
     y: float          # pusat karakter, point PDF dari atas
     h: float          # tinggi karakter
     conf: float = 1.0
+    w: float = 0.0    # lebar karakter (OCR: lebar kata / jumlah huruf), 0 = tidak diketahui
 
 
 @dataclass
@@ -189,7 +190,7 @@ def ocr_png(png: bytes, page_no: int, scale: float, cmd: str, lang: str = "jpn",
             text += t
             step = w / max(len(t), 1)
             for j, ch in enumerate(t):
-                glyphs.append(Glyph(ch, x + step * (j + 0.5), y + h / 2, h, conf))
+                glyphs.append(Glyph(ch, x + step * (j + 0.5), y + h / 2, h, conf, step))
         x0, y0 = min(w[0] for w in ws), min(w[1] for w in ws)
         x1, y1 = max(w[0] + w[2] for w in ws), max(w[1] + w[3] for w in ws)
         lines.append(Line(page_no, text, (x0, y0, x1, y1), sum(w[4] for w in ws) / len(ws)))

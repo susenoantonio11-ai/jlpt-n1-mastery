@@ -49,6 +49,8 @@ class OcrPage:
     text: str
     confidence: float | None
     chars: int
+    underlined: int = 0               # jumlah bagian bergaris bawah yang ditemukan (markup <u>)
+    underline_ambiguous: bool = False  # ada garis yang tidak bisa dipastikan (bingkai/tabel/sebagian huruf)
 
 
 @functools.lru_cache(maxsize=4)
@@ -127,8 +129,43 @@ def run_ocr(data: bytes, mime: str, page_no: int, cmd: str, lang: str, timeout: 
             msg = f"OCR halaman {page_no} melebihi batas waktu {timeout} detik"
         raise LocalOcrError(msg, fatal="belum terpasang" in msg) from e
     confs = [g.conf for g in glyphs if g.conf is not None]
-    text = "\n".join(ln.text for ln in lines if ln.text.strip())
-    return OcrPage(page_no, text, (sum(confs) / len(confs)) if confs else None, len(glyphs))
+    texts, underlined, ambiguous = _underline_lines(png, scale, lines, glyphs)
+    text = "\n".join(t for t in texts if t.strip())
+    return OcrPage(page_no, text, (sum(confs) / len(confs)) if confs else None, len(glyphs),
+                   underlined=underlined, underline_ambiguous=ambiguous)
+
+
+def _underline_lines(png: bytes, scale: float, lines: list, glyphs: list) -> tuple[list[str], int, bool]:
+    """Teks per baris dengan markup <u>…</u> untuk huruf bergaris bawah (garis horizontal di bawah huruf pada
+    gambar halaman). Glyph dari ocr_png berurutan sama dengan huruf non-spasi tiap baris. Bila deteksi gagal karena
+    apa pun, teks OCR dikembalikan apa adanya (garis bawah tidak pernah ditebak)."""
+    from app.services import underline as ul
+    plain = [ln.text for ln in lines]
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(png)).convert("L")
+        out, k, count, ambiguous = [], 0, 0, False
+        for ln in lines:
+            chars = list(ln.text)
+            n = sum(1 for c in chars if c.strip())
+            gs = glyphs[k:k + n]
+            k += n
+            if len(gs) != n or "".join(g.c for g in gs) != "".join(c for c in chars if c.strip()):
+                return plain, 0, False
+            marks = ul.detect_line(img, [ul.Box(g.x * scale, g.y * scale, g.h * scale, (g.w * scale) or None) for g in gs])
+            ambiguous = ambiguous or marks.ambiguous
+            flags, it = [], iter(marks.flags)
+            for c in chars:
+                flags.append(next(it) if c.strip() else (bool(flags) and flags[-1]))
+            # spasi di ujung run tidak ikut ditandai
+            for i, c in enumerate(chars):
+                if not c.strip() and flags[i] and not (i + 1 < len(chars) and flags[i + 1]):
+                    flags[i] = False
+            count += sum(1 for i, f in enumerate(flags) if f and (i == 0 or not flags[i - 1]))
+            out.append(ul.wrap(chars, flags))
+        return out, count, ambiguous
+    except Exception:  # noqa: BLE001 - deteksi garis bawah tidak boleh menggagalkan OCR
+        return plain, 0, False
 
 
 # ------------------------------------------------------------------ normalisasi teks OCR
@@ -140,6 +177,30 @@ _LEAD = re.compile(r"^([\(（]?(?:[1-6]|[①-⑥])[\)）\.．、]?)(?=[^\s　\d\
 _CIRCLED_GLUED = re.compile(r"(?<=\S)([②-⑥])")
 _CIRCLED = "①②③④⑤⑥"
 _MISREAD_CIRCLE = re.compile(r"^[@©®Ⓒ○〇◎][\s　]*")
+_TAG_GAP = re.compile(rf"(?<=[{_JP}])[ \t]*(</?u>)[ \t]*(?=[{_JP}])")
+
+
+def _split_glued_options(line: str) -> str:
+    """"1 はんそう2 ばんそう3 はんそ 4ばんそ" -> "1 はんそう 2 ばんそう 3 はんそ 4 ばんそ". Hanya bila penanda 2, 3 (dan
+    4..6) muncul berurutan, tidak menempel ke angka lain, dan tiap pilihan pendek (daftar pilihan, bukan kalimat)."""
+    marks, pos = [], 1
+    for nxt in range(2, 7):
+        m = re.compile(rf"(?<![0-9]){nxt}(?![0-9])").search(line, pos)
+        if not m:
+            break
+        marks.append(m)
+        pos = m.end()
+    if len(marks) < 2:
+        return line
+    cuts = [0] + [m.start() for m in marks] + [len(line)]
+    parts = [line[a:b] for a, b in zip(cuts, cuts[1:])]
+    if any(len(p.strip()) > 16 or len(p.strip()) < 2 for p in parts):
+        return line
+    out = []
+    for p in parts:
+        p = p.strip()
+        out.append(re.sub(r"^([1-6])[ 　]*", r"\1 ", p))
+    return " ".join(out)
 
 
 def normalize_ocr_text(text: str) -> str:
@@ -153,6 +214,7 @@ def normalize_ocr_text(text: str) -> str:
     circled = 0  # nomor ①..⑥ terakhir di awal baris sebelumnya (0 = bukan daftar pilihan bulat)
     for raw in text.splitlines():
         line = _BLANK.sub("（　　）", raw.strip())
+        line = _TAG_GAP.sub(r"\1", line)
         line = _JP_GAP.sub("", line)
         # Tesseract sering membaca ②/③ sebagai "@"/"©" di daftar pilihan per baris: pulihkan dari urutannya
         if circled and circled < 6 and _MISREAD_CIRCLE.match(line):
@@ -170,6 +232,8 @@ def normalize_ocr_text(text: str) -> str:
                 line = line[:a].rstrip() + " " + line[a:b] + " " + line[b:].lstrip()
                 pos = a + (b - a) + 2
                 nxt += 1
+        elif re.match(r"^[\(（]?1[ 　]", line) and "。" not in line:
+            line = _split_glued_options(line)
         elif line.startswith("①"):
             line = _CIRCLED_GLUED.sub(r" \1 ", line)
         out.append(re.sub(r"[ ]{2,}", " ", line).strip())
