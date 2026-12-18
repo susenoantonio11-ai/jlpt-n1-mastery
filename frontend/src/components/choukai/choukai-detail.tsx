@@ -30,6 +30,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/lib/api";
 import {
+  CHOUKAI_ADMIN,
+  choukaiAdminPath,
   clock,
   clockPrecise,
   examSchema,
@@ -86,7 +88,7 @@ export function ChoukaiDetail() {
       if (method === "DELETE") {
         await api(path, null, { method });
         toast.success(t("choukai.deleted"));
-        router.push("/practice/choukai");
+        router.push(CHOUKAI_ADMIN);
         return;
       }
       setExam(await api(path, examSchema, { method, body }));
@@ -127,7 +129,8 @@ export function ChoukaiDetail() {
         }} />
       <div className="bg-card/85 mb-5 rounded-3xl border p-4 shadow-sm backdrop-blur sm:p-5 [&>div]:mb-0">
       <nav className="text-muted-foreground mb-3 flex items-center gap-1 text-sm">
-        <Link href="/practice/choukai" className="hover:underline">Choukai</Link> <ChevronRight className="size-3" />
+        <Link href="/resources/content-studio" className="hover:underline">Content Studio</Link> <ChevronRight className="size-3" />
+        <Link href={CHOUKAI_ADMIN} className="hover:underline">Choukai</Link> <ChevronRight className="size-3" />
         <span>{exam.title}</span>
       </nav>
       <PageHeader title={exam.title}
@@ -135,7 +138,7 @@ export function ChoukaiDetail() {
         actions={<>
           <StatusBadge status={exam.status} />
           <Button variant="secondary" asChild data-testid="open-studio">
-            <Link href={`/practice/choukai/${id}/studio`}><Layers className="size-4" /> Choukai Studio</Link>
+            <Link href={choukaiAdminPath(id, true)}><Layers className="size-4" /> Choukai Studio</Link>
           </Button>
           {exam.status === "processing" || exam.status === "failed" ? (
             <Button variant="outline" disabled><BookOpen className="size-4" /> Learning Mode</Button>

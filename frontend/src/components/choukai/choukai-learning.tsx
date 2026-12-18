@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, ApiError } from "@/lib/api";
 import {
   choiceText,
+  choukaiLearnerPath,
   clock,
   kanjiNumber,
   learningViewSchema,
@@ -96,8 +97,8 @@ export function ChoukaiLearningMode() {
       <SceneBackdrop theme="fuji-temple" />
       <div className="bg-card/85 mb-5 rounded-3xl border p-4 shadow-sm backdrop-blur sm:p-5">
       <nav className="text-muted-foreground mb-3 flex flex-wrap items-center gap-1 text-sm">
-        <Link href="/media" className="hover:underline">Media Library</Link> <ChevronRight className="size-3" />
-        <Link href={`/practice/choukai/${id}`} className="hover:underline">{view.title}</Link> <ChevronRight className="size-3" />
+        <Link href="/practice/choukai" className="hover:underline">Choukai</Link> <ChevronRight className="size-3" />
+        <Link href={choukaiLearnerPath(id)} className="hover:underline">{view.title}</Link> <ChevronRight className="size-3" />
         <span className="text-primary font-medium">Learning Mode</span>
       </nav>
       <div className="flex items-center gap-4">

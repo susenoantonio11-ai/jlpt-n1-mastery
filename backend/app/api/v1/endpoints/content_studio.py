@@ -3,6 +3,7 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Query, Response, status
+from sqlalchemy import select
 
 from app.api.deps import AdminUser, DbSession
 from app.schemas.content_studio import (
@@ -14,6 +15,7 @@ from app.schemas.content_studio import (
     StudioList,
     StudioPatch,
 )
+from app.schemas.choukai import StudioChoukaiCreate
 from app.schemas.question_bank import SaveOut
 from app.services import content_studio_service as svc
 from app.services import question_bank_service as qb
@@ -154,6 +156,25 @@ def by_file(source: Literal["document", "media"], file_id: uuid.UUID, admin: Adm
 
 
 # Didaftarkan terakhir agar tidak menangkap /retry dan /files.
+@router.post("/items/{item_id}/choukai", response_model=StudioDetail)
+def setup_choukai(item_id: uuid.UUID, body: StudioChoukaiCreate, admin: AdminUser, db: DbSession):
+    """Siapkan struktur Choukai (Mondai + soal sebagai rentang waktu audio asli) untuk audio item ini. Memakai
+    transkrip worker yang sudah ada; bila belum ada, transkripsi diantrekan ke AI Worker VPS. Idempotent."""
+    from app.models import TranscriptionJob
+    from app.models.enums import TranscriptionStatus
+    from app.services import choukai_service
+    from app.services import transcription_dispatch as dsp
+    m = svc.own_material(db, admin, item_id)
+    exam = choukai_service.create_for_material(db, admin, m, body.template_id, body.title)
+    db.commit()
+    j = db.scalar(select(TranscriptionJob).where(TranscriptionJob.media_id == exam.media_id,
+                                                 TranscriptionJob.status == TranscriptionStatus.QUEUED)
+                  .order_by(TranscriptionJob.created_at.desc()).limit(1))
+    if j is not None:
+        dsp.ensure_progress(db, j)  # kirim ke worker VPS (no-op tanpa AI_WORKER_URL)
+    return svc.detail(db, admin, item_id)
+
+
 @router.post("/items/{item_id}/{action}", response_model=StudioDetail)
 def change_status(item_id: uuid.UUID, action: Literal["unpublish", "archive", "restore"], admin: AdminUser,
                   db: DbSession):

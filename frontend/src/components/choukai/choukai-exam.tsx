@@ -140,7 +140,7 @@ export function ChoukaiExamMode() {
       <Alert variant="destructive" className="max-w-xl">
         <AlertDescription>
           {error}{" "}
-          <Link href={`/practice/choukai/${id}`} className="underline">{t("choukai.openReview")}</Link>
+          <Link href="/practice/choukai" className="underline">{t("choukai.backToList")}</Link>
         </AlertDescription>
       </Alert>
     );

@@ -377,7 +377,7 @@ export function MediaLibrary() {
               </Button>
             )}
             <Button variant="outline" asChild className={pill}>
-              <Link href="/practice/choukai" data-testid="choukai-modes">
+              <Link href="/resources/content-studio/choukai" data-testid="choukai-modes">
                 <Headphones /> {tx("choukai.entry")}
               </Link>
             </Button>
@@ -865,7 +865,7 @@ export function MediaLibrary() {
                   ) : (
                     <>
                     <Button size="sm" variant="outline" asChild className="mb-2 rounded-full">
-                      <Link href={`/practice/choukai?media=${openAsset.id}`}>
+                      <Link href="/resources/content-studio/choukai">
                         <Headphones /> {tx("choukai.entryFromAudio")}
                       </Link>
                     </Button>

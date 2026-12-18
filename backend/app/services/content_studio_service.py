@@ -347,12 +347,23 @@ def detail(db: Session, admin: User, mid: uuid.UUID) -> StudioDetail:
     files = lms.package_files(db, m)
     jobs = _jobs(db, m, files)
     checks = _checklist(item, jobs) + _screening_checks(db, admin, files)
+    from app.services import choukai_service
+    exam = choukai_service.exam_for_material(db, m)
+    ck = choukai_service.gate_check(db, m)
+    if ck is not None:
+        checks.append(ck)
+    elif any(f.source == "media" and f.file_type in ("audio", "video") for f in files) and (
+            "listening" in (m.target_categories or []) or m.category == "listening"):
+        checks.append(GateCheck(id="choukai_setup", ok=False, blocking=False,
+                                message="No Choukai structure yet. Set it up below so learners get Mondai and question "
+                                        "navigation, Learning Mode and Exam Mode in Listening Studio."))
     if not m.title:
         checks = [GateCheck(id="title", ok=False, blocking=False, message="No curated title. The file name is used.")
                   if c.id == "title" else c for c in checks]
     can = m.publish_status != "published" and all(c.ok for c in checks if c.blocking)
     by = db.get(User, m.published_by) if m.published_by else None
     return StudioDetail(**item.model_dump(), files=files, jobs=jobs, checklist=checks, can_publish=can,
+                        choukai=choukai_service.studio_summary(db, exam) if exam is not None else None,
                         published_by_name=by.display_name if by else None)
 
 

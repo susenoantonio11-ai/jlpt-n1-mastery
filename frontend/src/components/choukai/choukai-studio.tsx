@@ -39,6 +39,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/lib/api";
 import {
+  CHOUKAI_ADMIN,
+  choukaiAdminPath,
   clock,
   examSchema,
   pdfExtractionSchema,
@@ -271,8 +273,8 @@ export function ChoukaiStudio() {
           }
         }} />
       <p className="text-muted-foreground flex items-center gap-1 text-sm">
-        <Link href="/practice/choukai" className="hover:underline">Choukai</Link> <ChevronRight className="size-3" />
-        <Link href={`/practice/choukai/${id}`} className="hover:underline">{exam.title}</Link>
+        <Link href={CHOUKAI_ADMIN} className="hover:underline">Choukai</Link> <ChevronRight className="size-3" />
+        <Link href={choukaiAdminPath(id)} className="hover:underline">{exam.title}</Link>
         <ChevronRight className="size-3" /> Studio
       </p>
       <PageHeader title="Choukai Studio 聴解" description={t("studio.subtitle")} />

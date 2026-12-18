@@ -488,7 +488,20 @@ def list_exams(db: Session, user: User) -> list[ChoukaiExamSummary]:
     for a in attempts:
         by_exam.setdefault(a.exam_id, []).append(a)
     counts = _bank_counts(db, [e.id for e in exams])
-    return [summary_out(e, by_exam.get(e.id, []), counts.get(e.id)) for e in exams]
+    out = [summary_out(e, by_exam.get(e.id, []), counts.get(e.id)) for e in exams]
+    _link_materials(db, out)
+    return out
+
+
+def _link_materials(db: Session, items: list) -> None:
+    """Tautkan ringkasan materi Choukai ke item Content Studio-nya (sumber kanonik Question Bank)."""
+    from app.services import content_access
+    uses = content_access.usage(db, media_ids=[x.media_id for x in items])
+    for x in items:
+        us = sorted(uses.get(x.media_id, []), key=lambda u: u.role != "primary")
+        x.material_id = us[0].material_id if us else None
+        x.learner_published = x.status in LEARNER_READY and any(
+            u.publish_status == content_access.PUBLISHED for u in us)
 
 
 def _processing(db: Session | None, e: ChoukaiExam, out) -> None:
@@ -525,6 +538,7 @@ def exam_out(e: ChoukaiExam) -> ChoukaiExamOut:
     _processing(db, e, out)
     if db is not None:
         out.question_bank_count, out.question_bank_keyed = _bank_counts(db, [e.id]).get(e.id, (0, 0))
+        _link_materials(db, [out])
     return out
 
 
@@ -540,7 +554,7 @@ def _sections_brief(exam: ChoukaiExam) -> list[dict]:
 
 def learning_view(db: Session, user: User, exam_id: uuid.UUID) -> LearningViewOut:
     """Learning Mode: klip, transkrip per soal, topik, kunci dan pembahasan (bila ada)."""
-    exam = own_exam(db, user, exam_id)
+    exam = readable_exam(db, user, exam_id)
     if exam.status in ("processing", "failed"):
         raise _err(409, "choukai_processing", "Audio masih ditranskripsi. Soal muncul otomatis setelah selesai.")
     segs: list[TranscriptSegment] = []
@@ -572,7 +586,7 @@ def learning_view(db: Session, user: User, exam_id: uuid.UUID) -> LearningViewOu
 
 def exam_view(db: Session, user: User, exam_id: uuid.UUID) -> ExamViewOut:
     """Exam Mode: dibatasi di server, hanya klip. Butuh struktur lengkap (ready/published)."""
-    exam = own_exam(db, user, exam_id)
+    exam = readable_exam(db, user, exam_id)
     if exam.status not in ("ready", "published"):
         raise _err(409, "choukai_exam_not_ready",
                    "Struktur materi belum lengkap. Tinjau soal yang hilang sebelum memakai Exam Mode.")
@@ -656,7 +670,7 @@ def _finalize(db: Session, a: ChoukaiAttempt) -> None:
 
 def start_attempt(db: Session, user: User, exam_id: uuid.UUID, body: AttemptStart) -> ChoukaiAttempt:
     """Lanjutkan sesi yang sedang berjalan untuk materi + mode ini, atau buat sesi baru."""
-    exam = own_exam(db, user, exam_id)
+    exam = readable_exam(db, user, exam_id)
     if body.mode == "exam" and exam.status not in ("ready", "published"):
         raise _err(409, "choukai_exam_not_ready",
                    "Struktur materi belum lengkap. Tinjau soal yang hilang sebelum memakai Exam Mode.")
@@ -735,7 +749,186 @@ def attempt_out(db: Session, a: ChoukaiAttempt) -> AttemptOut:
 
 
 def list_attempts(db: Session, user: User, exam_id: uuid.UUID) -> list[ChoukaiAttempt]:
-    own_exam(db, user, exam_id)
+    readable_exam(db, user, exam_id)
     return list(db.scalars(select(ChoukaiAttempt).where(
         ChoukaiAttempt.user_id == user.id, ChoukaiAttempt.exam_id == exam_id, ChoukaiAttempt.status == "submitted")
         .order_by(ChoukaiAttempt.submitted_at.desc()).limit(20)))
+
+
+# ----------------------------------------------------------------- Listening Studio (learner, baca-saja)
+#
+# Alur kanonik: Content Studio (import + transkripsi + deteksi Mondai/soal + review admin) -> Save ke Question Bank
+# -> admin Transfer to Learning Material (= publish) -> paket muncul di Listening Studio. Learner hanya membaca paket
+# yang materi Content Studio-nya sudah published DAN struktur soalnya lengkap. Tidak ada endpoint learner yang bisa
+# membuat, memproses, atau mengubah materi.
+
+LEARNER_READY = ("ready", "published")
+
+
+def _published_usage(db: Session, media_ids: list[uuid.UUID]) -> dict[uuid.UUID, uuid.UUID]:
+    """media_id -> id materi Content Studio published yang memakai audio itu (sumber utama didahulukan)."""
+    from app.services import content_access
+    out: dict[uuid.UUID, uuid.UUID] = {}
+    for mid, uses in content_access.usage(db, media_ids=media_ids).items():
+        pub = [u for u in uses if u.publish_status == content_access.PUBLISHED]
+        pub.sort(key=lambda u: u.role != "primary")
+        if pub:
+            out[mid] = pub[0].material_id
+    return out
+
+
+def learner_visible(db: Session, exam: ChoukaiExam) -> bool:
+    return exam.status in LEARNER_READY and bool(_published_usage(db, [exam.media_id]))
+
+
+def readable_exam(db: Session, user: User, exam_id: uuid.UUID) -> ChoukaiExam:
+    """Akses Learning/Exam Mode: pemilik (admin, untuk pratinjau) atau paket yang sudah dipublish ke learner."""
+    e = db.get(ChoukaiExam, exam_id)
+    if e is None or (e.owner_id != user.id and not learner_visible(db, e)):
+        raise _err(404, "choukai_exam_not_found", "Materi Choukai tidak ditemukan")
+    return e
+
+
+def _catalog_items(db: Session, user: User, exams: list[ChoukaiExam]) -> list:
+    from app.models.learning_material import LearningMaterial
+    from app.models.question_bank import QuestionBankRecord
+    from app.schemas.choukai import ChoukaiCatalogItem
+    pub = _published_usage(db, [e.media_id for e in exams])
+    exams = [e for e in exams if e.media_id in pub]
+    if not exams:
+        return []
+    mats = {m.id: m for m in db.scalars(select(LearningMaterial).where(LearningMaterial.id.in_(set(pub.values()))))}
+    recs = {r.material_id: r for r in db.scalars(select(QuestionBankRecord).where(
+        QuestionBankRecord.material_id.in_(list(mats))))}
+    tpls = {t.id: t for t in db.scalars(select(ChoukaiTemplate).where(
+        ChoukaiTemplate.id.in_({e.template_id for e in exams})))}
+    by_exam: dict[uuid.UUID, list[ChoukaiAttempt]] = {}
+    for a in db.scalars(select(ChoukaiAttempt).where(ChoukaiAttempt.user_id == user.id,
+                                                     ChoukaiAttempt.exam_id.in_([e.id for e in exams]))
+                        .order_by(ChoukaiAttempt.started_at)):
+        by_exam.setdefault(a.exam_id, []).append(a)
+    out = []
+    for e in exams:
+        m = mats.get(pub[e.media_id])
+        if m is None:
+            continue
+        tpl = tpls.get(e.template_id)
+        rec = recs.get(m.id)
+        qs = [q for _, q in _ordered_questions(e) if q.audio_start is not None and q.audio_end is not None]
+        atts = by_exam.get(e.id, [])
+        done = [a for a in atts if a.mode == "exam" and a.status == "submitted"]
+        scored = [a.accuracy for a in done if a.accuracy is not None]
+        out.append(ChoukaiCatalogItem(
+            id=e.id, material_id=m.id, question_bank_record_id=rec.id if rec else None,
+            question_bank_version=rec.version if rec else None, media_id=e.media_id,
+            title=(m.title or e.title)[:160], description=m.description, jlpt_level=m.jlpt_level or e.jlpt_level,
+            source_label=m.source_note or (tpl.title if tpl else None), source_year=tpl.source_year if tpl else None,
+            total_duration=e.total_duration, mondai_count=len(e.sections), question_count=len(qs),
+            keyed_count=sum(1 for q in qs if q.correct_option is not None and q.answer_source == "verified"),
+            published_at=m.published_at, exam_attempts=len(done),
+            last_exam_accuracy=done[-1].accuracy if done else None, best_exam_accuracy=max(scored) if scored else None,
+            exam_in_progress=any(a.mode == "exam" and a.status == "in_progress" for a in atts),
+            learning_in_progress=any(a.mode == "learning" and a.status == "in_progress" for a in atts)))
+    return out
+
+
+def catalog(db: Session, user: User, level: int | None = None, q: str | None = None):
+    """Daftar paket listening yang sudah dipublish (semua learner). Hanya metadata + jumlah, tanpa kunci/transkrip."""
+    from app.schemas.choukai import ChoukaiCatalogOut
+    exams = list(db.scalars(select(ChoukaiExam).where(ChoukaiExam.status.in_(LEARNER_READY))
+                            .options(selectinload(ChoukaiExam.sections).selectinload(ChoukaiSection.questions))))
+    items = _catalog_items(db, user, exams)
+    levels: dict[str, int] = {}
+    for it in items:
+        if it.jlpt_level:
+            levels[str(it.jlpt_level)] = levels.get(str(it.jlpt_level), 0) + 1
+    needle = (q or "").strip().lower()
+    if level:
+        items = [it for it in items if it.jlpt_level == level]
+    if needle:
+        items = [it for it in items if needle in it.title.lower() or needle in (it.source_label or "").lower()
+                 or needle in (it.description or "").lower()]
+    items.sort(key=lambda it: (it.jlpt_level or 9, -(it.source_year or 0), it.title.lower()))
+    return ChoukaiCatalogOut(items=items, total=len(items), levels=levels)
+
+
+def workspace(db: Session, user: User, exam_id: uuid.UUID):
+    """Isi workspace satu paket: navigasi Mondai/soal (rentang klip pada audio asli). Tanpa kunci atau transkrip."""
+    from app.schemas.choukai import CatalogMondaiOut, CatalogQuestionOut, ChoukaiWorkspaceOut
+    e = db.get(ChoukaiExam, exam_id)
+    items = _catalog_items(db, user, [e]) if e is not None and e.status in LEARNER_READY else []
+    if not items:
+        raise _err(404, "choukai_exam_not_found", "Materi Choukai tidak ditemukan")
+    instruction = next((q.instruction.strip() for _, q in _ordered_questions(e) if q.instruction and q.instruction.strip()),
+                       None)
+    mondai = [CatalogMondaiOut(
+        mondai_number=s.mondai_number, question_count=s.question_count, start_time=s.start_time,
+        questions=[CatalogQuestionOut(id=q.id, question_number=q.question_number, sub_number=q.sub_number,
+                                      audio_start=q.audio_start, audio_end=q.audio_end) for q in s.questions])
+        for s in e.sections]
+    return ChoukaiWorkspaceOut(material=items[0], instruction=instruction, mondai=mondai)
+
+
+# ----------------------------------------------------------------- Content Studio (admin): struktur per item
+
+def exam_for_material(db: Session, m) -> ChoukaiExam | None:
+    from app.models.learning_material import LearningMaterialAsset
+    ids = [m.media_asset_id] if m.media_asset_id else []
+    ids += list(db.scalars(select(LearningMaterialAsset.media_asset_id).where(
+        LearningMaterialAsset.material_id == m.id, LearningMaterialAsset.media_asset_id.is_not(None))))
+    if not ids:
+        return None
+    return db.scalar(select(ChoukaiExam).where(ChoukaiExam.media_id.in_(ids)).order_by(ChoukaiExam.created_at).limit(1))
+
+
+def studio_summary(db: Session, e: ChoukaiExam):
+    from app.schemas.choukai import StudioChoukaiOut
+    out = exam_out(e)
+    tpl = db.get(ChoukaiTemplate, e.template_id)
+    return StudioChoukaiOut(
+        exam_id=e.id, media_id=e.media_id, status=e.status, total_questions=e.total_questions,
+        detected_questions=e.detected_questions, review_count=out.review_count,
+        question_bank_count=out.question_bank_count, question_bank_keyed=out.question_bank_keyed,
+        template_title=tpl.title if tpl else None, processing_stage=out.processing_stage,
+        processing_progress=out.processing_progress, processing_message=out.processing_message)
+
+
+def gate_check(db: Session, m):
+    """Syarat Save/Publish untuk audio choukai: struktur Mondai + soal lengkap dan tertaut ke rentang audio asli."""
+    from app.schemas.content_studio import GateCheck
+    e = exam_for_material(db, m)
+    if e is None:
+        return None
+    if e.status in ("processing", "failed"):
+        msg = ("Choukai: transcription of the audio failed. Retry it, then the Mondai and questions are detected "
+               "automatically." if e.status == "failed"
+               else "Choukai: the audio is still being transcribed. Mondai and questions are detected automatically "
+                    "when it finishes.")
+        return GateCheck(id="choukai", ok=False, blocking=True, message=msg)
+    review = sum(1 for s in e.sections for q in s.questions if q.needs_review or q.status == "missing")
+    if e.status == "needs_review":
+        return GateCheck(id="choukai", ok=False, blocking=True,
+                         message=f"Choukai: {review} question(s) have a missing or uncertain audio range. Review them "
+                                 "in the Choukai editor before saving.")
+    n = sum(1 for _, q in _ordered_questions(e) if q.audio_start is not None)
+    return GateCheck(id="choukai", ok=True, blocking=True,
+                     message=f"Choukai structure is complete: {len(e.sections)} Mondai, {n} question(s), each linked "
+                             "to a time range of the single original audio.")
+
+
+def create_for_material(db: Session, admin: User, m, template_id: uuid.UUID | None, title: str | None) -> ChoukaiExam:
+    """Siapkan struktur Choukai untuk audio item Content Studio (idempotent: struktur yang ada dikembalikan)."""
+    from app.services import learning_material_service as lms
+    e = exam_for_material(db, m)
+    if e is not None:
+        return e
+    audio = next((f for f in lms.package_files(db, m) if f.source == "media" and f.file_type in ("audio", "video")
+                  and (f.role == "primary" or f.role in ("primary_audio", "video_source"))), None)
+    if audio is None:
+        raise _err(422, "not_audio", "This content has no audio file. Attach the full listening audio first.")
+    e = create_exam(db, admin, ChoukaiExamCreate(media_id=audio.file_id, template_id=template_id,
+                                                 title=(title or m.title or None)))
+    if m.jlpt_level:
+        e.jlpt_level = m.jlpt_level
+    db.flush()
+    return e

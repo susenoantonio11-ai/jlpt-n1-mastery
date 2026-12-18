@@ -129,6 +129,8 @@ class ChoukaiExamSummary(BaseModel):
     created_at: datetime
     question_bank_folder_id: uuid.UUID | None = None
     auto_publish: bool = True
+    material_id: uuid.UUID | None = None          # item Content Studio yang memakai audio ini
+    learner_published: bool = False               # sudah dipublish dari Question Bank ke Listening Studio
     # Pemrosesan otomatis (transkripsi) saat status "processing" / "failed"
     processing_stage: str | None = None
     processing_progress: int | None = None
@@ -348,3 +350,78 @@ class PdfExtractionOut(BaseModel):
     error_message: str | None
     started_at: datetime | None
     completed_at: datetime | None
+
+
+# ------------------------------------------------------------------- Listening Studio (learner, baca-saja)
+
+class CatalogQuestionOut(BaseModel):
+    id: uuid.UUID
+    question_number: int
+    sub_number: int = 0
+    audio_start: float | None = None
+    audio_end: float | None = None
+
+
+class CatalogMondaiOut(BaseModel):
+    mondai_number: int
+    question_count: int
+    start_time: float | None = None
+    questions: list[CatalogQuestionOut] = []
+
+
+class ChoukaiCatalogItem(BaseModel):
+    """Paket listening yang sudah dipublish dari Question Bank. Tanpa kunci, transkrip, atau path storage."""
+    id: uuid.UUID                      # id materi Choukai (dipakai Learning/Exam Mode)
+    material_id: uuid.UUID             # id materi Content Studio = sumber kanonik Question Bank
+    question_bank_record_id: uuid.UUID | None = None
+    question_bank_version: int | None = None
+    media_id: uuid.UUID
+    title: str
+    description: str | None = None
+    jlpt_level: int | None
+    source_label: str | None = None
+    source_year: int | None = None
+    total_duration: float | None
+    mondai_count: int
+    question_count: int
+    keyed_count: int = 0               # soal dengan kunci terverifikasi (dinilai di Exam Mode)
+    status: Literal["published"] = "published"
+    published_at: datetime | None = None
+    exam_attempts: int = 0
+    last_exam_accuracy: float | None = None
+    best_exam_accuracy: float | None = None
+    exam_in_progress: bool = False
+    learning_in_progress: bool = False
+
+
+class ChoukaiCatalogOut(BaseModel):
+    items: list[ChoukaiCatalogItem]
+    total: int
+    levels: dict[str, int]             # jumlah paket per level (sebelum filter level/cari)
+
+
+class ChoukaiWorkspaceOut(BaseModel):
+    material: ChoukaiCatalogItem
+    instruction: str | None = None     # petunjuk lembar soal bila ada (dari PDF/admin)
+    mondai: list[CatalogMondaiOut]
+
+
+class StudioChoukaiOut(BaseModel):
+    """Ringkasan struktur Choukai untuk item Content Studio (admin)."""
+    exam_id: uuid.UUID
+    media_id: uuid.UUID
+    status: str
+    total_questions: int
+    detected_questions: int
+    review_count: int
+    question_bank_count: int = 0
+    question_bank_keyed: int = 0
+    template_title: str | None = None
+    processing_stage: str | None = None
+    processing_progress: int | None = None
+    processing_message: str | None = None
+
+
+class StudioChoukaiCreate(BaseModel):
+    template_id: uuid.UUID | None = None
+    title: str | None = Field(default=None, max_length=160)

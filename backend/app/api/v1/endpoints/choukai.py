@@ -1,11 +1,17 @@
-"""Endpoint materi Choukai (聴解): template, deteksi struktur, koreksi manual, publish.
+"""Endpoint Choukai (聴解).
 
-Konvensi MANABI: prefix /api/v1, auth cookie JWT (CurrentUser), error {code, message}. Semua data milik user;
-template sistem (owner NULL) hanya bisa dibaca.
+Dua sisi yang dipisah tegas:
+- Admin (AdminUser): bagian dari pipeline Content Studio. Template, deteksi Mondai/soal dari transkrip worker,
+  koreksi rentang klip, kunci, ekstraksi PDF. Hasilnya disimpan ke Question Bank lewat Save di Content Studio.
+- Learner (CurrentUser, baca-saja): katalog Listening Studio dan workspace untuk paket yang SUDAH dipublish dari
+  Question Bank (Transfer to Learning Material), Learning Mode, Exam Mode, dan sesi/jawaban milik user sendiri.
+  Tidak ada endpoint learner yang memicu transkripsi, deteksi, review, publish, atau transfer.
+
+Konvensi MANABI: prefix /api/v1, auth cookie JWT, error {code, message}.
 """
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Response, status
 
 from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.schemas.choukai import (
@@ -16,7 +22,9 @@ from app.schemas.choukai import (
     ChoukaiDetectIn,
     ChoukaiExamCreate,
     ChoukaiExamOut,
+    ChoukaiCatalogOut,
     ChoukaiExamSummary,
+    ChoukaiWorkspaceOut,
     ChoukaiKeysIn,
     ChoukaiPublishIn,
     ChoukaiQuestionOut,
@@ -35,8 +43,21 @@ from app.services import choukai_studio as studio
 router = APIRouter(prefix="/choukai", tags=["choukai"])
 
 
+@router.get("/catalog", response_model=ChoukaiCatalogOut)
+def catalog(user: CurrentUser, db: DbSession, level: int | None = Query(default=None, ge=1, le=5),
+            q: str | None = Query(default=None, max_length=80)):
+    """Listening Studio: paket listening yang sudah dipublish dari Question Bank (semua user login)."""
+    return svc.catalog(db, user, level, q)
+
+
+@router.get("/catalog/{exam_id}", response_model=ChoukaiWorkspaceOut)
+def catalog_item(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    """Workspace satu paket: navigasi Mondai dan soal. Tanpa kunci, transkrip, atau path storage."""
+    return svc.workspace(db, user, exam_id)
+
+
 @router.get("/templates", response_model=list[ChoukaiTemplateOut])
-def templates(user: CurrentUser, db: DbSession):
+def templates(user: AdminUser, db: DbSession):
     return [svc.template_out(t) for t in svc.list_templates(db, user)]
 
 
@@ -48,7 +69,7 @@ def create_template(body: ChoukaiTemplateIn, user: AdminUser, db: DbSession):
 
 
 @router.get("/exams", response_model=list[ChoukaiExamSummary])
-def list_exams(user: CurrentUser, db: DbSession):
+def list_exams(user: AdminUser, db: DbSession):
     return svc.list_exams(db, user)
 
 
@@ -62,7 +83,7 @@ def create_exam(body: ChoukaiExamCreate, user: AdminUser, db: DbSession):
 
 
 @router.get("/exams/{exam_id}", response_model=ChoukaiExamOut)
-def get_exam(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def get_exam(exam_id: uuid.UUID, user: AdminUser, db: DbSession):
     return svc.exam_out(svc.own_exam(db, user, exam_id))
 
 
@@ -203,7 +224,7 @@ def _pdf_out(db, ext):
 
 
 @router.get("/exams/{exam_id}/pdf", response_model=PdfExtractionOut | None)
-def get_pdf(exam_id: uuid.UUID, user: CurrentUser, db: DbSession):
+def get_pdf(exam_id: uuid.UUID, user: AdminUser, db: DbSession):
     exam = svc.own_exam(db, user, exam_id)
     return _pdf_out(db, studio.get_extraction(db, exam))
 
@@ -229,7 +250,7 @@ def apply_pdf(exam_id: uuid.UUID, user: AdminUser, db: DbSession):
 
 
 @router.get("/documents/{document_id}/pages/{page}/preview")
-def pdf_page_preview(document_id: uuid.UUID, page: int, user: CurrentUser, db: DbSession):
+def pdf_page_preview(document_id: uuid.UUID, page: int, user: AdminUser, db: DbSession):
     """Pratinjau satu halaman PDF (PNG) untuk mengoreksi hasil ekstraksi."""
     from app.services.storage import get_storage
     doc = studio.own_pdf(db, user, document_id)
