@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { studioChoukaiSchema } from "@/lib/choukai-schemas";
 import { packageFileSchema } from "@/lib/learning-material-schemas";
 
 /** Content Studio (admin): data nyata dari /content-studio. Tidak ada data contoh di production. */
@@ -84,6 +85,7 @@ export const studioJobSchema = z.object({
 export type StudioJob = z.infer<typeof studioJobSchema>;
 
 export const studioDetailSchema = studioItemSchema.extend({
+  choukai: studioChoukaiSchema.nullable().default(null),
   files: z.array(packageFileSchema),
   jobs: z.array(studioJobSchema),
   checklist: z.array(z.object({ id: z.string(), ok: z.boolean(), blocking: z.boolean(), message: z.string() })),

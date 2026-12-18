@@ -241,7 +241,7 @@ export function ChokaiImport() {
               <Link href={folderId ? `/resources/content-studio/files?folder=${folderId}` : "/resources/content-studio/files"}>{tx("media2.choukaiFullUpload")}</Link>
             </Button>
             <Button size="sm" variant="outline" asChild>
-              <Link href="/practice/choukai">{tx("media2.choukaiFullMaterials")}</Link>
+              <Link href="/resources/content-studio/choukai">{tx("media2.choukaiFullMaterials")}</Link>
             </Button>
           </div>
         </AlertDescription>

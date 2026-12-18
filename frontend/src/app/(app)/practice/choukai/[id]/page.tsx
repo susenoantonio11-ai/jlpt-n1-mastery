@@ -1,14 +1,8 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
-import { ChoukaiDetail } from "@/components/choukai/choukai-detail";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Materi Choukai" };
-
-export default function Page() {
-  return (
-    <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-      <ChoukaiDetail />
-    </Suspense>
-  );
+/** Rute lama detail materi: learner dibawa ke workspace Listening Studio dengan materi terpilih. Review admin
+ * pindah ke Content Studio (/resources/content-studio/choukai/[id]). */
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  redirect(`/practice/choukai?material=${encodeURIComponent(id)}`);
 }

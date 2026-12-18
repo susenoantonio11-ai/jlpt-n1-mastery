@@ -81,6 +81,7 @@ class GateCheck(BaseModel):
 
 
 class StudioDetail(StudioItem):
+    choukai: "StudioChoukaiOut | None" = None   # struktur Mondai/soal bila audio item ini audio choukai
     files: list[PackageFile]
     jobs: list[StudioJob]
     checklist: list[GateCheck]
@@ -151,3 +152,8 @@ class FileOption(BaseModel):
     file_type: FileType
     created_at: datetime
     in_package_of: uuid.UUID | None = None
+
+
+from app.schemas.choukai import StudioChoukaiOut  # noqa: E402
+
+StudioDetail.model_rebuild()

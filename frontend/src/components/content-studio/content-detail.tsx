@@ -43,6 +43,7 @@ import { INTL_LOCALE, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
 import { fmtDuration } from "@/lib/learning-material-schemas";
 import { saveOutSchema } from "@/lib/question-bank-schemas";
 import { cn } from "@/lib/utils";
+import { ChoukaiCard } from "./choukai-card";
 import { ExtractionRunner } from "./pipeline-tabs";
 import { ProcessBox } from "./process-box";
 import { CategoryCounts, StageBadge, TypeIcon } from "./studio-parts";
@@ -169,7 +170,7 @@ export function ContentDetail() {
 
   const dateFmt = new Intl.DateTimeFormat(INTL_LOCALE[locale], { dateStyle: "medium", timeStyle: "short" });
   const dirty = JSON.stringify(meta) !== JSON.stringify(toMeta(d));
-  const saveBlocking = d.checklist.filter((c) => ["content", "processing", "review"].includes(c.id) && !c.ok);
+  const saveBlocking = d.checklist.filter((c) => ["content", "processing", "review", "choukai"].includes(c.id) && !c.ok);
   const saveReady = saveBlocking.length === 0;
   const retryable = d.jobs.some((j) => j.retryable);
 
@@ -502,6 +503,8 @@ export function ContentDetail() {
               ))}
             </ul>
           </section>
+
+          <ChoukaiCard d={d} onDone={apply} />
 
           <section aria-labelledby="cs-jobs" className="cs-card p-5">
             <h2 id="cs-jobs" className="cs-h2 mb-3">

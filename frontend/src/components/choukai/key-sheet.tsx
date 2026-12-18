@@ -10,7 +10,7 @@ import { api, ApiError } from "@/lib/api";
 import { examSchema, kanjiNumber, OPTION_LABELS, questionLabel, type ChoukaiExam } from "@/lib/choukai-schemas";
 import { useI18n } from "@/lib/i18n/auth-i18n";
 import { cn } from "@/lib/utils";
-import { ProcessingText } from "./choukai-materials";
+import { ProcessingText } from "./processing-text";
 
 /** Status alur otomatis (transkripsi -> deteksi) dengan pembaruan berkala sampai selesai. */
 export function ProcessingCard({ exam, busy, onRetry, onRefresh }: {

@@ -1,14 +1,7 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
-import { ChoukaiStudio } from "@/components/choukai/choukai-studio";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Choukai Studio" };
-
-export default function Page() {
-  return (
-    <Suspense fallback={<Skeleton className="h-[640px] w-full" />}>
-      <ChoukaiStudio />
-    </Suspense>
-  );
+/** Editor Choukai adalah alat admin Content Studio. Rute lama diarahkan ke lokasi barunya. */
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  redirect(`/resources/content-studio/choukai/${encodeURIComponent(id)}/studio`);
 }

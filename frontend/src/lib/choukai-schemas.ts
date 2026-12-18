@@ -81,6 +81,8 @@ export const examSummarySchema = z.object({
   review_count: z.number(),
   question_bank_folder_id: z.string().nullable().default(null),
   auto_publish: z.boolean().default(true),
+  material_id: z.string().nullable().default(null),
+  learner_published: z.boolean().default(false),
   processing_stage: z.string().nullable().default(null),
   processing_progress: z.number().nullable().default(null),
   processing_message: z.string().nullable().default(null),
@@ -323,3 +325,80 @@ export const pdfExtractionSchema = z.object({
   completed_at: z.string().nullable(),
 });
 export type PdfExtraction = z.infer<typeof pdfExtractionSchema>;
+
+// ---------------------------------------------------------------- Listening Studio (learner, baca-saja)
+
+/** Rute: learner = Listening Studio di Learning Center; admin = editor di Content Studio. */
+export const CHOUKAI_ADMIN = "/resources/content-studio/choukai";
+export const choukaiAdminPath = (id: string, studio = false) => `${CHOUKAI_ADMIN}/${id}${studio ? "/studio" : ""}`;
+export const choukaiLearnerPath = (id: string) => `/practice/choukai?material=${id}`;
+
+export const catalogItemSchema = z.object({
+  id: z.string(),
+  material_id: z.string(),
+  question_bank_record_id: z.string().nullable().default(null),
+  question_bank_version: z.number().nullable().default(null),
+  media_id: z.string(),
+  title: z.string(),
+  description: z.string().nullable().default(null),
+  jlpt_level: z.number().nullable(),
+  source_label: z.string().nullable().default(null),
+  source_year: z.number().nullable().default(null),
+  total_duration: z.number().nullable(),
+  mondai_count: z.number(),
+  question_count: z.number(),
+  keyed_count: z.number().default(0),
+  status: z.literal("published"),
+  published_at: z.string().nullable().default(null),
+  exam_attempts: z.number().default(0),
+  last_exam_accuracy: z.number().nullable().default(null),
+  best_exam_accuracy: z.number().nullable().default(null),
+  exam_in_progress: z.boolean().default(false),
+  learning_in_progress: z.boolean().default(false),
+});
+export type CatalogItem = z.infer<typeof catalogItemSchema>;
+
+export const catalogSchema = z.object({
+  items: z.array(catalogItemSchema),
+  total: z.number(),
+  levels: z.record(z.string(), z.number()),
+});
+
+export const workspaceSchema = z.object({
+  material: catalogItemSchema,
+  instruction: z.string().nullable().default(null),
+  mondai: z.array(
+    z.object({
+      mondai_number: z.number(),
+      question_count: z.number(),
+      start_time: z.number().nullable().default(null),
+      questions: z.array(
+        z.object({
+          id: z.string(),
+          question_number: z.number(),
+          sub_number: z.number().default(0),
+          audio_start: z.number().nullable().default(null),
+          audio_end: z.number().nullable().default(null),
+        }),
+      ),
+    }),
+  ),
+});
+export type ChoukaiWorkspace = z.infer<typeof workspaceSchema>;
+
+/** Ringkasan struktur Choukai pada item Content Studio (admin). */
+export const studioChoukaiSchema = z.object({
+  exam_id: z.string(),
+  media_id: z.string(),
+  status: examStatusSchema,
+  total_questions: z.number(),
+  detected_questions: z.number(),
+  review_count: z.number(),
+  question_bank_count: z.number().default(0),
+  question_bank_keyed: z.number().default(0),
+  template_title: z.string().nullable().default(null),
+  processing_stage: z.string().nullable().default(null),
+  processing_progress: z.number().nullable().default(null),
+  processing_message: z.string().nullable().default(null),
+});
+export type StudioChoukai = z.infer<typeof studioChoukaiSchema>;

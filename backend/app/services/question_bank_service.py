@@ -67,7 +67,7 @@ GROUPS: dict[str, tuple[str, ...]] = {
 }
 GROUP_OF = {c: g for g, cats in GROUPS.items() for c in cats}
 ACTIVE = ("transferred", "outdated")  # status tujuan yang masih menayangkan proyeksi
-SAVE_CHECKS = ("content", "processing", "review")  # syarat Save ke Question Bank (subset publish gate)
+SAVE_CHECKS = ("content", "processing", "review", "choukai")  # syarat Save ke Question Bank (subset publish gate)
 
 
 def _err(status: int, code: str, message: str, **extra) -> HTTPException:
@@ -147,6 +147,15 @@ def _fingerprints(db: Session, mats: list[LearningMaterial]) -> dict[uuid.UUID, 
                           .where(col.in_(ids)).group_by(col))
         for sid, n, mx in rows:
             stats[f"{tag}:{sid}"] = [n, mx.isoformat() if mx else None]
+    if med_ids:
+        # Paket Choukai: teks soal, pembahasan, kunci, dan rentang klip hidup di choukai_questions
+        from app.models.choukai import ChoukaiExam, ChoukaiQuestion
+        rows = db.execute(select(ChoukaiExam.media_id, func.count(ChoukaiQuestion.id), func.max(ChoukaiQuestion.updated_at),
+                                 func.max(ChoukaiExam.status))
+                          .join(ChoukaiQuestion, ChoukaiQuestion.exam_id == ChoukaiExam.id)
+                          .where(ChoukaiExam.media_id.in_(med_ids)).group_by(ChoukaiExam.media_id))
+        for sid, n, mx, st in rows:
+            stats[f"c:{sid}"] = [n, mx.isoformat() if mx else None, st]
     out = {}
     for m in mats:
         ds, ms = src[m.id]
@@ -154,6 +163,8 @@ def _fingerprints(db: Session, mats: list[LearningMaterial]) -> dict[uuid.UUID, 
             "t": m.title, "l": m.jlpt_level, "c": m.category, "tc": list(m.target_categories or []),
             "d": m.description, "s": m.source_note,
             "q": sorted([[k, stats.get(k)] for k in [f"d:{x}" for x in ds] + [f"m:{x}" for x in ms]]),
+            **({"ck": sorted([[f"c:{x}", stats[f"c:{x}"]] for x in ms if f"c:{x}" in stats])}
+               if any(f"c:{x}" in stats for x in ms) else {}),
         }
         out[m.id] = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
     return out

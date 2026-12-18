@@ -18,6 +18,7 @@ import {
   Rocket,
   ScanSearch,
   Search,
+  Headphones,
 } from "lucide-react";
 import { VkOrnaments } from "@/components/cards/vk-dashboard";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
@@ -248,6 +249,9 @@ function ContentLibrary({ list, onRefresh, loading }: { list: StudioList | null;
           <p className="text-xs text-[var(--cs-muted)]">{t("cs2.libraryHint")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link href="/resources/content-studio/choukai" className="cs-ghost" data-testid="cs-choukai-link">
+            <Headphones className="size-4" aria-hidden /> Choukai 聴解
+          </Link>
           <Link href="/resources/content-studio/files" className="cs-ghost" data-testid="cs-file-manager">
             <FolderCog className="size-4" aria-hidden /> {t("cs2.fileManager")}
           </Link>
