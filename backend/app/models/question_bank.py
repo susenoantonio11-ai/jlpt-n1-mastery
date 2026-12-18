@@ -58,10 +58,9 @@ class QuestionBankRecord(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="saved", server_default="saved")
     version: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=1, server_default="1")
     content_fingerprint: Mapped[str | None] = mapped_column(
-        sa.String(64), comment="Sidik isi (soal + metadata) untuk mendeteksi perubahan sumber -> OUTDATED")
+        sa.String(64))
     provenance: Mapped[dict] = mapped_column(
-        JSONB, nullable=False, default=dict, server_default=sa.text("'{}'::jsonb"),
-        comment="{documents:[{id, filename, extraction_job_id}], media:[{id, filename}], saved_from}")
+        JSONB, nullable=False, default=dict, server_default=sa.text("'{}'::jsonb"))
     saved_by: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="SET NULL"))
     saved_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
     updated_by: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="SET NULL"))
@@ -79,9 +78,8 @@ class QuestionBankRevision(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     record_id: Mapped[uuid.UUID] = mapped_column(
         sa.ForeignKey("question_bank_records.id", ondelete="CASCADE"), nullable=False)
-    version: Mapped[int] = mapped_column(sa.Integer, nullable=False, comment="Versi record setelah perubahan ini")
-    action: Mapped[str] = mapped_column(sa.String(32), nullable=False,
-                                        comment="saved | backfill | metadata_updated | moved | content_changed")
+    version: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    action: Mapped[str] = mapped_column(sa.String(32), nullable=False)
     actor_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="SET NULL"))
     changes: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=sa.text("'{}'::jsonb"))
     snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=sa.text("'{}'::jsonb"))
@@ -101,7 +99,7 @@ class QuestionBankTransfer(Base):
     destination: Mapped[str] = mapped_column(sa.String(24), nullable=False)
     status: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="not_transferred",
                                         server_default="not_transferred")
-    source_version: Mapped[int | None] = mapped_column(sa.Integer, comment="Versi record saat terakhir berhasil ditransfer")
+    source_version: Mapped[int | None] = mapped_column(sa.Integer)
     snapshot: Mapped[dict | None] = mapped_column(JSONB)
     attempts: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=0, server_default="0")
     last_error: Mapped[str | None] = mapped_column(sa.Text)
@@ -130,7 +128,7 @@ class QuestionBankTransferEvent(Base):
     record_id: Mapped[uuid.UUID] = mapped_column(
         sa.ForeignKey("question_bank_records.id", ondelete="CASCADE"), nullable=False, index=True)
     destination: Mapped[str] = mapped_column(sa.String(24), nullable=False)
-    action: Mapped[str] = mapped_column(sa.String(16), nullable=False, comment="transfer | resync | withdraw | backfill")
+    action: Mapped[str] = mapped_column(sa.String(16), nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column(sa.String(120), unique=True)
     actor_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="SET NULL"))
     from_status: Mapped[str | None] = mapped_column(sa.String(16))
