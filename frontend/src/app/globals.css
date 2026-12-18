@@ -2692,20 +2692,14 @@ a.manabi-logo:focus-visible { box-shadow: 0 0 0 2px rgb(181 72 62 / 0.45); }
   background: var(--sb-bg);
 }
 .dark .manabi-sidebar { background: var(--sb-bg); }
-.manabi-sidebar-brand { margin: 1.1rem 0 0.9rem; padding: 0 0.35rem 0.25rem; border-bottom: 0; }
+/* Lambang resmi MANABI (kotak merah dengan 学び, garis, MANABI + slogan) tetap seperti semula; garis emas di bawahnya */
+.manabi-sidebar-brand { margin: 1.1rem 0 0.75rem; border-bottom-color: rgb(201 160 92 / 0.55); }
 .manabi-sidebar-item { font-weight: 500; }
 .manabi-sidebar-item[data-active="true"] { box-shadow: 0 6px 16px -6px rgb(215 25 32 / 0.55); }
 .manabi-sidebar-item[data-active="true"]::after { display: none; }
 .manabi-sidebar-toggle { letter-spacing: 0.04em; font-weight: 750; }
 .manabi-sidebar-toggle > .manabi-sidebar-icon { display: none; }
 .manabi-sidebar-sub .manabi-sidebar-icon { color: var(--sb-text); }
-
-/* Logo varian daun (sidebar): daun momiji merah tanpa kotak, wordmark MANABI merah, slogan di bawah */
-.manabi-logo-leaf { --mnb-name-color: var(--manabi-red); --mnb-tag-color: #3c3c3c; gap: 0.55rem; }
-.manabi-logo-leaf .manabi-logo-copy { align-items: flex-start; }
-.manabi-logo-leaf .manabi-logo-tagline::before, .manabi-logo-leaf .manabi-logo-tagline::after { display: none; }
-.manabi-logo-mark.is-leaf { width: calc(var(--mnb-mark) * 1.05); height: auto; filter: drop-shadow(0 2px 3px rgb(150 10 10 / 0.18)); }
-.dark .manabi-logo-leaf { --mnb-name-color: #ff6b6b; --mnb-tag-color: #e0d4d4; }
 
 /* Topbar putih: judul halaman di kiri, notifikasi, bahasa, tema, akun di kanan */
 .manabi-topbar { background: #ffffff; border-color: var(--manabi-border); }
@@ -2806,7 +2800,7 @@ a.manabi-logo:focus-visible { box-shadow: 0 0 0 2px rgb(181 72 62 / 0.45); }
 .dark .manabi-home-title strong { color: #ff6b6b; }
 
 .manabi-home-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.manabi-home .md-stat { min-height: 104px; padding: 16px; align-items: center; }
+.manabi-home .md-stat { min-width: 0; min-height: 104px; padding: 16px; align-items: center; }
 .manabi-home .md-stat-icon { width: 3rem; height: 3rem; background: transparent; }
 .manabi-home .md-stat-icon svg { width: 2.1rem; height: 2.1rem; stroke-width: 1.7; }
 .manabi-home .md-stat-label { color: var(--md-ink); font-weight: 650; font-size: 0.9rem; }
@@ -2876,7 +2870,7 @@ a.manabi-logo:focus-visible { box-shadow: 0 0 0 2px rgb(181 72 62 / 0.45); }
 
 @media (max-width: 1250px) { .manabi-home-kpis, .manabi-home-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
-  .manabi-home-analytics, .manabi-home-bottom { grid-template-columns: 1fr; }
+  .manabi-home-analytics, .manabi-home-bottom { grid-template-columns: minmax(0, 1fr); }
   .manabi-home-scene { --home-scene-pos: 56% 34%; }
 }
 @media (max-width: 600px) {
@@ -2884,7 +2878,7 @@ a.manabi-logo:focus-visible { box-shadow: 0 0 0 2px rgb(181 72 62 / 0.45); }
   .manabi-home-hero { min-height: calc(var(--home-scene-h) - 4rem); }
   .manabi-home-scene { --home-scene-pos: 60% 30%; }
   .manabi-home-greeting { max-width: 92%; }
-  .manabi-home-kpis, .manabi-home-modes { grid-template-columns: 1fr; }
+  .manabi-home-kpis, .manabi-home-modes { grid-template-columns: minmax(0, 1fr); }
   .manabi-home-fade {
     background:
       radial-gradient(ellipse 80% 70% at 30% 50%, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.5) 55%, rgb(255 255 255 / 0) 100%),

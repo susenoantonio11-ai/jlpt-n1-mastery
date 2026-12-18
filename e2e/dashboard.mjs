@@ -37,8 +37,8 @@ async function login(ctxOpts) {
   for (const s of ["Study Progress", "Overall Accuracy", "Study Streak", "Daily Target", "Weekly Activity", "Performance by Category", "Start Learning", "Exam Score", "Mock Exam Score", "Study Schedule"])
     check(`bagian "${s}" ada`, await p.getByText(s, { exact: true }).first().isVisible());
   check("tidak ada Question Bank Progress", (await p.getByText(/question bank progress/i).count()) === 0);
-  check("wordmark sidebar hanya MANABI (tanpa 学び di sampingnya)", (await p.locator(".manabi-sidebar .manabi-logo-name").innerText()).trim() === "MANABI");
-  check("logo sidebar memakai daun momiji", ((await p.getByTestId("sidebar-logo-mark").getAttribute("src")) ?? "").includes("manabi-leaf"));
+  check("wordmark sidebar MANABI", (await p.locator(".manabi-sidebar .manabi-logo-name").innerText()).trim() === "MANABI");
+  check("logo sidebar memakai lambang resmi MANABI", ((await p.getByTestId("sidebar-logo-mark").getAttribute("src")) ?? "").includes("manabi-mark.svg"));
   const bg = await p.evaluate(() => [".manabi-sidebar", ".manabi-topbar", ".manabi-home .md-stat", ".manabi-home .md-panel", ".md-linkcard:not(.is-featured)"].map((s) => getComputedStyle(document.querySelector(s)).backgroundColor));
   check("sidebar, topbar, kartu putih", bg.every((c) => c === "rgb(255, 255, 255)" || c.startsWith("linear")), bg.join(" "));
   check("latar Momiji hanya lapisan (pointer-events none)", (await p.evaluate(() => getComputedStyle(document.querySelector("[data-scene=momiji-dashboard]")).pointerEvents)) === "none");
