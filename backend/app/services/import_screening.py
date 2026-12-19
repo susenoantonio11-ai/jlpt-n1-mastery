@@ -144,11 +144,14 @@ def acknowledge_pages(db: Session, user: User, job: ExtractionJob, doc: Document
     """Admin menyatakan halaman gagal/terlewat memang boleh dilewati (mis. halaman sampul rusak). Dicatat di audit."""
     from app.services import audit
     man = manifest(job, doc)
-    allowed = {r["page"] for r in man["pages"] if r["status"] in ("failed", "skipped", "not_processed")}
+    # needs_review (konflik OCR belum terselesaikan) ikut memblokir publish, jadi juga harus bisa di-acknowledge.
+    # queued tidak: halaman itu masih diproses.
+    allowed = {r["page"] for r in man["pages"]
+               if r["status"] in ("failed", "skipped", "not_processed", "needs_review")}
     bad = [p for p in pages if p not in allowed]
     if bad:
-        raise _err(422, "not_blocking", f"Halaman {', '.join(map(str, bad))} tidak gagal/terlewat, tidak perlu "
-                                        "di-acknowledge")
+        raise _err(422, "not_blocking", f"Halaman {', '.join(map(str, bad))} tidak gagal/terlewat/perlu review, "
+                                        "tidak perlu di-acknowledge")
     meta = dict(job.meta or {})
     meta["acknowledged_pages"] = sorted(set(meta.get("acknowledged_pages") or []) | set(pages))
     meta.setdefault("acknowledgements", []).append({"pages": pages, "by": str(user.id), "note": note[:300],

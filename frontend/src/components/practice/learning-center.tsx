@@ -551,7 +551,7 @@ function LearningCenterInner() {
                           </span>
                           <span className="md-row-meta">
                             <span className="md-level">N{m.jlpt_level ?? level}</span>
-                            <span>{t(k(`lc.source_${m.source ?? "document"}`))}</span>
+                            <span>{t(k(`lc.source_${m.kind === "collection" ? "collection" : (m.source ?? "document")}`))}</span>
                             {m.published_at && (
                               <>
                                 <span className="md-dot" aria-hidden />
@@ -578,9 +578,11 @@ function LearningCenterInner() {
                           ))}
                         </span>
                       </button>
-                      <Link href={`/practice/materials/${m.id}`} className="md-row-open" aria-label={t("lc.open", { title: m.title })}>
-                        <ChevronRight className="size-5" aria-hidden />
-                      </Link>
+                      {m.kind !== "collection" && (
+                        <Link href={`/practice/materials/${m.id}`} className="md-row-open" aria-label={t("lc.open", { title: m.title })}>
+                          <ChevronRight className="size-5" aria-hidden />
+                        </Link>
+                      )}
                     </li>
                   );
                 })}

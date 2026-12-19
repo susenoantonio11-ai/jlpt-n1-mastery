@@ -96,6 +96,11 @@ export const transferPreviewSchema = z.object({
       current_status: z.enum(TRANSFER_STATUSES),
       ok: z.boolean(),
       warnings: z.array(z.string()),
+      kind: z.enum(["material", "collection"]).default("material"),
+      needs_level: z.boolean().default(false),
+      blocking_pages: z
+        .array(z.object({ job_id: z.string(), document_id: z.string(), title: z.string(), pages: z.array(z.number()) }))
+        .default([]),
     }),
   ),
   total_questions: z.number(),
@@ -180,6 +185,7 @@ export const learningCatalogSchema = z.object({
     z.object({
       id: z.string(),
       title: z.string(),
+      kind: z.enum(["material", "collection"]).default("material"),
       folder_path: z.string().nullable(),
       category_counts: z.record(z.string(), z.number()),
       question_total: z.number(),

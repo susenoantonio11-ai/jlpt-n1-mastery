@@ -61,7 +61,14 @@ def published_question_clause():
         select(LMA.document_id).join(LM, LM.id == LMA.material_id).where(pub, LMA.document_id.is_not(None)))
     media = select(LM.media_asset_id).where(pub, LM.media_asset_id.is_not(None)).union_all(
         select(LMA.media_asset_id).join(LM, LM.id == LMA.material_id).where(pub, LMA.media_asset_id.is_not(None)))
-    return or_(Question.source_document_id.in_(docs), Question.audio_asset_id.in_(media))
+    # Koleksi Question Bank (soal tanpa file) yang ditransfer ke Learning Material oleh admin
+    from app.models.question_bank import QuestionBankRecord as QBR, QuestionBankRecordQuestion as QBRQ
+    from app.models.question_bank import QuestionBankTransfer as QBT
+    coll = (select(QBRQ.question_id).join(QBR, QBR.id == QBRQ.record_id)
+            .join(QBT, (QBT.record_id == QBR.id) & (QBT.destination == "learning_material"))
+            .where(QBR.kind == "collection", QBR.status == "saved", QBR.jlpt_level.is_not(None),
+                   QBT.status.in_(("transferred", "outdated"))))
+    return or_(Question.source_document_id.in_(docs), Question.audio_asset_id.in_(media), Question.id.in_(coll))
 
 
 def visible_clause(user_id: uuid.UUID):

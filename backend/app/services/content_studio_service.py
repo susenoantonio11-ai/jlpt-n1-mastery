@@ -311,7 +311,7 @@ def _screening_checks(db: Session, admin: User, files) -> list[GateCheck]:
         out.append(GateCheck(
             id="pages", ok=not blocking_pages, blocking=True,
             message="Every page of the document was screened (blank pages are accounted for)." if not blocking_pages
-            else "Some pages failed or were not processed: " + "; ".join(blocking_pages)
+            else "Some pages failed, were not processed, or still need OCR review: " + "; ".join(blocking_pages)
                  + ". Re-run them or acknowledge them in the import review before publishing."))
     no_audio_q = db.scalar(select(func.count()).select_from(Question).where(
         Question.source_document_id.in_(doc_ids), Question.deleted_at.is_(None), Question.owner_id == admin.id,

@@ -688,6 +688,12 @@ def _update_collection(db: Session, admin: User, r: QuestionBankRecord, body: QB
             raise _err(422, "name_required", "Name cannot be empty")
         r.title = body.name.strip()[:160]
     if "jlpt_level" in body.model_fields_set:
+        if body.jlpt_level is None and r.jlpt_level is not None and db.scalar(
+                select(QuestionBankTransfer.id).where(QuestionBankTransfer.record_id == r.id,
+                                                      QuestionBankTransfer.destination == "learning_material",
+                                                      QuestionBankTransfer.status.in_(ACTIVE))):
+            raise _err(409, "level_required", "This collection is in Learning Materials, so it must keep its JLPT "
+                                              "level. Withdraw it from Learning Material first.")
         r.jlpt_level = body.jlpt_level
     if "folder_id" in body.model_fields_set:
         if body.folder_id is not None and db.get(QuestionBankFolder, body.folder_id) is None:
@@ -760,6 +766,58 @@ def _transfer_row(db: Session, rid: uuid.UUID, dest: str) -> QuestionBankTransfe
 
 COLLECTION_BLOCK = ("This collection is not linked to a file, so it cannot be transferred. Its questions stay in "
                     "the Question Bank and in existing practice history.")
+NO_LEVEL_MSG = "No JLPT level. Choose N5 to N1 first (levels are never guessed from file names)."
+NO_GRADABLE_MSG = ("No question with a verified answer key yet, so learners would get an empty session. Check the "
+                   "answer keys in the Question Bank.")
+
+
+def blocking_pages(db: Session, m: LearningMaterial) -> list[dict]:
+    """Halaman gagal/terlewat (belum di-acknowledge) per dokumen paket materi, dengan aturan yang sama seperti
+    gate "pages" Content Studio: job QUESTIONS terbaru yang sudah selesai."""
+    from app.models import Document, ExtractionJob
+    from app.models.enums import ImportTarget, JobStatus
+    from app.services import import_screening
+    from app.services.import_service import ACTIVE as EXTRACTION_ACTIVE
+    out = []
+    for f in lms.package_files(db, m):
+        if f.source != "document":
+            continue
+        j = db.scalar(select(ExtractionJob).where(ExtractionJob.document_id == f.file_id,
+                                                  ExtractionJob.target == ImportTarget.QUESTIONS)
+                      .order_by(ExtractionJob.created_at.desc()).limit(1))
+        if j is None or j.status in EXTRACTION_ACTIVE or j.status == JobStatus.CANCELLED or not j.pages:
+            continue
+        doc = db.get(Document, f.file_id)
+        if doc is None:
+            continue
+        pages = import_screening.manifest(j, doc)["blocking_pages"]
+        if pages:
+            out.append({"job_id": j.id, "document_id": doc.id, "title": f.title, "pages": list(pages)})
+    return out
+
+
+def acknowledge_record_pages(db: Session, admin: User, rid: uuid.UUID, note: str) -> list[dict]:
+    """Admin menyatakan dengan sadar bahwa halaman gagal/terlewat pada semua dokumen record ini boleh dilewati
+    (mis. file sumber hilang dari storage sehingga tidak bisa diproses ulang). Gate tidak dimatikan: setiap
+    halaman dicatat per job (import.pages_acknowledged) + riwayat record + audit question_bank.pages_acknowledged."""
+    from app.models import Document, ExtractionJob
+    from app.services import import_screening
+    r = get_record(db, rid)
+    if r.kind != "material" or r.material_id is None:
+        raise _err(422, "not_a_file", "This record has no source document, so there are no pages to acknowledge.")
+    m = db.get(LearningMaterial, r.material_id)
+    items = blocking_pages(db, m)
+    if not items:
+        raise _err(422, "nothing_to_acknowledge", "No failed or unprocessed page is blocking this record.")
+    for it in items:
+        import_screening.acknowledge_pages(db, admin, db.get(ExtractionJob, it["job_id"]),
+                                           db.get(Document, it["document_id"]), it["pages"], note)
+    summary = {it["title"]: it["pages"] for it in items}
+    _revise(db, r, "pages_acknowledged", admin.id, {"pages": summary, "note": note[:300]}, _meta(m, r), bump=False)
+    audit.record(db, "question_bank.pages_acknowledged", admin.id, "question_bank_record", str(r.id),
+                 meta={"pages": summary, "note": note[:300]})
+    db.flush()
+    return items
 
 
 def _check(db: Session, r: QuestionBankRecord, m: LearningMaterial | None, dest: str, view: _View,
@@ -775,7 +833,16 @@ def _check(db: Session, r: QuestionBankRecord, m: LearningMaterial | None, dest:
             return ["This record has no questions yet, so there is nothing to show."]
         return []
     if m is None:
-        return [COLLECTION_BLOCK]
+        if r.kind != "collection":
+            return [COLLECTION_BLOCK]
+        # Koleksi (soal tanpa file / file sumber terhapus / sampel sistem): boleh ke Learning Material bila level
+        # sudah diisi admin dan ada soal berkunci terverifikasi. Tidak lewat Content Studio karena tidak ada file.
+        out = []
+        if not r.jlpt_level:
+            out.append(NO_LEVEL_MSG)
+        if x is None or not x.gradable_count:
+            out.append(NO_GRADABLE_MSG)
+        return out
     o = view.out.get(m.id)
     if o is None:
         return ["The source file of this record was deleted."]
@@ -786,7 +853,7 @@ def _check(db: Session, r: QuestionBankRecord, m: LearningMaterial | None, dest:
         return [c.message for c in d.checklist if c.blocking and not c.ok]
     out = []
     if not o.jlpt_level:
-        out.append("No JLPT level. Choose N5 to N1 first (levels are never guessed from file names).")
+        out.append(NO_LEVEL_MSG)
     if not sum(view.gradable.get(m.id, {}).values()):
         out.append("No question with a verified answer key yet, so there is nothing to count.")
     if view.pending.get(m.id):
@@ -816,9 +883,13 @@ def preview(db: Session, ids: list[uuid.UUID], dest: str) -> TransferPreview:
         unverified = x.question_count - x.gradable_count
         if dest == "learning_material" and unverified > 0 and not warns:
             warns_info.append(f"{unverified} question(s) without a verified key will not appear in graded sessions.")
+        m = mats.get(r.material_id)
+        bp = blocking_pages(db, m) if dest == "learning_material" and m is not None else []
         items.append(TransferPreviewItem(
             record_id=x.id, name=x.name, jlpt_level=x.jlpt_level, learning_groups=x.learning_groups,
-            question_count=x.question_count if dest == "media_library" else x.gradable_count, current_status=st, ok=not warns, warnings=warns + warns_info))
+            question_count=x.question_count if dest == "media_library" else x.gradable_count, current_status=st,
+            ok=not warns, warnings=warns + warns_info, kind=x.kind,
+            needs_level=dest == "learning_material" and not x.jlpt_level, blocking_pages=bp))
     return TransferPreview(destination=dest, items=items, total_questions=sum(i.question_count for i in items if i.ok),
                            ready=sum(1 for i in items if i.ok), blocked=sum(1 for i in items if not i.ok))
 
@@ -832,7 +903,7 @@ def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
     mats = {m.id: m for m in db.scalars(select(LearningMaterial).where(LearningMaterial.id.in_(mids)))} if mids else {}
     refresh(db, [r for r in records.values() if r.material_id], mats)
     view = _View(db, list(mats.values()))
-    qrows = {x.id: x for x in _rows(db, list(records.values()))} if dest == "media_library" else {}
+    qrows = {x.id: x for x in _rows(db, list(records.values()))}
     for rid in dict.fromkeys(body.record_ids):
         r = records.get(rid)
         if r is None:
@@ -842,7 +913,7 @@ def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
         m = mats.get(r.material_id)
         x = qrows.get(rid)
         name = x.name if x is not None else (m.title if m is not None else r.title)
-        if m is None and dest != "media_library":
+        if m is None and dest != "media_library" and r.kind != "collection":
             results.append(TransferItemResult(record_id=rid, name=r.title, status="not_transferred",
                                               outcome="failed", message=COLLECTION_BLOCK))
             continue
@@ -856,7 +927,7 @@ def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
         before = t.status
         with db.begin_nested():
             if body.action == "withdraw":
-                if dest == "learning_material" and m.publish_status == "published":
+                if dest == "learning_material" and m is not None and m.publish_status == "published":
                     cs.set_status(db, db.get(User, m.owner_id), m.id, "unpublish")
                 t.status, t.last_error = "not_transferred", None
                 if dest == "media_library":
@@ -872,9 +943,14 @@ def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
                     t.status, t.last_error = "failed", " ".join(problems)
                     outcome, msg = "failed", t.last_error
                 else:
-                    if dest == "learning_material" and m.publish_status != "published":
+                    if dest == "learning_material" and m is not None and m.publish_status != "published":
                         cs.publish(db, db.get(User, m.owner_id), m.id)
-                    snap = media_snapshot(x) if dest == "media_library" else _snapshot(m, view)
+                    if dest == "media_library":
+                        snap = media_snapshot(x)
+                    elif m is None:  # koleksi
+                        snap = collection_snapshot(x)
+                    else:
+                        snap = _snapshot(m, view)
                     t.status, t.source_version, t.snapshot = "transferred", r.version, snap
                     t.transferred_by, t.transferred_at, t.last_error = admin.id, datetime.now(UTC), None
                     outcome, msg = ("resynced" if before == "outdated" else "transferred"), None
@@ -952,6 +1028,22 @@ def media_snapshot(x: QBRecord) -> dict:
             "question_total": sum(counts.values()), "verified_total": x.gradable_count,
             "learning_groups": groups_of(counts), "file_type": x.file_type, "kind": x.kind,
             "source_note": x.source_note}
+
+
+def collection_snapshot(x: QBRecord) -> dict:
+    """Proyeksi Learning Material untuk koleksi: metadata + jumlah soal (tanpa isi soal)."""
+    return {"title": x.name, "jlpt_level": x.jlpt_level, "category_counts": x.category_counts,
+            "question_total": x.gradable_count, "learning_groups": x.learning_groups, "file_type": "collection"}
+
+
+def transferred_collections(db: Session) -> list[QuestionBankRecord]:
+    """Koleksi yang ditransfer ke Learning Material (status aktif) dan sudah punya level."""
+    return list(db.scalars(
+        select(QuestionBankRecord)
+        .join(QuestionBankTransfer, (QuestionBankTransfer.record_id == QuestionBankRecord.id)
+              & (QuestionBankTransfer.destination == "learning_material"))
+        .where(QuestionBankRecord.kind == "collection", QuestionBankRecord.status == "saved",
+               QuestionBankRecord.jlpt_level.is_not(None), QuestionBankTransfer.status.in_(ACTIVE))))
 
 
 def _withdrawn_by_admin(db: Session, rids: list[uuid.UUID]) -> set[uuid.UUID]:
