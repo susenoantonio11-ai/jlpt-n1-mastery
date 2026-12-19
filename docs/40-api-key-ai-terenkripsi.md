@@ -9,9 +9,23 @@
   (izin 600). Bila kosong, master key diturunkan dari `JWT_SECRET_KEY` dengan HKDF-SHA256.
 - Hanya backend yang memakai key. AI Worker (Whisper, OCR) tidak membutuhkannya.
 
+## Provider
+| Provider | Endpoint | Catatan |
+| --- | --- | --- |
+| Google Gemini | Generative Language API | satu-satunya yang mendukung transkripsi audio |
+| Anthropic Claude | Messages API (SDK resmi) | |
+| Awan AI / OpenAI-compatible | `{base_url}/chat/completions` | default `https://my.awan.co.id/api/v1`, model `sonnet-5`; base URL dan model diatur di Setting, jadi gateway OpenAI-compatible lain (OpenAI, OpenRouter) juga bisa |
+
+Provider OpenAI-compatible merender halaman PDF menjadi PNG lalu mengirimnya sebagai `image_url`. Model harus mendukung
+input gambar (vision) agar PDF scan bisa diproses. Tombol **Uji** mengirim gambar kecil dan melaporkan apakah model
+menerimanya. Output JSON: `response_format` json_schema, turun ke json_object, lalu instruksi di prompt bila gateway
+menolak, dan selalu divalidasi Pydantic.
+
+Provider untuk mode "Proses dengan AI" dipilih admin di Setting. Bila "Otomatis", urutannya Gemini, Anthropic, Awan AI.
+
 ## Urutan prioritas key
 1. Key di `app_secrets` (diisi admin, terenkripsi).
-2. `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` di env backend (cara lama, tetap didukung).
+2. `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` di env backend (cara lama, tetap didukung).
 
 Provider `auto` memilih Gemini bila ada key Gemini, lalu Anthropic. Key baru langsung dipakai tanpa restart
 (cache per proses 15 detik).
@@ -24,6 +38,7 @@ Dari server (key tidak tampil saat diketik):
 
 ```sh
 docker exec -it manabi-backend-prod python -m scripts.set_ai_key gemini
+docker exec -it manabi-backend-prod python -m scripts.set_ai_key openai --prefer   # Awan AI + jadikan aktif
 docker exec -it manabi-backend-prod python -m scripts.set_ai_key --status
 ```
 

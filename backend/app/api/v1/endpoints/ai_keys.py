@@ -6,7 +6,7 @@ from app.api.deps import AdminUser, DbSession
 from app.core import secret_box
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
-from app.schemas.ai_keys import AIKeyIn, AIKeysOut, AIKeyStatus, AIKeyVerifyOut, Provider
+from app.schemas.ai_keys import AIKeyIn, AIKeysOut, AIKeyStatus, AIKeyVerifyOut, OpenAIConfigIn, PreferredIn, Provider
 from app.services import ai_keys
 
 router = APIRouter(prefix="/admin/ai-keys", tags=["admin"])
@@ -16,12 +16,36 @@ def _out(db) -> AIKeysOut:
     ai_keys.invalidate()
     prov = get_settings().resolved_ai_provider
     return AIKeysOut(active_provider=prov, active_model=None if prov == "none" else get_provider().model,
-                     encryption=secret_box.key_mode(),
+                     encryption=secret_box.key_mode(), preferred_provider=ai_keys.preferred_provider(),
+                     provider_locked=get_settings().ai_provider != "auto",
+                     openai_base_url=ai_keys.openai_config()["base_url"], openai_model=ai_keys.openai_config()["model"],
                      keys=[AIKeyStatus(**k.__dict__) for k in ai_keys.status(db)])
 
 
 @router.get("", response_model=AIKeysOut)
 def list_keys(_: AdminUser, db: DbSession):
+    return _out(db)
+
+
+@router.put("/preferred", response_model=AIKeysOut)
+def set_preferred(body: PreferredIn, user: AdminUser, db: DbSession):
+    ai_keys.set_preferred(db, body.provider, user.id)
+    db.commit()
+    return _out(db)
+
+
+@router.put("/openai/config", response_model=AIKeysOut)
+def set_openai_config(body: OpenAIConfigIn, user: AdminUser, db: DbSession):
+    import re
+    try:
+        base = ai_keys.validate_base_url(body.base_url) if body.base_url and body.base_url.strip() else None
+    except ValueError as e:
+        raise HTTPException(422, detail={"code": "invalid_base_url", "message": str(e)}) from None
+    model = (body.model or "").strip() or None
+    if model and not re.fullmatch(r"[A-Za-z0-9._:/@-]{1,120}", model):
+        raise HTTPException(422, detail={"code": "invalid_model", "message": "Nama model tidak valid."})
+    ai_keys.set_openai_config(db, base, model, user.id)
+    db.commit()
     return _out(db)
 
 

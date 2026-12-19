@@ -7,7 +7,7 @@ from app.core.config import get_settings
 
 
 @lru_cache(maxsize=8)
-def _build(name: str, key: str) -> "LLMProvider":
+def _build(name: str, key: str, base_url: str = "", model: str = "") -> "LLMProvider":
     s = get_settings()
     if name == "gemini":
         from app.ai.providers.gemini import GeminiProvider
@@ -18,6 +18,9 @@ def _build(name: str, key: str) -> "LLMProvider":
     if name == "anthropic":
         from app.ai.providers.anthropic import AnthropicProvider
         return AnthropicProvider(key, s.ai_model, s.ai_timeout_seconds, effort=s.ai_effort)
+    if name == "openai":
+        from app.ai.providers.openai import OpenAICompatProvider
+        return OpenAICompatProvider(key, model or None, base_url or None, s.ai_timeout_seconds)
     return NotConfiguredProvider()
 
 
@@ -26,7 +29,11 @@ def get_provider() -> "LLMProvider":
     langsung dipakai tanpa restart. Instance dicache per (provider, key)."""
     s = get_settings()
     name = s.resolved_ai_provider
-    key = (s.ai_key(name) or "") if name in ("gemini", "anthropic") else ""
+    key = (s.ai_key(name) or "") if name in ("gemini", "anthropic", "openai") else ""
+    if name == "openai":
+        from app.services import ai_keys
+        cfg = ai_keys.openai_config()
+        return _build(name, key, cfg["base_url"], cfg["model"])
     return _build(name, key)
 
 

@@ -84,3 +84,60 @@ def test_rejected_key_not_saved(client, monkeypatch):
     assert r.status_code == 422 and r.json()["error"]["code"] == "api_key_rejected"
     with engine.begin() as c:
         assert c.execute(text("SELECT count(*) FROM app_secrets")).scalar_one() == 0
+
+
+def test_openai_compat_config_preferred_and_provider(client):
+    register_admin(client)
+    assert client.put("/api/v1/admin/ai-keys/gemini", json={"api_key": KEY}).status_code == 200
+    r = client.put("/api/v1/admin/ai-keys/openai", json={"api_key": "sk-awan_test_only_" + "x" * 30})
+    assert r.status_code == 200 and r.json()["active_provider"] == "gemini"  # urutan default
+    d = r.json()
+    assert d["openai_base_url"] == "https://my.awan.co.id/api/v1" and d["openai_model"] == "sonnet-5"
+    assert client.put("/api/v1/admin/ai-keys/openai/config", json={"base_url": "http://x.example/v1"}).status_code == 422
+    r = client.put("/api/v1/admin/ai-keys/openai/config",
+                   json={"base_url": "https://api.example.com/v1/", "model": "gpt-vision-x"})
+    assert r.status_code == 200 and r.json()["openai_base_url"] == "https://api.example.com/v1"
+    r = client.put("/api/v1/admin/ai-keys/preferred", json={"provider": "openai"})
+    assert r.json()["active_provider"] == "openai" and r.json()["preferred_provider"] == "openai"
+    p = get_provider()
+    assert (p.name, p.model, p.base_url) == ("openai", "gpt-vision-x", "https://api.example.com/v1")
+    r = client.put("/api/v1/admin/ai-keys/preferred", json={"provider": None})
+    assert r.json()["active_provider"] == "gemini"
+
+
+def test_openai_compat_provider_fallbacks_and_pdf_to_image():
+    import httpx
+    from pydantic import BaseModel
+
+    from app.ai.providers.openai import OpenAICompatProvider
+
+    class Out(BaseModel):
+        answer: str
+
+    seen = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = __import__("json").loads(req.content)
+        seen.append(body)
+        assert req.headers["authorization"] == "Bearer k" and req.url.path == "/api/v1/chat/completions"
+        if body.get("response_format", {}).get("type") == "json_schema":
+            return httpx.Response(400, json={"error": {"message": "response_format not supported"}})
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {
+            "content": "```json\n{\"answer\": \"ok\"}\n```"}}], "usage": {"prompt_tokens": 3, "completion_tokens": 2}})
+
+    # PDF satu halaman -> dikirim sebagai PNG
+    import pypdfium2 as pdfium
+    import io
+    doc = pdfium.PdfDocument.new()
+    doc.new_page(200, 200)
+    buf = io.BytesIO()
+    doc.save(buf)
+    from app.ai.providers.base import Attachment
+    prov = OpenAICompatProvider("k", "sonnet-5", "https://my.awan.co.id/api/v1",
+                                client=httpx.Client(transport=httpx.MockTransport(handler)))
+    out, usage = prov.generate_structured(system="s", user_content="u", schema=Out, prompt_version="t",
+                                          attachments=[Attachment("application/pdf", buf.getvalue())])
+    assert out.answer == "ok" and usage.input_tokens == 3
+    assert seen[0]["response_format"]["type"] == "json_schema" and seen[1]["response_format"]["type"] == "json_object"
+    img = seen[1]["messages"][1]["content"][0]
+    assert img["type"] == "image_url" and img["image_url"]["url"].startswith("data:image/png;base64,")

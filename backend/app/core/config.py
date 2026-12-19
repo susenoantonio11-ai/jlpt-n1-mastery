@@ -55,7 +55,7 @@ class Settings(BaseSettings):
     # AI provider (Phase 3 dan 4).
     # auto = pakai Gemini bila GEMINI_API_KEY ada, lalu Anthropic bila ANTHROPIC_API_KEY ada, selain itu none.
     # mock = provider tiruan deterministik untuk test dan demo lokal (tidak memanggil jaringan).
-    ai_provider: Literal["auto", "none", "gemini", "anthropic", "mock"] = "auto"
+    ai_provider: Literal["auto", "none", "gemini", "anthropic", "openai", "mock"] = "auto"
     ai_model: str | None = None  # kosong = default per provider
     ai_fallback_model: str | None = None  # dipakai bila model utama kena rate limit (429)
     ai_timeout_seconds: int = 300  # effort high pada halaman 読解 bisa makan waktu beberapa menit
@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     ai_daily_limit_per_user: int = 150
     gemini_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
+    # Provider OpenAI-compatible (default Awan AI). Bisa ditimpa admin di Setting > Pengaturan AI.
+    openai_base_url: str | None = None  # kosong = https://my.awan.co.id/api/v1
+    openai_model: str | None = None     # kosong = sonnet-5
     # Master key enkripsi rahasia yang diisi admin lewat halaman Pengaturan AI (disimpan terenkripsi di Postgres).
     # Format key Fernet. Kosong = diturunkan dari JWT_SECRET_KEY (lihat app/core/secret_box.py).
     secrets_encryption_key: SecretStr | None = None
@@ -140,13 +144,17 @@ class Settings(BaseSettings):
     @property
     def resolved_ai_provider(self) -> str:
         if self.ai_provider != "auto":
-            if self.ai_provider in ("gemini", "anthropic") and not self.ai_key(self.ai_provider):
+            if self.ai_provider in ("gemini", "anthropic", "openai") and not self.ai_key(self.ai_provider):
                 return "none"
             return self.ai_provider
-        if self.ai_key("gemini"):
-            return "gemini"
-        if self.ai_key("anthropic"):
-            return "anthropic"
+        # auto: provider pilihan admin (Pengaturan AI) bila key-nya ada, lalu Gemini, Anthropic, OpenAI
+        from app.services import ai_keys
+        preferred = ai_keys.preferred_provider()
+        if preferred and self.ai_key(preferred):
+            return preferred
+        for p in ("gemini", "anthropic", "openai"):
+            if self.ai_key(p):
+                return p
         return "none"
 
     @property
