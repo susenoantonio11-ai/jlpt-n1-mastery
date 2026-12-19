@@ -220,3 +220,44 @@ def test_openai_compat_transcribes_audio_with_same_key():
         prov2.generate_structured(system="s", user_content="u", schema=Transcript, prompt_version="t",
                                   attachments=[Attachment("audio/mpeg", b"x")])
     assert e.value.code == "ai_unsupported" and "Whisper lokal" in e.value.message
+
+
+def test_model_selection_global_and_per_feature(client, monkeypatch):
+    """Model pilihan admin dipakai di request ke gateway, dan override per fitur menang untuk fiturnya."""
+    import json as _json
+
+    import httpx
+
+    from app.ai.providers import ai_context
+    from app.ai.providers.openai import OpenAICompatProvider
+
+    register_admin(client)
+    client.put("/api/v1/admin/ai-keys/openai", json={"api_key": "sk-awan_test_only_" + "x" * 30})
+    r = client.put("/api/v1/admin/ai-keys/openai/config", json={
+        "base_url": "https://my.awan.co.id/api/v1", "model": "gemini-38",
+        "model_overrides": {"tutor": "opus-5", "nope": "x"}})
+    assert r.status_code == 422  # grup tidak dikenal ditolak
+    r = client.put("/api/v1/admin/ai-keys/openai/config", json={
+        "base_url": "https://my.awan.co.id/api/v1", "model": "gemini-38", "model_overrides": {"tutor": "opus-5"}})
+    d = r.json()
+    assert d["openai_model"] == "gemini-38" and d["openai_model_overrides"] == {"tutor": "opus-5"}
+    assert "extract" in d["model_groups"]
+    sent = []
+
+    def handler(req):
+        body = _json.loads(req.content)
+        sent.append(body["model"])
+        return httpx.Response(200, json={"model": body["model"] + "-20261201", "choices": [{"finish_reason": "stop",
+                              "message": {"content": "{\"answer\": \"ok\"}"}}], "usage": {}})
+
+    from pydantic import BaseModel
+
+    class Out(BaseModel):
+        answer: str
+
+    p = OpenAICompatProvider("k", get_provider().model, "https://my.awan.co.id/api/v1",
+                             client=httpx.Client(transport=httpx.MockTransport(handler)))
+    _, u1 = p.generate_structured(system="s", user_content="u", schema=Out, prompt_version="t")
+    with ai_context(purpose="tutor"):
+        _, u2 = p.generate_structured(system="s", user_content="u", schema=Out, prompt_version="t")
+    assert sent == ["gemini-38", "opus-5"] and u2.model == "opus-5-20261201"  # model yang dijalankan gateway dicatat

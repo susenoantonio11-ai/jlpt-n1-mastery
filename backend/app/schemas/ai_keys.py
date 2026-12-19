@@ -25,6 +25,8 @@ class AIKeysOut(BaseModel):
     openai_base_url: str  # gateway OpenAI-compatible (default Awan AI)
     openai_model: str
     openai_transcribe_model: str
+    openai_model_overrides: dict[str, str]
+    model_groups: dict[str, str]
     transcribe_provider: Literal["active", "gemini"]
     keys: list[AIKeyStatus]
 
@@ -43,6 +45,8 @@ class OpenAIConfigIn(BaseModel):
     base_url: str | None = Field(default=None, max_length=300)  # kosong = default (env lalu Awan AI)
     model: str | None = Field(default=None, max_length=120)
     transcribe_model: str | None = Field(default=None, max_length=120)
+    # None = tidak diubah. Dict kosong = hapus semua override.
+    model_overrides: dict[str, str] | None = None
 
 
 class TranscribeIn(BaseModel):
@@ -67,3 +71,9 @@ class AIUsageRow(BaseModel):
 class AIUsageOut(BaseModel):
     days: int
     rows: list[AIUsageRow]
+
+
+class ModelListOut(BaseModel):
+    ok: bool
+    models: list[str]
+    message: str

@@ -28,7 +28,25 @@ OPENAI_BASE = "ai.openai_base_url"
 OPENAI_MODEL = "ai.openai_model"
 OPENAI_TRANSCRIBE_MODEL = "ai.openai_transcribe_model"
 TRANSCRIBE_PROVIDER = "ai.transcribe_provider"  # active (default, key yang sama) | gemini
-_CONFIG_NAMES = [PREFERRED, OPENAI_BASE, OPENAI_MODEL, OPENAI_TRANSCRIBE_MODEL, TRANSCRIBE_PROVIDER]
+OPENAI_MODEL_OVERRIDES = "ai.openai_model_overrides"  # JSON {grup fitur: model}
+_CONFIG_NAMES = [PREFERRED, OPENAI_BASE, OPENAI_MODEL, OPENAI_TRANSCRIBE_MODEL, TRANSCRIBE_PROVIDER,
+                 OPENAI_MODEL_OVERRIDES]
+
+# Grup fitur untuk model per fitur (provider OpenAI-compatible). purpose dari ai_context -> grup.
+MODEL_GROUPS = {
+    "extract": "Content Studio: ekstraksi soal dan grammar (butuh model vision)",
+    "tutor": "Manabi Sensei",
+    "mock_analysis": "Analisis Mock Exam",
+    "learning": "Penjelasan soal, AI Assistant, Grammar/Kanji Library, Collect, terjemahan",
+    "transcribe_format": "Merapikan hasil transkripsi audio",
+}
+_PURPOSE_GROUP = {
+    "content_studio_extract": "extract", "grammar_extract": "extract", "grammar_enrich": "extract",
+    "tutor": "tutor", "mock_analysis": "mock_analysis", "transcribe": "transcribe_format",
+    "enrich": "learning", "assist": "learning", "grammar_assist": "learning", "kanji": "learning",
+    "collect": "learning", "vocab_translate": "learning", "kanji_translate": "learning",
+}
+_models_cache: tuple[float, str, list[str]] | None = None
 # PNG 16x16 merah polos, untuk menguji apakah model di gateway OpenAI-compatible menerima gambar
 _PROBE_PNG = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGP4z8BAEiJN9aiGUQ1DSgMAkPn/Afnh+ngAAAAASUVORK5CYII="
 _TTL = 15.0
@@ -97,6 +115,55 @@ def openai_config() -> dict[str, str]:
     return {"base_url": (db.get(OPENAI_BASE) or s.openai_base_url or DEFAULT_BASE_URL).rstrip("/"),
             "model": db.get(OPENAI_MODEL) or s.openai_model or DEFAULT_MODEL,
             "transcribe_model": db.get(OPENAI_TRANSCRIBE_MODEL) or DEFAULT_TRANSCRIBE_MODEL}
+
+
+def model_overrides() -> dict[str, str]:
+    import json
+    raw = _db_keys().get(OPENAI_MODEL_OVERRIDES)
+    try:
+        d = json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+    return {k: v for k, v in d.items() if k in MODEL_GROUPS and isinstance(v, str) and v}
+
+
+def model_for(purpose: str | None, default: str) -> str:
+    """Model untuk satu panggilan: override grup fitur bila diatur admin, selain itu model utama."""
+    group = _PURPOSE_GROUP.get(purpose or "")
+    return model_overrides().get(group, default) if group else default
+
+
+def set_model_overrides(db: Session, overrides: dict[str, str], user_id: uuid.UUID | None) -> None:
+    import json
+    from app.services import audit
+    clean = {k: v.strip() for k, v in overrides.items() if k in MODEL_GROUPS and v and v.strip()}
+    _put_config(db, OPENAI_MODEL_OVERRIDES, json.dumps(clean) if clean else None, user_id)
+    audit.record(db, "ai_provider.model_overrides", user_id=user_id, entity_type="app_secret",
+                 entity_id=OPENAI_MODEL_OVERRIDES, meta=clean)
+
+
+def list_openai_models(force: bool = False) -> tuple[bool, list[str], str]:
+    """Daftar model langsung dari {base_url}/models dengan key tersimpan (cache 5 menit). Tidak menebak nama."""
+    global _models_cache
+    cfg = openai_config()
+    key = effective_key("openai")
+    if not key:
+        return False, [], "Isi API key Awan AI / OpenAI-compatible dulu."
+    now = time.monotonic()
+    if not force and _models_cache and _models_cache[1] == cfg["base_url"] and now - _models_cache[0] < 300:
+        return True, _models_cache[2], ""
+    try:
+        r = httpx.get(f"{cfg['base_url']}/models", headers={"Authorization": f"Bearer {key}"}, timeout=15)
+    except httpx.HTTPError as e:
+        return False, [], f"Tidak bisa menghubungi {cfg['base_url']} ({type(e).__name__})."
+    if r.status_code != 200:
+        return False, [], f"{cfg['base_url']}/models membalas HTTP {r.status_code}."
+    try:
+        ids = sorted({str(m.get("id")) for m in r.json().get("data") or [] if m.get("id")})
+    except ValueError:
+        return False, [], "Format daftar model tidak dikenali."
+    _models_cache = (now, cfg["base_url"], ids)
+    return True, ids, ""
 
 
 def transcribe_provider() -> str:
