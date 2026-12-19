@@ -166,18 +166,76 @@ def test_transfers_are_separate_idempotent_and_go_outdated(client, mock_ai, db):
 def test_transfer_failure_is_recorded_and_retry_safe(client, mock_ai, db):
     _admin(client)
     mid, rid, _ = _saved_item(client)
+    # Learning Material tetap memakai publish gate (level wajib); Media Library tidak
     client.patch(f"{QB}/records/{rid}", json={"jlpt_level": None})
-    body = {"record_ids": [rid, str(uuid.uuid4())], "destination": "media_library", "idempotency_key": _key()}
+    body = {"record_ids": [rid, str(uuid.uuid4())], "destination": "learning_material", "idempotency_key": _key()}
     out = client.post(f"{QB}/transfers", json=body).json()
     assert out["failed"] == 1 and [r["outcome"] for r in out["results"]] == ["failed", "not_found"]
-    assert "JLPT level" in out["results"][0]["message"]
     row = client.get(f"{QB}/records/{rid}").json()
-    assert row["transfers"]["media_library"]["status"] == "failed"
-    assert row["transfers"]["media_library"]["attempts"] == 1
+    assert row["transfers"]["learning_material"]["status"] == "failed"
+    assert row["transfers"]["learning_material"]["attempts"] == 1
     client.patch(f"{QB}/records/{rid}", json={"jlpt_level": 3})
     out = client.post(f"{QB}/transfers", json={**body, "idempotency_key": _key()}).json()
     assert out["transferred"] == 1
     assert db.scalar(select(func.count()).select_from(QuestionBankTransfer)) == 1
+
+
+def test_media_library_takes_unleveled_files_and_collections(client, mock_ai, db):
+    """Sebaran SELURUH Question Bank bisa ditransfer ke Media Library: file tanpa level (bucket "Tanpa level")
+    dan koleksi (soal manual) juga. Jumlah = semua soal record, sama dengan Question Bank."""
+    from tests.test_questions import _payload
+    _admin(client)
+    _, rid, _ = _saved_item(client)
+    client.patch(f"{QB}/records/{rid}", json={"jlpt_level": None})
+    client.post("/api/v1/questions", json=_payload())
+    rows = client.get(f"{QB}/records").json()["items"]
+    coll = next(x for x in rows if x["kind"] == "collection")
+    mat = next(x for x in rows if x["id"] == rid)
+    ids = [rid, coll["id"]]
+    pv = client.post(f"{QB}/transfers/preview", json={"record_ids": ids, "destination": "media_library",
+                                                      "idempotency_key": _key()}).json()
+    assert pv["ready"] == 2 and pv["blocked"] == 0
+    assert pv["total_questions"] == mat["question_count"] + coll["question_count"]
+    assert any("No level" in w for i in pv["items"] for w in i["warnings"])
+    out = client.post(f"{QB}/transfers", json={"record_ids": ids, "destination": "media_library",
+                                               "idempotency_key": _key()}).json()
+    assert out["transferred"] == 2, out
+    # Koleksi tetap tidak bisa ke Learning Material
+    lm = client.post(f"{QB}/transfers", json={"record_ids": [coll["id"]], "destination": "learning_material",
+                                              "idempotency_key": _key()}).json()
+    assert lm["failed"] == 1
+
+    _learner(client)
+    a = client.get("/api/v1/media/analytics").json()
+    assert a["total_resources"] == 2
+    assert a["total_questions"] == mat["question_count"] + coll["question_count"]
+    assert a["levels_covered"] == []
+    none = next(b for b in a["by_level"] if b["level"] == 0)
+    assert none["resources"] == 2 and none["questions"] == a["total_questions"]
+    assert {r["jlpt_level"] for r in a["resources"]} == {None}
+    assert client.get("/api/v1/media/analytics", params={"level": 0}).json()["total_resources"] == 2
+    assert client.get("/api/v1/media/analytics", params={"level": 1}).json()["total_resources"] == 0
+    assert "stem_ja" not in client.get("/api/v1/media/analytics").text
+
+    # Level koleksi diisi -> OUTDATED; soal baru di koleksi -> OUTDATED juga (re-sync eksplisit)
+    _login(client, "admin@example.com")
+    client.patch(f"{QB}/records/{coll['id']}", json={"jlpt_level": 1})
+    row = client.get(f"{QB}/records/{coll['id']}").json()
+    assert row["transfers"]["media_library"]["status"] == "outdated"
+    out = client.post(f"{QB}/transfers", json={"record_ids": [coll["id"]], "destination": "media_library",
+                                               "idempotency_key": _key()}).json()
+    assert out["results"][0]["outcome"] == "resynced"
+    client.post("/api/v1/questions", json=_payload())
+    row = client.get(f"{QB}/records/{coll['id']}").json()
+    assert row["question_count"] == coll["question_count"] + 1
+    assert row["transfers"]["media_library"]["status"] == "outdated"
+    client.post(f"{QB}/transfers", json={"record_ids": [coll["id"]], "destination": "media_library",
+                                         "idempotency_key": _key()})
+    _login(client, "learner@example.com")
+    a = client.get("/api/v1/media/analytics").json()
+    assert a["levels_covered"] == [1]
+    n1 = next(b for b in a["by_level"] if b["level"] == 1)
+    assert n1["questions"] == coll["question_count"] + 1
 
 
 def test_media_library_analytics_counts_only_transferred_and_no_payload(client, mock_ai, db):

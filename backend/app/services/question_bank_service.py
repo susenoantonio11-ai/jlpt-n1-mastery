@@ -8,7 +8,9 @@ dan status transfer per tujuan:
   publish_status Content Studio yang sudah ada, sehingga semua jalur akses learner (daftar materi, workspace, file
   berizin, sesi belajar) tetap satu sumber kebenaran.
 - media_library: proyeksi analitik (snapshot jumlah per level/kategori) untuk dashboard Media Library. Tidak
-  membuka akses ke soal.
+  membuka akses ke soal. Semua record bisa ditransfer ke sini, termasuk koleksi (soal manual, seed, file sumber
+  yang sudah dihapus) dan record tanpa level (tampil di bucket "Tanpa level"), agar sebaran seluruh Question Bank
+  terlihat oleh semua user. Jumlah = semua soal record (sama dengan Question Bank), plus jumlah berkunci terverifikasi.
 
 Transfer idempotent (idempotency key per klik, UNIQUE di question_bank_transfer_events), dicatat di audit_logs,
 gagal per item tidak menggagalkan item lain (savepoint per item), dan retry aman. Perubahan sumber setelah
@@ -69,6 +71,7 @@ GROUPS: dict[str, tuple[str, ...]] = {
 }
 GROUP_OF = {c: g for g, cats in GROUPS.items() for c in cats}
 ACTIVE = ("transferred", "outdated")  # status tujuan yang masih menayangkan proyeksi
+PENDING = ("not_transferred", "failed", "outdated")  # status yang masih bisa (re)transfer
 SAVE_CHECKS = ("content", "processing", "review", "choukai")  # syarat Save ke Question Bank (subset publish gate)
 
 
@@ -184,13 +187,24 @@ def _fingerprints(db: Session, mats: list[LearningMaterial]) -> dict[uuid.UUID, 
 
 
 def _snapshot(m: LearningMaterial, view: _View) -> dict:
-    """Proyeksi untuk tujuan transfer: hanya metadata dan JUMLAH soal siap belajar (berkunci terverifikasi)."""
+    """Proyeksi untuk tujuan transfer: hanya metadata dan JUMLAH soal (semua soal record, sama dengan Question Bank,
+    plus yang berkunci terverifikasi). Tanpa teks soal."""
     o = view.out[m.id]
-    counts = view.gradable.get(m.id, {})
+    counts = view.counts.get(m.id, {})
+    verified = view.gradable.get(m.id, {})
     return {
-        "title": o.title, "jlpt_level": o.jlpt_level, "category_counts": counts,
+        "title": o.title, "jlpt_level": o.jlpt_level, "category_counts": counts, "verified_counts": verified,
         "question_total": sum(counts.values()), "learning_groups": groups_of(counts, m.target_categories),
         "source_note": m.source_note, "file_type": o.file_type,
+    }
+
+
+def _collection_snapshot(x: QBRecord, verified: dict[str, int]) -> dict:
+    """Proyeksi Media Library untuk record koleksi (tanpa file Content Studio): judul, level, dan jumlah saja."""
+    return {
+        "title": x.name, "jlpt_level": x.jlpt_level, "category_counts": dict(x.category_counts),
+        "verified_counts": dict(verified), "question_total": x.question_count,
+        "learning_groups": list(x.learning_groups), "source_note": None, "file_type": "collection",
     }
 
 
@@ -490,6 +504,25 @@ def _collection_stats(db: Session, rids: list[uuid.UUID]) -> dict[uuid.UUID, tup
     return out
 
 
+def _refresh_collections(db: Session, records: list[QuestionBankRecord], coll: dict) -> None:
+    """Koleksi tidak punya sidik isi materi. Bila jumlah soal per kategori berbeda dari snapshot Media Library yang
+    sedang tayang (soal ditambah/dihapus/dipindah kategori), versi naik dan tujuan menjadi OUTDATED (re-sync)."""
+    if not records:
+        return
+    live = {t.record_id: t for t in db.scalars(select(QuestionBankTransfer).where(
+        QuestionBankTransfer.record_id.in_([r.id for r in records]),
+        QuestionBankTransfer.destination == "media_library", QuestionBankTransfer.status == "transferred"))}
+    for r in records:
+        t = live.get(r.id)
+        if t is None:
+            continue
+        old = {c: int(n) for c, n in ((t.snapshot or {}).get("category_counts") or {}).items() if n}
+        new = {c: n for c, n in coll.get(r.id, ({}, {}, None))[0].items() if n}
+        if old != new:
+            _revise(db, r, "content_changed", None, {"category_counts": [old, new]}, _collection_meta(r))
+    db.flush()
+
+
 def _owner_names(db: Session, ids: set) -> dict:
     ids = {i for i in ids if i}
     return {u.id: u.display_name for u in db.scalars(select(User).where(User.id.in_(ids)))} if ids else {}
@@ -503,8 +536,9 @@ def _rows(db: Session, records: list[QuestionBankRecord]) -> list[QBRecord]:
     view = _View(db, list(mats.values()))
     folders = _folder_rows(db)
     paths = _paths(folders)
-    states = _transfer_states(db, [r.id for r in records])
     coll = _collection_stats(db, [r.id for r in records if r.kind == "collection"])
+    _refresh_collections(db, [r for r in records if r.kind == "collection"], coll)
+    states = _transfer_states(db, [r.id for r in records])
     owners = _owner_names(db, {r.owner_id for r in records if r.kind == "collection"})
     out = []
     for r in records:
@@ -565,8 +599,9 @@ def list_records(db: Session, *, level: str | None = None, group: str | None = N
     summary = QBSummary(
         total_records=len(rows), total_questions=sum(x.question_count for x in rows), levels=dict(lv_q),
         level_records=dict(lv_r), groups=dict(gq), in_review=sum(1 for x in rows if x.review_state == "in_review"),
-        ready_to_transfer=sum(1 for x in rows if x.review_state == "approved" and x.jlpt_level and any(
-            s.status in ("not_transferred", "failed", "outdated") for s in x.transfers.values())),
+        ready_to_transfer=sum(1 for x in rows if x.review_state == "approved" and (
+            x.transfers["media_library"].status in PENDING or (
+                x.kind == "material" and x.jlpt_level and x.transfers["learning_material"].status in PENDING))),
         unassigned_level=sum(1 for x in rows if not x.jlpt_level),
         unlinked_questions=len(unlinked_question_ids(db)))
     folders = _folder_rows(db)
@@ -759,10 +794,13 @@ COLLECTION_BLOCK = ("This collection is not linked to a file, so it cannot be tr
                     "the Question Bank and in existing practice history.")
 
 
-def _check(db: Session, r: QuestionBankRecord, m: LearningMaterial | None, dest: str, view: _View) -> list[str]:
+def _check(db: Session, r: QuestionBankRecord, m: LearningMaterial | None, dest: str, view: _View,
+           coll_total: int = 0) -> list[str]:
     """Alasan yang memblokir transfer (kosong = boleh). Learning Material memakai publish gate Content Studio."""
     from app.services import content_studio_service as cs
     if m is None:
+        if r.kind == "collection" and dest == "media_library":
+            return [] if coll_total else ["This collection has no questions yet, so there is nothing to count."]
         return [COLLECTION_BLOCK]
     o = view.out.get(m.id)
     if o is None:
@@ -773,10 +811,8 @@ def _check(db: Session, r: QuestionBankRecord, m: LearningMaterial | None, dest:
         d = cs.detail(db, db.get(User, m.owner_id), m.id)
         return [c.message for c in d.checklist if c.blocking and not c.ok]
     out = []
-    if not o.jlpt_level:
-        out.append("No JLPT level. Choose N5 to N1 first (levels are never guessed from file names).")
-    if not sum(view.gradable.get(m.id, {}).values()):
-        out.append("No question with a verified answer key yet, so there is nothing to count.")
+    if not sum(view.counts.get(m.id, {}).values()):
+        out.append("This file has no questions yet, so there is nothing to count.")
     if view.pending.get(m.id):
         out.append(f"{view.pending[m.id]} extracted question(s) are still waiting for review.")
     return out
@@ -793,7 +829,7 @@ def preview(db: Session, ids: list[uuid.UUID], dest: str) -> TransferPreview:
         x = rows.get(r.id)
         if x is None:
             continue
-        warns = _check(db, r, mats.get(r.material_id), dest, view)
+        warns = _check(db, r, mats.get(r.material_id), dest, view, x.question_count)
         st = x.transfers[dest].status
         if st == "transferred":
             warns_info = ["Already transferred and up to date. Nothing will change."]
@@ -804,9 +840,12 @@ def preview(db: Session, ids: list[uuid.UUID], dest: str) -> TransferPreview:
         unverified = x.question_count - x.gradable_count
         if dest == "learning_material" and unverified > 0 and not warns:
             warns_info.append(f"{unverified} question(s) without a verified key will not appear in graded sessions.")
+        if dest == "media_library" and not warns and not x.jlpt_level:
+            warns_info.append("No JLPT level yet: it will be counted under \"No level\" until you set N5 to N1.")
         items.append(TransferPreviewItem(
             record_id=x.id, name=x.name, jlpt_level=x.jlpt_level, learning_groups=x.learning_groups,
-            question_count=x.gradable_count, current_status=st, ok=not warns, warnings=warns + warns_info))
+            question_count=x.question_count if dest == "media_library" else x.gradable_count, current_status=st,
+            ok=not warns, warnings=warns + warns_info))
     return TransferPreview(destination=dest, items=items, total_questions=sum(i.question_count for i in items if i.ok),
                            ready=sum(1 for i in items if i.ok), blocked=sum(1 for i in items if not i.ok))
 
@@ -820,6 +859,9 @@ def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
     mats = {m.id: m for m in db.scalars(select(LearningMaterial).where(LearningMaterial.id.in_(mids)))} if mids else {}
     refresh(db, [r for r in records.values() if r.material_id], mats)
     view = _View(db, list(mats.values()))
+    colls = [r for r in records.values() if r.kind == "collection"]
+    coll_rows = {x.id: x for x in _rows(db, colls)} if dest == "media_library" and colls else {}
+    coll_verified = {rid: v[1] for rid, v in _collection_stats(db, list(coll_rows)).items()} if coll_rows else {}
     for rid in dict.fromkeys(body.record_ids):
         r = records.get(rid)
         if r is None:
@@ -827,14 +869,16 @@ def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
                                               message="Record not found"))
             continue
         m = mats.get(r.material_id)
-        if m is None:
+        is_coll = m is None and r.kind == "collection" and dest == "media_library"
+        if m is None and not is_coll:
             results.append(TransferItemResult(record_id=rid, name=r.title, status="not_transferred",
                                               outcome="failed", message=COLLECTION_BLOCK))
             continue
+        name = m.title if m is not None else (crow.name if (crow := coll_rows.get(rid)) else r.title)
         key = f"{body.idempotency_key}:{rid}:{dest}:{body.action}"
         prev = db.scalar(select(QuestionBankTransferEvent).where(QuestionBankTransferEvent.idempotency_key == key))
         if prev is not None:  # permintaan ulang (retry jaringan/double click): kembalikan hasil sebelumnya
-            results.append(TransferItemResult(record_id=rid, name=m.title, status=prev.to_status, outcome="replayed",
+            results.append(TransferItemResult(record_id=rid, name=name, status=prev.to_status, outcome="replayed",
                                               message=prev.error))
             continue
         t = _transfer_row(db, rid, dest)
@@ -850,7 +894,8 @@ def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
             elif before == "transferred" and t.source_version == r.version:
                 outcome, msg = "unchanged", "Already transferred and up to date"
             else:
-                problems = _check(db, r, m, dest, view)
+                crow = coll_rows.get(rid)
+                problems = _check(db, r, m, dest, view, crow.question_count if crow else 0)
                 t.attempts += 1
                 if problems:
                     t.status, t.last_error = "failed", " ".join(problems)
@@ -858,7 +903,8 @@ def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
                 else:
                     if dest == "learning_material" and m.publish_status != "published":
                         cs.publish(db, db.get(User, m.owner_id), m.id)
-                    t.status, t.source_version, t.snapshot = "transferred", r.version, _snapshot(m, view)
+                    snap = _snapshot(m, view) if m is not None else _collection_snapshot(crow, coll_verified.get(rid, {}))
+                    t.status, t.source_version, t.snapshot = "transferred", r.version, snap
                     t.transferred_by, t.transferred_at, t.last_error = admin.id, datetime.now(UTC), None
                     outcome, msg = ("resynced" if before == "outdated" else "transferred"), None
             db.add(QuestionBankTransferEvent(
@@ -868,7 +914,7 @@ def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
                 source_version=r.version, error=t.last_error if outcome == "failed" else None))
             audit.record(db, f"question_bank.{outcome}", admin.id, "question_bank_record", str(rid),
                          meta={"destination": dest, "version": r.version, "from": before, "to": t.status})
-        results.append(TransferItemResult(record_id=rid, name=m.title, status=t.status, outcome=outcome, message=msg))
+        results.append(TransferItemResult(record_id=rid, name=name, status=t.status, outcome=outcome, message=msg))
     db.flush()
     return TransferOut(destination=dest, results=results,
                        transferred=sum(1 for x in results if x.outcome in ("transferred", "resynced")),

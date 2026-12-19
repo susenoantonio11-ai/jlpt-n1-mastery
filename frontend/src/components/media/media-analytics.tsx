@@ -28,8 +28,11 @@ export function MediaAnalyticsDashboard() {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
-  const lv = Number(sp.get("level"));
-  const level = [1, 2, 3, 4, 5].includes(lv) ? lv : null;
+  // level 0 = record tanpa level JLPT (bucket "Tanpa level")
+  const lvRaw = sp.get("level");
+  const lv = lvRaw === null ? NaN : Number(lvRaw);
+  const level = [0, 1, 2, 3, 4, 5].includes(lv) ? lv : null;
+  const lvLabel = (l: number) => (l ? `N${l}` : t("mla.noLevel"));
   const groupParam = sp.get("group");
   const group = LEARNING_GROUPS.some((g) => g.id === groupParam) ? groupParam : null;
   const [data, setData] = useState<MediaAnalytics | null>(null);
@@ -49,7 +52,7 @@ export function MediaAnalyticsDashboard() {
   useEffect(() => {
     let alive = true;
     const p = new URLSearchParams();
-    if (level) p.set("level", String(level));
+    if (level !== null) p.set("level", String(level));
     if (group) p.set("group", group);
     api(`/media/analytics${p.size ? `?${p}` : ""}`, mediaAnalyticsSchema)
       .then((x) => {
@@ -75,8 +78,8 @@ export function MediaAnalyticsDashboard() {
 
   const levelRows = (data?.by_level ?? [])
     .slice()
-    .sort((a, b) => b.level - a.level)
-    .map((b) => ({ id: String(b.level), label: `N${b.level}`, value: b.questions, sub: b.resources, active: level === b.level }));
+    .sort((a, b) => (a.level === 0 ? 1 : b.level === 0 ? -1 : b.level - a.level))
+    .map((b) => ({ id: String(b.level), label: lvLabel(b.level), value: b.questions, sub: b.resources, active: level === b.level }));
   const groupRows = (data?.by_group ?? []).map((g) => ({
     id: g.group,
     label: GROUP_JA[g.group] ?? g.group,
@@ -84,9 +87,10 @@ export function MediaAnalyticsDashboard() {
     sub: g.resources,
     active: group === g.group,
   }));
-  const studioRows = [5, 4, 3, 2, 1].map((l) => ({
+  const studioLevels = data?.library_studio[studioTab] && "0" in data.library_studio[studioTab] ? [5, 4, 3, 2, 1, 0] : [5, 4, 3, 2, 1];
+  const studioRows = studioLevels.map((l) => ({
     id: String(l),
-    label: `N${l}`,
+    label: lvLabel(l),
     value: data?.library_studio[studioTab]?.[String(l)] ?? 0,
     active: level === l,
   }));
@@ -108,12 +112,12 @@ export function MediaAnalyticsDashboard() {
         {data?.last_updated && <p className="mt-1 text-xs text-[var(--cs-muted)]">{t("mla.updated", { date: df.format(new Date(data.last_updated)) })}</p>}
       </header>
 
-      {(level || group) && (
+      {(level !== null || group) && (
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm" aria-live="polite">
           <span className="text-[var(--cs-muted)]">{t("mla.filteredBy")}:</span>
-          {level && (
+          {level !== null && (
             <button type="button" className="cs-chip cs-chip-on" onClick={() => setFilter({ level: null })}>
-              N{level} <X className="size-3" aria-hidden />
+              {lvLabel(level)} <X className="size-3" aria-hidden />
             </button>
           )}
           {group && (
@@ -171,23 +175,25 @@ export function MediaAnalyticsDashboard() {
 
           <section className="cs-card p-4 sm:p-5" aria-labelledby="mla-list">
             <h2 id="mla-list" className="cs-h2 mb-3">
-              {level ? t("mla.levelList", { level }) : t("mla.list")} {data && <span className="text-sm font-normal text-[var(--cs-muted)]">({data.resources.length})</span>}
+              {level === 0 ? t("mla.noLevelList") : level ? t("mla.levelList", { level }) : t("mla.list")} {data && <span className="text-sm font-normal text-[var(--cs-muted)]">({data.resources.length})</span>}
             </h2>
             {!data ? (
               <Skeleton className="h-32 w-full" />
             ) : data.resources.length === 0 ? (
-              <p className="cs-empty">{level || group ? t("mla.emptyFiltered") : t("mla.empty")}</p>
+              <p className="cs-empty">{level !== null || group ? t("mla.emptyFiltered") : t("mla.empty")}</p>
             ) : (
               <ul className="grid gap-2 md:grid-cols-2">
                 {data.resources.map((r) => (
                   <li key={r.record_id} className="flex items-start gap-3 rounded-xl border border-[var(--cs-border)] p-3" data-testid="mla-resource">
-                    <span className="cs-level-tag mt-0.5">N{r.jlpt_level}</span>
+                    <span className="cs-level-tag mt-0.5">{r.jlpt_level ? `N${r.jlpt_level}` : "—"}</span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold text-[var(--cs-title)]" title={r.title}>
                         {r.title}
                       </p>
                       <p className="text-xs text-[var(--cs-muted)]">
                         <span lang="ja">{r.learning_groups.map((g) => GROUP_JA[g]).join("、")}</span> · {t("mla.q", { n: nf.format(r.question_total) })}
+                        {r.verified_total !== undefined && r.verified_total < r.question_total && ` · ${t("mla.verified", { n: nf.format(r.verified_total) })}`}
+                        {r.file_types.includes("collection") && ` · ${t("mla.collection")}`}
                         {r.source_note && ` · ${r.source_note}`}
                       </p>
                     </div>

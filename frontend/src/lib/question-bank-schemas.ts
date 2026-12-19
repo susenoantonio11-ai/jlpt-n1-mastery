@@ -155,10 +155,11 @@ export const mediaAnalyticsSchema = z.object({
     z.object({
       record_id: z.string(),
       title: z.string(),
-      jlpt_level: z.number(),
+      jlpt_level: z.number().nullable(),
       learning_groups: z.array(z.string()),
       category_counts: z.record(z.string(), z.number()),
       question_total: z.number(),
+      verified_total: z.number().optional(),
       source_note: z.string().nullable(),
       file_types: z.array(z.string()),
       in_learning_center: z.boolean(),

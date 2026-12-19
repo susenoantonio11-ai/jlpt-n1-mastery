@@ -54,7 +54,7 @@ def test_manual_question_lands_in_collection(client, db):
     assert rec.kind == "collection" and rec.collection_key.startswith("manual:")
     row = next(x for x in client.get(f"{QB}/records").json()["items"] if x["id"] == str(rid))
     assert row["kind"] == "collection" and row["question_count"] == 1 and row["material_id"] is None
-    # Koleksi bisa diganti nama/level, tetapi tidak bisa ditransfer (tidak terikat file)
+    # Koleksi bisa diganti nama/level, tetapi tidak bisa ditransfer ke Learning Material (tidak terikat file)
     p = client.patch(f"{QB}/records/{rid}", json={"name": "Latihan manual N1", "jlpt_level": 1})
     assert p.status_code == 200 and p.json()["name"] == "Latihan manual N1" and p.json()["version"] == 2
     pv = client.post(f"{QB}/transfers/preview", json={"record_ids": [str(rid)], "destination": "learning_material",

@@ -4082,7 +4082,7 @@
     "systemOwned": "sistem",
     "openQuestions": "Buka soal {name}",
     "questions": "Soal",
-    "collectionHint": "Koleksi ini berisi soal yang tidak terikat file (soal manual, contoh sistem, atau soal yang file sumbernya sudah dihapus). Koleksi tidak bisa ditransfer, tetapi setiap soal tetap tersedia untuk riwayat latihan.",
+    "collectionHint": "Koleksi ini berisi soal yang tidak terikat file (soal manual, contoh sistem, atau soal yang file sumbernya sudah dihapus). Koleksi bisa ditransfer ke Media Library (hanya jumlah), tetapi tidak ke Learning Material. Setiap soal tetap tersedia untuk riwayat latihan.",
     "questionsCount": "{n} soal",
     "searchQuestions": "Cari teks atau kode soal",
     "noQuestions": "Tidak ada soal yang cocok.",
@@ -4124,7 +4124,11 @@
     "updated": "Terakhir diperbarui {date}",
     "error": "Media Library gagal dimuat.",
     "q": "{n} soal",
-    "levelList": "Resources N{level}"
+    "levelList": "Resources N{level}",
+    "noLevel": "Tanpa level",
+    "noLevelList": "Resource tanpa level JLPT",
+    "verified": "{n} berkunci terverifikasi",
+    "collection": "Koleksi"
   },
   "lmx": {
     "title": "Learning Materials",

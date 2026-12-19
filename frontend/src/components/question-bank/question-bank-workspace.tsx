@@ -1012,7 +1012,7 @@ function EditSheet({
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {t("qbw.save")}
             </button>
-            {rec.kind !== "collection" && DESTINATIONS.map((d) => (
+            {DESTINATIONS.filter((d) => rec.kind !== "collection" || d === "media_library").map((d) => (
               <button key={d} type="button" className="cs-ghost" onClick={() => onTransfer(d)}>
                 {d === "learning_material" ? <BookOpen className="size-4" aria-hidden /> : <BarChart3 className="size-4" aria-hidden />}
                 {t(k(`qbw.dest.${d}`))}: {t(k(`qbw.status.${rec.transfers[d]?.status ?? "not_transferred"}`))}

@@ -4082,7 +4082,7 @@
     "systemOwned": "system",
     "openQuestions": "Open questions of {name}",
     "questions": "Questions",
-    "collectionHint": "This collection holds questions that are not tied to a file (manual questions, system samples, or questions whose source file was deleted). It cannot be transferred, but every question stays available for practice history.",
+    "collectionHint": "This collection holds questions that are not tied to a file (manual questions, system samples, or questions whose source file was deleted). It can be transferred to the Media Library (counts only) but not to Learning Material, and every question stays available for practice history.",
     "questionsCount": "{n} questions",
     "searchQuestions": "Search question text or code",
     "noQuestions": "No questions match.",
@@ -4124,7 +4124,11 @@
     "updated": "Last updated {date}",
     "error": "Could not load the Media Library.",
     "q": "{n} questions",
-    "levelList": "Resources at N{level}"
+    "levelList": "Resources at N{level}",
+    "noLevel": "No level",
+    "noLevelList": "Resources without a JLPT level",
+    "verified": "{n} with verified key",
+    "collection": "Collection"
   },
   "lmx": {
     "title": "Learning Materials",

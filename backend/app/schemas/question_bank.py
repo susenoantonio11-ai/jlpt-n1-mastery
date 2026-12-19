@@ -201,7 +201,7 @@ class SaveOut(BaseModel):
 # ------------------------------------------------------------ Media Library analytics (baca-saja, semua user login)
 
 class LevelBucket(BaseModel):
-    level: int
+    level: int  # 1..5 = N1..N5, 0 = tanpa level
     resources: int
     questions: int
 
@@ -216,10 +216,11 @@ class AnalyticsResource(BaseModel):
     """Satu resource yang sudah ditransfer ke Media Library. Hanya judul dan JUMLAH, tanpa isi soal."""
     record_id: uuid.UUID
     title: str
-    jlpt_level: int
+    jlpt_level: int | None          # None = belum diberi level (bucket "Tanpa level")
     learning_groups: list[str]
     category_counts: dict[str, int]
     question_total: int
+    verified_total: int = 0         # soal berkunci terverifikasi (bagian dari question_total)
     source_note: str | None
     file_types: list[str]
     in_learning_center: bool

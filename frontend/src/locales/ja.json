@@ -4082,7 +4082,7 @@
     "systemOwned": "システム",
     "openQuestions": "{name} の問題を開く",
     "questions": "問題",
-    "collectionHint": "このコレクションはファイルに紐づかない問題（手入力、システム例題、元ファイル削除済み）をまとめたものです。転送はできませんが、学習履歴の問題はそのまま残ります。",
+    "collectionHint": "このコレクションはファイルに紐づかない問題（手入力、システム例題、元ファイル削除済み）をまとめたものです。メディアライブラリへは件数のみ転送できますが、学習教材へは転送できません。学習履歴の問題はそのまま残ります。",
     "questionsCount": "{n} 問",
     "searchQuestions": "問題文・コードで検索",
     "noQuestions": "該当する問題はありません。",
@@ -4124,7 +4124,11 @@
     "updated": "最終更新 {date}",
     "error": "Media Library を読み込めませんでした。",
     "q": "{n} 問",
-    "levelList": "N{level} のリソース"
+    "levelList": "N{level} のリソース",
+    "noLevel": "レベル未設定",
+    "noLevelList": "JLPTレベル未設定のリソース",
+    "verified": "正解確認済み {n}",
+    "collection": "コレクション"
   },
   "lmx": {
     "title": "学習教材",
