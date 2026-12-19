@@ -22,11 +22,17 @@ from app.core.config import get_settings
 
 log = logging.getLogger("app.ai_keys")
 
-PROVIDERS = ("gemini", "anthropic")
+PROVIDERS = ("gemini", "anthropic", "openai")
+PREFERRED = "ai.preferred_provider"  # pilihan admin untuk mode auto (bukan rahasia, tetap disimpan terenkripsi)
+OPENAI_BASE = "ai.openai_base_url"
+OPENAI_MODEL = "ai.openai_model"
+_CONFIG_NAMES = [PREFERRED, OPENAI_BASE, OPENAI_MODEL]
+# PNG 16x16 merah polos, untuk menguji apakah model di gateway OpenAI-compatible menerima gambar
+_PROBE_PNG = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGP4z8BAEiJN9aiGUQ1DSgMAkPn/Afnh+ngAAAAASUVORK5CYII="
 _TTL = 15.0
 _lock = threading.Lock()
 _cache: tuple[float, dict[str, str]] | None = None
-_KEY_RE = re.compile(r"^[A-Za-z0-9_\-\.]{20,300}$")
+_KEY_RE = re.compile(r"^[A-Za-z0-9_\-\.]{20,400}$")
 
 
 def secret_name(provider: str) -> str:
@@ -44,7 +50,7 @@ def _load_db() -> dict[str, str]:
     out: dict[str, str] = {}
     try:
         with SessionLocal() as db:
-            rows = db.scalars(select(AppSecret).where(AppSecret.name.in_([secret_name(p) for p in PROVIDERS])))
+            rows = db.scalars(select(AppSecret).where(AppSecret.name.in_([secret_name(p) for p in PROVIDERS] + _CONFIG_NAMES)))
             for row in rows:
                 try:
                     out[row.name] = secret_box.decrypt(row.ciphertext)
@@ -74,6 +80,72 @@ def invalidate() -> None:
         _cache = None
     from app.ai.providers import _build
     _build.cache_clear()
+
+
+def preferred_provider() -> str | None:
+    v = _db_keys().get(PREFERRED)
+    return v if v in PROVIDERS else None
+
+
+def openai_config() -> dict[str, str]:
+    """Base URL dan model provider OpenAI-compatible: pengaturan admin, lalu env, lalu default Awan AI."""
+    from app.ai.providers.openai import DEFAULT_BASE_URL, DEFAULT_MODEL
+    s = get_settings()
+    db = _db_keys()
+    return {"base_url": (db.get(OPENAI_BASE) or s.openai_base_url or DEFAULT_BASE_URL).rstrip("/"),
+            "model": db.get(OPENAI_MODEL) or s.openai_model or DEFAULT_MODEL}
+
+
+def validate_base_url(url: str) -> str:
+    from urllib.parse import urlparse
+    u = url.strip().rstrip("/")
+    p = urlparse(u)
+    if p.scheme != "https" or not p.hostname or "." not in p.hostname or p.username or p.password:
+        raise ValueError("Base URL harus https://domain/... tanpa user:password, mis. https://my.awan.co.id/api/v1")
+    if len(u) > 300:
+        raise ValueError("Base URL terlalu panjang")
+    return u
+
+
+def set_openai_config(db: Session, base_url: str | None, model: str | None, user_id: uuid.UUID | None) -> None:
+    from app.models import AppSecret
+    from app.services import audit
+    for name, value in ((OPENAI_BASE, base_url), (OPENAI_MODEL, model)):
+        row = db.get(AppSecret, name)
+        if not value:
+            if row is not None:
+                db.delete(row)
+            continue
+        if row is None:
+            row = AppSecret(name=name)
+            db.add(row)
+        row.ciphertext = secret_box.encrypt(value)
+        row.last4 = ""
+        row.key_id = secret_box.key_id()
+        row.updated_by = user_id
+    audit.record(db, "ai_provider.openai_config", user_id=user_id, entity_type="app_secret", entity_id=OPENAI_BASE,
+                 meta={"base_url": base_url or None, "model": model or None})
+
+
+def set_preferred(db: Session, provider: str | None, user_id: uuid.UUID | None) -> None:
+    from app.models import AppSecret
+    from app.services import audit
+    row = db.get(AppSecret, PREFERRED)
+    if provider is None:
+        if row is not None:
+            db.delete(row)
+    else:
+        if provider not in PROVIDERS:
+            raise ValueError("Provider tidak dikenal")
+        if row is None:
+            row = AppSecret(name=PREFERRED)
+            db.add(row)
+        row.ciphertext = secret_box.encrypt(provider)
+        row.last4 = ""
+        row.key_id = secret_box.key_id()
+        row.updated_by = user_id
+    audit.record(db, "ai_provider.prefer", user_id=user_id, entity_type="app_secret", entity_id=PREFERRED,
+                 meta={"provider": provider or "auto"})
 
 
 def effective_key(provider: str) -> str | None:
@@ -162,6 +234,8 @@ def verify(provider: str, value: str | None = None, timeout: float = 15.0) -> tu
         elif provider == "anthropic":
             r = httpx.get("https://api.anthropic.com/v1/models", params={"limit": 1},
                           headers={"x-api-key": key, "anthropic-version": "2023-06-01"}, timeout=timeout)
+        elif provider == "openai":
+            return _verify_openai_compat(key, timeout)
         else:
             return False, "Provider tidak dikenal."
     except httpx.HTTPError as e:
@@ -173,3 +247,49 @@ def verify(provider: str, value: str | None = None, timeout: float = 15.0) -> tu
     if r.status_code == 429:
         return True, "API key diterima tetapi sedang kena batas kuota (HTTP 429)."
     return False, f"Provider membalas HTTP {r.status_code}."
+
+
+def _verify_openai_compat(key: str, timeout: float) -> tuple[bool, str]:
+    """Gateway OpenAI-compatible: GET /models bila ada, lalu chat singkat ke model terpilih plus uji gambar kecil."""
+    cfg = openai_config()
+    base, model = cfg["base_url"], cfg["model"]
+    h = {"Authorization": f"Bearer {key}"}
+    try:
+        r = httpx.get(f"{base}/models", headers=h, timeout=timeout)
+        if r.status_code in (401, 403):
+            return False, f"API key ditolak oleh {base} (HTTP {r.status_code})."
+        chat = httpx.post(f"{base}/chat/completions", headers=h, timeout=timeout * 2, json={
+            "model": model, "max_tokens": 5, "messages": [{"role": "user", "content": "Balas: OK"}]})
+    except httpx.HTTPError as e:
+        return False, f"Tidak bisa menghubungi {base} ({type(e).__name__})."
+    if chat.status_code in (401, 403):
+        return False, f"API key ditolak oleh {base} (HTTP {chat.status_code})."
+    if chat.status_code == 404:
+        return False, f"Model '{model}' atau endpoint tidak ditemukan di {base} (HTTP 404)."
+    if chat.status_code == 402:
+        return False, "API key diterima tetapi saldo token habis (HTTP 402)."
+    if chat.status_code == 429:
+        return True, "API key diterima tetapi sedang kena batas pemakaian (HTTP 429)."
+    if chat.status_code != 200:
+        return False, f"{base} membalas HTTP {chat.status_code} untuk model '{model}'."
+    vision = probe_vision(key, base, model, timeout)
+    note = {True: "Model menerima gambar, mode AI untuk PDF scan bisa dipakai.",
+            False: "PERHATIAN: model ini menolak input gambar, jadi hanya halaman teks yang bisa diproses AI. "
+                   "Pilih model yang mendukung vision.",
+            None: "Dukungan gambar belum bisa dipastikan."}[vision]
+    return True, f"API key valid untuk model '{model}'. {note}"
+
+
+def probe_vision(key: str, base: str, model: str, timeout: float = 15.0) -> bool | None:
+    try:
+        r = httpx.post(f"{base}/chat/completions", headers={"Authorization": f"Bearer {key}"}, timeout=timeout * 2,
+                       json={"model": model, "max_tokens": 10, "messages": [{"role": "user", "content": [
+                           {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{_PROBE_PNG}"}},
+                           {"type": "text", "text": "Apa warna gambar ini? Jawab satu kata."}]}]})
+    except httpx.HTTPError:
+        return None
+    if r.status_code == 200:
+        return True
+    if r.status_code in (400, 415, 422):
+        return False
+    return None

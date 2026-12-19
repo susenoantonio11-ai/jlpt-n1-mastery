@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, SecretStr
 
-Provider = Literal["gemini", "anthropic"]
+Provider = Literal["gemini", "anthropic", "openai"]
 
 
 class AIKeyStatus(BaseModel):
@@ -20,6 +20,10 @@ class AIKeysOut(BaseModel):
     active_provider: str
     active_model: str | None
     encryption: Literal["dedicated", "derived"]
+    preferred_provider: Provider | None  # pilihan admin untuk mode auto, None = urutan Gemini, Anthropic, OpenAI
+    provider_locked: bool  # AI_PROVIDER di env server bukan auto: pilihan admin diabaikan
+    openai_base_url: str  # gateway OpenAI-compatible (default Awan AI)
+    openai_model: str
     keys: list[AIKeyStatus]
 
 
@@ -27,6 +31,15 @@ class AIKeyIn(BaseModel):
     # SecretStr: nilai tidak ikut repr/log. Validasi format dilakukan di service (pesan tanpa isi key).
     api_key: SecretStr = Field(min_length=1, max_length=400)
     verify: bool = True
+
+
+class PreferredIn(BaseModel):
+    provider: Provider | None
+
+
+class OpenAIConfigIn(BaseModel):
+    base_url: str | None = Field(default=None, max_length=300)  # kosong = default (env lalu Awan AI)
+    model: str | None = Field(default=None, max_length=120)
 
 
 class AIKeyVerifyOut(BaseModel):

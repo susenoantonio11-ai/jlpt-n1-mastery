@@ -3,6 +3,8 @@ disimpan TERENKRIPSI di Postgres (tabel app_secrets). Key tidak pernah dicetak.
 
     docker exec -it manabi-backend-prod python -m scripts.set_ai_key gemini       # minta key, uji, simpan
     docker exec -it manabi-backend-prod python -m scripts.set_ai_key anthropic --no-verify
+    docker exec -it manabi-backend-prod python -m scripts.set_ai_key openai
+    docker exec -it manabi-backend-prod python -m scripts.set_ai_key openai --prefer   # simpan key + jadikan provider aktif
     docker exec -it manabi-backend-prod python -m scripts.set_ai_key --status     # provider aktif + 4 karakter terakhir
     docker exec -it manabi-backend-prod python -m scripts.set_ai_key gemini --delete
 
@@ -37,6 +39,7 @@ def main() -> int:
     ap.add_argument("--delete", action="store_true")
     ap.add_argument("--stdin", action="store_true", help="baca key dari stdin, bukan prompt")
     ap.add_argument("--no-verify", action="store_true", help="lewati uji key ke provider")
+    ap.add_argument("--prefer", action="store_true", help="jadikan provider ini pilihan utama mode auto")
     args = ap.parse_args()
     if args.status or not args.provider:
         _status()
@@ -61,6 +64,8 @@ def main() -> int:
             return 3
     with SessionLocal() as db:
         ai_keys.save(db, args.provider, value, None)
+        if args.prefer:
+            ai_keys.set_preferred(db, args.provider, None)
         db.commit()
     print(f"Tersimpan terenkripsi (...{value[-4:]}).")
     _status()

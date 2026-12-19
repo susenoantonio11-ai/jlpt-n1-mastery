@@ -52,6 +52,7 @@ AI_NOTICE = {
     "gemini": ("Teks dan gambar dokumen dikirim ke Google Gemini API untuk diekstrak. Pada free tier, Google "
                "dapat memakai data ini untuk meningkatkan produknya. Jangan upload dokumen berisi data pribadi."),
     "anthropic": "Teks dan gambar dokumen dikirim ke Anthropic Claude API untuk diekstrak.",
+    "openai": "Teks dan gambar dokumen dikirim ke layanan AI OpenAI-compatible yang diatur admin (mis. Awan AI) untuk diekstrak.",
     "mock": "Mode uji: AI tiruan, tidak ada data yang dikirim keluar.",
 }
 
@@ -425,8 +426,8 @@ def has_runnable(job: ExtractionJob) -> bool:
     return first is not None and not waiting_for_worker(job, first)
 
 
-AI_NOT_CONFIGURED_MSG = ("Mode AI belum bisa dipakai: API key AI belum diisi di server (GEMINI_API_KEY atau "
-                         "ANTHROPIC_API_KEY di env backend). Pilih mode tanpa AI, atau isi API key lalu coba lagi.")
+AI_NOT_CONFIGURED_MSG = ("Mode AI belum bisa dipakai: API key AI belum diisi. Admin bisa mengisinya di Setting > "
+                         "Pengaturan AI (Gemini, Anthropic, atau OpenAI). Pilih mode tanpa AI, atau isi API key dulu.")
 
 
 def resolve_mode(extraction_mode: str | None, use_ai: bool, vision: bool) -> tuple[bool, bool]:

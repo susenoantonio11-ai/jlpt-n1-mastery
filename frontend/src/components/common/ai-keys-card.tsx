@@ -12,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api";
 
 const keyStatus = z.object({
-  provider: z.enum(["gemini", "anthropic"]),
+  provider: z.enum(["gemini", "anthropic", "openai"]),
   configured: z.boolean(),
   source: z.enum(["database", "environment"]).nullable(),
   last4: z.string().nullable(),
@@ -24,13 +24,21 @@ const keysOut = z.object({
   active_provider: z.string(),
   active_model: z.string().nullable(),
   encryption: z.enum(["dedicated", "derived"]),
+  preferred_provider: z.enum(["gemini", "anthropic", "openai"]).nullable(),
+  provider_locked: z.boolean(),
+  openai_base_url: z.string(),
+  openai_model: z.string(),
   keys: z.array(keyStatus),
 });
 const verifyOut = z.object({ ok: z.boolean(), message: z.string() });
 type KeysOut = z.infer<typeof keysOut>;
-type Provider = "gemini" | "anthropic";
+type Provider = "gemini" | "anthropic" | "openai";
 
-const LABEL: Record<Provider, string> = { gemini: "Google Gemini", anthropic: "Anthropic Claude" };
+const LABEL: Record<Provider, string> = {
+  gemini: "Google Gemini",
+  anthropic: "Anthropic Claude",
+  openai: "Awan AI / OpenAI-compatible",
+};
 
 /**
  * Pengaturan API key AI (khusus admin). Key dikirim sekali ke backend, disimpan terenkripsi di Postgres, dan tidak
@@ -41,6 +49,7 @@ export function AiKeysCard() {
   const [provider, setProvider] = useState<Provider>("gemini");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [cfg, setCfg] = useState<{ base_url: string; model: string } | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -63,6 +72,33 @@ export function AiKeysCard() {
       toast.error(err instanceof Error ? err.message : "Gagal menyimpan API key");
     } finally {
       setValue("");
+      setBusy(null);
+    }
+  }
+
+  async function onPreferred(p: string) {
+    setBusy("preferred");
+    try {
+      setData(await api("/admin/ai-keys/preferred", keysOut, { method: "PUT", body: { provider: p || null } }));
+      toast.success("Provider aktif diperbarui");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal mengubah provider aktif");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onSaveConfig(e: FormEvent) {
+    e.preventDefault();
+    if (!cfg) return;
+    setBusy("config");
+    try {
+      setData(await api("/admin/ai-keys/openai/config", keysOut, { method: "PUT", body: cfg }));
+      setCfg(null);
+      toast.success("Base URL dan model tersimpan");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal menyimpan base URL dan model");
+    } finally {
       setBusy(null);
     }
   }
@@ -97,7 +133,7 @@ export function AiKeysCard() {
       <CardHeader>
         <CardTitle>Pengaturan AI (admin)</CardTitle>
         <CardDescription>
-          API key untuk tombol &quot;Proses dengan AI&quot; di Content Studio. Key disimpan terenkripsi di server dan tidak
+          API key untuk tombol &quot;Proses dengan AI&quot; di Content Studio (Gemini, Anthropic, atau Awan AI). Key disimpan terenkripsi di server dan tidak
           pernah ditampilkan lagi, hanya 4 karakter terakhir.
         </CardDescription>
       </CardHeader>
@@ -117,6 +153,27 @@ export function AiKeysCard() {
                 </Badge>
               )}
             </p>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="ai-preferred">Provider untuk &quot;Proses dengan AI&quot;</Label>
+              <select
+                id="ai-preferred"
+                className="border-input bg-transparent dark:bg-input/30 h-9 w-full rounded-md border px-3 text-sm shadow-xs outline-none sm:w-80"
+                value={data.preferred_provider ?? ""}
+                disabled={!!busy || data.provider_locked}
+                onChange={(e) => onPreferred(e.target.value)}
+              >
+                <option value="">Otomatis (Gemini, lalu Anthropic, lalu Awan AI)</option>
+                {data.keys.map((k) => (
+                  <option key={k.provider} value={k.provider} disabled={!k.configured}>
+                    {LABEL[k.provider]}
+                    {k.configured ? "" : " (key belum diisi)"}
+                  </option>
+                ))}
+              </select>
+              {data.provider_locked && (
+                <p className="text-muted-foreground text-xs">Provider dikunci oleh AI_PROVIDER di env server.</p>
+              )}
+            </div>
             <ul className="flex flex-col gap-3">
               {data.keys.map((k) => (
                 <li key={k.provider} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
@@ -149,8 +206,42 @@ export function AiKeysCard() {
             </ul>
           </>
         )}
+        {data && (
+          <form onSubmit={onSaveConfig} className="flex flex-col gap-3 rounded-md border p-3" autoComplete="off">
+            <p className="text-sm font-medium">Awan AI / OpenAI-compatible</p>
+            <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ai-base">Base URL</Label>
+                <Input
+                  id="ai-base"
+                  spellCheck={false}
+                  value={cfg?.base_url ?? data.openai_base_url}
+                  onChange={(e) => setCfg({ base_url: e.target.value, model: cfg?.model ?? data.openai_model })}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ai-model">Model</Label>
+                <Input
+                  id="ai-model"
+                  spellCheck={false}
+                  value={cfg?.model ?? data.openai_model}
+                  onChange={(e) => setCfg({ base_url: cfg?.base_url ?? data.openai_base_url, model: e.target.value })}
+                />
+              </div>
+            </div>
+            <p className="text-muted-foreground text-xs">
+              Default Awan AI: https://my.awan.co.id/api/v1 dengan model sonnet-5. Untuk PDF scan, model harus menerima gambar
+              (vision). Tombol Uji memeriksa hal ini.
+            </p>
+            <div className="flex justify-end">
+              <Button type="submit" variant="outline" disabled={!!busy || !cfg}>
+                {busy === "config" && <Spinner />} Simpan base URL dan model
+              </Button>
+            </div>
+          </form>
+        )}
         <form onSubmit={onSave} className="flex flex-col gap-3" autoComplete="off">
-          <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
+          <div className="grid gap-3 sm:grid-cols-[14rem_1fr]">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="ai-provider">Provider</Label>
               <select
@@ -161,6 +252,7 @@ export function AiKeysCard() {
               >
                 <option value="gemini">Google Gemini</option>
                 <option value="anthropic">Anthropic Claude</option>
+                <option value="openai">Awan AI / OpenAI-compatible</option>
               </select>
             </div>
             <div className="flex flex-col gap-1.5">
