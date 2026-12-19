@@ -122,7 +122,6 @@ def _ref_text(ref: dict, limit: float | None) -> tuple[str, list[tuple[float, fl
 
 def run(folder: Path, configs: list[str], max_seconds: float | None, threads: int, models_dir: str | None,
         limit: int | None = None) -> None:
-    import numpy as np
     from faster_whisper import WhisperModel
     from faster_whisper.audio import decode_audio
 
@@ -176,7 +175,6 @@ def run(folder: Path, configs: list[str], max_seconds: float | None, threads: in
         print(json.dumps({"config": cfg, "cer": round(tot_err / max(1, tot_len), 4), "chars": tot_len,
                           "audio_s": round(audio_s), "proc_s": round(proc_s), "rtf": round(proc_s / max(1, audio_s), 2),
                           "peak_rss_mb": round(rss_mb), "pairs": per}), flush=True)
-    _ = np
 
 
 def main(argv: list[str] | None = None) -> None:
