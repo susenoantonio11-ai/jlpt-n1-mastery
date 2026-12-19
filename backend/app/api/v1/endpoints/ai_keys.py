@@ -6,7 +6,7 @@ from app.api.deps import AdminUser, DbSession
 from app.core import secret_box
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
-from app.schemas.ai_keys import AIKeyIn, AIKeysOut, AIKeyStatus, AIKeyVerifyOut, AIUsageOut, AIUsageRow, OpenAIConfigIn, PreferredIn, Provider, TranscribeIn
+from app.schemas.ai_keys import AIKeyIn, AIKeysOut, AIKeyStatus, AIKeyVerifyOut, AIUsageOut, AIUsageRow, ModelListOut, OpenAIConfigIn, PreferredIn, Provider, TranscribeIn
 from app.services import ai_keys
 
 router = APIRouter(prefix="/admin/ai-keys", tags=["admin"])
@@ -21,6 +21,7 @@ def _out(db) -> AIKeysOut:
                      provider_locked=get_settings().ai_provider != "auto",
                      openai_base_url=cfg["base_url"], openai_model=cfg["model"],
                      openai_transcribe_model=cfg["transcribe_model"], transcribe_provider=ai_keys.transcribe_provider(),
+                     openai_model_overrides=ai_keys.model_overrides(), model_groups=ai_keys.MODEL_GROUPS,
                      keys=[AIKeyStatus(**k.__dict__) for k in ai_keys.status(db)])
 
 
@@ -66,6 +67,13 @@ def set_preferred(body: PreferredIn, user: AdminUser, db: DbSession):
     return _out(db)
 
 
+@router.get("/openai/models", response_model=ModelListOut)
+def openai_models(_: AdminUser, refresh: bool = False):
+    """Model yang tersedia di gateway (mis. Awan AI), diambil langsung dari endpoint /models dengan key tersimpan."""
+    ok, models, msg = ai_keys.list_openai_models(force=refresh)
+    return ModelListOut(ok=ok, models=models, message=msg)
+
+
 @router.put("/openai/config", response_model=AIKeysOut)
 def set_openai_config(body: OpenAIConfigIn, user: AdminUser, db: DbSession):
     import re
@@ -78,6 +86,12 @@ def set_openai_config(body: OpenAIConfigIn, user: AdminUser, db: DbSession):
     for m in (model, tmodel):
         if m and not re.fullmatch(r"[A-Za-z0-9._:/@-]{1,120}", m):
             raise HTTPException(422, detail={"code": "invalid_model", "message": "Nama model tidak valid."})
+    ok_models = r"[A-Za-z0-9._:/@-]{1,120}"
+    if body.model_overrides is not None:
+        bad = [v for v in body.model_overrides.values() if v and not re.fullmatch(ok_models, v.strip())]
+        if bad or any(k not in ai_keys.MODEL_GROUPS for k in body.model_overrides):
+            raise HTTPException(422, detail={"code": "invalid_model", "message": "Model per fitur tidak valid."})
+        ai_keys.set_model_overrides(db, body.model_overrides, user.id)
     ai_keys.set_openai_config(db, base, model, user.id, tmodel)
     db.commit()
     return _out(db)

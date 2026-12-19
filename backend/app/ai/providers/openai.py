@@ -84,11 +84,20 @@ class OpenAICompatProvider:
                                    details={"status": r.status_code})
         return r.json()
 
-    def _request(self, messages: list[dict], schema: type[T]) -> dict:
+    def _model_for_call(self) -> str:
+        """Model per fitur (Setting admin) berdasarkan purpose di ai_context, default model utama."""
+        try:
+            from app.ai.metering import _ctx
+            from app.services import ai_keys
+            return ai_keys.model_for(_ctx.get().get("purpose"), self.model)
+        except Exception:  # noqa: BLE001  (di luar aplikasi, mis. test unit provider)
+            return self.model
+
+    def _request(self, messages: list[dict], schema: type[T], model: str | None = None) -> dict:
         js = schema_for(schema)
         while True:
             fmt = _FORMATS[self._format]
-            body: dict = {"model": self.model, "messages": messages, "temperature": 0.1, "max_tokens": 16000}
+            body: dict = {"model": model or self.model, "messages": messages, "temperature": 0.1, "max_tokens": 16000}
             if fmt == "json_schema":
                 body["response_format"] = {"type": "json_schema",
                                            "json_schema": {"name": "manabi_output", "schema": js, "strict": False}}
@@ -176,17 +185,18 @@ class OpenAICompatProvider:
                     f"berikut:\n{json.dumps(schema_for(schema), ensure_ascii=False)}")
         messages = [{"role": "system", "content": sys_text}, {"role": "user", "content": content}]
         start = time.perf_counter()
-        data = self._request(messages, schema)
+        model = self._model_for_call()
+        data = self._request(messages, schema, model)
         last_error: Exception | None = None
         for attempt in range(2):
             text = _extract_text(data)
             try:
                 obj = schema.model_validate(json.loads(_strip_fence(text)))
                 usage = data.get("usage") or {}
-                log.info("openai_compat model=%s prompt=%s %.1fs in=%s out=%s", self.model, prompt_version,
+                ran = str(data.get("model") or model)  # model yang benar-benar dijalankan gateway
+                log.info("openai_compat model=%s prompt=%s %.1fs in=%s out=%s", ran, prompt_version,
                          time.perf_counter() - start, usage.get("prompt_tokens"), usage.get("completion_tokens"))
-                return obj, LLMUsage(int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0),
-                                     self.model)
+                return obj, LLMUsage(int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0), ran)
             except (ValueError, ValidationError) as e:
                 last_error = e
                 if attempt == 0:
@@ -195,7 +205,7 @@ class OpenAICompatProvider:
                         {"role": "user", "content": f"Output tidak valid terhadap skema: {str(e)[:500]}. "
                                                     "Kirim ulang JSON lengkap yang valid saja."},
                     ]
-                    data = self._request(messages, schema)
+                    data = self._request(messages, schema, model)
         raise LLMProviderError("AI mengembalikan format yang tidak valid.", retryable=True, code="ai_invalid_output",
                                details={"error": str(last_error)[:500]})
 

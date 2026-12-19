@@ -29,10 +29,15 @@ const keysOut = z.object({
   openai_base_url: z.string(),
   openai_model: z.string(),
   openai_transcribe_model: z.string(),
+  openai_model_overrides: z.record(z.string(), z.string()),
+  model_groups: z.record(z.string(), z.string()),
   transcribe_provider: z.enum(["active", "gemini"]),
   keys: z.array(keyStatus),
 });
 const verifyOut = z.object({ ok: z.boolean(), message: z.string() });
+const modelsOut = z.object({ ok: z.boolean(), models: z.array(z.string()), message: z.string() });
+const SELECT =
+  "border-input bg-transparent dark:bg-input/30 h-9 w-full rounded-md border px-3 text-sm shadow-xs outline-none";
 const usageOut = z.object({
   days: z.number(),
   rows: z.array(
@@ -86,12 +91,21 @@ export function AiKeysCard() {
   type Cfg = { base_url: string; model: string; transcribe_model: string };
   const [cfg, setCfg] = useState<Cfg | null>(null);
   const [usage, setUsage] = useState<UsageOut | null>(null);
+  const [models, setModels] = useState<string[]>([]);
+  const [modelsMsg, setModelsMsg] = useState("");
 
   useEffect(() => {
     let alive = true;
     api("/admin/ai-keys", keysOut)
       .then((d) => alive && setData(d))
       .catch((err) => toast.error(err instanceof Error ? err.message : "Gagal memuat pengaturan AI"));
+    api("/admin/ai-keys/openai/models", modelsOut)
+      .then((r) => {
+        if (!alive) return;
+        setModels(r.models);
+        setModelsMsg(r.ok ? "" : r.message);
+      })
+      .catch(() => undefined);
     api("/admin/ai-keys/usage?days=30", usageOut)
       .then((u) => alive && setUsage(u))
       .catch(() => undefined);
@@ -107,6 +121,7 @@ export function AiKeysCard() {
     try {
       setData(await api(`/admin/ai-keys/${provider}`, keysOut, { method: "PUT", body: { api_key: value.trim(), verify: true } }));
       toast.success(`API key ${LABEL[provider]} tersimpan terenkripsi`);
+      if (provider === "openai") void loadModels(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal menyimpan API key");
     } finally {
@@ -139,6 +154,51 @@ export function AiKeysCard() {
     }
   }
 
+  async function loadModels(refresh = false) {
+    try {
+      const r = await api(`/admin/ai-keys/openai/models${refresh ? "?refresh=true" : ""}`, modelsOut);
+      setModels(r.models);
+      setModelsMsg(r.ok ? "" : r.message);
+    } catch (err) {
+      setModelsMsg(err instanceof Error ? err.message : "Gagal memuat daftar model");
+    }
+  }
+
+  function modelOptions(current: string, skipEmpty = false) {
+    const list = current && !models.includes(current) ? [current, ...models] : models;
+    return list
+      .filter((m) => !(skipEmpty && !m))
+      .map((m) => (
+        <option key={m} value={m}>
+          {m}
+          {models.length && !models.includes(m) ? " (tidak ada di daftar)" : ""}
+        </option>
+      ));
+  }
+
+  async function saveConfig(patch: { model?: string; model_overrides?: Record<string, string> }, done: string) {
+    if (!data) return;
+    setBusy("config");
+    try {
+      setData(
+        await api("/admin/ai-keys/openai/config", keysOut, {
+          method: "PUT",
+          body: {
+            base_url: data.openai_base_url,
+            model: data.openai_model,
+            transcribe_model: data.openai_transcribe_model,
+            ...patch,
+          },
+        }),
+      );
+      toast.success(done);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal menyimpan model");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   function editCfg(patch: Partial<Cfg>) {
     if (!data) return;
     setCfg({
@@ -156,7 +216,8 @@ export function AiKeysCard() {
     try {
       setData(await api("/admin/ai-keys/openai/config", keysOut, { method: "PUT", body: cfg }));
       setCfg(null);
-      toast.success("Base URL dan model tersimpan");
+      toast.success("Base URL tersimpan");
+      void loadModels(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal menyimpan base URL dan model");
     } finally {
@@ -286,48 +347,74 @@ export function AiKeysCard() {
           </>
         )}
         {data && (
-          <form onSubmit={onSaveConfig} className="flex flex-col gap-3 rounded-md border p-3" autoComplete="off">
+          <div className="flex flex-col gap-3 rounded-md border p-3">
             <p className="text-sm font-medium">Awan AI / OpenAI-compatible</p>
-            <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="ai-base">Base URL</Label>
+            <form onSubmit={onSaveConfig} className="flex flex-col gap-1.5" autoComplete="off">
+              <Label htmlFor="ai-base">Base URL</Label>
+              <div className="flex gap-2">
                 <Input
                   id="ai-base"
                   spellCheck={false}
                   value={cfg?.base_url ?? data.openai_base_url}
                   onChange={(e) => editCfg({ base_url: e.target.value })}
                 />
+                <Button type="submit" variant="outline" disabled={!!busy || !cfg}>
+                  {busy === "config" && <Spinner />} Simpan
+                </Button>
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="ai-model">Model</Label>
-                <Input
-                  id="ai-model"
-                  spellCheck={false}
-                  value={cfg?.model ?? data.openai_model}
-                  onChange={(e) => editCfg({ model: e.target.value })}
-                />
+            </form>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="ai-model">Model utama (dipakai semua fitur)</Label>
+                <Button type="button" size="sm" variant="ghost" disabled={!!busy} onClick={() => loadModels(true)}>
+                  Muat ulang daftar
+                </Button>
               </div>
-              <div className="flex flex-col gap-1.5 sm:col-span-2">
-                <Label htmlFor="ai-tmodel">Model transkripsi audio</Label>
-                <Input
-                  id="ai-tmodel"
-                  spellCheck={false}
-                  value={cfg?.transcribe_model ?? data.openai_transcribe_model}
-                  onChange={(e) => editCfg({ transcribe_model: e.target.value })}
-                />
-              </div>
+              <select
+                id="ai-model"
+                className={SELECT}
+                value={data.openai_model}
+                disabled={!!busy || !models.length}
+                onChange={(e) => saveConfig({ model: e.target.value }, `Model utama: ${e.target.value}`)}
+              >
+                {modelOptions(data.openai_model)}
+              </select>
+              <p className="text-muted-foreground text-xs">
+                {models.length
+                  ? `${models.length} model tersedia di ${data.openai_base_url}. Pilihan langsung tersimpan.`
+                  : modelsMsg || "Memuat daftar model..."}
+              </p>
             </div>
-            <p className="text-muted-foreground text-xs">
-              Default Awan AI: https://my.awan.co.id/api/v1 dengan model sonnet-5. Untuk PDF scan, model harus menerima gambar
-              (vision). Transkripsi memakai endpoint /audio/transcriptions dengan key yang sama. Tombol Uji memeriksa
-              keduanya.
-            </p>
-            <div className="flex justify-end">
-              <Button type="submit" variant="outline" disabled={!!busy || !cfg}>
-                {busy === "config" && <Spinner />} Simpan base URL dan model
-              </Button>
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium">Model per fitur (opsional)</p>
+              {Object.entries(data.model_groups).map(([g, label]) => (
+                <div key={g} className="grid items-center gap-1 sm:grid-cols-[1fr_14rem]">
+                  <Label htmlFor={`ai-model-${g}`} className="text-xs font-normal">
+                    {label}
+                  </Label>
+                  <select
+                    id={`ai-model-${g}`}
+                    className={SELECT}
+                    value={data.openai_model_overrides[g] ?? ""}
+                    disabled={!!busy || !models.length}
+                    onChange={(e) => {
+                      const next = { ...data.openai_model_overrides };
+                      if (e.target.value) next[g] = e.target.value;
+                      else delete next[g];
+                      void saveConfig({ model_overrides: next }, `Model untuk ${label}: ${e.target.value || "ikuti model utama"}`);
+                    }}
+                  >
+                    <option value="">Ikuti model utama</option>
+                    {modelOptions(data.openai_model_overrides[g] ?? "", true)}
+                  </select>
+                </div>
+              ))}
+              <p className="text-muted-foreground text-xs">
+                Content Studio membaca PDF scan sebagai gambar, jadi pilih model yang menerima gambar (vision). Tombol Uji
+                memeriksa model utama. Laporan pemakaian di bawah mencatat model yang benar-benar dijalankan Awan.
+              </p>
             </div>
-          </form>
+          </div>
         )}
         <form onSubmit={onSave} className="flex flex-col gap-3" autoComplete="off">
           <div className="grid gap-3 sm:grid-cols-[14rem_1fr]">
