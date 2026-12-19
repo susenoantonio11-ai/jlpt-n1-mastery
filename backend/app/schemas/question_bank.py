@@ -391,6 +391,7 @@ class DeletePreview(BaseModel):
     media_library: TransferStatus
     sessions: int
     in_progress_sessions: int
+    stale_sessions: int = 0  # sesi in_progress tanpa aktivitas >1 jam: ditutup (abandoned) saat dihapus
     answers: int
     bookmarks: int
     files: list[DeleteFile]

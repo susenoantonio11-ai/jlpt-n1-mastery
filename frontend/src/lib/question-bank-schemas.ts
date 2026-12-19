@@ -249,6 +249,7 @@ export const deletePreviewSchema = z.object({
   media_library: z.enum(TRANSFER_STATUSES),
   sessions: z.number(),
   in_progress_sessions: z.number(),
+  stale_sessions: z.number().default(0),
   answers: z.number(),
   bookmarks: z.number(),
   files: z.array(z.object({ kind: z.enum(["document", "media"]), id: z.string(), name: z.string(), role: z.string().nullable(), storage_backend: z.string(), shared: z.boolean() })),
