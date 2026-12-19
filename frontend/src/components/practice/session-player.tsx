@@ -55,6 +55,7 @@ import {
 import type { Category } from "@/lib/schemas";
 import { AudioPlayer, MediaImage } from "@/components/media/audio-player";
 import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
+import { learnerQuestionPath } from "@/lib/question-links";
 
 export function SessionPlayer() {
   const { t: tx } = useI18n();
@@ -365,7 +366,7 @@ export function SessionPlayer() {
                 )}
                 <Link
                   className="text-primary text-xs underline"
-                  href={`/questions/${item.question_id}`}
+                  href={learnerQuestionPath(item.question_id)}
                   target="_blank"
                 >
                   {tx("ses.buka_pembahasan_lengkap")} {item.code}

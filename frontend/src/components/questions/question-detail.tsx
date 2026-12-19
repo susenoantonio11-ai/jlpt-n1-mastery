@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
@@ -33,6 +33,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { enrichOutSchema } from "@/lib/ai-schemas";
+import { qbQuestionRecordSchema } from "@/lib/question-bank-schemas";
 import { MODE_LABEL } from "@/lib/labels";
 import {
   historySchema,
@@ -48,6 +49,7 @@ import { EnrichmentPanel } from "./enrichment-panel";
 import { AudioPlayer, MediaImage } from "@/components/media/audio-player";
 import { LiveTranscript } from "@/components/media/live-transcript";
 import { useI18n } from "@/lib/i18n/auth-i18n";
+import { adminQuestionPath, isAdminQuestionContext, QUESTION_BANK_HOME, questionBankRecordPath } from "@/lib/question-links";
 
 const dt = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
@@ -55,8 +57,12 @@ export function QuestionDetailView() {
   const { t: tx } = useI18n();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const pathname = usePathname();
+  // Kelola (edit, hapus, duplikat, verifikasi) hanya di Question Bank Resources Studio; tampilan learner baca-saja
+  const manage = isAdminQuestionContext(pathname);
   const { user } = useAuth();
   const [q, setQ] = useState<QuestionDetail | null>(null);
+  const [recordId, setRecordId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [showFurigana, setShowFurigana] = useState(user?.settings?.show_furigana ?? true);
@@ -78,6 +84,14 @@ export function QuestionDetailView() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (!manage) return;
+    api(`/question-bank/questions/${id}/record`, qbQuestionRecordSchema)
+      .then((r) => setRecordId(r.record_id))
+      .catch(() => setRecordId(null));
+  }, [manage, id]);
+  const backHref = manage ? (recordId ? questionBankRecordPath(recordId) : QUESTION_BANK_HOME) : "/practice";
+
   // Furigana dibuat otomatis (analisis morfologi di server, tanpa AI) saat pertama kali dibutuhkan
   const needsFurigana = !!q && showFurigana && !q.explanations.some((e) => e.kind === "furigana" && e.language === "ja");
   const furiganaRequested = useRef(false);
@@ -97,7 +111,9 @@ export function QuestionDetailView() {
         <AlertDescription>
           {error || tx("qd.gagal_memuat_soal")}
           <Button size="sm" variant="outline" className="mt-2" asChild>
-            <Link href="/questions">{tx("qd.kembali_ke_question_bank")}</Link>
+            <Link href={manage ? QUESTION_BANK_HOME : "/practice"}>
+              {manage ? tx("qd.kembali_ke_question_bank") : tx("qd.kembali_ke_learning_center")}
+            </Link>
           </Button>
         </AlertDescription>
       </Alert>
@@ -130,7 +146,7 @@ export function QuestionDetailView() {
     try {
       const d = await api(`/questions/${q!.id}/duplicate`, questionDetailSchema, { method: "POST" });
       toast.success(tx("qd.duplikat_dibuat_code", { code: d.code }));
-      router.push(`/questions/${d.id}`);
+      router.push(adminQuestionPath(d.id));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : tx("qd.gagal_menduplikat"));
     } finally {
@@ -143,7 +159,7 @@ export function QuestionDetailView() {
     try {
       await api(`/questions/${q!.id}`, null, { method: "DELETE" });
       toast.success(tx("qd.soal_code_dihapus", { code: q!.code }));
-      router.push("/questions");
+      router.push(backHref);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : tx("qd.gagal_menghapus"));
       setBusy(false);
@@ -168,21 +184,23 @@ export function QuestionDetailView() {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Button variant="ghost" size="sm" asChild>
-          <Link href={q.folder ? `/questions?folder=${q.folder.id}` : "/questions"}>
-            <ArrowLeft /> {tx("qd.question_bank")}
+          <Link href={backHref}>
+            <ArrowLeft /> {manage ? tx("qd.question_bank") : tx("qd.learning_center")}
           </Link>
         </Button>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => void toggleBookmark()} aria-pressed={q.is_bookmarked}>
             {q.is_bookmarked ? <BookmarkCheck className="text-primary" /> : <Bookmark />} {q.is_bookmarked ? tx("qd.di_bookmark") : tx("qd.bookmark")}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => void duplicate()} disabled={busy}>
-            <Copy /> {tx("qd.duplikat")}
-          </Button>
-          {q.is_own && (
+          {manage && (
+            <Button variant="outline" size="sm" onClick={() => void duplicate()} disabled={busy}>
+              <Copy /> {tx("qd.duplikat")}
+            </Button>
+          )}
+          {manage && q.is_own && (
             <>
               <Button variant="outline" size="sm" asChild>
-                <Link href={`/questions/${q.id}/edit`}>
+                <Link href={adminQuestionPath(q.id, "/edit")}>
                   <Pencil /> {tx("qd.edit")}
                 </Link>
               </Button>
@@ -365,7 +383,7 @@ export function QuestionDetailView() {
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <VerificationBadge status={q.verification_status} />
-              {q.is_own && (
+              {manage && q.is_own && (
                 <div className="flex flex-wrap gap-2">
                   {q.verification_status !== "verified" && (
                     <Button size="sm" variant="outline" disabled={busy || !q.options.some((o) => o.is_correct)} onClick={() => void verify("verified")}>
@@ -388,10 +406,17 @@ export function QuestionDetailView() {
                 <dt className="text-muted-foreground">{tx("qd.sumber")}</dt>
                 <dd>
                   {q.source_document ? (
-                    <Link className="underline" href={`/questions?source_document_id=${q.source_document.id}`}>
-                      {q.source_document.filename}
-                      {q.source_page ? tx("qd.hal_source_page", { source_page: q.source_page }) : ""}
-                    </Link>
+                    manage && recordId ? (
+                      <Link className="underline" href={questionBankRecordPath(recordId)}>
+                        {q.source_document.filename}
+                        {q.source_page ? tx("qd.hal_source_page", { source_page: q.source_page }) : ""}
+                      </Link>
+                    ) : (
+                      <span>
+                        {q.source_document.filename}
+                        {q.source_page ? tx("qd.hal_source_page", { source_page: q.source_page }) : ""}
+                      </span>
+                    )
                   ) : q.source_type === "seed" ? (
                     tx("qd.contoh_sistem")
                   ) : (
@@ -424,8 +449,8 @@ export function QuestionDetailView() {
               ))}
               <div className="flex flex-wrap gap-1.5">
                 {q.tags.map((t) => (
-                  <Badge key={t} variant="outline" asChild>
-                    <Link href={`/questions?tag=${encodeURIComponent(t)}`}>#{t}</Link>
+                  <Badge key={t} variant="outline">
+                    #{t}
                   </Badge>
                 ))}
               </div>

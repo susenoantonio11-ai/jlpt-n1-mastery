@@ -55,7 +55,10 @@ def facets(user: CurrentUser, db: DbSession):
 
 @router.post("", response_model=QuestionDetail, status_code=status.HTTP_201_CREATED)
 def create(body: QuestionIn, user: CurrentUser, db: DbSession):
+    """Soal manual. Langsung dikelola Question Bank (Resources Studio) lewat record koleksi pemiliknya."""
+    from app.services import question_bank_service as qb
     q = svc.create_question(db, user, body)
+    qb.attach_question(db, user.id, q, "manual")
     db.commit()
     return svc.question_detail(db, user, svc.get_visible(db, user, q.id))
 
@@ -82,7 +85,9 @@ def remove(qid: uuid.UUID, user: CurrentUser, db: DbSession):
 
 @router.post("/{qid}/duplicate", response_model=QuestionDetail, status_code=status.HTTP_201_CREATED)
 def duplicate(qid: uuid.UUID, user: CurrentUser, db: DbSession):
+    from app.services import question_bank_service as qb
     q = svc.duplicate_question(db, user, qid)
+    qb.attach_question(db, user.id, q, "manual")
     db.commit()
     return svc.question_detail(db, user, svc.get_visible(db, user, q.id))
 

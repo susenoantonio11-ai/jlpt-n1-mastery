@@ -20,6 +20,8 @@ import {
   FolderPlus,
   History,
   Layers,
+  ListChecks,
+  Plus,
   Loader2,
   Minus,
   Pencil,
@@ -47,6 +49,7 @@ import {
   qbFolderSchema,
   qbHistorySchema,
   qbListSchema,
+  qbQuestionListSchema,
   qbRecordSchema,
   transferOutSchema,
   transferPreviewSchema,
@@ -54,11 +57,13 @@ import {
   type QBFolder,
   type QBHistory,
   type QBList,
+  type QBQuestionList,
   type QBRecord,
   type TransferPreview,
   type TransferState,
 } from "@/lib/question-bank-schemas";
 import { cn } from "@/lib/utils";
+import { adminQuestionPath, QUESTION_BANK_HOME } from "@/lib/question-links";
 
 const k = (s: string) => s as I18nKey;
 const errMsg = (e: unknown, fallback: string) => {
@@ -109,6 +114,7 @@ export function QuestionBankWorkspace() {
   const [moveOpen, setMoveOpen] = useState(false);
   const [editing, setEditing] = useState<QBRecord | null>(null);
   const [historyOf, setHistoryOf] = useState<QBRecord | null>(null);
+  const [questionsOf, setQuestionsOf] = useState<QBRecord | null>(null);
   const [transfer, setTransfer] = useState<{ dest: Destination; ids: string[] } | null>(null);
   const dateFmt = useMemo(
     () => new Intl.DateTimeFormat(INTL_LOCALE[locale], { dateStyle: "medium", timeStyle: "short" }),
@@ -136,6 +142,7 @@ export function QuestionBankWorkspace() {
     const p = new URLSearchParams();
     const cur = new URLSearchParams(qs);
     for (const key of ["level", "group", "review", "q", "sort"]) if (cur.get(key)) p.set(key, cur.get(key)!);
+    if (cur.get("document")) p.set("document_id", cur.get("document")!);
     const folder = cur.get("folder");
     if (folder === "none") p.set("folder", "none");
     else if (folder) p.set("folder_id", folder);
@@ -155,6 +162,15 @@ export function QuestionBankWorkspace() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- memuat data setiap filter URL berubah
     void load();
   }, [load]);
+
+  // ?record=<id> (dari Save review ekstraksi atau halaman soal) langsung membuka daftar soal record itu
+  const recordParam = sp.get("record");
+  useEffect(() => {
+    if (!recordParam) return;
+    api(`/question-bank/records/${recordParam}`, qbRecordSchema)
+      .then(setQuestionsOf)
+      .catch(() => toast.error(t("qbw.loadError")));
+  }, [recordParam, t]);
 
   // Pencarian ditunda sedikit agar tidak memanggil API di setiap ketukan
   useEffect(() => {
@@ -244,10 +260,28 @@ export function QuestionBankWorkspace() {
         <button type="button" className="cs-ghost border-indigo-300! bg-indigo-50/80! text-indigo-900! dark:bg-indigo-900/20! dark:text-indigo-100!" onClick={() => startTransfer("media_library")} disabled={!ids.length} data-testid="qb-transfer-ml">
           <BarChart3 className="size-4" aria-hidden /> {t("qbw.toML")}
         </button>
+        <Link href={`${QUESTION_BANK_HOME}/questions/new`} className="cs-ghost" data-testid="qb-new-question">
+          <Plus className="size-4" aria-hidden /> {t("qbw.newQuestion")}
+        </Link>
         <span className="ml-auto text-xs text-[var(--cs-muted)]" aria-live="polite">
           {ids.length > 0 && t("qbw.selected", { n: ids.length })}
         </span>
       </section>
+
+      {sum && sum.unlinked_questions > 0 && (
+        <div className="cs-card mb-4 flex items-start gap-2 border-amber-300! bg-amber-50/80! p-3 text-sm text-amber-900 dark:bg-amber-900/20! dark:text-amber-100" role="status" data-testid="qb-unlinked">
+          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {t("qbw.unlinked", { n: sum.unlinked_questions })}
+        </div>
+      )}
+      {sp.get("document") && (
+        <p className="mb-3 text-xs text-[var(--cs-muted)]">
+          {t("qbw.filteredByFile")}{" "}
+          <button type="button" className="font-semibold text-[var(--cs-accent)] underline" onClick={() => router.replace(pathname)}>
+            {t("qbw.clearFilter")}
+          </button>
+        </p>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
         <FolderTree
@@ -344,9 +378,9 @@ export function QuestionBankWorkspace() {
                         <input type="checkbox" className="cs-check" checked={selected.has(r.id)} onChange={() => toggle(r.id)} aria-label={t("qbw.selectRow", { name: r.name })} />
                       </td>
                       <td className="max-w-[16rem]">
-                        <p className="truncate font-semibold text-[var(--cs-title)]" title={r.name}>
+                        <button type="button" className="block max-w-full truncate text-left font-semibold text-[var(--cs-title)] hover:underline" title={r.name} onClick={() => setQuestionsOf(r)}>
                           {r.name}
-                        </p>
+                        </button>
                         <p className="flex items-center gap-1 truncate text-xs text-[var(--cs-muted)]" title={[r.folder_path, ...r.source_files].filter(Boolean).join(" · ")}>
                           {r.folder_path && (
                             <>
@@ -354,7 +388,11 @@ export function QuestionBankWorkspace() {
                               <span className="truncate">{r.folder_path}</span> ·
                             </>
                           )}
-                          <span className="truncate">{r.source_files[0] ?? r.file_type}</span>
+                          <span className="truncate">
+                            {r.kind === "collection"
+                              ? `${t("qbw.collection")}${r.system_owned ? ` · ${t("qbw.systemOwned")}` : r.owner_name ? ` · ${r.owner_name}` : ""}`
+                              : (r.source_files[0] ?? r.file_type)}
+                          </span>
                           {r.source_files.length > 1 && ` +${r.source_files.length - 1}`} · v{r.version}
                         </p>
                       </td>
@@ -386,9 +424,14 @@ export function QuestionBankWorkspace() {
                         <button type="button" className="cs-icon-btn" onClick={() => setHistoryOf(r)} aria-label={t("qbw.openHistory", { name: r.name })} title={t("qbw.history")}>
                           <History className="size-4" aria-hidden />
                         </button>
-                        <Link href={`/resources/content-studio/${r.material_id}`} className="cs-icon-btn" aria-label={t("qbw.openStudio")} title={t("qbw.openStudio")}>
-                          <ExternalLink className="size-4" aria-hidden />
-                        </Link>
+                        <button type="button" className="cs-icon-btn" onClick={() => setQuestionsOf(r)} aria-label={t("qbw.openQuestions", { name: r.name })} title={t("qbw.questions")} data-testid="qb-open-questions">
+                          <ListChecks className="size-4" aria-hidden />
+                        </button>
+                        {r.material_id && (
+                          <Link href={`/resources/content-studio/${r.material_id}`} className="cs-icon-btn" aria-label={t("qbw.openStudio")} title={t("qbw.openStudio")}>
+                            <ExternalLink className="size-4" aria-hidden />
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -459,6 +502,20 @@ export function QuestionBankWorkspace() {
         />
       )}
       {historyOf && <HistorySheet record={historyOf} onClose={() => setHistoryOf(null)} dateFmt={dateFmt} />}
+      {questionsOf && (
+        <QuestionsSheet
+          record={questionsOf}
+          onClose={() => {
+            setQuestionsOf(null);
+            if (recordParam) {
+              const next = new URLSearchParams(qs);
+              next.delete("record");
+              const s2 = next.toString();
+              router.replace(s2 ? `${pathname}?${s2}` : pathname, { scroll: false });
+            }
+          }}
+        />
+      )}
       {transfer && (
         <TransferDialog
           dest={transfer.dest}
@@ -898,6 +955,7 @@ function EditSheet({
               </NativeSelect>
             </label>
           </div>
+          {rec.kind !== "collection" && (
           <fieldset className="grid gap-1.5">
             <legend className="cs-label mb-1.5">{t("qbw.fieldCategories")}</legend>
             <div className="flex flex-wrap gap-1.5">
@@ -917,6 +975,9 @@ function EditSheet({
               })}
             </div>
           </fieldset>
+          )}
+          {rec.kind !== "collection" && (
+          <>
           <label className="grid gap-1.5">
             <span className="cs-label">{t("qbw.fieldDescription")}</span>
             <Textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={3} maxLength={4000} />
@@ -925,6 +986,11 @@ function EditSheet({
             <span className="cs-label">{t("qbw.fieldSource")}</span>
             <Input value={src} onChange={(e) => setSrc(e.target.value)} maxLength={255} />
           </label>
+          </>
+          )}
+          {rec.kind === "collection" ? (
+            <p className="rounded-xl border border-[var(--cs-border)] p-3 text-xs text-[var(--cs-muted)]">{t("qbw.collectionHint")}</p>
+          ) : (
           <div className="rounded-xl border border-[var(--cs-border)] p-3 text-xs">
             <p className="cs-label mb-1 text-xs!">{t("qbw.sourceFiles")}</p>
             <ul className="list-inside list-disc text-[var(--cs-muted)]">
@@ -940,12 +1006,13 @@ function EditSheet({
               </Link>
             </p>
           </div>
+          )}
           <div className="flex flex-wrap gap-2">
             <button type="submit" className="cs-primary" disabled={busy}>
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {t("qbw.save")}
             </button>
-            {DESTINATIONS.map((d) => (
+            {rec.kind !== "collection" && DESTINATIONS.map((d) => (
               <button key={d} type="button" className="cs-ghost" onClick={() => onTransfer(d)}>
                 {d === "learning_material" ? <BookOpen className="size-4" aria-hidden /> : <BarChart3 className="size-4" aria-hidden />}
                 {t(k(`qbw.dest.${d}`))}: {t(k(`qbw.status.${rec.transfers[d]?.status ?? "not_transferred"}`))}
@@ -956,6 +1023,102 @@ function EditSheet({
         <div className="px-4 pb-6">
           <h3 className="cs-h2 mb-2 text-base!">{t("qbw.historyTitle")}</h3>
           <HistoryList hist={hist} dateFmt={dateFmt} />
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+const CATEGORY_LABEL: Record<string, string> = {
+  kanji: "漢字", vocabulary: "語彙", grammar: "文法", reading: "読解", listening: "聴解",
+};
+
+/** Daftar soal di dalam satu record. Setiap soal dibuka/diedit di halaman soal Question Bank. */
+function QuestionsSheet({ record, onClose }: { record: QBRecord; onClose: () => void }) {
+  const { t } = useI18n();
+  const [cat, setCat] = useState("");
+  const [q, setQ] = useState("");
+  const [needle, setNeedle] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<QBQuestionList | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setNeedle(q.trim()), 300);
+    return () => clearTimeout(id);
+  }, [q]);
+  useEffect(() => {
+    const p = new URLSearchParams({ page: String(page), page_size: "50" });
+    if (cat) p.set("category", cat);
+    if (needle) p.set("q", needle);
+    api(`/question-bank/records/${record.id}/questions?${p.toString()}`, qbQuestionListSchema)
+      .then((d) => {
+        setData(d);
+        setFailed(false);
+      })
+      .catch(() => setFailed(true));
+  }, [record.id, cat, needle, page]);
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="manabi-studio w-full overflow-y-auto sm:max-w-2xl" data-testid="qb-questions-sheet">
+        <SheetHeader>
+          <SheetTitle>{record.name}</SheetTitle>
+          <SheetDescription>
+            {record.kind === "collection" ? t("qbw.collection") : (record.source_files[0] ?? record.file_type)} ·{" "}
+            {t("qbw.questionsCount", { n: record.question_count })}
+          </SheetDescription>
+        </SheetHeader>
+        <div className="grid gap-3 px-4 pb-6">
+          <div className="flex flex-wrap gap-2">
+            <NativeSelect className="w-40" aria-label={t("qbw.col.category")} value={cat} onChange={(e) => { setCat(e.target.value); setPage(1); }}>
+              <option value="">{t("qbw.allGroups")}</option>
+              {Object.entries(data?.category_counts ?? {}).map(([c, n]) => (
+                <option key={c} value={c}>
+                  {CATEGORY_LABEL[c] ?? c} · {n}
+                </option>
+              ))}
+            </NativeSelect>
+            <Input type="search" className="h-9 flex-1" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder={t("qbw.searchQuestions")} aria-label={t("qbw.searchQuestions")} />
+          </div>
+          {failed ? (
+            <div className="cs-empty" role="alert">{t("qbw.loadError")}</div>
+          ) : !data ? (
+            <Skeleton className="h-48 w-full" />
+          ) : data.items.length === 0 ? (
+            <div className="cs-empty">{t("qbw.noQuestions")}</div>
+          ) : (
+            <ul className="divide-y divide-[var(--cs-border)] rounded-xl border border-[var(--cs-border)]">
+              {data.items.map((x) => (
+                <li key={x.id}>
+                  <Link href={adminQuestionPath(x.id)} className="flex items-start gap-3 p-3 hover:bg-black/[0.03] dark:hover:bg-white/5" data-testid="qb-question-row">
+                    <span className="mt-0.5 shrink-0 rounded-md bg-[var(--cs-chip,#f4ece6)] px-1.5 py-0.5 text-[0.7rem] font-semibold" lang="ja">
+                      {CATEGORY_LABEL[x.category] ?? x.category}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm" lang="ja">{x.preview || "—"}</span>
+                      <span className="block text-xs text-[var(--cs-muted)]">
+                        {[x.code, x.source_question_number && `#${x.source_question_number}`, x.source_page && `p.${x.source_page}`,
+                          x.has_key ? t("qbw.keyed") : t("qbw.noKey"), x.system_owned ? t("qbw.systemOwned") : x.owner_name]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {data && data.total > data.page_size && (
+            <div className="flex items-center justify-end gap-2 text-xs">
+              <button type="button" className="cs-icon-btn" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label={t("qbw.prev")}>
+                <ChevronLeft className="size-4" aria-hidden />
+              </button>
+              <span className="tabular-nums">{page} / {pages}</span>
+              <button type="button" className="cs-icon-btn" disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label={t("qbw.next")}>
+                <ChevronRight className="size-4" aria-hidden />
+              </button>
+            </div>
+          )}
         </div>
       </SheetContent>
     </Sheet>

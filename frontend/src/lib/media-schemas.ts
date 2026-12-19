@@ -12,6 +12,7 @@ export const folderSchema = z.object({
   parent_id: z.string().nullable(),
   name: z.string(),
   description: z.string().nullable(),
+  jlpt_level: z.number().nullable().optional(),
   asset_count: z.number(),
   folder_count: z.number(),
   document_count: z.number().default(0),

@@ -21,7 +21,7 @@ from collections import Counter
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import and_, false as sa_false, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -45,6 +45,8 @@ from app.schemas.question_bank import (
     QBHistory,
     QBList,
     QBMoveIn,
+    QBQuestionItem,
+    QBQuestionList,
     QBRecord,
     QBRecordPatch,
     QBSummary,
@@ -235,13 +237,16 @@ def refresh(db: Session, records: list[QuestionBankRecord], mats: dict[uuid.UUID
 # ------------------------------------------------------------------ backfill materi lama yang sudah published
 
 def backfill(db: Session, *, dry_run: bool = False) -> dict:
-    """Materi yang sudah published sebelum workflow Question Bank ada: buat record + status transfer TRANSFERRED ke
-    Learning Material dan Media Library agar tampilan learner dan Media Library tidak berubah. Idempotent (UNIQUE
-    material_id dan record_id+destination). dry_run=True hanya menghitung (laporan rekonsiliasi)."""
+    """Materi yang sudah published sebelum workflow Question Bank ada: buat record (bila belum) + status transfer
+    TRANSFERRED ke Learning Material dan Media Library agar tampilan learner dan Media Library tidak berubah.
+    Record yang sudah ada (mis. dibuat saat Save review) tetapi belum pernah punya baris transfer juga dilengkapi.
+    Idempotent (UNIQUE material_id dan record_id+destination). dry_run=True hanya menghitung."""
+    no_transfer = ~select(QuestionBankTransfer.id).join(
+        QuestionBankRecord, QuestionBankRecord.id == QuestionBankTransfer.record_id).where(
+        QuestionBankRecord.material_id == LearningMaterial.id).exists()
     missing = list(db.scalars(select(LearningMaterial).where(
-        LearningMaterial.publish_status == "published", ~lms._package_children(),
-        ~select(QuestionBankRecord.id).where(QuestionBankRecord.material_id == LearningMaterial.id).exists())))
-    report = {"published_without_record": len(missing), "records_created": 0, "learning_material": 0,
+        LearningMaterial.publish_status == "published", ~lms._package_children(), no_transfer)))
+    report = {"published_without_record": 0, "records_created": 0, "learning_material": 0,
               "media_library": 0, "skipped_no_level": 0, "dry_run": dry_run}
     if not missing:
         return report
@@ -250,34 +255,39 @@ def backfill(db: Session, *, dry_run: bool = False) -> dict:
         if m.id not in view.out:
             continue
         snap = _snapshot(m, view)
+        r = record_for_material(db, m.id)
+        if r is None:
+            report["published_without_record"] += 1
         if not snap["jlpt_level"]:
             report["skipped_no_level"] += 1
         if dry_run:
-            report["records_created"] += 1
+            report["records_created"] += 1 if r is None else 0
             report["learning_material"] += 1
             report["media_library"] += 1 if snap["jlpt_level"] else 0
             continue
-        rid = db.execute(insert(QuestionBankRecord).values(
-            id=uuid.uuid4(), material_id=m.id, version=1, saved_by=m.published_by, updated_by=m.published_by,
-            saved_at=m.published_at or datetime.now(UTC), provenance=_provenance(db, m, "backfill"))
-            .on_conflict_do_nothing().returning(QuestionBankRecord.id)).scalar()
-        if rid is None:
-            continue
-        r = db.get(QuestionBankRecord, rid)
-        db.add(QuestionBankRevision(record_id=r.id, version=1, action="backfill", actor_id=m.published_by,
-                                    changes={}, snapshot=_meta(m, r)))
-        report["records_created"] += 1
+        if r is None:
+            rid = db.execute(insert(QuestionBankRecord).values(
+                id=uuid.uuid4(), material_id=m.id, version=1, saved_by=m.published_by, updated_by=m.published_by,
+                saved_at=m.published_at or datetime.now(UTC), provenance=_provenance(db, m, "backfill"))
+                .on_conflict_do_nothing().returning(QuestionBankRecord.id)).scalar()
+            if rid is None:
+                continue
+            r = db.get(QuestionBankRecord, rid)
+            db.add(QuestionBankRevision(record_id=r.id, version=1, action="backfill", actor_id=m.published_by,
+                                        changes={}, snapshot=_meta(m, r)))
+            report["records_created"] += 1
+        r.content_fingerprint = _fingerprints(db, [m])[m.id]
         for dest in DESTINATIONS:
             if dest == "media_library" and not snap["jlpt_level"]:
                 continue
             t = _transfer_row(db, r.id, dest)
-            t.status, t.source_version, t.snapshot = "transferred", 1, snap
+            t.status, t.source_version, t.snapshot = "transferred", r.version, snap
             t.transferred_by, t.transferred_at = m.published_by, m.published_at or datetime.now(UTC)
             db.add(QuestionBankTransferEvent(transfer_id=t.id, record_id=r.id, destination=dest, action="backfill",
                                              actor_id=m.published_by, from_status="not_transferred",
-                                             to_status="transferred", source_version=1))
+                                             to_status="transferred", source_version=r.version))
             report[dest] += 1
-    if not dry_run and report["records_created"]:
+    if not dry_run and (report["records_created"] or report["learning_material"]):
         audit.record(db, "question_bank.backfill", None, "question_bank", None, meta=report)
     db.flush()
     return report
@@ -313,6 +323,13 @@ def save_from_studio(db: Session, admin: User, mid: uuid.UUID) -> SaveOut:
     m = cs.own_material(db, admin, mid)
     existing = db.scalar(select(QuestionBankRecord).where(QuestionBankRecord.material_id == m.id))
     if existing is not None:
+        # Record sudah dibuat saat Save review ekstraksi. Selama belum pernah ditransfer, Save Content Studio
+        # menjadikan isi saat ini sebagai versi tersimpan (tanpa revisi content_changed palsu).
+        sent = db.scalar(select(func.count()).select_from(QuestionBankTransfer).where(
+            QuestionBankTransfer.record_id == existing.id, QuestionBankTransfer.status != "not_transferred"))
+        if not sent:
+            existing.content_fingerprint = _fingerprints(db, [m])[m.id]
+            db.flush()
         return SaveOut(record_id=existing.id, created=False, version=existing.version)
     failing = [c.message for c in d.checklist if c.id in SAVE_CHECKS and not c.ok]
     if failing:
@@ -445,16 +462,66 @@ def _transfer_states(db: Session, rids: list[uuid.UUID]) -> dict[uuid.UUID, dict
     return out
 
 
+def _collection_stats(db: Session, rids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[dict[str, int], dict[str, int], datetime | None]]:
+    """(jumlah per kategori, jumlah siap dinilai per kategori, waktu ubah terakhir) anggota record koleksi."""
+    from app.models import QuestionOption
+    from app.models.enums import AnswerOrigin, Category, VerificationStatus
+    from app.models.question_bank import QuestionBankRecordQuestion as QBRQ
+    out: dict = {rid: ({}, {}, None) for rid in rids}
+    if not rids:
+        return out
+    keyed = select(QuestionOption.id).where(QuestionOption.question_id == Question.id,
+                                            QuestionOption.is_correct.is_(True)).exists()
+    gradable = and_(Question.verification_status != VerificationStatus.REJECTED,
+                    Question.answer_origin.in_([AnswerOrigin.SOURCE_DOCUMENT, AnswerOrigin.USER_VERIFIED]), keyed,
+                    or_(Question.category != Category.LISTENING, Question.audio_asset_id.is_not(None)))
+    rows = db.execute(select(QBRQ.record_id, Question.category, func.count(), func.count().filter(gradable),
+                             func.max(Question.updated_at))
+                      .join(Question, Question.id == QBRQ.question_id)
+                      .where(QBRQ.record_id.in_(rids), Question.deleted_at.is_(None))
+                      .group_by(QBRQ.record_id, Question.category))
+    for rid, cat, n, g, mx in rows:
+        counts, grad, last = out[rid]
+        key = cat.value if hasattr(cat, "value") else str(cat)
+        counts[key] = n
+        if g:
+            grad[key] = g
+        out[rid] = (counts, grad, max(last, mx) if last and mx else (last or mx))
+    return out
+
+
+def _owner_names(db: Session, ids: set) -> dict:
+    ids = {i for i in ids if i}
+    return {u.id: u.display_name for u in db.scalars(select(User).where(User.id.in_(ids)))} if ids else {}
+
+
 def _rows(db: Session, records: list[QuestionBankRecord]) -> list[QBRecord]:
+    mat_ids = [r.material_id for r in records if r.material_id]
     mats = {m.id: m for m in db.scalars(select(LearningMaterial).where(
-        LearningMaterial.id.in_([r.material_id for r in records])))} if records else {}
-    refresh(db, records, mats)
+        LearningMaterial.id.in_(mat_ids)))} if mat_ids else {}
+    refresh(db, [r for r in records if r.material_id], mats)
     view = _View(db, list(mats.values()))
     folders = _folder_rows(db)
     paths = _paths(folders)
     states = _transfer_states(db, [r.id for r in records])
+    coll = _collection_stats(db, [r.id for r in records if r.kind == "collection"])
+    owners = _owner_names(db, {r.owner_id for r in records if r.kind == "collection"})
     out = []
     for r in records:
+        if r.kind == "collection":
+            counts, grad, last = coll.get(r.id, ({}, {}, None))
+            qn = sum(counts.values())
+            out.append(QBRecord(
+                id=r.id, kind="collection", material_id=None, name=r.title or r.collection_key or "Collection",
+                folder_id=r.folder_id, folder_path=paths.get(r.folder_id) if r.folder_id else None,
+                jlpt_level=r.jlpt_level, target_categories=[], learning_groups=groups_of(counts),
+                category_counts=counts, question_count=qn, gradable_count=sum(grad.values()), pending_review=0,
+                review_state="approved" if qn else "empty", file_type="collection", source_files=[],
+                description=None, source_note=None, publish_status="collection", version=r.version,
+                saved_at=r.saved_at, updated_at=max(r.updated_at, last) if last else r.updated_at,
+                transfers=states[r.id], owner_name=owners.get(r.owner_id) if r.owner_id else None,
+                system_owned=r.owner_id is None))
+            continue
         m = mats.get(r.material_id)
         o = view.out.get(r.material_id)
         if m is None or o is None:
@@ -463,7 +530,7 @@ def _rows(db: Session, records: list[QuestionBankRecord]) -> list[QBRecord]:
         pending = view.pending.get(m.id, 0)
         qn = sum(counts.values())
         out.append(QBRecord(
-            id=r.id, material_id=m.id, name=o.title, folder_id=r.folder_id,
+            id=r.id, kind="material", material_id=m.id, name=o.title, folder_id=r.folder_id,
             folder_path=paths.get(r.folder_id) if r.folder_id else None, jlpt_level=o.jlpt_level,
             target_categories=list(m.target_categories or []), learning_groups=groups_of(counts, m.target_categories),
             category_counts=counts, question_count=qn, gradable_count=sum(view.gradable.get(m.id, {}).values()),
@@ -483,7 +550,7 @@ SORTS = {
 def list_records(db: Session, *, level: str | None = None, group: str | None = None,
                  folder_id: uuid.UUID | None = None, folder_mode: str | None = None, review: str | None = None,
                  transfer: str | None = None, q: str | None = None, sort: str = "updated", page: int = 1,
-                 page_size: int = 20) -> QBList:
+                 page_size: int = 20, document_id: uuid.UUID | None = None) -> QBList:
     backfill(db)
     records = list(db.scalars(select(QuestionBankRecord).where(QuestionBankRecord.status == "saved")))
     rows = _rows(db, records)
@@ -500,7 +567,8 @@ def list_records(db: Session, *, level: str | None = None, group: str | None = N
         level_records=dict(lv_r), groups=dict(gq), in_review=sum(1 for x in rows if x.review_state == "in_review"),
         ready_to_transfer=sum(1 for x in rows if x.review_state == "approved" and x.jlpt_level and any(
             s.status in ("not_transferred", "failed", "outdated") for s in x.transfers.values())),
-        unassigned_level=sum(1 for x in rows if not x.jlpt_level))
+        unassigned_level=sum(1 for x in rows if not x.jlpt_level),
+        unlinked_questions=len(unlinked_question_ids(db)))
     folders = _folder_rows(db)
     paths = _paths(folders)
     per_folder_r, per_folder_q = Counter(), Counter()
@@ -516,6 +584,11 @@ def list_records(db: Session, *, level: str | None = None, group: str | None = N
     if needle:
         rows = [x for x in rows if needle in x.name.lower() or needle in (x.folder_path or "").lower()
                 or any(needle in f.lower() for f in x.source_files) or needle in (x.source_note or "").lower()]
+    if document_id is not None:
+        from app.models.learning_material import LearningMaterialAsset as LMA
+        mids = set(db.scalars(select(LearningMaterial.id).where(LearningMaterial.document_id == document_id))) | \
+            set(db.scalars(select(LMA.material_id).where(LMA.document_id == document_id)))
+        rows = [x for x in rows if x.material_id in mids]
     if level == "unassigned":
         rows = [x for x in rows if not x.jlpt_level]
     elif level and level.isdigit():
@@ -571,6 +644,8 @@ def update_record(db: Session, admin: User, rid: uuid.UUID, body: QBRecordPatch)
     (satu sumber kebenaran). File biner dan soal asli tidak disentuh. Setiap perubahan = satu revisi + versi naik."""
     from app.services import content_studio_service as cs
     r = get_record(db, rid)
+    if r.kind == "collection":
+        return _update_collection(db, admin, r, body)
     m = db.get(LearningMaterial, r.material_id)
     owner = db.get(User, m.owner_id)
     before = _meta(m, r)
@@ -599,6 +674,34 @@ def update_record(db: Session, admin: User, rid: uuid.UUID, body: QBRecordPatch)
     return record_out(db, rid)
 
 
+def _collection_meta(r: QuestionBankRecord) -> dict:
+    return {"name": r.title, "jlpt_level": r.jlpt_level, "folder_id": str(r.folder_id) if r.folder_id else None}
+
+
+def _update_collection(db: Session, admin: User, r: QuestionBankRecord, body: QBRecordPatch) -> QBRecord:
+    before = _collection_meta(r)
+    if "name" in body.model_fields_set:
+        if not (body.name or "").strip():
+            raise _err(422, "name_required", "Name cannot be empty")
+        r.title = body.name.strip()[:160]
+    if "jlpt_level" in body.model_fields_set:
+        r.jlpt_level = body.jlpt_level
+    if "folder_id" in body.model_fields_set:
+        if body.folder_id is not None and db.get(QuestionBankFolder, body.folder_id) is None:
+            raise _err(404, "folder_not_found", "Folder not found")
+        r.folder_id = body.folder_id
+    after = _collection_meta(r)
+    changes = {k: [before[k], after[k]] for k in after if before[k] != after[k]}
+    if changes:
+        content_keys = set(changes) - {"folder_id"}
+        _revise(db, r, "metadata_updated" if content_keys else "moved", admin.id, changes, after,
+                bump=bool(content_keys))
+        audit.record(db, "question_bank.updated", admin.id, "question_bank_record", str(r.id),
+                     meta={"version": r.version, "changes": list(changes)})
+        db.flush()
+    return record_out(db, r.id)
+
+
 def move(db: Session, admin: User, body: QBMoveIn) -> int:
     if body.folder_id is not None and db.get(QuestionBankFolder, body.folder_id) is None:
         raise _err(404, "folder_not_found", "Folder not found")
@@ -606,11 +709,11 @@ def move(db: Session, admin: User, body: QBMoveIn) -> int:
     for r in db.scalars(select(QuestionBankRecord).where(QuestionBankRecord.id.in_(body.record_ids))):
         if r.folder_id == body.folder_id:
             continue
-        m = db.get(LearningMaterial, r.material_id)
+        m = db.get(LearningMaterial, r.material_id) if r.material_id else None
         old = str(r.folder_id) if r.folder_id else None
         r.folder_id = body.folder_id
         _revise(db, r, "moved", admin.id, {"folder_id": [old, str(body.folder_id) if body.folder_id else None]},
-                _meta(m, r), bump=False)
+                _meta(m, r) if m else _collection_meta(r), bump=False)
         n += 1
     if n:
         audit.record(db, "question_bank.moved", admin.id, "question_bank_folder",
@@ -621,7 +724,7 @@ def move(db: Session, admin: User, body: QBMoveIn) -> int:
 
 def history(db: Session, rid: uuid.UUID) -> QBHistory:
     r = get_record(db, rid)
-    m = db.get(LearningMaterial, r.material_id)
+    m = db.get(LearningMaterial, r.material_id) if r.material_id else None
     names = {}
 
     def name(uid):
@@ -640,7 +743,7 @@ def history(db: Session, rid: uuid.UUID) -> QBHistory:
                              to_status=e.to_status, error=e.error)
                 for e in db.scalars(select(QuestionBankTransferEvent).where(QuestionBankTransferEvent.record_id == rid))]
     entries.sort(key=lambda e: e.created_at, reverse=True)
-    return QBHistory(record_id=r.id, name=(m.title if m else None) or "", version=r.version, entries=entries)
+    return QBHistory(record_id=r.id, name=(m.title if m else r.title) or "", version=r.version, entries=entries)
 
 
 # ------------------------------------------------------------------ transfer
@@ -652,9 +755,15 @@ def _transfer_row(db: Session, rid: uuid.UUID, dest: str) -> QuestionBankTransfe
                                                         QuestionBankTransfer.destination == dest))
 
 
-def _check(db: Session, r: QuestionBankRecord, m: LearningMaterial, dest: str, view: _View) -> list[str]:
+COLLECTION_BLOCK = ("This collection is not linked to a file, so it cannot be transferred. Its questions stay in "
+                    "the Question Bank and in existing practice history.")
+
+
+def _check(db: Session, r: QuestionBankRecord, m: LearningMaterial | None, dest: str, view: _View) -> list[str]:
     """Alasan yang memblokir transfer (kosong = boleh). Learning Material memakai publish gate Content Studio."""
     from app.services import content_studio_service as cs
+    if m is None:
+        return [COLLECTION_BLOCK]
     o = view.out.get(m.id)
     if o is None:
         return ["The source file of this record was deleted."]
@@ -676,15 +785,15 @@ def _check(db: Session, r: QuestionBankRecord, m: LearningMaterial, dest: str, v
 def preview(db: Session, ids: list[uuid.UUID], dest: str) -> TransferPreview:
     records = list(db.scalars(select(QuestionBankRecord).where(QuestionBankRecord.id.in_(ids))))
     rows = {x.id: x for x in _rows(db, records)}
-    mats = {m.id: m for m in db.scalars(select(LearningMaterial).where(
-        LearningMaterial.id.in_([r.material_id for r in records])))} if records else {}
+    mids = [r.material_id for r in records if r.material_id]
+    mats = {m.id: m for m in db.scalars(select(LearningMaterial).where(LearningMaterial.id.in_(mids)))} if mids else {}
     view = _View(db, list(mats.values()))
     items = []
     for r in records:
         x = rows.get(r.id)
         if x is None:
             continue
-        warns = _check(db, r, mats[r.material_id], dest, view)
+        warns = _check(db, r, mats.get(r.material_id), dest, view)
         st = x.transfers[dest].status
         if st == "transferred":
             warns_info = ["Already transferred and up to date. Nothing will change."]
@@ -707,9 +816,9 @@ def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
     dest = body.destination
     results: list[TransferItemResult] = []
     records = {r.id: r for r in db.scalars(select(QuestionBankRecord).where(QuestionBankRecord.id.in_(body.record_ids)))}
-    mats = {m.id: m for m in db.scalars(select(LearningMaterial).where(
-        LearningMaterial.id.in_([r.material_id for r in records.values()])))} if records else {}
-    refresh(db, list(records.values()), mats)
+    mids = [r.material_id for r in records.values() if r.material_id]
+    mats = {m.id: m for m in db.scalars(select(LearningMaterial).where(LearningMaterial.id.in_(mids)))} if mids else {}
+    refresh(db, [r for r in records.values() if r.material_id], mats)
     view = _View(db, list(mats.values()))
     for rid in dict.fromkeys(body.record_ids):
         r = records.get(rid)
@@ -717,7 +826,11 @@ def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
             results.append(TransferItemResult(record_id=rid, name=None, status="not_transferred", outcome="not_found",
                                               message="Record not found"))
             continue
-        m = mats[r.material_id]
+        m = mats.get(r.material_id)
+        if m is None:
+            results.append(TransferItemResult(record_id=rid, name=r.title, status="not_transferred",
+                                              outcome="failed", message=COLLECTION_BLOCK))
+            continue
         key = f"{body.idempotency_key}:{rid}:{dest}:{body.action}"
         prev = db.scalar(select(QuestionBankTransferEvent).where(QuestionBankTransferEvent.idempotency_key == key))
         if prev is not None:  # permintaan ulang (retry jaringan/double click): kembalikan hasil sebelumnya
@@ -786,6 +899,7 @@ def on_material_published(db: Session, actor: User, m: LearningMaterial) -> None
     if r is None:
         save_from_studio(db, actor, m.id)
         r = record_for_material(db, m.id)
+    refresh(db, [r], {m.id: m})
     view = _View(db, [m])
     t = _transfer_row(db, r.id, "learning_material")
     if t.status == "transferred" and t.source_version == r.version:
@@ -803,3 +917,310 @@ def active_projection(db: Session, dest: str) -> list[QuestionBankTransfer]:
                                                               QuestionBankTransfer.status.in_(ACTIVE))))
 
 
+
+
+# ------------------------------------------------------------------ satu bank soal: setiap soal punya record
+#
+# Question Bank (Resources Studio) adalah SATU-SATUNYA bank soal. Tabel questions tetap menjadi penyimpanan butir
+# soal (dipakai sesi latihan, mock exam, jawaban, bookmark), tetapi setiap soal dikelola lewat record Question Bank:
+# - soal dari file (dokumen / audio) -> record material milik materi file itu;
+# - soal tanpa file, atau file sumbernya sudah dihapus -> record koleksi (question_bank_record_questions).
+# Dipanggil saat soal dibuat (Save review ekstraksi, soal manual, sinkronisasi Choukai) dan oleh skrip migrasi
+# scripts.migrate_legacy_question_bank untuk data question bank lama.
+
+LEGACY_ORIGIN = "legacy_question_bank"
+
+
+def _material_for_source(db: Session, *, document_id=None, media_asset_id=None) -> tuple[LearningMaterial | None, bool]:
+    """Materi Content Studio untuk file sumber. File tambahan paket -> materi induk paket. Membuat baris materi
+    (draft, idempotent) bila belum ada. (None, False) bila file hilang/dihapus atau bukan media yang bisa dipelajari."""
+    from app.models import Document, MediaAsset
+    from app.models.learning_material import LearningMaterialAsset as LMA
+    if document_id is not None:
+        doc = db.get(Document, document_id)
+        if doc is None or doc.deleted_at is not None:
+            return None, False
+        parent = db.scalar(select(LMA.material_id).where(LMA.document_id == document_id).limit(1))
+        if parent is not None:
+            return db.get(LearningMaterial, parent), False
+        m = db.scalar(select(LearningMaterial).where(LearningMaterial.document_id == document_id))
+        if m is not None:
+            return m, False
+        lms.register_document(db, doc)
+        db.flush()
+        return db.scalar(select(LearningMaterial).where(LearningMaterial.document_id == document_id)), True
+    asset = db.get(MediaAsset, media_asset_id)
+    if asset is None:
+        return None, False
+    parent = db.scalar(select(LMA.material_id).where(LMA.media_asset_id == media_asset_id).limit(1))
+    if parent is not None:
+        return db.get(LearningMaterial, parent), False
+    m = db.scalar(select(LearningMaterial).where(LearningMaterial.media_asset_id == media_asset_id))
+    if m is not None:
+        return m, False
+    lms.register_media(db, asset)
+    db.flush()
+    m = db.scalar(select(LearningMaterial).where(LearningMaterial.media_asset_id == media_asset_id))
+    return m, m is not None
+
+
+def ensure_material_record(db: Session, actor_id: uuid.UUID | None, m: LearningMaterial, origin: str,
+                           *, material_created: bool = False) -> tuple[QuestionBankRecord, bool]:
+    """Record material untuk materi m (idempotent, UNIQUE material_id). Tidak menerbitkan apa pun."""
+    existing = record_for_material(db, m.id)
+    if existing is not None:
+        return existing, False
+    prov = _provenance(db, m, origin)
+    if material_created:
+        prov["material_created"] = True
+    rid = db.execute(insert(QuestionBankRecord).values(
+        id=uuid.uuid4(), kind="material", material_id=m.id, version=1, saved_by=actor_id, updated_by=actor_id,
+        provenance=prov).on_conflict_do_nothing().returning(QuestionBankRecord.id)).scalar()
+    if rid is None:
+        return record_for_material(db, m.id), False
+    r = db.get(QuestionBankRecord, rid)
+    r.content_fingerprint = _fingerprints(db, [m])[m.id]
+    db.add(QuestionBankRevision(record_id=r.id, version=1, action="saved" if origin != LEGACY_ORIGIN else "migrated",
+                                actor_id=actor_id, changes={"origin": origin}, snapshot=_meta(m, r)))
+    audit.record(db, "question_bank.saved", actor_id, "question_bank_record", str(r.id),
+                 meta={"material_id": str(m.id), "origin": origin})
+    db.flush()
+    return r, True
+
+
+def _collection_spec(db: Session, q: Question) -> tuple[str, str, uuid.UUID | None]:
+    """(collection_key, judul, owner_id) wadah koleksi untuk soal tanpa materi."""
+    from app.models import Document
+    from app.models.enums import SourceType
+    if q.source_document_id is not None:
+        doc = db.get(Document, q.source_document_id)
+        name = doc.original_filename if doc else "unknown file"
+        return f"document:{q.source_document_id}", f"{name} (source file deleted)"[:160], q.owner_id
+    if q.audio_asset_id is not None:
+        return f"media:{q.audio_asset_id}", "Questions with audio (no learning material)", q.owner_id
+    if q.source_type == SourceType.SEED or q.owner_id is None:
+        return "system:sample", "System sample questions", None
+    owner = db.get(User, q.owner_id)
+    who = (owner.display_name if owner else None) or "unknown"
+    return f"manual:{q.owner_id}", f"Manual questions · {who}"[:160], q.owner_id
+
+
+def ensure_collection(db: Session, actor_id: uuid.UUID | None, key: str, title: str, owner_id: uuid.UUID | None,
+                      origin: str) -> tuple[QuestionBankRecord, bool]:
+    rid = db.execute(insert(QuestionBankRecord).values(
+        id=uuid.uuid4(), kind="collection", collection_key=key, title=title, owner_id=owner_id, version=1,
+        saved_by=actor_id, updated_by=actor_id, provenance={"saved_from": origin, "collection_key": key})
+        .on_conflict_do_nothing(index_elements=["collection_key"]).returning(QuestionBankRecord.id)).scalar()
+    if rid is None:
+        return db.scalar(select(QuestionBankRecord).where(QuestionBankRecord.collection_key == key)), False
+    r = db.get(QuestionBankRecord, rid)
+    db.add(QuestionBankRevision(record_id=r.id, version=1, action="saved" if origin != LEGACY_ORIGIN else "migrated",
+                                actor_id=actor_id, changes={"origin": origin}, snapshot={"name": title}))
+    audit.record(db, "question_bank.collection_created", actor_id, "question_bank_record", str(r.id),
+                 meta={"collection_key": key, "origin": origin})
+    db.flush()
+    return r, True
+
+
+def attach_question(db: Session, actor_id: uuid.UUID | None, q: Question, origin: str = "manual") -> dict:
+    """Pastikan soal q dikelola sebuah record Question Bank. Idempotent. Mengembalikan apa yang dibuat."""
+    from app.models.question_bank import QuestionBankRecordQuestion as QBRQ
+    out = {"record_id": None, "record_created": False, "material_created": False, "linked": False}
+    linked = db.scalar(select(QBRQ.record_id).where(QBRQ.question_id == q.id))
+    if linked is not None:
+        out["record_id"] = linked
+        return out
+    m, made = (None, False)
+    if q.source_document_id is not None:
+        m, made = _material_for_source(db, document_id=q.source_document_id)
+    elif q.audio_asset_id is not None:
+        m, made = _material_for_source(db, media_asset_id=q.audio_asset_id)
+    if m is not None:
+        r, created = ensure_material_record(db, actor_id, m, origin, material_created=made)
+        out.update(record_id=r.id, record_created=created, material_created=made)
+        return out
+    key, title, owner_id = _collection_spec(db, q)
+    r, created = ensure_collection(db, actor_id, key, title, owner_id, origin)
+    res = db.execute(insert(QBRQ).values(question_id=q.id, record_id=r.id,
+                                         origin="legacy_migration" if origin == LEGACY_ORIGIN else origin)
+                     .on_conflict_do_nothing(index_elements=["question_id"]))
+    if res.rowcount:
+        r.updated_at = datetime.now(UTC)
+    out.update(record_id=r.id, record_created=created, linked=bool(res.rowcount))
+    db.flush()
+    return out
+
+
+def unlinked_question_ids(db: Session, *, include_deleted: bool = False) -> list[uuid.UUID]:
+    """Soal yang belum dikelola record Question Bank mana pun (sisa question bank lama)."""
+    from app.models.learning_material import LearningMaterialAsset as LMA
+    from app.models.question_bank import QuestionBankRecordQuestion as QBRQ
+    rec_mat = select(QuestionBankRecord.material_id).where(QuestionBankRecord.material_id.is_not(None))
+    doc_ok = or_(
+        Question.source_document_id.in_(select(LearningMaterial.document_id).where(LearningMaterial.id.in_(rec_mat))),
+        Question.source_document_id.in_(select(LMA.document_id).where(LMA.material_id.in_(rec_mat),
+                                                                       LMA.document_id.is_not(None))))
+    med_ok = or_(
+        Question.audio_asset_id.in_(select(LearningMaterial.media_asset_id).where(LearningMaterial.id.in_(rec_mat))),
+        Question.audio_asset_id.in_(select(LMA.media_asset_id).where(LMA.material_id.in_(rec_mat),
+                                                                      LMA.media_asset_id.is_not(None))))
+    from app.models import Document
+    live_doc = select(Document.id).where(Document.deleted_at.is_(None))
+    stmt = select(Question.id).where(
+        ~select(QBRQ.question_id).where(QBRQ.question_id == Question.id).exists(),
+        ~and_(Question.source_document_id.is_not(None), Question.source_document_id.in_(live_doc), doc_ok),
+        ~and_(Question.source_document_id.is_(None), Question.audio_asset_id.is_not(None), med_ok))
+    if not include_deleted:
+        stmt = stmt.where(Question.deleted_at.is_(None))
+    return list(db.scalars(stmt.order_by(Question.created_at)))
+
+
+def migrate_legacy(db: Session, *, actor_id: uuid.UUID | None = None) -> dict:
+    """Pindahkan semua soal question bank lama ke Question Bank: setiap soal (termasuk soft-deleted) mendapat
+    record. Tidak mengubah/menghapus soal, jawaban, sesi, bookmark. Idempotent: jalankan ulang = 0 perubahan.
+    Pemanggil yang menentukan commit (dry-run = rollback)."""
+    from app.models import Document
+    before = unlinked_question_ids(db, include_deleted=True)
+    report = {
+        "questions_total": db.scalar(select(func.count()).select_from(Question)),
+        "questions_live": db.scalar(select(func.count()).select_from(Question).where(Question.deleted_at.is_(None))),
+        "unlinked_before": len(before),
+        "unlinked_before_live": len(unlinked_question_ids(db)),
+        "materials_created": 0, "material_records_created": 0, "collections_created": 0, "questions_linked": 0,
+        "by_record": {}, "created": {"materials": [], "records": [], "linked_questions": []},
+    }
+    for qid in before:
+        q = db.get(Question, qid)
+        res = attach_question(db, actor_id, q, LEGACY_ORIGIN)
+        r = db.get(QuestionBankRecord, res["record_id"])
+        if res["material_created"]:
+            report["materials_created"] += 1
+            report["created"]["materials"].append(str(r.material_id))
+        if res["record_created"]:
+            report["created"]["records"].append(str(r.id))
+            report["collections_created" if r.kind == "collection" else "material_records_created"] += 1
+        if res["linked"]:
+            report["questions_linked"] += 1
+            report["created"]["linked_questions"].append(str(q.id))
+        if r.kind == "collection":
+            label = r.title
+        else:
+            m = db.get(LearningMaterial, r.material_id)
+            doc = db.get(Document, m.document_id) if m.document_id else None
+            label = m.title or (doc.original_filename if doc else f"material {m.id}")
+        b = report["by_record"].setdefault(str(r.id), {"kind": r.kind, "name": label, "questions": 0})
+        b["questions"] += 1
+    db.flush()
+    report["unlinked_after"] = len(unlinked_question_ids(db, include_deleted=True))
+    if report["created"]["records"] or report["questions_linked"]:
+        audit.record(db, "question_bank.legacy_migrated", actor_id, "question_bank", None,
+                     meta={k: report[k] for k in ("unlinked_before", "unlinked_after", "materials_created",
+                                                  "material_records_created", "collections_created",
+                                                  "questions_linked")})
+    return report
+
+
+def rollback_legacy(db: Session) -> dict:
+    """Kembalikan hasil migrate_legacy: hapus tautan koleksi hasil migrasi, record yang dibuat migrasi (beserta
+    revisi/transfer-nya) bila belum pernah ditransfer, dan baris materi draft yang dibuat migrasi. Soal tidak
+    disentuh."""
+    from app.models.question_bank import QuestionBankRecordQuestion as QBRQ
+    from sqlalchemy import delete
+    out = {"links_removed": 0, "records_removed": 0, "materials_removed": 0, "records_kept_transferred": 0}
+    out["links_removed"] = db.execute(delete(QBRQ).where(QBRQ.origin == "legacy_migration")).rowcount
+    recs = list(db.scalars(select(QuestionBankRecord).where(
+        QuestionBankRecord.provenance["saved_from"].astext == LEGACY_ORIGIN)))
+    for r in recs:
+        moved = db.scalar(select(func.count()).select_from(QuestionBankTransfer).where(
+            QuestionBankTransfer.record_id == r.id, QuestionBankTransfer.status != "not_transferred"))
+        has_members = r.kind == "collection" and db.scalar(
+            select(func.count()).select_from(QBRQ).where(QBRQ.record_id == r.id))
+        if moved or has_members:
+            out["records_kept_transferred"] += 1
+            continue
+        mid = r.material_id if (r.provenance or {}).get("material_created") else None
+        db.delete(r)
+        db.flush()
+        out["records_removed"] += 1
+        if mid is not None:
+            m = db.get(LearningMaterial, mid)
+            if m is not None and m.publish_status == "draft":
+                db.delete(m)
+                out["materials_removed"] += 1
+    db.flush()
+    audit.record(db, "question_bank.legacy_rolled_back", None, "question_bank", None, meta=out)
+    return out
+
+
+def _record_question_filter(db: Session, r: QuestionBankRecord):
+    """Kondisi SQL soal-soal milik record (material: file sumber + file paket; koleksi: tautan eksplisit)."""
+    from app.models.question_bank import QuestionBankRecordQuestion as QBRQ
+    if r.kind == "collection":
+        return Question.id.in_(select(QBRQ.question_id).where(QBRQ.record_id == r.id))
+    m = db.get(LearningMaterial, r.material_id)
+    ds, ms = _source_ids(db, [m])[m.id]
+    conds = []
+    if ds:
+        conds.append(Question.source_document_id.in_(ds))
+    if ms:
+        conds.append(and_(Question.source_document_id.is_(None), Question.audio_asset_id.in_(ms)))
+    return or_(*conds) if conds else sa_false()
+
+
+def record_questions(db: Session, rid: uuid.UUID, *, q: str | None = None, category: str | None = None,
+                     include_deleted: bool = False, page: int = 1, page_size: int = 50) -> QBQuestionList:
+    from app.models import QuestionOption
+    r = get_record(db, rid)
+    base = select(Question).where(_record_question_filter(db, r))
+    if not include_deleted:
+        base = base.where(Question.deleted_at.is_(None))
+    counts = {(c.value if hasattr(c, "value") else str(c)): n for c, n in db.execute(
+        select(Question.category, func.count()).where(_record_question_filter(db, r), Question.deleted_at.is_(None))
+        .group_by(Question.category))}
+    if category:
+        base = base.where(Question.category == category)
+    needle = (q or "").strip()
+    if needle:
+        like = f"%{needle}%"
+        base = base.where(or_(Question.stem_ja.ilike(like), Question.prompt_ja.ilike(like), Question.code.ilike(like),
+                              Question.source_question_number == needle))
+    total = db.scalar(select(func.count()).select_from(base.subquery()))
+    rows = list(db.scalars(base.order_by(Question.source_page.asc().nulls_last(), Question.created_at)
+                           .offset((page - 1) * page_size).limit(page_size)))
+    keyed = set(db.scalars(select(QuestionOption.question_id).where(
+        QuestionOption.question_id.in_([x.id for x in rows]), QuestionOption.is_correct.is_(True)))) if rows else set()
+    names = _owner_names(db, {x.owner_id for x in rows})
+    items = []
+    for x in rows:
+        text = " ".join((x.stem_ja or "").split())
+        items.append(QBQuestionItem(
+            id=x.id, code=x.code, category=x.category.value if hasattr(x.category, "value") else str(x.category),
+            question_type=x.question_type, preview=text[:140], verification_status=str(
+                x.verification_status.value if hasattr(x.verification_status, "value") else x.verification_status),
+            answer_origin=str(x.answer_origin.value if hasattr(x.answer_origin, "value") else x.answer_origin),
+            has_key=x.id in keyed, source_page=x.source_page, source_question_number=x.source_question_number,
+            owner_name=names.get(x.owner_id) if x.owner_id else None, system_owned=x.owner_id is None,
+            deleted=x.deleted_at is not None, updated_at=x.updated_at))
+    return QBQuestionList(record_id=r.id, items=items, total=total, page=page, page_size=page_size,
+                          category_counts=counts)
+
+
+def record_of_question(db: Session, qid: uuid.UUID) -> QuestionBankRecord | None:
+    """Record yang mengelola soal qid (tanpa membuat apa pun)."""
+    from app.models.learning_material import LearningMaterialAsset as LMA
+    from app.models.question_bank import QuestionBankRecordQuestion as QBRQ
+    rid = db.scalar(select(QBRQ.record_id).where(QBRQ.question_id == qid))
+    if rid is not None:
+        return db.get(QuestionBankRecord, rid)
+    q = db.get(Question, qid)
+    if q is None:
+        return None
+    if q.source_document_id is not None:
+        mid = db.scalar(select(LearningMaterial.id).where(LearningMaterial.document_id == q.source_document_id)) or \
+            db.scalar(select(LMA.material_id).where(LMA.document_id == q.source_document_id).limit(1))
+    elif q.audio_asset_id is not None:
+        mid = db.scalar(select(LearningMaterial.id).where(LearningMaterial.media_asset_id == q.audio_asset_id)) or \
+            db.scalar(select(LMA.material_id).where(LMA.media_asset_id == q.audio_asset_id).limit(1))
+    else:
+        mid = None
+    return record_for_material(db, mid) if mid else None

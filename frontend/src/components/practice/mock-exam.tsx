@@ -47,6 +47,7 @@ import {
   type SessionBrief,
 } from "@/lib/practice-schemas";
 import { cn } from "@/lib/utils";
+import { AdminLink } from "@/components/questions/admin-link";
 
 const LEVELS = [5, 4, 3, 2, 1] as const;
 type Source = "bank" | "auto" | "document";
@@ -371,9 +372,9 @@ function MockExamInner() {
                   ) : avail.folders.length === 0 ? (
                     <p className="text-sm">
                       {t("mock.noFolder", { n: level })}{" "}
-                      <Link href="/questions" className="text-[var(--maple-accent)] underline">
+                      <AdminLink href="/resources/content-studio/files" className="text-[var(--maple-accent)] underline">
                         {t("mock.setFolderLevel")}
-                      </Link>
+                      </AdminLink>
                     </p>
                   ) : (
                     <div className="flex flex-wrap gap-2" aria-label={t("mock.folderAria")}>

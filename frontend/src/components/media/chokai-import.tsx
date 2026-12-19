@@ -40,6 +40,7 @@ import { AUDIO_EXTS, extOf, MEDIA_MAX_MB } from "@/lib/upload-types";
 import { AudioPlayer } from "./audio-player";
 import { MediaPicker, useUploadMode } from "./media-picker";
 import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
+import { adminQuestionPath, QUESTION_BANK_HOME } from "@/lib/question-links";
 
 const LISTENING_TYPES = QUESTION_TYPES.filter(
   (t) => t.category === "listening",
@@ -296,7 +297,7 @@ export function ChokaiImport() {
         )}
         {saved > 0 && (
           <Button variant="ghost" asChild>
-            <Link href="/questions?category=listening">
+            <Link href={QUESTION_BANK_HOME}>
               {tx("media2.lihat")} {saved} {tx("media2.soal_di_question_bank")} <ExternalLink />
             </Link>
           </Button>
@@ -362,7 +363,7 @@ export function ChokaiImport() {
                     <AudioPlayer assetId={d.audio.id} className="flex-1" />
                   )}
                   <Button size="sm" variant="outline" asChild>
-                    <Link href={`/questions/${d.savedId}`}>{tx("media2.buka_soal")}</Link>
+                    <Link href={adminQuestionPath(d.savedId)}>{tx("media2.buka_soal")}</Link>
                   </Button>
                 </div>
               ) : (

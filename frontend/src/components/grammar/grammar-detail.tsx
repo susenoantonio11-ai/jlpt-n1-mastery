@@ -439,7 +439,7 @@ export function GrammarDetailPanel({
         </Card>
         {g.question_count > 0 && (
           <Button asChild size="sm" className="w-full">
-            <Link href={`/questions?grammar_id=${g.id}`}>{tx("gr.lihat")} {g.question_count} {tx("gr.soal_latihan")}</Link>
+            <Link href="/practice">{tx("gr.lihat")} {g.question_count} {tx("gr.soal_latihan")}</Link>
           </Button>
         )}
       </div>

@@ -261,7 +261,7 @@
     "statReview": "Needs Review",
     "statReviewHint": "SRS due or last answered wrong",
     "statBookmark": "Bookmarks",
-    "statBookmarkLink": "Manage in Question Bank",
+    "statBookmarkLink": "Practice bookmarks",
     "historyTitle": "Practice History",
     "historyTitleJa": "練習履歴",
     "historyEmpty": "No practice sessions yet.",
@@ -310,7 +310,7 @@
     "srcAutoShort": "Automatic",
     "folderNote": "N{n} folders. Leave empty to use every N{n} folder.",
     "noFolder": "No N{n} folders yet.",
-    "setFolderLevel": "Set folder levels in Question Bank",
+    "setFolderLevel": "Set folder levels in the File Manager",
     "folderAria": "Question Bank folders",
     "docLabel": "Imported document (N{n} questions)",
     "docPick": "Choose a document",
@@ -1165,7 +1165,9 @@
     "mis_pola_ini_sering_tertukar": "E.g. this pattern is often confused with ～ものの",
     "riwayat_jawabanmu": "Your answer history",
     "time_spent_ms_1000_dtk": "· {sec} s",
-    "riwayat_revisi": "Revision history"
+    "riwayat_revisi": "Revision history",
+    "kembali_ke_learning_center": "Back to Learning Center",
+    "learning_center": "Learning Center"
   },
   "qb2": {
     "soal_contoh_sistem_tidak_bisa": "System sample questions cannot be edited. Duplicate it first from the detail page.",
@@ -1680,7 +1682,10 @@
     },
     "pickTitle": "Choose {label}",
     "noneYet": "No {label} yet. Upload one first.",
-    "clipRange": "Question clip {start}–{end} of the full audio"
+    "clipRange": "Question clip {start}–{end} of the full audio",
+    "level_folder": "JLPT level of this folder",
+    "level_folder_none": "No level",
+    "level_folder_hint": "Used by Learning Center and Mock Exam to pick questions per level."
   },
   "media2": {
     "soal": "Question",
@@ -4052,7 +4057,8 @@
       "content_changed": "Source questions changed",
       "transfer": "Transfer",
       "resync": "Re-sync",
-      "withdraw": "Withdrawn"
+      "withdraw": "Withdrawn",
+      "migrated": "Migrated from the old question bank"
     },
     "by": "by {name}",
     "confirmTitle": "Confirm transfer to {dest}",
@@ -4067,7 +4073,21 @@
     "selectFirst": "Select at least one file first",
     "lastError": "Last error: {msg}",
     "transferHistory": "Transfer history",
-    "pickOne": "Select exactly one file to edit"
+    "pickOne": "Select exactly one file to edit",
+    "newQuestion": "New question",
+    "unlinked": "{n} question(s) are not managed by any Question Bank record yet. Run the legacy migration so every question lives here.",
+    "filteredByFile": "Showing the record for one source file.",
+    "clearFilter": "Show all",
+    "collection": "Collection",
+    "systemOwned": "system",
+    "openQuestions": "Open questions of {name}",
+    "questions": "Questions",
+    "collectionHint": "This collection holds questions that are not tied to a file (manual questions, system samples, or questions whose source file was deleted). It cannot be transferred, but every question stays available for practice history.",
+    "questionsCount": "{n} questions",
+    "searchQuestions": "Search question text or code",
+    "noQuestions": "No questions match.",
+    "keyed": "answer key",
+    "noKey": "no key"
   },
   "mla": {
     "title": "Media Library",
@@ -4280,7 +4300,7 @@
     "statDone": "Answered",
     "statReview": "Needs review",
     "statBookmark": "Bookmarks",
-    "statBookmarkLink": "Open bookmarks",
+    "statBookmarkLink": "Practice bookmarks",
     "historyTitle": "Recent Sessions",
     "historyEmpty": "No learning sessions yet. Start one above.",
     "historyQuestions": "{a}/{b} questions",

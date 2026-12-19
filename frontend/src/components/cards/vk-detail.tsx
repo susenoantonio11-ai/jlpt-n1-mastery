@@ -21,6 +21,7 @@ import { detailSchema, type VocabDetail } from "@/lib/vocab-schemas";
 import type { z } from "zod";
 import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
 import { localizedMap } from "@/lib/i18n/runtime";
+import { learnerQuestionPath } from "@/lib/question-links";
 
 const STATUSES = ["new", "learning", "familiar", "mastered"] as const;
 type Status = (typeof STATUSES)[number];
@@ -525,7 +526,7 @@ export function WordDetailPage() {
             <ul className="space-y-2">
               {w.questions.map((q) => (
                 <li key={q.id}>
-                  <Link href={`/questions/${q.id}`} className="block rounded-xl border bg-white/70 p-2.5 text-sm hover:border-[#bd252d] dark:bg-white/5">
+                  <Link href={learnerQuestionPath(q.id)} className="block rounded-xl border bg-white/70 p-2.5 text-sm hover:border-[#bd252d] dark:bg-white/5">
                     <span className="text-muted-foreground mr-2 font-mono text-xs">{q.code}</span>
                     <span lang="ja">{q.sentence || q.snippet}</span>
                   </Link>

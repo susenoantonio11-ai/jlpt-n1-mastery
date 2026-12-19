@@ -671,7 +671,7 @@ function LearningCenterInner() {
             label={t("lc.statBookmark")}
             value={avail ? fmt(avail.bookmarked) : null}
             footer={
-              <Link href="/questions" className="font-semibold text-[var(--md-accent)] underline-offset-4 hover:underline">
+              <Link href="/practice?mode=bookmark" className="font-semibold text-[var(--md-accent)] underline-offset-4 hover:underline">
                 {t("lc.statBookmarkLink")}
               </Link>
             }

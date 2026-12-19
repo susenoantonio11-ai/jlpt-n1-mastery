@@ -27,7 +27,8 @@ export type TransferState = z.infer<typeof transferState>;
 
 export const qbRecordSchema = z.object({
   id: z.string(),
-  material_id: z.string(),
+  kind: z.enum(["material", "collection"]).default("material"),
+  material_id: z.string().nullable(),
   name: z.string(),
   folder_id: z.string().nullable(),
   folder_path: z.string().nullable(),
@@ -48,6 +49,8 @@ export const qbRecordSchema = z.object({
   saved_at: z.string(),
   updated_at: z.string(),
   transfers: z.record(z.string(), transferState),
+  owner_name: z.string().nullable().optional(),
+  system_owned: z.boolean().optional(),
 });
 export type QBRecord = z.infer<typeof qbRecordSchema>;
 
@@ -75,6 +78,7 @@ export const qbListSchema = z.object({
     in_review: z.number(),
     ready_to_transfer: z.number(),
     unassigned_level: z.number(),
+    unlinked_questions: z.number().default(0),
   }),
   folders: z.array(qbFolderSchema),
 });
@@ -198,3 +202,32 @@ export function newIdempotencyKey(): string {
   const r = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
   return `qb-${r}`.replace(/[^A-Za-z0-9._:-]/g, "");
 }
+
+/** Soal di dalam satu record Question Bank (admin). */
+export const qbQuestionItemSchema = z.object({
+  id: z.string(),
+  code: z.string().nullable(),
+  category: z.string(),
+  question_type: z.string().nullable(),
+  preview: z.string(),
+  verification_status: z.string(),
+  answer_origin: z.string(),
+  has_key: z.boolean(),
+  source_page: z.number().nullable(),
+  source_question_number: z.string().nullable(),
+  owner_name: z.string().nullable(),
+  system_owned: z.boolean(),
+  deleted: z.boolean(),
+  updated_at: z.string(),
+});
+export type QBQuestionItem = z.infer<typeof qbQuestionItemSchema>;
+export const qbQuestionListSchema = z.object({
+  record_id: z.string(),
+  items: z.array(qbQuestionItemSchema),
+  total: z.number(),
+  page: z.number(),
+  page_size: z.number(),
+  category_counts: z.record(z.string(), z.number()),
+});
+export type QBQuestionList = z.infer<typeof qbQuestionListSchema>;
+export const qbQuestionRecordSchema = z.object({ record_id: z.string().nullable(), kind: z.string().nullable() });

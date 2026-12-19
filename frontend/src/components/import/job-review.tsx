@@ -63,6 +63,7 @@ import {
   UnderlinedText,
 } from "@/components/import/screening";
 import { PassageGroupCard, passageRecordOf, passagesOf } from "@/components/import/passage-groups";
+import { adminQuestionPath, QUESTION_BANK_HOME } from "@/lib/question-links";
 
 type Filter = "pending" | "approved" | "rejected" | "all";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -390,7 +391,7 @@ export function JobReview() {
               </ol>
               {counts.approved > 0 && (
                 <Button asChild size="sm" className="mt-2">
-                  <Link href={`/questions?source_document_id=${job.document_id}`}>{tx("imx.viewSaved", { n: counts.approved })}</Link>
+                  <Link href={`${QUESTION_BANK_HOME}?document=${job.document_id}`}>{tx("imx.viewSaved", { n: counts.approved })}</Link>
                 </Button>
               )}
             </AlertDescription>
@@ -590,7 +591,7 @@ function CandidateCard({
             <AlertTitle>{tx("imx.kemungkinan_duplikat")}</AlertTitle>
             <AlertDescription>
               {tx("imx.soal_yang_sama_persis_sudah")}{" "}
-              <Link className="underline" href={`/questions/${cand.duplicate_question_id}`} target="_blank">
+              <Link className="underline" href={adminQuestionPath(cand.duplicate_question_id)} target="_blank">
                 {tx("imx.lihat_soal")}
               </Link>
             </AlertDescription>
@@ -697,7 +698,7 @@ function CandidateCard({
           )}
           {cand.question_id && (
             <Button size="sm" variant="outline" asChild>
-              <Link href={`/questions/${cand.question_id}`}>{tx("imx.buka_di_question_bank")}</Link>
+              <Link href={adminQuestionPath(cand.question_id)}>{tx("imx.buka_di_question_bank")}</Link>
             </Button>
           )}
           <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setShowSource((s) => !s)}>

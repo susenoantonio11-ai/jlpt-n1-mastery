@@ -40,6 +40,7 @@ import { CATEGORY_LABEL } from "@/lib/labels";
 import type { Category } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 import { downloadXlsx, type Cell as XCell } from "@/lib/xlsx-lite";
+import { learnerQuestionPath } from "@/lib/question-links";
 
 const RANGES = [7, 30, 90, 365] as const;
 const RANGE_KEY: Record<(typeof RANGES)[number], I18nKey> = {
@@ -748,7 +749,7 @@ function WeakCard({ a, t }: { a: Analytics; t: Tf }) {
         <ul className="divide-y divide-[var(--an-card-border)] text-sm" data-testid="weak-questions">
           {a.weak_questions.map((q) => (
             <li key={q.question_id} className="flex items-center justify-between gap-2 py-2">
-              <Link href={`/questions/${q.question_id}`} className="min-w-0 truncate hover:underline">
+              <Link href={learnerQuestionPath(q.question_id)} className="min-w-0 truncate hover:underline">
                 <span className="mr-1 text-xs text-[var(--an-muted)]">{CATEGORY_LABEL[q.category].ja}</span>
                 <span lang="ja">{q.stem_excerpt}</span>
               </Link>

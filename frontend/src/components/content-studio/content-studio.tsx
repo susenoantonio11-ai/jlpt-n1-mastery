@@ -51,7 +51,7 @@ export const PUBLISH_STAGES = new Set(["ready_to_publish", "unpublished"]);
 /**
  * Content Studio (admin): satu-satunya pusat upload dan pemrosesan konten belajar.
  * Tab: Import & Process, Processing Queue, Review & Edit, Publish, Content Library (Admin).
- * Latar memakai ulang latar Question Bank (components/questions/question-bank.tsx: SceneBackdrop "fuji-koi" +
+ * Latar memakai ulang latar Question Bank (question bank lama: SceneBackdrop "fuji-koi" +
  * VkOrnaments). Semua angka dari API; tidak ada data contoh.
  */
 export function ContentStudio() {

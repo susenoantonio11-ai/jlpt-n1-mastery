@@ -261,7 +261,7 @@
     "statReview": "Perlu Review",
     "statReviewHint": "Jatuh tempo SRS atau terakhir salah",
     "statBookmark": "Bookmark",
-    "statBookmarkLink": "Kelola di Question Bank",
+    "statBookmarkLink": "Latihan bookmark",
     "historyTitle": "Riwayat Latihan",
     "historyTitleJa": "練習履歴",
     "historyEmpty": "Belum ada sesi latihan.",
@@ -310,7 +310,7 @@
     "srcAutoShort": "Otomatis",
     "folderNote": "Folder level N{n}. Kosongkan untuk memakai semua folder N{n}.",
     "noFolder": "Belum ada folder berlevel N{n}.",
-    "setFolderLevel": "Atur level folder di Question Bank",
+    "setFolderLevel": "Atur level folder di File Manager",
     "folderAria": "Folder Question Bank",
     "docLabel": "Dokumen import (soal level N{n})",
     "docPick": "Pilih dokumen",
@@ -1165,7 +1165,9 @@
     "mis_pola_ini_sering_tertukar": "Mis. pola ini sering tertukar dengan ～ものの",
     "riwayat_jawabanmu": "Riwayat jawabanmu",
     "time_spent_ms_1000_dtk": "· {sec} dtk",
-    "riwayat_revisi": "Riwayat revisi"
+    "riwayat_revisi": "Riwayat revisi",
+    "kembali_ke_learning_center": "Kembali ke Learning Center",
+    "learning_center": "Learning Center"
   },
   "qb2": {
     "soal_contoh_sistem_tidak_bisa": "Soal contoh sistem tidak bisa diedit. Duplikat dulu dari halaman detail.",
@@ -1680,7 +1682,10 @@
     },
     "pickTitle": "Pilih {label}",
     "noneYet": "Belum ada {label}. Upload dulu.",
-    "clipRange": "Klip soal {start}–{end} dari audio utuh"
+    "clipRange": "Klip soal {start}–{end} dari audio utuh",
+    "level_folder": "Level JLPT folder ini",
+    "level_folder_none": "Tanpa level",
+    "level_folder_hint": "Dipakai Learning Center dan Mock Exam untuk memilih soal per level."
   },
   "media2": {
     "soal": "Soal",
@@ -4052,7 +4057,8 @@
       "content_changed": "Soal sumber berubah",
       "transfer": "Transfer",
       "resync": "Re-sync",
-      "withdraw": "Ditarik"
+      "withdraw": "Ditarik",
+      "migrated": "Dimigrasi dari question bank lama"
     },
     "by": "oleh {name}",
     "confirmTitle": "Konfirmasi transfer ke {dest}",
@@ -4067,7 +4073,21 @@
     "selectFirst": "Pilih minimal satu file dulu",
     "lastError": "Galat terakhir: {msg}",
     "transferHistory": "Riwayat Transfer",
-    "pickOne": "Pilih tepat satu file untuk diedit"
+    "pickOne": "Pilih tepat satu file untuk diedit",
+    "newQuestion": "Soal baru",
+    "unlinked": "{n} soal belum dikelola record Question Bank mana pun. Jalankan migrasi question bank lama agar semua soal ada di sini.",
+    "filteredByFile": "Menampilkan record untuk satu file sumber.",
+    "clearFilter": "Tampilkan semua",
+    "collection": "Koleksi",
+    "systemOwned": "sistem",
+    "openQuestions": "Buka soal {name}",
+    "questions": "Soal",
+    "collectionHint": "Koleksi ini berisi soal yang tidak terikat file (soal manual, contoh sistem, atau soal yang file sumbernya sudah dihapus). Koleksi tidak bisa ditransfer, tetapi setiap soal tetap tersedia untuk riwayat latihan.",
+    "questionsCount": "{n} soal",
+    "searchQuestions": "Cari teks atau kode soal",
+    "noQuestions": "Tidak ada soal yang cocok.",
+    "keyed": "berkunci",
+    "noKey": "tanpa kunci"
   },
   "mla": {
     "title": "Media Library",
@@ -4280,7 +4300,7 @@
     "statDone": "Sudah dikerjakan",
     "statReview": "Perlu review",
     "statBookmark": "Bookmark",
-    "statBookmarkLink": "Buka bookmark",
+    "statBookmarkLink": "Latihan bookmark",
     "historyTitle": "Sesi Terakhir",
     "historyEmpty": "Belum ada sesi belajar. Mulai dari atas.",
     "historyQuestions": "{a}/{b} soal",

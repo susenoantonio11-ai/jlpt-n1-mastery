@@ -53,6 +53,8 @@ import {
 import { bankSummarySchema, type BankSummary } from "@/lib/question-schemas";
 import type { Category } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
+import { AdminLink } from "@/components/questions/admin-link";
+import { QUESTION_BANK_HOME } from "@/lib/question-links";
 
 // Urutan Learning Center / Exam Center: Kosakata, Kanji, Tata Bahasa, Membaca, lalu Choukai (Listening)
 const CATS: Category[] = ["vocabulary", "kanji", "grammar", "reading", "listening"];
@@ -310,9 +312,9 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
           <AlertDescription>
             <span>
               {t("practice.emptyBefore")}{" "}
-              <Link href="/questions" className="underline">
+              <AdminLink href={QUESTION_BANK_HOME} className="underline">
                 Question Bank
-              </Link>{" "}
+              </AdminLink>{" "}
               {t("practice.emptyAfter")}
             </span>
           </AlertDescription>
@@ -432,9 +434,9 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
             </NativeSelect>
             <p id="level-note" className="text-xs leading-relaxed text-[var(--pc-muted)]">
               {t("practice.levelNoteBefore")}{" "}
-              <Link href="/questions" className="underline underline-offset-2">
-                Question Bank
-              </Link>
+              <AdminLink href="/resources/content-studio/files" className="underline underline-offset-2">
+                File Manager
+              </AdminLink>
               {t("practice.levelNoteAfter")}
               {avail && avail.unleveled > 0 ? ` ${t("practice.levelUnleveled", { n: fmt(avail.unleveled) })}` : ""}
             </p>
@@ -590,7 +592,7 @@ function PracticeCenterInner({ variant }: { variant: PracticeVariant }) {
           label={t("practice.statBookmark")}
           value={avail ? fmt(avail.bookmarked) : null}
           sub={
-            <Link href="/questions" className="font-semibold text-[var(--pc-accent)] underline-offset-4 hover:underline">
+            <Link href="/practice?mode=bookmark" className="font-semibold text-[var(--pc-accent)] underline-offset-4 hover:underline">
               {t("practice.statBookmarkLink")}
             </Link>
           }

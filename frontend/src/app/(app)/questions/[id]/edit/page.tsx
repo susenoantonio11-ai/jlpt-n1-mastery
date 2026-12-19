@@ -1,14 +1,6 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { QuestionBuilder } from "@/components/questions/question-builder";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LegacyQuestionRedirect } from "@/components/questions/legacy-question-redirect";
 
-export const metadata: Metadata = { title: "Edit soal" };
-
+// Question bank lama sudah dihapus: tautan lama dialihkan ke Question Bank (Resources Studio) atau tampilan soal learner.
 export default function Page() {
-  return (
-    <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-      <QuestionBuilder edit />
-    </Suspense>
-  );
+  return <LegacyQuestionRedirect target="edit" />;
 }
