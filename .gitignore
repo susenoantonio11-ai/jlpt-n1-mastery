@@ -21,3 +21,15 @@ e2e/node_modules/
 # Output screenshot e2e lokal
 e2e/screenshots/
 /screenshots/
+
+# Rahasia: jangan pernah commit (scan otomatis di CI dengan gitleaks)
+*.secret
+*.secrets
+secrets/
+.manabi-prod/
+*.age
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+service-account*.json

@@ -1,0 +1,43 @@
+# API key AI terenkripsi (mode "Proses dengan AI")
+
+## Ringkasan
+- API key Gemini atau Anthropic **tidak pernah** ada di repo, image Docker, log, atau respons API.
+- Admin mengisi key lewat **Setting → Pengaturan AI (admin)** atau perintah server `scripts.set_ai_key`.
+- Backend menyimpan key sebagai **ciphertext Fernet** (AES-128-CBC + HMAC-SHA256) di tabel `app_secrets`.
+  Yang bisa dilihat siapa pun hanya **4 karakter terakhir**.
+- Master key enkripsi ada di luar repo dan di luar database: `SECRETS_ENCRYPTION_KEY` di file env server
+  (izin 600). Bila kosong, master key diturunkan dari `JWT_SECRET_KEY` dengan HKDF-SHA256.
+- Hanya backend yang memakai key. AI Worker (Whisper, OCR) tidak membutuhkannya.
+
+## Urutan prioritas key
+1. Key di `app_secrets` (diisi admin, terenkripsi).
+2. `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` di env backend (cara lama, tetap didukung).
+
+Provider `auto` memilih Gemini bila ada key Gemini, lalu Anthropic. Key baru langsung dipakai tanpa restart
+(cache per proses 15 detik).
+
+## Mengisi key
+Halaman admin: buka `/settings`, kartu "Pengaturan AI (admin)", pilih provider, tempel key, **Simpan terenkripsi**.
+Key diuji dulu ke provider (endpoint daftar model, tanpa biaya token). Key yang ditolak provider tidak disimpan.
+
+Dari server (key tidak tampil saat diketik):
+
+```sh
+docker exec -it manabi-backend-prod python -m scripts.set_ai_key gemini
+docker exec -it manabi-backend-prod python -m scripts.set_ai_key --status
+```
+
+## Master key khusus (disarankan)
+```sh
+python3 -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
+```
+Tambahkan sebagai `SECRETS_ENCRYPTION_KEY=` di file env produksi (izin 600) lalu deploy ulang. Ciphertext lama tetap
+terbaca (MultiFernet mencoba key khusus lalu key turunan). Simpan ulang key di halaman admin agar dienkripsi ulang
+dengan key khusus. **Jangan hilangkan master key**: tanpa itu key di database tidak bisa dibaca dan harus diisi ulang
+(tidak ada data lain yang terdampak).
+
+## Pencegahan kebocoran
+- CI job `secret-scan` menjalankan gitleaks pada seluruh riwayat git di setiap PR dan push ke main.
+- `.pre-commit-config.yaml` (opsional) menjalankan gitleaks sebelum commit di laptop.
+- `.gitignore` menolak `.env`, `*.secret`, private key, dan file kredensial.
+- Audit log mencatat siapa mengganti key dan 4 karakter terakhirnya, tidak pernah key utuh.

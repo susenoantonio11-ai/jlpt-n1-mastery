@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     ai_daily_limit_per_user: int = 150
     gemini_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
+    # Master key enkripsi rahasia yang diisi admin lewat halaman Pengaturan AI (disimpan terenkripsi di Postgres).
+    # Format key Fernet. Kosong = diturunkan dari JWT_SECRET_KEY (lihat app/core/secret_box.py).
+    secrets_encryption_key: SecretStr | None = None
 
     # Storage file user. Target produksi: s3 (object storage S3-compatible di VPS Awan, mis. MinIO).
     # auto = s3 bila S3_BUCKET dan S3_ENDPOINT_URL diisi, lalu vercel_blob bila token Blob ada (masa transisi),
@@ -129,13 +132,20 @@ class Settings(BaseSettings):
                 v = [o for o in (x.strip() for x in v.split(",")) if o]
         return [o.rstrip("/") for o in v]
 
+    def ai_key(self, provider: str) -> str | None:
+        """API key efektif: key terenkripsi yang diisi admin (Postgres) lebih dulu, lalu env. Tidak pernah dilog."""
+        from app.services import ai_keys
+        return ai_keys.effective_key(provider)
+
     @property
     def resolved_ai_provider(self) -> str:
         if self.ai_provider != "auto":
+            if self.ai_provider in ("gemini", "anthropic") and not self.ai_key(self.ai_provider):
+                return "none"
             return self.ai_provider
-        if self.gemini_api_key and self.gemini_api_key.get_secret_value().strip():
+        if self.ai_key("gemini"):
             return "gemini"
-        if self.anthropic_api_key and self.anthropic_api_key.get_secret_value().strip():
+        if self.ai_key("anthropic"):
             return "anthropic"
         return "none"
 
@@ -162,6 +172,18 @@ class Settings(BaseSettings):
     def _secret_length(cls, v: SecretStr) -> SecretStr:
         if len(v.get_secret_value()) < 32:
             raise ValueError("JWT_SECRET_KEY minimal 32 karakter")
+        return v
+
+    @field_validator("secrets_encryption_key")
+    @classmethod
+    def _fernet_key(cls, v: SecretStr | None) -> SecretStr | None:
+        if v is None or not v.get_secret_value().strip():
+            return None
+        from cryptography.fernet import Fernet
+        try:
+            Fernet(v.get_secret_value().strip().encode())
+        except Exception as e:  # pesan tanpa isi key
+            raise ValueError("SECRETS_ENCRYPTION_KEY harus key Fernet (base64 urlsafe 32 byte)") from e
         return v
 
     def assert_production_safe(self) -> None:

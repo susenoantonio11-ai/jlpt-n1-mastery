@@ -1,0 +1,7 @@
+# Opsional di laptop developer: `pip install pre-commit && pre-commit install`.
+# Menolak commit yang berisi API key, token, atau private key. CI menjalankan scan yang sama (job secret-scan).
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
