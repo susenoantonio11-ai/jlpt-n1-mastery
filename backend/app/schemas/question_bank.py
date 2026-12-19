@@ -370,3 +370,46 @@ class QBQuestionList(BaseModel):
     page: int
     page_size: int
     category_counts: dict[str, int]
+
+
+class DeleteFile(BaseModel):
+    kind: Literal["document", "media"]
+    id: uuid.UUID
+    name: str
+    role: str | None = None
+    storage_backend: str
+    # Dipakai materi lain / soal di luar record ini: file TIDAK dihapus
+    shared: bool
+
+
+class DeletePreview(BaseModel):
+    record_id: uuid.UUID
+    name: str
+    kind: Literal["material", "collection"]
+    question_count: int
+    learning_material: TransferStatus
+    media_library: TransferStatus
+    sessions: int
+    in_progress_sessions: int
+    answers: int
+    bookmarks: int
+    files: list[DeleteFile]
+    blockers: list[str]
+    warnings: list[str]
+    requires_withdraw: bool
+    can_delete: bool
+
+
+class DeleteRecordIn(BaseModel):
+    confirm: bool
+    # Wajib true bila record masih tayang di Learning Material (dicabut dulu, lalu dihapus)
+    withdraw: bool = False
+
+
+class DeleteRecordOut(BaseModel):
+    record_id: uuid.UUID
+    name: str
+    questions_hidden: int
+    files_deleted: list[str]
+    files_failed: list[str]
+    files_kept: list[str]

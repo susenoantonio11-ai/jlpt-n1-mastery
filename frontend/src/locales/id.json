@@ -4104,6 +4104,21 @@
       "levelPick": "Pilih level",
       "levelBtn": "Simpan level",
       "levelDone": "Level JLPT tersimpan"
+    },
+    "del": {
+      "btn": "Hapus",
+      "open": "Hapus {name}",
+      "title": "Hapus \"{name}\"?",
+      "desc": "Record keluar dari Question Bank. File sumbernya dihapus dari storage (S3), kecuali masih dipakai materi atau soal lain. Tindakan ini tidak bisa dibatalkan.",
+      "questions": "{n} soal akan disembunyikan (baris tetap disimpan supaya riwayat learner utuh)",
+      "usage": "Riwayat learner: {s} sesi, {a} jawaban, {b} bookmark",
+      "files": "File",
+      "kept": "disimpan (dipakai di tempat lain)",
+      "removed": "dihapus dari storage",
+      "withdraw": "Cabut dari Learning Materials dulu (learner tidak akan melihatnya lagi).",
+      "sure": "Saya paham record ini dan file yang tidak dipakai lagi dihapus permanen.",
+      "done": "\"{name}\" dihapus",
+      "partial": "Record terhapus, tetapi {n} file gagal dihapus dari storage. Detailnya ada di audit log."
     }
   },
   "mla": {

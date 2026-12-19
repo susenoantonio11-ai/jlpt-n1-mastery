@@ -11,6 +11,9 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 from app.api.deps import AdminUser, DbSession
 from app.schemas.question_bank import (
     AcknowledgeRecordPagesIn,
+    DeletePreview,
+    DeleteRecordIn,
+    DeleteRecordOut,
     QBFolder,
     QBFolderIn,
     QBFolderPatch,
@@ -24,6 +27,7 @@ from app.schemas.question_bank import (
     TransferOut,
     TransferPreview,
 )
+from app.services import question_bank_delete as qbdel
 from app.services import question_bank_service as svc
 
 router = APIRouter(prefix="/question-bank", tags=["question-bank"])
@@ -61,6 +65,25 @@ def update_record(record_id: uuid.UUID, body: QBRecordPatch, admin: AdminUser, d
     out = svc.update_record(db, admin, record_id, body)
     db.commit()
     return out
+
+
+@router.get("/records/{record_id}/delete-preview", response_model=DeletePreview)
+def delete_preview(record_id: uuid.UUID, admin: AdminUser, db: DbSession):
+    return qbdel.preview(db, record_id)
+
+
+@router.delete("/records/{record_id}", response_model=DeleteRecordOut)
+def delete_record(record_id: uuid.UUID, body: DeleteRecordIn, admin: AdminUser, db: DbSession):
+    """Hapus record + file sumbernya. Object storage baru dihapus SETELAH commit DB berhasil."""
+    if not body.confirm:
+        raise HTTPException(422, detail={"code": "confirm_required", "message": "Confirm the deletion first."})
+    pv, purge = qbdel.delete(db, admin, record_id, withdraw=body.withdraw)
+    db.commit()
+    res = qbdel.purge_files(db, admin, record_id, purge)
+    db.commit()
+    return DeleteRecordOut(record_id=record_id, name=pv.name, questions_hidden=pv.question_count,
+                           files_deleted=res["deleted"], files_failed=res["failed"],
+                           files_kept=[f.name for f in pv.files if f.shared])
 
 
 @router.get("/records/{record_id}/history", response_model=QBHistory)
