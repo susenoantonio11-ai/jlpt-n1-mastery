@@ -331,7 +331,11 @@ def test_media_library_includes_collections_unleveled_and_respects_withdraw(clie
     assert no_lv["resources"] == 1 and no_lv["questions"] == a["unleveled_questions"] == 1
     assert a["levels_covered"] == [2]
     coll = next(r for r in a["resources"] if r["record_id"] == rid_coll)
-    assert coll["kind"] == "collection" and coll["jlpt_level"] is None and coll["in_learning_center"] is False
+    assert coll["kind"] == "collection" and coll["jlpt_level"] is None and coll["status"] == "resource"
+    # Media Library hanya analitik: tidak ada tautan ke Learning Workspace di respons
+    for r in a["resources"]:
+        assert r["status"] == "resource"
+        assert "material_id" not in r and "in_learning_center" not in r
     f0 = client.get("/api/v1/media/analytics", params={"level": 0}).json()
     assert f0["total_resources"] == 1 and f0["total_questions"] == 1
     body = client.get("/api/v1/media/analytics").text

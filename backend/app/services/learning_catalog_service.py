@@ -46,29 +46,24 @@ def media_analytics(db: Session, *, level: int | None = None, group: str | None 
     qb.backfill(db)
     qb.sync_media_library(db)
     rows = db.execute(
-        select(QuestionBankTransfer, QuestionBankRecord.material_id, QuestionBankRecord.kind,
-               LearningMaterial.publish_status)
+        select(QuestionBankTransfer, QuestionBankRecord.kind)
         .join(QuestionBankRecord, QuestionBankRecord.id == QuestionBankTransfer.record_id)
-        .outerjoin(LearningMaterial, LearningMaterial.id == QuestionBankRecord.material_id)
         .where(QuestionBankTransfer.destination == "media_library", QuestionBankTransfer.status.in_(qb.ACTIVE),
                QuestionBankRecord.status == "saved")).all()
-    lm_on = set(db.scalars(select(QuestionBankTransfer.record_id).where(
-        QuestionBankTransfer.destination == "learning_material", QuestionBankTransfer.status.in_(qb.ACTIVE))))
     resources: list[AnalyticsResource] = []
-    for t, material_id, kind, pub in rows:
+    # Media Library hanya analitik: setiap entri berstatus "resource" dan TIDAK membawa tautan ke Learning
+    # Workspace atau halaman belajar mana pun (akses belajar hanya lewat Learning Center > Learning Materials).
+    for t, kind in rows:
         s = t.snapshot or {}
         counts = {c: int(n) for c, n in (s.get("category_counts") or {}).items() if n}
         if not counts:
             continue
         lv = s.get("jlpt_level") or None
-        open_lc = t.record_id in lm_on and (kind == "collection" and bool(lv) or
-                                           (pub == "published" and material_id is not None))
         resources.append(AnalyticsResource(
             record_id=t.record_id, title=s.get("title") or "", jlpt_level=lv, kind=kind or "material",
             learning_groups=s.get("learning_groups") or qb.groups_of(counts), category_counts=counts,
             question_total=sum(counts.values()), source_note=s.get("source_note"),
             file_types=[s["file_type"]] if s.get("file_type") else [],
-            in_learning_center=open_lc, material_id=material_id if open_lc else None,
             transferred_at=t.transferred_at))
 
     def lv_of(r: AnalyticsResource) -> int:
