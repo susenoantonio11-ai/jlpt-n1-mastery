@@ -140,6 +140,24 @@ def test_result_edit_merge_split_export_and_cascade(client, local_storage, db):
     assert "Teks yang diperbaiki" in client.get(f"/api/v1/media/transcriptions/{jid}/result").json()["full_text"]
     assert client.patch(f"/api/v1/media/transcriptions/{jid}/segments/{sid}", json={"text": "  "}).status_code == 422
 
+    # verifikasi manusia: transkrip jadi skrip audio, lalu edit membatalkan tanda verifikasi
+    res = client.get(f"/api/v1/media/transcriptions/{jid}/result").json()
+    assert res["verified"] is False and res["edited_segments"] == 1
+    v = client.post(f"/api/v1/media/transcriptions/{jid}/verify", json={"verified": True})
+    assert v.status_code == 200, v.text
+    assert v.json()["verified"] and v.json()["copied_to_media"] is True
+    m = client.get(f"/api/v1/media/assets/{a['id']}").json()
+    assert m["transcript_origin"] == "verified" and m["transcript_ja"].startswith("Teks yang diperbaiki")
+    assert len(m["transcript_segments"]) == 30
+    client.patch(f"/api/v1/media/transcriptions/{jid}/segments/{sid}", json={"text": "Teks yang diperbaiki lagi"})
+    assert client.get(f"/api/v1/media/transcriptions/{jid}/result").json()["verified"] is False
+    # skrip yang ditulis admin sendiri tidak ditimpa
+    client.patch(f"/api/v1/media/assets/{a['id']}", json={"transcript_ja": "skrip tulisan admin"})
+    v = client.post(f"/api/v1/media/transcriptions/{jid}/verify", json={"verified": True}).json()
+    assert v["verified"] and v["copied_to_media"] is False
+    assert client.get(f"/api/v1/media/assets/{a['id']}").json()["transcript_ja"] == "skrip tulisan admin"
+    assert client.post(f"/api/v1/media/transcriptions/{jid}/verify", json={"verified": False}).json()["verified"] is False
+
     tps = client.get(f"/api/v1/media/transcriptions/{jid}/topics").json()["topics"]
     t0, t1 = tps
     assert t0["sequence_number"] == 0 and t0["end_time"] <= t1["start_time"]
@@ -165,7 +183,7 @@ def test_result_edit_merge_split_export_and_cascade(client, local_storage, db):
     assert srt.status_code == 200 and "attachment" in srt.headers["content-disposition"]
     blocks = srt.text.strip().split("\n\n")
     assert len(blocks) == 30
-    assert re.fullmatch(r"1\n00:00:00,000 --> 00:00:08,000\nTeks yang diperbaiki", blocks[0])
+    assert re.fullmatch(r"1\n00:00:00,000 --> 00:00:08,000\nTeks yang diperbaiki lagi", blocks[0])
     vtt = client.get(f"/api/v1/media/transcriptions/{jid}/export?format=vtt").text
     assert vtt.startswith("WEBVTT\n\n00:00:00.000 --> 00:00:08.000\n")
     txt = client.get(f"/api/v1/media/transcriptions/{jid}/export?format=txt").text

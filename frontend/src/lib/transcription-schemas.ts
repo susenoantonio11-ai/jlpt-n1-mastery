@@ -62,6 +62,9 @@ export const resultSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
   segments: z.array(segmentSchema),
+  verified: z.boolean().optional().default(false),
+  verified_at: z.string().nullable().optional(),
+  copied_to_media: z.boolean().nullable().optional(),
 });
 export type TranscriptResult = z.infer<typeof resultSchema>;
 

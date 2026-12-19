@@ -212,9 +212,17 @@ export function TranscriptionPanel({
           onSeek={seek}
           onSegment={(s) =>
             setResult((r) =>
-              r ? { ...r, segments: r.segments.map((x) => (x.id === s.id ? { ...x, ...s } : x)) } : r,
+              r
+                ? {
+                    ...r,
+                    verified: false,
+                    verified_at: null,
+                    segments: r.segments.map((x) => (x.id === s.id ? { ...x, ...s } : x)),
+                  }
+                : r,
             )
           }
+          onResult={setResult}
         />
       )}
       {tab === "topics" && (

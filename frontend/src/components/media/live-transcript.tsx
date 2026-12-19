@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { toast } from "sonner";
-import { BookmarkPlus, Loader2, NotebookText, Radio, Sparkles } from "lucide-react";
+import { BadgeCheck, BookmarkPlus, Loader2, NotebookText, Radio, Sparkles } from "lucide-react";
+import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
@@ -23,6 +24,16 @@ type TranscriptData = {
   transcript_vocab?: TranscriptVocab[] | null;
   transcript_origin?: string | null;
 };
+
+const optionsSchema = z.object({ llm_transcribe: z.boolean().optional() }).passthrough();
+let llmOption: Promise<boolean> | null = null;
+/** Transkripsi LLM (Gemini) hanya tersedia bila admin memilihnya. Default: Whisper lokal di tab Transkrip. */
+function llmTranscribeEnabled(): Promise<boolean> {
+  llmOption ??= api("/media/transcriptions/options", optionsSchema)
+    .then((o) => !!o.llm_transcribe)
+    .catch(() => false);
+  return llmOption;
+}
 
 function clock(s: number) {
   const m = Math.floor(s / 60);
@@ -58,6 +69,19 @@ export function LiveTranscript({
   const segs = asset.transcript_segments ?? [];
   const vocab = asset.transcript_vocab ?? [];
   const isAi = asset.transcript_origin === "ai_generated";
+  const isVerified = asset.transcript_origin === "verified";
+  const [llm, setLlm] = useState(false);
+
+  useEffect(() => {
+    if (!canTranscribe) return;
+    let alive = true;
+    void llmTranscribeEnabled().then((v) => {
+      if (alive) setLlm(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [canTranscribe]);
 
   useEffect(() => {
     const el = audioRef.current;
@@ -143,6 +167,10 @@ export function LiveTranscript({
             <Badge variant="outline" className="border-amber-400 text-amber-700">
               {tx("media2.dibuat_ai_perlu_dicek")}
             </Badge>
+          ) : isVerified ? (
+            <Badge variant="outline" className="border-emerald-500 text-emerald-700">
+              <BadgeCheck /> {tx("media2.terverifikasi")}
+            </Badge>
           ) : (
             <Badge variant="secondary">{tx("media2.ditulis_user")}</Badge>
           ))}
@@ -167,7 +195,7 @@ export function LiveTranscript({
               </Button>
             </>
           )}
-          {canTranscribe && (
+          {canTranscribe && llm && (
             <Button
               size="sm"
               variant="outline"
@@ -196,7 +224,7 @@ export function LiveTranscript({
       )}
       {!hasText && !busy && (
         <p className="text-muted-foreground text-xs">
-          {tx("media2.belum_ada_transkrip_transkripsi_ai")}
+          {llm ? tx("media2.belum_ada_transkrip_transkripsi_ai") : tx("media2.belum_ada_transkrip_whisper")}
         </p>
       )}
       {hidden && hasText && (

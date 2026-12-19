@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Download, Loader2, Pencil, Search } from "lucide-react";
+import { BadgeCheck, Download, Loader2, Pencil, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import {
   exportUrl,
+  resultSchema,
   segmentSchema,
   stamp,
   type Segment,
@@ -200,6 +201,66 @@ export function activeSegmentId(segments: Segment[], now: number): string | null
   return null;
 }
 
+/** Verifikasi manusia: Whisper tidak 100% akurat, jadi admin memeriksa, mengoreksi, lalu menandai. */
+function VerifyBar({
+  jobId,
+  result,
+  onResult,
+}: {
+  jobId: string;
+  result: TranscriptResult;
+  onResult?: (r: TranscriptResult) => void;
+}) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const edited = result.segments.filter((s) => s.original_text).length;
+
+  async function toggle(verified: boolean) {
+    setBusy(true);
+    try {
+      const r = await api(`/media/transcriptions/${jobId}/verify`, resultSchema, {
+        method: "POST",
+        body: { verified },
+      });
+      onResult?.(r);
+      if (verified) toast.success(t(r.copied_to_media === false ? "trx.transcript.verifiedKept" : "trx.transcript.verifiedToast"));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : tNow("trx.loadFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-2 rounded-2xl border p-3 text-xs",
+        result.verified ? "border-emerald-300 bg-emerald-50/70 dark:bg-emerald-500/10" : "border-amber-300 bg-amber-50/70 dark:bg-amber-500/10",
+      )}
+      data-testid="trx-verify"
+    >
+      {result.verified ? (
+        <span className="flex items-center gap-1 font-medium text-emerald-800 dark:text-emerald-300">
+          <BadgeCheck className="size-4" /> {t("trx.transcript.verified")}
+          {result.verified_at ? ` · ${new Date(result.verified_at).toLocaleString()}` : ""}
+        </span>
+      ) : (
+        <span className="text-amber-900 dark:text-amber-200">{t("trx.transcript.reviewHint", { n: edited })}</span>
+      )}
+      <Button
+        size="sm"
+        variant={result.verified ? "ghost" : "default"}
+        className="ml-auto rounded-full"
+        disabled={busy}
+        onClick={() => void toggle(!result.verified)}
+      >
+        {busy ? <Loader2 className="animate-spin" /> : <BadgeCheck />}
+        {result.verified ? t("trx.transcript.unverify") : t("trx.transcript.verify")}
+      </Button>
+    </div>
+  );
+}
+
 /** C. Transcript Viewer: seluruh transkrip, timestamp, cari, edit, ekspor. */
 export function TranscriptViewer({
   job,
@@ -207,12 +268,14 @@ export function TranscriptViewer({
   now,
   onSeek,
   onSegment,
+  onResult,
 }: {
   job: TranscriptionJob | null;
   result: TranscriptResult | null;
   now: number;
   onSeek: (t: number) => void;
   onSegment: (s: Segment) => void;
+  onResult?: (r: TranscriptResult) => void;
 }) {
   const { t } = useI18n();
   const [q, setQ] = useState("");
@@ -256,6 +319,7 @@ export function TranscriptViewer({
         </div>
         <ExportMenu jobId={job.id} />
       </div>
+      <VerifyBar jobId={job.id} result={result} onResult={onResult} />
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <span>{t("trx.transcript.segments", { n: segments.length })}</span>
         {meta.duration ? <span>{stamp(meta.duration)}</span> : null}

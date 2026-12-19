@@ -1753,7 +1753,10 @@
     "choukaiFullTitle": "Have one full choukai recording (e.g. 60 minutes)?",
     "choukaiFullBody": "No need to cut it per question. Upload the full audio (15 minutes or longer) to a Media Library folder: it is transcribed, Mondai and question numbers are detected, and each question goes to the Question Bank as a clip of the same audio. This page is only for audio already cut per question.",
     "choukaiFullUpload": "Upload full audio in Media Library",
-    "choukaiFullMaterials": "View Choukai materials"
+    "choukaiFullMaterials": "View Choukai materials",
+    "belum_ada_transkrip_whisper": "No transcript yet. Create one with local Whisper in the Transcript tab (free, no quota). You can correct it and mark it verified.",
+    "terverifikasi": "Human verified",
+    "whisper_belum_dicek": "Whisper, not verified yet"
   },
   "gr": {
     "dikuasai": "mastered ·",
@@ -3089,7 +3092,14 @@
       "segments": "{n} segments",
       "original": "Original model text: {text}",
       "confidence": "Model confidence {pct}%",
-      "follow": "Follow playback"
+      "follow": "Follow playback",
+      "verify": "Mark as verified",
+      "unverify": "Undo verification",
+      "verified": "Verified",
+      "notVerified": "Not verified",
+      "verifiedToast": "Transcript verified and used as the audio script.",
+      "verifiedKept": "Transcript verified. Your own script was not overwritten.",
+      "reviewHint": "Whisper is never 100% accurate. Listen, fix wrong segments ({n} edited so far), then mark it verified. Editing again removes the mark."
     },
     "topics": {
       "empty": "No topics yet. Enable topic segmentation and transcribe again.",

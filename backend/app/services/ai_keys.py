@@ -167,7 +167,8 @@ def list_openai_models(force: bool = False) -> tuple[bool, list[str], str]:
 
 
 def transcribe_provider() -> str:
-    return "gemini" if _db_keys().get(TRANSCRIBE_PROVIDER) == "gemini" else "active"
+    """whisper (default, lokal di AI Worker, tanpa kunci) | gemini (opt-in admin)."""
+    return "gemini" if _db_keys().get(TRANSCRIBE_PROVIDER) == "gemini" else "whisper"
 
 
 def _put_config(db: Session, name: str, value: str | None, user_id: uuid.UUID | None) -> None:
@@ -188,9 +189,10 @@ def _put_config(db: Session, name: str, value: str | None, user_id: uuid.UUID | 
 
 def set_transcribe_provider(db: Session, provider: str, user_id: uuid.UUID | None) -> None:
     from app.services import audit
-    if provider not in ("active", "gemini"):
+    provider = "whisper" if provider == "active" else provider  # nilai lama
+    if provider not in ("whisper", "gemini"):
         raise ValueError("Pilihan transkripsi tidak dikenal")
-    _put_config(db, TRANSCRIBE_PROVIDER, None if provider == "active" else provider, user_id)
+    _put_config(db, TRANSCRIBE_PROVIDER, None if provider == "whisper" else provider, user_id)
     audit.record(db, "ai_provider.transcribe", user_id=user_id, entity_type="app_secret", entity_id=TRANSCRIBE_PROVIDER,
                  meta={"provider": provider})
 

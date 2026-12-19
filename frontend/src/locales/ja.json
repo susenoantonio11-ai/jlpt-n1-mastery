@@ -1753,7 +1753,10 @@
     "choukaiFullTitle": "聴解の音声が1本にまとまっていますか（例：60分）？",
     "choukaiFullBody": "問題ごとに切る必要はありません。音声全体（15分以上）をメディアライブラリのフォルダにアップロードすると、文字起こし・問題と番号の検出を行い、各問題を同じ音声のクリップとして問題バンクに登録します。このページは問題ごとに分かれた音声用です。",
     "choukaiFullUpload": "メディアライブラリで音声全体をアップロード",
-    "choukaiFullMaterials": "聴解教材を見る"
+    "choukaiFullMaterials": "聴解教材を見る",
+    "belum_ada_transkrip_whisper": "文字起こしはまだありません。「文字起こし」タブでローカルWhisperを使って作成できます（無料・回数制限なし）。修正後に確認済みにできます。",
+    "terverifikasi": "人が確認済み",
+    "whisper_belum_dicek": "Whisper（未確認）"
   },
   "gr": {
     "dikuasai": "習得 ·",
@@ -3089,7 +3092,14 @@
       "segments": "{n} 区間",
       "original": "モデルの元のテキスト: {text}",
       "confidence": "モデルの信頼度 {pct}%",
-      "follow": "再生に追従"
+      "follow": "再生に追従",
+      "verify": "確認済みにする",
+      "unverify": "確認を取り消す",
+      "verified": "確認済み",
+      "notVerified": "未確認",
+      "verifiedToast": "確認済みにし、音声スクリプトとして使用します。",
+      "verifiedKept": "確認済みにしました。自分で書いたスクリプトは上書きしていません。",
+      "reviewHint": "Whisperは100%正確ではありません。聞きながら誤りを修正し（修正済み {n} 件）、確認済みにしてください。再度編集すると確認が外れます。"
     },
     "topics": {
       "empty": "まだトピックがありません。トピック分割を有効にして、もう一度文字起こししてください。",

@@ -27,7 +27,7 @@ class AIKeysOut(BaseModel):
     openai_transcribe_model: str
     openai_model_overrides: dict[str, str]
     model_groups: dict[str, str]
-    transcribe_provider: Literal["active", "gemini"]
+    transcribe_provider: Literal["whisper", "gemini", "active"]
     keys: list[AIKeyStatus]
 
 
@@ -50,7 +50,7 @@ class OpenAIConfigIn(BaseModel):
 
 
 class TranscribeIn(BaseModel):
-    provider: Literal["active", "gemini"]
+    provider: Literal["whisper", "gemini", "active"]
 
 
 class AIKeyVerifyOut(BaseModel):
