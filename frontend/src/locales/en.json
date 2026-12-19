@@ -4082,12 +4082,29 @@
     "systemOwned": "system",
     "openQuestions": "Open questions of {name}",
     "questions": "Questions",
-    "collectionHint": "This collection holds questions that are not tied to a file (manual questions, system samples, or questions whose source file was deleted). It cannot be transferred, but every question stays available for practice history.",
+    "collectionHint": "This collection holds questions that are not tied to a file (manual questions, system samples, or questions whose source file was deleted). Set its JLPT level, then transfer it to Learning Material so learners can study its questions with a verified answer key.",
     "questionsCount": "{n} questions",
     "searchQuestions": "Search question text or code",
     "noQuestions": "No questions match.",
     "keyed": "answer key",
-    "noKey": "no key"
+    "noKey": "no key",
+    "fix": {
+      "ackTitle": "Pages that failed, were not processed or still need OCR review",
+      "ackHint": "Re-run them from the import review if the file is still available. If they cannot be re-run (for example the source file is missing from storage), acknowledge them here on purpose. Your reason is saved in the audit log and the record history.",
+      "ackOpen": "Acknowledge these pages",
+      "ackReason": "Reason (saved in the audit log)",
+      "ackPlaceholder": "Example: the source file is missing from storage, so these pages cannot be re-processed.",
+      "ackConfirm": "I checked these pages. Learners only get the questions that were already extracted and reviewed.",
+      "ackBtn": "Acknowledge {n} page(s)",
+      "ackDone": "Pages acknowledged and recorded in the audit log",
+      "ackShort": "Write a reason of at least 10 characters.",
+      "page": "page {pages}",
+      "levelTitle": "No JLPT level yet",
+      "levelHint": "Choose the level yourself. Levels are never guessed from file names.",
+      "levelPick": "Choose a level",
+      "levelBtn": "Set level",
+      "levelDone": "JLPT level saved"
+    }
   },
   "mla": {
     "title": "Media Library",
@@ -4309,6 +4326,7 @@
     "historyTitle": "Recent Sessions",
     "historyEmpty": "No learning sessions yet. Start one above.",
     "historyQuestions": "{a}/{b} questions",
-    "questionOne": "1 question"
+    "questionOne": "1 question",
+    "source_collection": "Question Bank collection"
   }
 }

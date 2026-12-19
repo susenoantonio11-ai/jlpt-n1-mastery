@@ -54,15 +54,15 @@ def test_manual_question_lands_in_collection(client, db):
     assert rec.kind == "collection" and rec.collection_key.startswith("manual:")
     row = next(x for x in client.get(f"{QB}/records").json()["items"] if x["id"] == str(rid))
     assert row["kind"] == "collection" and row["question_count"] == 1 and row["material_id"] is None
-    # Koleksi bisa diganti nama/level, tetapi tidak bisa ditransfer (tidak terikat file)
+    # Koleksi bisa diganti nama/level dan, setelah level diisi, ditransfer ke Learning Material
     p = client.patch(f"{QB}/records/{rid}", json={"name": "Latihan manual N1", "jlpt_level": 1})
     assert p.status_code == 200 and p.json()["name"] == "Latihan manual N1" and p.json()["version"] == 2
     pv = client.post(f"{QB}/transfers/preview", json={"record_ids": [str(rid)], "destination": "learning_material",
                                                       "idempotency_key": "abcdefgh1"}).json()
-    assert pv["blocked"] == 1
+    assert pv["ready"] == 1 and pv["items"][0]["kind"] == "collection"
     t = client.post(f"{QB}/transfers", json={"record_ids": [str(rid)], "destination": "learning_material",
                                              "idempotency_key": "abcdefgh2"}).json()
-    assert t["failed"] == 1
+    assert t["transferred"] == 1
 
 
 def test_migrate_legacy_is_complete_idempotent_and_reversible(client, mock_ai, db):

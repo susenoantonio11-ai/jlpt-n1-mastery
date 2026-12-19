@@ -1012,7 +1012,7 @@ function EditSheet({
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {t("qbw.save")}
             </button>
-            {rec.kind !== "collection" && DESTINATIONS.map((d) => (
+            {DESTINATIONS.filter((d) => rec.kind !== "collection" || d === "learning_material").map((d) => (
               <button key={d} type="button" className="cs-ghost" onClick={() => onTransfer(d)}>
                 {d === "learning_material" ? <BookOpen className="size-4" aria-hidden /> : <BarChart3 className="size-4" aria-hidden />}
                 {t(k(`qbw.dest.${d}`))}: {t(k(`qbw.status.${rec.transfers[d]?.status ?? "not_transferred"}`))}
@@ -1198,11 +1198,14 @@ function TransferDialog({ dest, ids, onClose, onDone }: { dest: Destination; ids
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const destLabel = t(k(`qbw.dest.${dest}`));
-  useEffect(() => {
+  const loadPreview = useCallback(() => {
     api("/question-bank/transfers/preview", transferPreviewSchema, { method: "POST", body: { record_ids: ids, destination: dest, idempotency_key: key } })
       .then(setPv)
       .catch((e) => setErr(errMsg(e, t("qbw.loadError"))));
   }, [ids, dest, key, t]);
+  useEffect(() => {
+    loadPreview();
+  }, [loadPreview]);
   const ready = pv?.items.filter((i) => i.ok && i.current_status !== "transferred") ?? [];
   const withdrawable = pv?.items.filter((i) => i.current_status === "transferred" || i.current_status === "outdated") ?? [];
 
@@ -1245,7 +1248,7 @@ function TransferDialog({ dest, ids, onClose, onDone }: { dest: Destination; ids
             <p className="text-sm font-semibold" aria-live="polite">
               {t("qbw.previewReady", { ready: pv.ready, blocked: pv.blocked, q: pv.total_questions })}
             </p>
-            <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
+            <ul className="max-h-[26rem] space-y-2 overflow-y-auto pr-1">
               {pv.items.map((i) => (
                 <li key={i.record_id} className={cn("rounded-xl border p-2.5 text-sm", i.ok ? "border-[var(--cs-border)]" : "border-red-200 bg-red-50/60 dark:bg-red-900/10")}>
                   <p className="flex flex-wrap items-center gap-2">
@@ -1264,6 +1267,10 @@ function TransferDialog({ dest, ids, onClose, onDone }: { dest: Destination; ids
                         <li key={w}>{w}</li>
                       ))}
                     </ul>
+                  )}
+                  {dest === "learning_material" && !i.ok && i.needs_level && <LevelFix recordId={i.record_id} onDone={loadPreview} />}
+                  {dest === "learning_material" && !i.ok && i.blocking_pages.length > 0 && (
+                    <PagesAckFix recordId={i.record_id} groups={i.blocking_pages} onDone={loadPreview} />
                   )}
                 </li>
               ))}
@@ -1286,5 +1293,105 @@ function TransferDialog({ dest, ids, onClose, onDone }: { dest: Destination; ids
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Isi level JLPT langsung dari dialog transfer (level tidak pernah ditebak dari nama file). */
+function LevelFix({ recordId, onDone }: { recordId: string; onDone: () => void }) {
+  const { t } = useI18n();
+  const [level, setLevel] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    if (!level) return;
+    setBusy(true);
+    try {
+      await api(`/question-bank/records/${recordId}`, qbRecordSchema, { method: "PATCH", body: { jlpt_level: Number(level) } });
+      toast.success(t("qbw.fix.levelDone"));
+      onDone();
+    } catch (e) {
+      toast.error(errMsg(e, t("qbw.loadError")));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mt-2 rounded-lg border border-[var(--cs-border)] bg-white/70 p-2.5 dark:bg-white/5" data-testid="qb-fix-level">
+      <p className="text-xs font-semibold">{t("qbw.fix.levelTitle")}</p>
+      <p className="text-xs text-[var(--cs-muted)]">{t("qbw.fix.levelHint")}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <NativeSelect value={level} onChange={(e) => setLevel(e.target.value)} aria-label={t("qbw.fix.levelPick")} className="w-40">
+          <option value="">{t("qbw.fix.levelPick")}</option>
+          {[5, 4, 3, 2, 1].map((l) => (
+            <option key={l} value={l}>
+              N{l}
+            </option>
+          ))}
+        </NativeSelect>
+        <button type="button" className="cs-ghost" disabled={busy || !level} onClick={() => void save()}>
+          {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
+          {t("qbw.fix.levelBtn")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Acknowledge halaman gagal/terlewat dengan sadar: alasan wajib + konfirmasi, tercatat di audit log. Gate tetap ada. */
+function PagesAckFix({ recordId, groups, onDone }: { recordId: string; groups: { title: string; pages: number[] }[]; onDone: () => void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const n = groups.reduce((a, g) => a + g.pages.length, 0);
+  const short = note.trim().length < 10;
+  async function submit() {
+    if (short || !confirm) return;
+    setBusy(true);
+    try {
+      await api(`/question-bank/records/${recordId}/acknowledge-pages`, transferPreviewSchema, { method: "POST", body: { note: note.trim(), confirm } });
+      toast.success(t("qbw.fix.ackDone"));
+      onDone();
+    } catch (e) {
+      toast.error(errMsg(e, t("qbw.loadError")));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50/70 p-2.5 dark:bg-amber-900/10" data-testid="qb-fix-pages">
+      <p className="text-xs font-semibold">{t("qbw.fix.ackTitle")}</p>
+      <ul className="mt-0.5 text-xs">
+        {groups.map((g) => (
+          <li key={g.title}>
+            <b>{g.title}</b>: {t("qbw.fix.page", { pages: g.pages.join(", ") })}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-xs text-[var(--cs-muted)]">{t("qbw.fix.ackHint")}</p>
+      {!open ? (
+        <button type="button" className="cs-ghost mt-2" onClick={() => setOpen(true)} data-testid="qb-fix-pages-open">
+          {t("qbw.fix.ackOpen")}
+        </button>
+      ) : (
+        <div className="mt-2 grid gap-2">
+          <label className="grid gap-1">
+            <span className="text-xs font-semibold">{t("qbw.fix.ackReason")}</span>
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={300} placeholder={t("qbw.fix.ackPlaceholder")} />
+            {note.length > 0 && short && <span className="text-xs text-red-700">{t("qbw.fix.ackShort")}</span>}
+          </label>
+          <label className="flex items-start gap-2 text-xs">
+            <input type="checkbox" className="mt-0.5" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
+            <span>{t("qbw.fix.ackConfirm")}</span>
+          </label>
+          <div>
+            <button type="button" className="cs-primary" disabled={busy || short || !confirm} onClick={() => void submit()} data-testid="qb-fix-pages-submit">
+              {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
+              {t("qbw.fix.ackBtn", { n })}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

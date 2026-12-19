@@ -61,7 +61,8 @@ def media_analytics(db: Session, *, level: int | None = None, group: str | None 
         if not counts:
             continue
         lv = s.get("jlpt_level") or None
-        open_lc = t.record_id in lm_on and pub == "published" and material_id is not None
+        open_lc = t.record_id in lm_on and (kind == "collection" and bool(lv) or
+                                           (pub == "published" and material_id is not None))
         resources.append(AnalyticsResource(
             record_id=t.record_id, title=s.get("title") or "", jlpt_level=lv, kind=kind or "material",
             learning_groups=s.get("learning_groups") or qb.groups_of(counts), category_counts=counts,
@@ -124,6 +125,28 @@ def _transferred_materials(db: Session) -> list[LearningMaterial]:
                QuestionBankRecord.status == "saved")))
 
 
+def _collection_counts(db: Session, user: User, rids: list, include_unverified: bool) -> dict:
+    """{record_id: {kategori: jumlah soal layak dikerjakan}} untuk koleksi yang ditransfer."""
+    from app.models.question_bank import QuestionBankRecordQuestion as QBRQ
+    from app.services.practice_service import _gradable
+    out: dict = {}
+    if not rids:
+        return out
+    for rid, cat, n in db.execute(
+            select(QBRQ.record_id, Question.category, func.count()).join(Question, Question.id == QBRQ.question_id)
+            .where(QBRQ.record_id.in_(rids), _gradable(user, include_unverified))
+            .group_by(QBRQ.record_id, Question.category)):
+        out.setdefault(rid, {})[cat.value if hasattr(cat, "value") else str(cat)] = n
+    return out
+
+
+def _collection_published_at(db: Session, rids: list) -> dict:
+    if not rids:
+        return {}
+    return dict(db.execute(select(QuestionBankTransfer.record_id, QuestionBankTransfer.transferred_at).where(
+        QuestionBankTransfer.record_id.in_(rids), QuestionBankTransfer.destination == "learning_material")).all())
+
+
 def catalog(db: Session, user: User, level: int, *, q: str | None = None,
             include_unverified: bool = False) -> LearningCatalog:
     """Katalog Learning Materials per level. `q` hanya menyaring daftar materi (judul/folder/sumber); jumlah per
@@ -158,6 +181,30 @@ def catalog(db: Session, user: User, level: int, *, q: str | None = None,
                 question_total=sum(counts.values()), jlpt_level=o.jlpt_level, source=o.source,
                 file_type=str(o.file_type), source_note=o.source_note,
                 published_at=m.published_at or o.updated_at))
+    colls = qb.transferred_collections(db)
+    if colls:
+        cc = _collection_counts(db, user, [r.id for r in colls], include_unverified)
+        pub_at = _collection_published_at(db, [r.id for r in colls])
+        paths = qb._paths(qb._folder_rows(db))
+        for r in colls:
+            counts = {c: n for c, n in cc.get(r.id, {}).items() if n}
+            if not counts:
+                continue
+            levels[r.jlpt_level][0] += 1
+            levels[r.jlpt_level][1] += sum(counts.values())
+            if r.jlpt_level != level:
+                continue
+            cats.update(counts)
+            cat_mats.update(counts.keys())
+            title = r.title or "Collection"
+            fpath = paths.get(r.folder_id) if r.folder_id else None
+            hay = " ".join(x for x in (title, fpath) if x).lower()
+            if needle and needle not in hay:
+                continue
+            out.append(CatalogMaterial(
+                id=r.id, kind="collection", title=title, folder_path=fpath, category_counts=counts,
+                question_total=sum(counts.values()), jlpt_level=r.jlpt_level, source="document",
+                file_type="collection", source_note=None, published_at=pub_at.get(r.id) or r.updated_at))
     out.sort(key=lambda x: x.title.lower())
     return LearningCatalog(level=level, levels=[CatalogLevel(level=lv, materials=a, questions=b)
                                                 for lv, (a, b) in levels.items()],
@@ -195,7 +242,8 @@ def _pool(db: Session, user: User, body: CatalogSessionIn):
     picked = set(body.material_ids)
     chosen = [m for m in mats if (o := lms._out(m, facts, folders)) is not None and o.jlpt_level == body.level
               and (not picked or m.id in picked)]
-    if not chosen:
+    colls = [r for r in qb.transferred_collections(db) if r.jlpt_level == body.level and (not picked or r.id in picked)]
+    if not chosen and not colls:
         return None, []
     docs, media = [], []
     for m in chosen:
@@ -203,6 +251,9 @@ def _pool(db: Session, user: User, body: CatalogSessionIn):
     for la in db.scalars(select(LearningMaterialAsset).where(LearningMaterialAsset.material_id.in_([m.id for m in chosen]))):
         (docs if la.document_id else media).append(la.document_id or la.media_asset_id)
     src = []
+    if colls:
+        from app.models.question_bank import QuestionBankRecordQuestion as QBRQ
+        src.append(Question.id.in_(select(QBRQ.question_id).where(QBRQ.record_id.in_([r.id for r in colls]))))
     if docs:
         src.append(Question.source_document_id.in_(docs))
     if media:
@@ -212,7 +263,7 @@ def _pool(db: Session, user: User, body: CatalogSessionIn):
     if body.difficulty:
         stmt = stmt.where(Question.difficulty.in_(body.difficulty))
     stmt = _mode_scope(stmt, user, body.mode, datetime.now(UTC))
-    return stmt, chosen
+    return stmt, [*chosen, *colls]
 
 
 def count_matching(db: Session, user: User, body: CatalogSessionIn) -> CatalogCountOut:

@@ -153,6 +153,14 @@ class TransferOut(BaseModel):
     failed: int
 
 
+class BlockingPages(BaseModel):
+    """Halaman dokumen yang gagal/terlewat dan masih memblokir transfer Learning Material."""
+    job_id: uuid.UUID
+    document_id: uuid.UUID
+    title: str
+    pages: list[int]
+
+
 class TransferPreviewItem(BaseModel):
     record_id: uuid.UUID
     name: str
@@ -162,6 +170,25 @@ class TransferPreviewItem(BaseModel):
     current_status: TransferStatus
     ok: bool
     warnings: list[str]
+    kind: Literal["material", "collection"] = "material"
+    # Perbaikan yang bisa dilakukan admin langsung dari dialog transfer
+    needs_level: bool = False
+    blocking_pages: list[BlockingPages] = []
+
+
+class AcknowledgeRecordPagesIn(BaseModel):
+    """Admin sadar melewati halaman gagal/terlewat (mis. file sumber hilang dari storage). Wajib alasan, dicatat
+    di audit log dan riwayat record."""
+    note: str = Field(min_length=10, max_length=300)
+    confirm: bool
+
+    @field_validator("note")
+    @classmethod
+    def _note(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 10:
+            raise ValueError("note must be at least 10 characters")
+        return v
 
 
 class TransferPreview(BaseModel):
@@ -248,6 +275,8 @@ class MediaAnalytics(BaseModel):
 class CatalogMaterial(BaseModel):
     id: uuid.UUID
     title: str
+    # material = file Content Studio (punya halaman /practice/materials/{id}); collection = koleksi Question Bank
+    kind: Literal["material", "collection"] = "material"
     folder_path: str | None
     category_counts: dict[str, int]
     question_total: int

@@ -95,7 +95,28 @@ tanpa level tidak pernah muncul (produksi: 6 record / 315 soal di Question Bank,
   Level tidak pernah ditebak dari nama file: begitu admin memberi level di Question Bank, Media Library ikut pindah.
 - Record kosong atau diarsipkan dicabut otomatis. Withdraw manual admin dihormati (tidak dikirim ulang) sampai admin
   menekan Transfer to Media Library lagi. Transfer manual ke Media Library kini juga menerima koleksi dan record tanpa level.
-- Learning Material tidak berubah: tetap transfer eksplisit + publish gate; koleksi tetap tidak bisa dibuka learner.
+- Learning Material tetap transfer eksplisit + publish gate (lihat bagian berikut untuk koleksi).
 - Akses: `/media` dan `GET /media/analytics` untuk semua user login (baca-saja). Question Bank tetap admin only.
 - Backfill/rekonsiliasi: `python -m scripts.sync_media_library` (dry-run), `--apply --export FILE` (simpan status
   sebelum perubahan), `--rollback FILE --apply`. Tes: `test_media_library_includes_collections_unleveled_and_respects_withdraw`.
+
+## Transfer ke Learning Material: perbaikan dari dialog + koleksi (Desember 2026)
+
+Masalah produksi: dialog transfer menampilkan "0 ready, 1 blocked" (halaman 10-7.pdf gagal dan file sumbernya hilang
+dari storage sehingga tidak bisa diproses ulang), sementara koleksi tanpa file (soal hasil penggabungan question bank
+lama) sama sekali tidak bisa ditransfer. Learning Center > Learning Materials jadi kosong.
+
+- Gate tidak dimatikan. `POST /question-bank/transfers/preview` kini mengirim `blocking_pages`
+  (job, dokumen, halaman) dan `needs_level` per item.
+- `POST /question-bank/records/{id}/acknowledge-pages` `{note (min 10 karakter), confirm: true}`: admin dengan sadar
+  meng-acknowledge SEMUA halaman gagal/terlewat pada dokumen record itu. Setiap job dicatat `import.pages_acknowledged`
+  (sama dengan acknowledge di import review), plus audit `question_bank.pages_acknowledged` dan revisi
+  `pages_acknowledged` di riwayat record (tanpa menaikkan versi). Proses ulang halaman membatalkan acknowledge-nya.
+- Level diisi langsung dari dialog (PATCH record yang sama). Level tidak pernah ditebak dari nama file.
+- Koleksi (`kind=collection`) boleh ditransfer ke Learning Material bila level sudah diisi dan ada minimal satu soal
+  berkunci terverifikasi. Snapshot: metadata + jumlah soal. Koleksi yang aktif di Learning Material wajib tetap punya
+  level (PATCH level kosong = 409, withdraw dulu). Mengubah level membuat transfer OUTDATED (re-sync).
+- Learner: soal koleksi yang ditransfer ikut `published_question_clause` (terlihat, bisa dikerjakan, tetap baca-saja),
+  muncul di katalog sebagai item `kind=collection` (tanpa halaman /practice/materials/{id}), dan masuk sesi Start
+  Learning lewat `material_ids` (id record koleksi) atau semua materi pada level itu. Withdraw menyembunyikannya lagi.
+- Tes: `backend/tests/test_qb_transfer_fixes.py`.

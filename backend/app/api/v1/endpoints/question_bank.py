@@ -6,10 +6,11 @@ Sumber kanonik hasil Save Content Studio: folder/subfolder, edit metadata + revi
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 
 from app.api.deps import AdminUser, DbSession
 from app.schemas.question_bank import (
+    AcknowledgeRecordPagesIn,
     QBFolder,
     QBFolderIn,
     QBFolderPatch,
@@ -72,6 +73,18 @@ def move(body: QBMoveIn, admin: AdminUser, db: DbSession):
     n = svc.move(db, admin, body)
     db.commit()
     return {"moved": n}
+
+
+@router.post("/records/{record_id}/acknowledge-pages", response_model=TransferPreview)
+def acknowledge_pages(record_id: uuid.UUID, body: AcknowledgeRecordPagesIn, admin: AdminUser, db: DbSession):
+    """Acknowledge halaman gagal/terlewat dari dialog transfer (alasan wajib, tercatat di audit log). Mengembalikan
+    pratinjau transfer Learning Material terbaru untuk record ini."""
+    if not body.confirm:
+        raise HTTPException(422, detail={"code": "confirm_required",
+                                         "message": "Confirm that you checked these pages before acknowledging."})
+    svc.acknowledge_record_pages(db, admin, record_id, body.note)
+    db.commit()
+    return svc.preview(db, [record_id], "learning_material")
 
 
 @router.post("/transfers/preview", response_model=TransferPreview)

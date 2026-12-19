@@ -4082,12 +4082,29 @@
     "systemOwned": "sistem",
     "openQuestions": "Buka soal {name}",
     "questions": "Soal",
-    "collectionHint": "Koleksi ini berisi soal yang tidak terikat file (soal manual, contoh sistem, atau soal yang file sumbernya sudah dihapus). Koleksi tidak bisa ditransfer, tetapi setiap soal tetap tersedia untuk riwayat latihan.",
+    "collectionHint": "Koleksi ini berisi soal yang tidak terikat file (soal manual, contoh sistem, atau soal yang file sumbernya sudah dihapus). Isi level JLPT-nya, lalu transfer ke Learning Material supaya learner bisa mempelajari soal yang kuncinya sudah terverifikasi.",
     "questionsCount": "{n} soal",
     "searchQuestions": "Cari teks atau kode soal",
     "noQuestions": "Tidak ada soal yang cocok.",
     "keyed": "berkunci",
-    "noKey": "tanpa kunci"
+    "noKey": "tanpa kunci",
+    "fix": {
+      "ackTitle": "Halaman yang gagal, belum diproses, atau masih perlu review OCR",
+      "ackHint": "Proses ulang dari import review bila file masih ada. Bila tidak bisa diproses ulang (misalnya file sumber hilang dari storage), acknowledge di sini dengan sadar. Alasan Anda disimpan di audit log dan riwayat record.",
+      "ackOpen": "Acknowledge halaman ini",
+      "ackReason": "Alasan (disimpan di audit log)",
+      "ackPlaceholder": "Contoh: file sumber hilang dari storage, jadi halaman ini tidak bisa diproses ulang.",
+      "ackConfirm": "Saya sudah memeriksa halaman ini. Learner hanya mendapat soal yang sudah diekstrak dan direview.",
+      "ackBtn": "Acknowledge {n} halaman",
+      "ackDone": "Halaman di-acknowledge dan tercatat di audit log",
+      "ackShort": "Tulis alasan minimal 10 karakter.",
+      "page": "halaman {pages}",
+      "levelTitle": "Belum ada level JLPT",
+      "levelHint": "Pilih level sendiri. Level tidak pernah ditebak dari nama file.",
+      "levelPick": "Pilih level",
+      "levelBtn": "Simpan level",
+      "levelDone": "Level JLPT tersimpan"
+    }
   },
   "mla": {
     "title": "Media Library",
@@ -4309,6 +4326,7 @@
     "historyTitle": "Sesi Terakhir",
     "historyEmpty": "Belum ada sesi belajar. Mulai dari atas.",
     "historyQuestions": "{a}/{b} soal",
-    "questionOne": "1 soal"
+    "questionOne": "1 soal",
+    "source_collection": "Koleksi Question Bank"
   }
 }
