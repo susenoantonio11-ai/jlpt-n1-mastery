@@ -45,3 +45,18 @@ class OpenAIConfigIn(BaseModel):
 class AIKeyVerifyOut(BaseModel):
     ok: bool
     message: str
+
+
+class AIUsageRow(BaseModel):
+    purpose: str
+    provider: str
+    model: str
+    calls: int
+    errors: int
+    input_tokens: int
+    output_tokens: int
+
+
+class AIUsageOut(BaseModel):
+    days: int
+    rows: list[AIUsageRow]

@@ -46,13 +46,18 @@ class LLMProvider(Protocol):
         ...
 
 
+AI_NOT_CONFIGURED_MSG = ("Fitur AI belum aktif: API key AI belum diisi. Admin bisa mengisinya di Setting > "
+                         "Pengaturan AI (Gemini, Anthropic, atau Awan AI).")
+AUDIO_UNSUPPORTED_MSG = ("Transkripsi audio dengan AI butuh API key Gemini. Provider aktif hanya bisa memproses teks dan "
+                         "gambar. Isi key Gemini di Setting > Pengaturan AI, atau pakai transkripsi Whisper di server.")
+
+
 class NotConfiguredProvider:
     name = "none"
     model = "none"
 
     def generate_structured(self, **_: object):
-        raise LLMProviderError("AI belum dikonfigurasi. Isi GEMINI_API_KEY di environment backend.",
-                               code="ai_not_configured")
+        raise LLMProviderError(AI_NOT_CONFIGURED_MSG, code="ai_not_configured")
 
 
 def schema_for(model: type[BaseModel]) -> dict:

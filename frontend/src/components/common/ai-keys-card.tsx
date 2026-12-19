@@ -31,6 +31,38 @@ const keysOut = z.object({
   keys: z.array(keyStatus),
 });
 const verifyOut = z.object({ ok: z.boolean(), message: z.string() });
+const usageOut = z.object({
+  days: z.number(),
+  rows: z.array(
+    z.object({
+      purpose: z.string(),
+      provider: z.string(),
+      model: z.string(),
+      calls: z.number(),
+      errors: z.number(),
+      input_tokens: z.number(),
+      output_tokens: z.number(),
+    }),
+  ),
+});
+type UsageOut = z.infer<typeof usageOut>;
+
+// Nama fitur untuk laporan pemakaian (purpose dari backend)
+const PURPOSE: Record<string, string> = {
+  content_studio_extract: "Content Studio: ekstraksi soal",
+  grammar_extract: "Content Studio: ekstraksi grammar",
+  grammar_enrich: "Content Studio: pelengkap grammar",
+  enrich: "Penjelasan soal",
+  grammar_assist: "Grammar Library: penjelasan pola",
+  collect: "Collect: lengkapi kartu belajar",
+  kanji: "Kanji Library: penjelasan kanji",
+  assist: "AI Assistant soal",
+  tutor: "Manabi Sensei",
+  transcribe: "Transkripsi audio",
+  mock_analysis: "Analisis Mock Exam",
+  vocab_translate: "Terjemahan kosakata",
+  kanji_translate: "Terjemahan kanji",
+};
 type KeysOut = z.infer<typeof keysOut>;
 type Provider = "gemini" | "anthropic" | "openai";
 
@@ -50,12 +82,16 @@ export function AiKeysCard() {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [cfg, setCfg] = useState<{ base_url: string; model: string } | null>(null);
+  const [usage, setUsage] = useState<UsageOut | null>(null);
 
   useEffect(() => {
     let alive = true;
     api("/admin/ai-keys", keysOut)
       .then((d) => alive && setData(d))
       .catch((err) => toast.error(err instanceof Error ? err.message : "Gagal memuat pengaturan AI"));
+    api("/admin/ai-keys/usage?days=30", usageOut)
+      .then((u) => alive && setUsage(u))
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
@@ -277,6 +313,43 @@ export function AiKeysCard() {
             </Button>
           </div>
         </form>
+        {usage && (
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium">Pemakaian AI {usage.days} hari terakhir (semua fitur)</p>
+            {usage.rows.length === 0 ? (
+              <p className="text-muted-foreground text-xs">Belum ada panggilan AI.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="text-muted-foreground text-left">
+                    <tr>
+                      <th className="py-1 pr-2 font-medium">Fitur</th>
+                      <th className="py-1 pr-2 font-medium">Model</th>
+                      <th className="py-1 pr-2 text-right font-medium">Panggilan</th>
+                      <th className="py-1 pr-2 text-right font-medium">Gagal</th>
+                      <th className="py-1 text-right font-medium">Token masuk/keluar</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {usage.rows.map((r) => (
+                      <tr key={`${r.purpose}-${r.provider}-${r.model}`} className="border-t">
+                        <td className="py-1 pr-2">{PURPOSE[r.purpose] ?? r.purpose}</td>
+                        <td className="py-1 pr-2">
+                          {r.provider} · {r.model}
+                        </td>
+                        <td className="py-1 pr-2 text-right">{r.calls}</td>
+                        <td className="py-1 pr-2 text-right">{r.errors}</td>
+                        <td className="py-1 text-right">
+                          {r.input_tokens.toLocaleString("id-ID")} / {r.output_tokens.toLocaleString("id-ID")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

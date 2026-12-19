@@ -22,6 +22,7 @@ from app.ai.extraction import (
     PROMPT_VERSION, SYSTEM_PROMPT, DetectedQuestion, ExtractionResult, user_prompt_for_scan, user_prompt_for_text,
 )
 from app.ai.providers import Attachment, LLMProviderError, get_provider
+from app.ai.metering import ai_context
 from app.core.config import get_settings
 from app.models import (
     CollectionContext, Document, ExtractedQuestion, ExtractionJob, MediaFolder, Question, QuestionExplanation, QuestionOption,
@@ -427,7 +428,7 @@ def has_runnable(job: ExtractionJob) -> bool:
 
 
 AI_NOT_CONFIGURED_MSG = ("Mode AI belum bisa dipakai: API key AI belum diisi. Admin bisa mengisinya di Setting > "
-                         "Pengaturan AI (Gemini, Anthropic, atau OpenAI). Pilih mode tanpa AI, atau isi API key dulu.")
+                         "Pengaturan AI (Gemini, Anthropic, atau Awan AI). Pilih mode tanpa AI, atau isi API key dulu.")
 
 
 def resolve_mode(extraction_mode: str | None, use_ai: bool, vision: bool) -> tuple[bool, bool]:
@@ -578,7 +579,8 @@ def step(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
             try:
                 if data is None and ((u["kind"] == "scan" and not u.get("ocr_done")) or _wants_pdf_underline(job, doc, u)):
                     data = _load_bytes(doc)
-                result = _process_unit(job, doc, u, data)
+                with ai_context(user_id=user.id, purpose="content_studio_extract"):
+                    result = _process_unit(job, doc, u, data)
             except LLMProviderError as e:
                 if e.retryable:
                     meta["retry_after_seconds"] = 30 if e.code == "ai_rate_limited" else 10

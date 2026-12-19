@@ -14,7 +14,7 @@
 #
 # Konfigurasi (env atau /etc/manabi-deploy.conf):
 #   SRC=/opt/manabi-next/src  BRANCH=main  SUFFIX=prod  ENV_DIR=/root/.manabi-prod  NETWORK=manabi_app
-#   REPO=susenoantonio11-ai/jlpt-n1-mastery  PG_CONTAINER=manabi-postgres  KEEP_IMAGES=5
+#   REPO=susenoantonio11-ai/manabi  PG_CONTAINER=manabi-postgres  KEEP_IMAGES=5
 # File env (chmod 600, tidak pernah dicetak): $ENV_DIR/backend.env, frontend.env, worker.env
 set -eu
 [ -f /etc/manabi-deploy.conf ] && . /etc/manabi-deploy.conf
@@ -23,7 +23,7 @@ BRANCH="${BRANCH:-main}"
 SUFFIX="${SUFFIX:-prod}"
 ENV_DIR="${ENV_DIR:-/root/.manabi-$SUFFIX}"
 NETWORK="${NETWORK:-manabi_app}"
-REPO="${REPO:-susenoantonio11-ai/jlpt-n1-mastery}"
+REPO="${REPO:-susenoantonio11-ai/manabi}"
 PG_CONTAINER="${PG_CONTAINER:-manabi-postgres}"
 KEEP_IMAGES="${KEEP_IMAGES:-5}"
 STATE="${STATE:-/var/lib/manabi-deploy/$SUFFIX}"
@@ -51,7 +51,7 @@ previous() { cat "$STATE/previous" 2>/dev/null || true; }
 ci_green() {
   # Semua check run commit ini selesai dan sukses (repo publik: API tanpa token).
   sha="$1"
-  json=$(curl -fsS "https://api.github.com/repos/$REPO/commits/$sha/check-runs?per_page=100") || return 1
+  json=$(curl -fsSL "https://api.github.com/repos/$REPO/commits/$sha/check-runs?per_page=100") || return 1
   # Hanya check GitHub Actions (backend, frontend, deploy-config). Check pihak lain (mis. sisa integrasi
   # Vercel yang sudah dijeda) tidak boleh menahan deploy VPS.
   total=$(printf '%s' "$json" | python3 -c '
