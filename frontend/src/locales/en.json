@@ -4104,6 +4104,21 @@
       "levelPick": "Choose a level",
       "levelBtn": "Set level",
       "levelDone": "JLPT level saved"
+    },
+    "del": {
+      "btn": "Delete",
+      "open": "Delete {name}",
+      "title": "Delete \"{name}\"?",
+      "desc": "The record leaves the Question Bank. Its source files are removed from storage (S3) unless another material or question still uses them. This cannot be undone.",
+      "questions": "{n} question(s) will be hidden (rows are kept so learner history stays intact)",
+      "usage": "Learner history: {s} session(s), {a} answer(s), {b} bookmark(s)",
+      "files": "Files",
+      "kept": "kept (used elsewhere)",
+      "removed": "deleted from storage",
+      "withdraw": "Withdraw it from Learning Materials first (learners will no longer see it).",
+      "sure": "I understand that this record and its unused files are deleted permanently.",
+      "done": "\"{name}\" deleted",
+      "partial": "Record deleted, but {n} file(s) could not be removed from storage. They are listed in the audit log."
     }
   },
   "mla": {

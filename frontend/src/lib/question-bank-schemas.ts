@@ -239,3 +239,31 @@ export const qbQuestionListSchema = z.object({
 });
 export type QBQuestionList = z.infer<typeof qbQuestionListSchema>;
 export const qbQuestionRecordSchema = z.object({ record_id: z.string().nullable(), kind: z.string().nullable() });
+
+/** GET /question-bank/records/{id}/delete-preview: apa yang terjadi bila record dihapus. */
+export const deletePreviewSchema = z.object({
+  record_id: z.string(),
+  name: z.string(),
+  kind: z.enum(["material", "collection"]),
+  question_count: z.number(),
+  learning_material: z.enum(TRANSFER_STATUSES),
+  media_library: z.enum(TRANSFER_STATUSES),
+  sessions: z.number(),
+  in_progress_sessions: z.number(),
+  answers: z.number(),
+  bookmarks: z.number(),
+  files: z.array(z.object({ kind: z.enum(["document", "media"]), id: z.string(), name: z.string(), role: z.string().nullable(), storage_backend: z.string(), shared: z.boolean() })),
+  blockers: z.array(z.string()),
+  warnings: z.array(z.string()),
+  requires_withdraw: z.boolean(),
+  can_delete: z.boolean(),
+});
+export type DeletePreview = z.infer<typeof deletePreviewSchema>;
+export const deleteRecordOutSchema = z.object({
+  record_id: z.string(),
+  name: z.string(),
+  questions_hidden: z.number(),
+  files_deleted: z.array(z.string()),
+  files_failed: z.array(z.string()),
+  files_kept: z.array(z.string()),
+});

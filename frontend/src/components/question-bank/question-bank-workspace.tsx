@@ -51,8 +51,11 @@ import {
   qbListSchema,
   qbQuestionListSchema,
   qbRecordSchema,
+  deletePreviewSchema,
+  deleteRecordOutSchema,
   transferOutSchema,
   transferPreviewSchema,
+  type DeletePreview,
   type Destination,
   type QBFolder,
   type QBHistory,
@@ -115,6 +118,7 @@ export function QuestionBankWorkspace() {
   const [editing, setEditing] = useState<QBRecord | null>(null);
   const [historyOf, setHistoryOf] = useState<QBRecord | null>(null);
   const [questionsOf, setQuestionsOf] = useState<QBRecord | null>(null);
+  const [deleting, setDeleting] = useState<QBRecord | null>(null);
   const [transfer, setTransfer] = useState<{ dest: Destination; ids: string[] } | null>(null);
   const dateFmt = useMemo(
     () => new Intl.DateTimeFormat(INTL_LOCALE[locale], { dateStyle: "medium", timeStyle: "short" }),
@@ -421,6 +425,9 @@ export function QuestionBankWorkspace() {
                         <button type="button" className="cs-icon-btn" onClick={() => setEditing(r)} aria-label={t("qbw.edit", { name: r.name })} title={t("qbw.editUpdate")}>
                           <Pencil className="size-4" aria-hidden />
                         </button>
+                        <button type="button" className="cs-icon-btn text-red-700!" onClick={() => setDeleting(r)} aria-label={t("qbw.del.open", { name: r.name })} title={t("qbw.del.btn")} data-testid="qb-delete">
+                          <Trash2 className="size-4" aria-hidden />
+                        </button>
                         <button type="button" className="cs-icon-btn" onClick={() => setHistoryOf(r)} aria-label={t("qbw.openHistory", { name: r.name })} title={t("qbw.history")}>
                           <History className="size-4" aria-hidden />
                         </button>
@@ -499,6 +506,17 @@ export function QuestionBankWorkspace() {
           onSaved={() => void load()}
           onTransfer={(d) => startTransfer(d, [editing.id])}
           dateFmt={dateFmt}
+        />
+      )}
+      {deleting && (
+        <DeleteDialog
+          record={deleting}
+          onClose={() => setDeleting(null)}
+          onDone={() => {
+            setDeleting(null);
+            setSelected(new Set());
+            void load();
+          }}
         />
       )}
       {historyOf && <HistorySheet record={historyOf} onClose={() => setHistoryOf(null)} dateFmt={dateFmt} />}
@@ -1393,5 +1411,111 @@ function PagesAckFix({ recordId, groups, onDone }: { recordId: string; groups: {
         </div>
       )}
     </div>
+  );
+}
+
+/** Hapus record Question Bank: pratinjau dampak, konfirmasi, cabut dari Learning Material bila perlu. File di
+ * storage hanya dihapus bila tidak dipakai materi/soal lain, dan baru setelah database berhasil diubah. */
+function DeleteDialog({ record, onClose, onDone }: { record: QBRecord; onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n();
+  const [pv, setPv] = useState<DeletePreview | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [sure, setSure] = useState(false);
+  const [withdraw, setWithdraw] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api(`/question-bank/records/${record.id}/delete-preview`, deletePreviewSchema)
+      .then(setPv)
+      .catch((e) => setErr(errMsg(e, t("qbw.loadError"))));
+  }, [record.id, t]);
+  const ok = !!pv && pv.can_delete && sure && (!pv.requires_withdraw || withdraw);
+  async function run() {
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const out = await api(`/question-bank/records/${record.id}`, deleteRecordOutSchema, { method: "DELETE", body: { confirm: true, withdraw } });
+      if (out.files_failed.length) toast.error(t("qbw.del.partial", { n: out.files_failed.length }));
+      else toast.success(t("qbw.del.done", { name: out.name }));
+      onDone();
+    } catch (e) {
+      toast.error(errMsg(e, t("qbw.loadError")));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="manabi-studio sm:max-w-xl" data-testid="qb-delete-dialog">
+        <DialogHeader>
+          <DialogTitle>{t("qbw.del.title", { name: record.name })}</DialogTitle>
+          <DialogDescription>{t("qbw.del.desc")}</DialogDescription>
+        </DialogHeader>
+        {err ? (
+          <p role="alert" className="text-sm text-red-700">
+            {err}
+          </p>
+        ) : !pv ? (
+          <Skeleton className="h-28 w-full" />
+        ) : (
+          <div className="grid gap-3 text-sm">
+            <ul className="grid gap-1 rounded-xl border border-[var(--cs-border)] p-3 text-xs">
+              <li>{t("qbw.del.questions", { n: pv.question_count })}</li>
+              <li>
+                {t("qbw.dest.learning_material")}: {t(k(`qbw.status.${pv.learning_material}`))} · {t("qbw.dest.media_library")}: {t(k(`qbw.status.${pv.media_library}`))}
+              </li>
+              <li>{t("qbw.del.usage", { s: pv.sessions, a: pv.answers, b: pv.bookmarks })}</li>
+            </ul>
+            {pv.files.length > 0 && (
+              <div className="text-xs">
+                <p className="cs-label mb-1 text-xs!">{t("qbw.del.files")}</p>
+                <ul className="grid gap-0.5">
+                  {pv.files.map((f) => (
+                    <li key={f.id} className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                      <span className={f.shared ? "text-[var(--cs-muted)]" : "font-semibold text-red-700"}>{f.shared ? t("qbw.del.kept") : t("qbw.del.removed")}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {pv.blockers.length > 0 && (
+              <ul className="list-inside list-disc rounded-xl border border-red-200 bg-red-50/60 p-2.5 text-xs text-red-800 dark:bg-red-900/10" role="alert">
+                {pv.blockers.map((b) => (
+                  <li key={b}>{b}</li>
+                ))}
+              </ul>
+            )}
+            {pv.warnings.length > 0 && (
+              <ul className="list-inside list-disc text-xs text-[var(--cs-muted)]">
+                {pv.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
+            {pv.can_delete && pv.requires_withdraw && (
+              <label className="flex items-start gap-2 text-xs">
+                <input type="checkbox" className="mt-0.5" checked={withdraw} onChange={(e) => setWithdraw(e.target.checked)} />
+                <span>{t("qbw.del.withdraw")}</span>
+              </label>
+            )}
+            {pv.can_delete && (
+              <label className="flex items-start gap-2 text-xs">
+                <input type="checkbox" className="mt-0.5" checked={sure} onChange={(e) => setSure(e.target.checked)} data-testid="qb-delete-sure" />
+                <span>{t("qbw.del.sure")}</span>
+              </label>
+            )}
+          </div>
+        )}
+        <DialogFooter className="gap-2">
+          <button type="button" className="cs-ghost" onClick={onClose}>
+            {t("qbw.cancel")}
+          </button>
+          <button type="button" className="cs-primary bg-red-700! hover:bg-red-800!" disabled={busy || !ok} onClick={() => void run()} data-testid="qb-delete-confirm">
+            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Trash2 className="size-4" aria-hidden />}
+            {t("qbw.del.btn")}
+          </button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
