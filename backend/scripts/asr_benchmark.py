@@ -120,12 +120,13 @@ def _ref_text(ref: dict, limit: float | None) -> tuple[str, list[tuple[float, fl
     return ref.get("text") or "", None
 
 
-def run(folder: Path, configs: list[str], max_seconds: float | None, threads: int, models_dir: str | None) -> None:
+def run(folder: Path, configs: list[str], max_seconds: float | None, threads: int, models_dir: str | None,
+        limit: int | None = None) -> None:
     import numpy as np
     from faster_whisper import WhisperModel
     from faster_whisper.audio import decode_audio
 
-    pairs = sorted(folder.glob("*.ref.json"))
+    pairs = sorted(folder.glob("*.ref.json"))[:limit]
     loaded: dict[str, WhisperModel] = {}
     for cfg in configs:
         parts = cfg.split(":")
@@ -189,11 +190,12 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--max-seconds", type=float, default=None)
     r.add_argument("--threads", type=int, default=0)
     r.add_argument("--models-dir", default=None)
+    r.add_argument("--limit", type=int, default=None, help="maks jumlah pasangan")
     a = ap.parse_args(argv)
     if a.cmd == "export":
         export(a.out)
     else:
-        run(a.folder, a.configs, a.max_seconds, a.threads, a.models_dir)
+        run(a.folder, a.configs, a.max_seconds, a.threads, a.models_dir, a.limit)
 
 
 if __name__ == "__main__":
