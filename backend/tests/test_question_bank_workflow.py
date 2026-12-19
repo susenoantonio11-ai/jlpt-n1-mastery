@@ -33,10 +33,13 @@ def _saved_item(client, level=2, title="N2 Bunpo 01"):
     r = client.post(f"{CS}/items/{mid}/save")
     assert r.status_code == 422 and r.json()["error"]["code"] == "save_gate"  # review belum selesai
     _approve_keyed(client, job["id"])
+    # Save hasil review (approve) langsung menaruh soal di Question Bank: record material sudah ada
+    rec = client.get(f"{CS}/items/{mid}").json()["question_bank_id"]
+    assert rec
     assert client.patch(f"{CS}/items/{mid}", json={"title": title, "jlpt_level": level}).status_code == 200
     r = client.post(f"{CS}/items/{mid}/save")
     assert r.status_code == 200, r.text
-    assert r.json()["created"] is True and r.json()["version"] == 1
+    assert r.json()["created"] is False and r.json()["record_id"] == rec
     return mid, r.json()["record_id"], doc
 
 
@@ -71,7 +74,7 @@ def test_save_is_idempotent_and_keeps_provenance(client, mock_ai, db):
     _admin(client)
     mid, rid, doc = _saved_item(client)
     again = client.post(f"{CS}/items/{mid}/save").json()
-    assert again == {"record_id": rid, "created": False, "version": 1}
+    assert again["record_id"] == rid and again["created"] is False
     assert db.scalar(select(func.count()).select_from(QuestionBankRecord)) == 1
     rec = db.get(QuestionBankRecord, uuid.UUID(rid))
     assert rec.provenance["documents"][0]["id"] == doc["id"]
@@ -239,9 +242,10 @@ def test_backfill_keeps_previously_published_materials_visible(client, mock_ai, 
     m.publish_status = "published"
     db.commit()
     report = qb.backfill(db, dry_run=True)
-    assert report["records_created"] == 1 and report["dry_run"] is True
+    # Record sudah ada sejak Save review (approve); yang dilengkapi hanya status transfer
+    assert report["learning_material"] == 1 and report["dry_run"] is True
     db.rollback()
-    assert db.scalar(select(func.count()).select_from(QuestionBankRecord)) == 0
+    assert db.scalar(select(func.count()).select_from(QuestionBankTransfer)) == 0
     _learner(client)
     a = client.get("/api/v1/media/analytics").json()  # backfill idempotent saat dibaca
     assert a["total_resources"] == 1 and a["levels_covered"] == [3]
@@ -252,7 +256,7 @@ def test_backfill_keeps_previously_published_materials_visible(client, mock_ai, 
     assert lst["total"] == 1
     assert {k: v["status"] for k, v in lst["items"][0]["transfers"].items()} == {
         "learning_material": "transferred", "media_library": "transferred"}
-    assert qb.backfill(db)["records_created"] == 0
+    assert qb.backfill(db)["learning_material"] == 0
 
 
 def test_legacy_publish_endpoint_creates_record_and_unpublish_withdraws(client, mock_ai, db):

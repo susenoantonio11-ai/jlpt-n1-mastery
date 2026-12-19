@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { QuestionBuilder } from "@/components/questions/question-builder";
+import { LegacyQuestionRedirect } from "@/components/questions/legacy-question-redirect";
 
-export const metadata: Metadata = { title: "Soal baru" };
-
+// Question bank lama sudah dihapus: tautan lama dialihkan ke Question Bank (Resources Studio) atau tampilan soal learner.
 export default function Page() {
-  return <QuestionBuilder />;
+  return <LegacyQuestionRedirect target="new" />;
 }

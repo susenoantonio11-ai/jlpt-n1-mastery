@@ -34,7 +34,8 @@ class TransferState(BaseModel):
 
 class QBRecord(BaseModel):
     id: uuid.UUID
-    material_id: uuid.UUID
+    kind: Literal["material", "collection"] = "material"
+    material_id: uuid.UUID | None
     name: str
     folder_id: uuid.UUID | None
     folder_path: str | None
@@ -55,6 +56,8 @@ class QBRecord(BaseModel):
     saved_at: datetime
     updated_at: datetime
     transfers: dict[str, TransferState]
+    owner_name: str | None = None      # pemilik soal koleksi (kind=collection)
+    system_owned: bool = False         # koleksi soal sistem (owner NULL)
 
 
 class QBFolder(BaseModel):
@@ -75,6 +78,7 @@ class QBSummary(BaseModel):
     in_review: int
     ready_to_transfer: int
     unassigned_level: int
+    unlinked_questions: int = 0     # soal yang belum dikelola record mana pun (sisa question bank lama)
 
 
 class QBList(BaseModel):
@@ -308,3 +312,30 @@ class CatalogCountOut(BaseModel):
     """Berapa soal yang cocok dengan Learning Setup (mode + level + kategori + materi + opsi), dihitung server."""
     matching: int
     materials: int
+
+
+class QBQuestionItem(BaseModel):
+    """Satu soal di dalam record (tampilan admin Question Bank). Pratinjau teks hanya untuk admin."""
+    id: uuid.UUID
+    code: str | None
+    category: str
+    question_type: str | None
+    preview: str
+    verification_status: str
+    answer_origin: str
+    has_key: bool
+    source_page: int | None
+    source_question_number: str | None
+    owner_name: str | None
+    system_owned: bool
+    deleted: bool
+    updated_at: datetime
+
+
+class QBQuestionList(BaseModel):
+    record_id: uuid.UUID
+    items: list[QBQuestionItem]
+    total: int
+    page: int
+    page_size: int
+    category_counts: dict[str, int]

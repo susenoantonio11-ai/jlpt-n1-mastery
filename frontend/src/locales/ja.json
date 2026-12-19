@@ -261,7 +261,7 @@
     "statReview": "要復習",
     "statReviewHint": "SRS期限、または前回不正解",
     "statBookmark": "ブックマーク",
-    "statBookmarkLink": "問題バンクで管理",
+    "statBookmarkLink": "ブックマークで練習",
     "historyTitle": "練習履歴",
     "historyTitleJa": "",
     "historyEmpty": "まだ練習セッションがありません。",
@@ -310,7 +310,7 @@
     "srcAutoShort": "自動",
     "folderNote": "N{n}のフォルダ。空欄の場合はN{n}のすべてのフォルダを使います。",
     "noFolder": "N{n}のフォルダはまだありません。",
-    "setFolderLevel": "問題バンクでフォルダのレベルを設定",
+    "setFolderLevel": "ファイルマネージャーでフォルダのレベルを設定",
     "folderAria": "問題バンクのフォルダ",
     "docLabel": "インポート文書（N{n}の問題）",
     "docPick": "文書を選ぶ",
@@ -1165,7 +1165,9 @@
     "mis_pola_ini_sering_tertukar": "例: この文型は～ものの と混同しやすい",
     "riwayat_jawabanmu": "あなたの解答履歴",
     "time_spent_ms_1000_dtk": "· {sec}秒",
-    "riwayat_revisi": "改訂履歴"
+    "riwayat_revisi": "改訂履歴",
+    "kembali_ke_learning_center": "学習センターに戻る",
+    "learning_center": "学習センター"
   },
   "qb2": {
     "soal_contoh_sistem_tidak_bisa": "システムのサンプル問題は編集できません。詳細ページから先に複製してください。",
@@ -1680,7 +1682,10 @@
     },
     "pickTitle": "{label}を選択",
     "noneYet": "{label}はまだありません。先にアップロードしてください。",
-    "clipRange": "音声全体の {start}–{end} 部分"
+    "clipRange": "音声全体の {start}–{end} 部分",
+    "level_folder": "このフォルダのJLPTレベル",
+    "level_folder_none": "レベルなし",
+    "level_folder_hint": "学習センターと模擬試験でレベル別に問題を選ぶときに使います。"
   },
   "media2": {
     "soal": "問題",
@@ -4052,7 +4057,8 @@
       "content_changed": "元の問題が変更",
       "transfer": "転送",
       "resync": "再同期",
-      "withdraw": "取り下げ"
+      "withdraw": "取り下げ",
+      "migrated": "旧問題バンクから移行"
     },
     "by": "{name}",
     "confirmTitle": "{dest} への転送を確認",
@@ -4067,7 +4073,21 @@
     "selectFirst": "先にファイルを選択してください",
     "lastError": "最後のエラー: {msg}",
     "transferHistory": "転送履歴",
-    "pickOne": "編集するファイルを1件選んでください"
+    "pickOne": "編集するファイルを1件選んでください",
+    "newQuestion": "新しい問題",
+    "unlinked": "{n} 件の問題がまだどのレコードにも属していません。旧問題バンクの移行を実行してください。",
+    "filteredByFile": "1つの元ファイルのレコードを表示しています。",
+    "clearFilter": "すべて表示",
+    "collection": "コレクション",
+    "systemOwned": "システム",
+    "openQuestions": "{name} の問題を開く",
+    "questions": "問題",
+    "collectionHint": "このコレクションはファイルに紐づかない問題（手入力、システム例題、元ファイル削除済み）をまとめたものです。転送はできませんが、学習履歴の問題はそのまま残ります。",
+    "questionsCount": "{n} 問",
+    "searchQuestions": "問題文・コードで検索",
+    "noQuestions": "該当する問題はありません。",
+    "keyed": "正答あり",
+    "noKey": "正答なし"
   },
   "mla": {
     "title": "メディアライブラリ",
@@ -4280,7 +4300,7 @@
     "statDone": "解答済み",
     "statReview": "要復習",
     "statBookmark": "ブックマーク",
-    "statBookmarkLink": "ブックマークを開く",
+    "statBookmarkLink": "ブックマークで練習",
     "historyTitle": "最近のセッション",
     "historyEmpty": "学習セッションはまだありません。上から開始してください。",
     "historyQuestions": "{a}/{b} 問",

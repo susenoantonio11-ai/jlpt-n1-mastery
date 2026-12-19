@@ -58,6 +58,7 @@ import type { Category } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 import { QuestionBody } from "./session-player";
 import { tNow, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
+import { learnerQuestionPath } from "@/lib/question-links";
 
 const TICK_MS = 15_000;
 type Save = "idle" | "saving" | "saved" | "error";
@@ -776,7 +777,7 @@ function QuestionCard({
               )}
               <Link
                 className="text-primary text-xs underline"
-                href={`/questions/${item.question_id}`}
+                href={learnerQuestionPath(item.question_id)}
                 target="_blank"
               >
                 {tx("ses.buka_pembahasan_lengkap")} {item.code}

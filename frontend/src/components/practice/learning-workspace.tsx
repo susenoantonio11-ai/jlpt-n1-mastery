@@ -38,6 +38,7 @@ import {
 import { mediaUrl } from "@/lib/media-schemas";
 import { sessionSchema, type PracticeSession, type SessionItem } from "@/lib/practice-schemas";
 import { cn } from "@/lib/utils";
+import { learnerQuestionPath } from "@/lib/question-links";
 
 const k = (s: string) => s as I18nKey;
 type Tab = "transcript" | "translation" | "explanation" | "vocabulary";
@@ -480,7 +481,7 @@ function QuizView({ m, aiKeys }: { m: MaterialDetail; aiKeys: boolean }) {
           <p className="text-[var(--pc-muted)]">{t("lw.notAvailable")}</p>
         )}
         {tab === "explanation" && (
-          <Link href={`/questions/${item.question_id}`} target="_blank" className="inline-block text-xs font-semibold text-[var(--pc-accent)] underline">
+          <Link href={learnerQuestionPath(item.question_id)} target="_blank" className="inline-block text-xs font-semibold text-[var(--pc-accent)] underline">
             {t("lw.openInBank")} {item.code}
           </Link>
         )}

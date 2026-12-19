@@ -100,6 +100,7 @@ export function MediaLibrary() {
     id?: string;
     name: string;
     description: string;
+    level: string;
   } | null>(null);
   const [editAsset, setEditAsset] = useState<MediaAsset | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -192,7 +193,11 @@ export function MediaLibrary() {
       if (folderDlg.id) {
         await api(`/media/folders/${folderDlg.id}`, folderSchema, {
           method: "PATCH",
-          body: { name: folderDlg.name, description: folderDlg.description },
+          body: {
+            name: folderDlg.name,
+            description: folderDlg.description,
+            jlpt_level: folderDlg.level ? Number(folderDlg.level) : null,
+          },
         });
       } else {
         await api("/media/folders", folderSchema, {
@@ -201,6 +206,7 @@ export function MediaLibrary() {
             name: folderDlg.name,
             description: folderDlg.description || null,
             parent_id: folderId,
+            jlpt_level: folderDlg.level ? Number(folderDlg.level) : null,
           },
         });
       }
@@ -384,7 +390,7 @@ export function MediaLibrary() {
             <Button
               variant="outline"
               className={pill}
-              onClick={() => setFolderDlg({ name: "", description: "" })}
+              onClick={() => setFolderDlg({ name: "", description: "", level: "" })}
             >
               <FolderPlus /> {tx("media.folder_baru")}
             </Button>
@@ -555,6 +561,7 @@ export function MediaLibrary() {
                         id: f.id,
                         name: f.name,
                         description: f.description ?? "",
+                        level: f.jlpt_level ? String(f.jlpt_level) : "",
                       })
                     }
                   >
@@ -585,15 +592,8 @@ export function MediaLibrary() {
               <span className="flex-1">
                 {data.question_count} {tx("media.soal_di_question_bank_tersimpan")}
               </span>
-              <Button
-                size="sm"
-                variant="outline"
-                asChild
-                className="rounded-full"
-              >
-                <Link href={`/questions?folder_id=${data.folder.id}`}>
-                  {tx("media.buka_soal_folder_ini")}
-                </Link>
+              <Button size="sm" variant="outline" asChild className="rounded-full">
+                <Link href="/resources/question-bank">{tx("media.buka_soal_folder_ini")}</Link>
               </Button>
               {isAdmin && (
                 <Button
@@ -1050,6 +1050,23 @@ export function MediaLibrary() {
                     setFolderDlg({ ...folderDlg, description: e.target.value })
                   }
                 />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="folder-level">{tx("media.level_folder")}</Label>
+                <select
+                  id="folder-level"
+                  className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+                  value={folderDlg.level}
+                  onChange={(e) => setFolderDlg({ ...folderDlg, level: e.target.value })}
+                >
+                  <option value="">{tx("media.level_folder_none")}</option>
+                  {[5, 4, 3, 2, 1].map((n) => (
+                    <option key={n} value={String(n)}>
+                      N{n}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-muted-foreground text-xs">{tx("media.level_folder_hint")}</p>
               </div>
             </div>
           )}

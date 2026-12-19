@@ -81,7 +81,8 @@ export const NAV: NavEntry[] = [
       // Content Studio (admin) -> Save -> Question Bank (admin, sumber kanonik) -> transfer terpisah ke
       // Learning Materials (Learning Center) dan Media Library (dashboard analitik baca-saja, semua user).
       // Route lama /import, /grammar/import, /media/chokai tetap ada (admin) dan menyorot Content Studio.
-      // /questions (daftar soal + bookmark learner) tetap ada tanpa menu agar fitur bookmark tidak hilang.
+      // Question bank lama (/questions) sudah dihapus: semua soal dikelola di Question Bank (admin). Learner membuka
+      // soal (review sesi, bookmark) di /practice/questions/[id]; tautan lama /questions/* dialihkan.
       {
         id: "contentStudio",
         href: "/resources/content-studio",

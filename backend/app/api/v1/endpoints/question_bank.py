@@ -16,6 +16,7 @@ from app.schemas.question_bank import (
     QBHistory,
     QBList,
     QBMoveIn,
+    QBQuestionList,
     QBRecord,
     QBRecordPatch,
     TransferIn,
@@ -39,9 +40,10 @@ def list_records(admin: AdminUser, db: DbSession,
                                                                     r"(not_transferred|queued|transferred|failed|outdated)$"),
                  q: str | None = Query(default=None, max_length=120),
                  sort: Literal["updated", "name", "level", "questions"] = "updated",
-                 page: int = Query(default=1, ge=1, le=10_000), page_size: int = Query(default=20, ge=5, le=100)):
+                 page: int = Query(default=1, ge=1, le=10_000), page_size: int = Query(default=20, ge=5, le=100),
+                 document_id: uuid.UUID | None = None):
     out = svc.list_records(db, level=level, group=group, folder_id=folder_id, folder_mode=folder, review=review,
-                           transfer=transfer, q=q, sort=sort, page=page, page_size=page_size)
+                           transfer=transfer, q=q, sort=sort, page=page, page_size=page_size, document_id=document_id)
     db.commit()  # backfill + deteksi perubahan sumber (idempotent)
     return out
 
@@ -110,3 +112,20 @@ def delete_folder(folder_id: uuid.UUID, admin: AdminUser, db: DbSession):
     svc.delete_folder(db, admin, folder_id)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/records/{record_id}/questions", response_model=QBQuestionList)
+def record_questions(record_id: uuid.UUID, admin: AdminUser, db: DbSession,
+                     q: str | None = Query(default=None, max_length=100),
+                     category: Literal["kanji", "vocabulary", "grammar", "reading", "listening"] | None = None,
+                     include_deleted: bool = False,
+                     page: int = Query(default=1, ge=1, le=10_000), page_size: int = Query(default=50, ge=5, le=100)):
+    return svc.record_questions(db, record_id, q=q, category=category, include_deleted=include_deleted,
+                                page=page, page_size=page_size)
+
+
+@router.get("/questions/{question_id}/record")
+def question_record(question_id: uuid.UUID, admin: AdminUser, db: DbSession):
+    """Record Question Bank yang mengelola sebuah soal (untuk tautan balik dari halaman soal)."""
+    r = svc.record_of_question(db, question_id)
+    return {"record_id": r.id if r else None, "kind": r.kind if r else None}

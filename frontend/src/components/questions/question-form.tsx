@@ -28,6 +28,7 @@ import {
 } from "@/lib/question-schemas";
 import { CATEGORIES, type Category } from "@/lib/schemas";
 import { useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
+import { adminQuestionPath, QUESTION_BANK_HOME } from "@/lib/question-links";
 import { useEnumLabels } from "@/lib/i18n/enum-labels";
 
 const DEFAULT_PROMPTS: Partial<Record<string, string>> = {
@@ -186,7 +187,7 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
         body,
       });
       toast.success(editing ? tx("qf.perubahan_disimpan") : tx("qf.soal_code_dibuat", { code: saved.code }));
-      router.push(`/questions/${saved.id}`);
+      router.push(adminQuestionPath(saved.id));
     } catch (err) {
       if (err instanceof ApiError && err.fields?.length) {
         setErrors(Object.fromEntries(err.fields.map((x) => [x.field.split(".")[0] || "form", x.message])));
@@ -420,7 +421,7 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
             {saving && <Spinner />} {editing ? tx("qf.simpan_perubahan") : tx("qf.simpan_soal")}
           </Button>
           <Button type="button" variant="outline" asChild>
-            <Link href={editing ? `/questions/${initial!.id}` : "/questions"}>{tx("qf.batal")}</Link>
+            <Link href={editing ? adminQuestionPath(initial!.id) : QUESTION_BANK_HOME}>{tx("qf.batal")}</Link>
           </Button>
         </div>
       </div>

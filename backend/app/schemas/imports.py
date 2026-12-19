@@ -207,6 +207,7 @@ class ApproveOut(BaseModel):
     approved: int
     question_ids: list[uuid.UUID]
     skipped: list[dict]
+    record_ids: list[uuid.UUID] = []   # record Question Bank (Resources Studio) yang menampung soal tersimpan
 
 
 class RejectIn(BaseModel):

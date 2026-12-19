@@ -54,6 +54,7 @@ import { FlashcardReview } from "./flashcard-review";
 import { VkGroups } from "./vk-groups";
 import { FeaturedKanji, FeaturedVocab, LevelPills, VkHero, VkOrnaments, VkShortcuts, VkStats } from "./vk-dashboard";
 import { tNow, useI18n, type I18nKey } from "@/lib/i18n/auth-i18n";
+import { learnerQuestionPath } from "@/lib/question-links";
 
 const PAGE = 50;
 
@@ -387,8 +388,8 @@ export function StudyCards() {
               ) : (
                 <>
                   {tx("cards.belum_ada_kartu_buka_soal")}{" "}
-                  <Link href="/questions" className="underline">
-                    {tx("cards.question_bank")}
+                  <Link href="/practice" className="underline">
+                    Learning Center
                   </Link>
                   {tx("cards3.tekan_jelaskan_dengan_ai_lalu")}
                 </>
@@ -445,7 +446,7 @@ export function StudyCards() {
                           </span>
                         )}
                         {c.source_question_id && (
-                          <Link href={`/questions/${c.source_question_id}`} className="underline">
+                          <Link href={learnerQuestionPath(c.source_question_id)} className="underline">
                             {tx("cards.lihat_soal_asal")}
                           </Link>
                         )}

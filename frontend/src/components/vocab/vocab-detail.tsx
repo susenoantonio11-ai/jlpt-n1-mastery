@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { detailSchema, emitVocabChanged, STATUS_LABEL, type VocabDetail } from "@/lib/vocab-schemas";
 import { AiTag, BookmarkButton, LevelBadge, SpeakButton, StatusBadge, Term } from "./vocab-bits";
 import { tNow, useI18n } from "@/lib/i18n/auth-i18n";
+import { learnerQuestionPath } from "@/lib/question-links";
 
 export type DetailTarget = { vocabulary_id?: string | null; card_id?: string | null } | null;
 
@@ -170,7 +171,7 @@ export function VocabDetailDialog({
                 <ul className="divide-y rounded-md border text-sm" data-testid="question-refs">
                   {d.questions.map((q) => (
                     <li key={q.id}>
-                      <Link href={`/questions/${q.id}`} className="hover:bg-muted/50 block p-2">
+                      <Link href={learnerQuestionPath(q.id)} className="hover:bg-muted/50 block p-2">
                         <span className="text-muted-foreground mr-2 font-mono text-xs">{q.code}</span>
                         <span lang="ja">{q.sentence || q.snippet}</span>
                       </Link>

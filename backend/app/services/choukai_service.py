@@ -406,6 +406,7 @@ def _sync_to_bank(db: Session, user: User, exam: ChoukaiExam) -> None:
     existing = {q.choukai_question_id: q for q in db.scalars(
         select(Question).where(Question.choukai_question_id.in_(
             select(ChoukaiQuestion.id).where(ChoukaiQuestion.exam_id == exam.id)))).all()}
+    synced: list[Question] = []
     for s, cq in _ordered_questions(exam):
         if cq.status == "missing" or cq.audio_start is None or cq.audio_end is None:
             continue
@@ -447,7 +448,12 @@ def _sync_to_bank(db: Session, user: User, exam: ChoukaiExam) -> None:
                 q.options.append(QuestionOption(position=pos, text_ja=label, is_correct=correct))
             else:
                 o.text_ja, o.is_correct = label, correct
+        synced.append(q)
     db.flush()
+    # Soal Choukai dikelola record Question Bank materi audionya (Resources Studio), tidak ada bank soal lain
+    from app.services import question_bank_service as qb
+    for q in synced[:1]:
+        qb.attach_question(db, user.id, q, "choukai_sync")
 
 
 def _withdraw_from_bank(db: Session, exam: ChoukaiExam) -> None:

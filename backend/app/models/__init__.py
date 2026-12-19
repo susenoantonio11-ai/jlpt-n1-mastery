@@ -18,6 +18,6 @@ from app.models.choukai import (  # noqa: F401
 )
 from app.models.learning_material import LearningMaterial, LearningMaterialAsset, LearningMaterialUserState  # noqa: F401
 from app.models.question_bank import (  # noqa: F401
-    QuestionBankFolder, QuestionBankRecord, QuestionBankRevision, QuestionBankTransfer, QuestionBankTransferEvent,
+    QuestionBankFolder, QuestionBankRecord, QuestionBankRecordQuestion, QuestionBankRevision, QuestionBankTransfer, QuestionBankTransferEvent,
 )
 from app.models.app_secret import AppSecret  # noqa: F401

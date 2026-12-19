@@ -64,6 +64,7 @@ import { grammarJobSchema, type GrammarJob } from "@/lib/grammar-schemas";
 import { meSchema, uploadDocument } from "@/lib/document-upload";
 import { extOf, MIME_BY_EXT } from "@/lib/upload-types";
 import { z } from "zod";
+import { QUESTION_BANK_HOME } from "@/lib/question-links";
 
 type Tab = "import" | "history" | "results" | "settings";
 const TABS: { id: Tab; icon: typeof CloudUpload }[] = [
@@ -574,7 +575,7 @@ function ImportCenterInner() {
                     icon={ListChecks}
                     title={t("src_qb")}
                     hint={t("src_qb_h")}
-                    href={folderId ? `/questions?folder=${folderId}` : "/questions"}
+                    href={QUESTION_BANK_HOME}
                   />
                   <SourceButton
                     icon={ScanText}

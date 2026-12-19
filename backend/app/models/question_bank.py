@@ -46,13 +46,28 @@ class QuestionBankFolder(TimestampMixin, Base):
     )
 
 
+RECORD_KINDS = ("material", "collection")
+
+
 class QuestionBankRecord(TimestampMixin, Base):
-    """Record kanonik Question Bank. Satu per materi Content Studio (UNIQUE material_id => Save idempotent)."""
+    """Record kanonik Question Bank.
+
+    kind = material: satu per materi Content Studio (UNIQUE material_id => Save idempotent). Soalnya adalah soal yang
+    sumbernya file materi itu (questions.source_document_id / audio_asset_id).
+    kind = collection: wadah soal yang TIDAK berasal dari file (soal manual, soal contoh sistem, hasil migrasi
+    question bank lama). Anggotanya ditautkan eksplisit lewat question_bank_record_questions. collection_key UNIQUE
+    (mis. "manual:<owner_id>", "seed:system") membuat pembuatan wadah idempotent."""
     __tablename__ = "question_bank_records"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    material_id: Mapped[uuid.UUID] = mapped_column(
-        sa.ForeignKey("learning_materials.id", ondelete="CASCADE"), nullable=False, unique=True)
+    kind: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="material", server_default="material")
+    material_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("learning_materials.id", ondelete="CASCADE"), unique=True)
+    collection_key: Mapped[str | None] = mapped_column(sa.String(80), unique=True)
+    title: Mapped[str | None] = mapped_column(sa.String(160), comment="Nama koleksi (kind=collection)")
+    jlpt_level: Mapped[int | None] = mapped_column(sa.SmallInteger, comment="Level koleksi (kind=collection)")
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="CASCADE"), comment="Pemilik soal koleksi; NULL = soal sistem")
     folder_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.ForeignKey("question_bank_folders.id", ondelete="SET NULL"), index=True)
     status: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="saved", server_default="saved")
@@ -68,7 +83,24 @@ class QuestionBankRecord(TimestampMixin, Base):
     __table_args__ = (
         sa.CheckConstraint("status IN ('saved', 'archived')", name="qb_record_status"),
         sa.CheckConstraint("version >= 1", name="qb_record_version_positive"),
+        sa.CheckConstraint("(kind = 'material' AND material_id IS NOT NULL) OR "
+                           "(kind = 'collection' AND material_id IS NULL AND collection_key IS NOT NULL)",
+                           name="qb_record_kind_source"),
+        sa.CheckConstraint("jlpt_level IS NULL OR jlpt_level BETWEEN 1 AND 5", name="qb_record_level_range"),
     )
+
+
+class QuestionBankRecordQuestion(Base):
+    """Anggota record koleksi. Satu soal paling banyak di satu koleksi (PK question_id). Soal tidak disalin."""
+    __tablename__ = "question_bank_record_questions"
+
+    question_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True)
+    record_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("question_bank_records.id", ondelete="CASCADE"), nullable=False, index=True)
+    origin: Mapped[str] = mapped_column(sa.String(24), nullable=False, default="manual", server_default="manual",
+                                        comment="manual | legacy_migration | choukai_import")
+    created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
 
 
 class QuestionBankRevision(Base):

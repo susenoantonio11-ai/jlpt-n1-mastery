@@ -987,9 +987,17 @@ def approve(db: Session, user: User, ids: list[uuid.UUID], tags: list[str]) -> A
         c.review_status, c.reviewed_at, c.question_id = ReviewStatus.APPROVED, datetime.now(UTC), q.id
         created.append(q.id)
         _maybe_complete(db, job)
+    record_ids: list[uuid.UUID] = []
     if created:
         audit.record(db, "import.approved", user.id, "extraction_job", None, meta={"count": len(created)})
-    return ApproveOut(approved=len(created), question_ids=created, skipped=skipped)
+        # Save hasil review = masuk Question Bank (Resources Studio), satu record per materi file sumber
+        from app.services import question_bank_service as qb
+        db.flush()
+        for qid in created:
+            res = qb.attach_question(db, user.id, db.get(Question, qid), "import_review")
+            if res["record_id"] and res["record_id"] not in record_ids:
+                record_ids.append(res["record_id"])
+    return ApproveOut(approved=len(created), question_ids=created, skipped=skipped, record_ids=record_ids)
 
 
 def candidate_figure(db: Session, user: User, cid: uuid.UUID) -> bytes:

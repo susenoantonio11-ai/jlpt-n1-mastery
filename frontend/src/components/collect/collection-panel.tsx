@@ -18,6 +18,7 @@ import {
   type CollectKind,
 } from "@/lib/collect-schemas";
 import { useI18n } from "@/lib/i18n/auth-i18n";
+import { learnerQuestionPath } from "@/lib/question-links";
 
 const fmt = (s: string) => new Date(s).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
 
@@ -129,7 +130,7 @@ export function CollectionPanel({ collection, onChange }: { collection: CardColl
                       </>
                     )}
                     {c.question_id && (
-                      <Link href={`/questions/${c.question_id}`} className="text-primary underline-offset-2 hover:underline">
+                      <Link href={learnerQuestionPath(c.question_id)} className="text-primary underline-offset-2 hover:underline">
                         {tx("col.buka_soal")}
                       </Link>
                     )}
