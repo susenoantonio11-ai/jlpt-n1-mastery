@@ -46,6 +46,9 @@ Semua user login (baca-saja):
   Setiap resource berstatus `"resource"` saja, tanpa `material_id`/tautan: Media Library tidak pernah mengarah ke
   Learning Workspace atau halaman belajar lain (akses belajar hanya lewat Learning Center > Learning Materials).
   Cek e2e: `BASE_URL=... node e2e/media-library-readonly.mjs`.
+  Koleksi milik sistem (soal contoh seed, owner kosong, `system:sample`) tidak pernah tampil di Media Library.
+- Delete record: sesi `in_progress` hanya memblokir bila ada aktivitas dalam 1 jam terakhir. Sesi yang ditinggalkan
+  ditutup sebagai `abandoned` saat record dihapus (jawaban tetap ada, id sesi dicatat di audit `question_bank.deleted`).
 - `GET /learning-materials/catalog?level` jumlah soal siap belajar per kategori dari materi yang ditransfer.
 - `POST /learning-materials/session {level, categories[1..5], restart}` sesi mode Learning HANYA kategori terpilih
   (mesin sesi Practice yang sama, resume otomatis).

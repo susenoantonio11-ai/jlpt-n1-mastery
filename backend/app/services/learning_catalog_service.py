@@ -49,7 +49,9 @@ def media_analytics(db: Session, *, level: int | None = None, group: str | None 
         select(QuestionBankTransfer, QuestionBankRecord.kind)
         .join(QuestionBankRecord, QuestionBankRecord.id == QuestionBankTransfer.record_id)
         .where(QuestionBankTransfer.destination == "media_library", QuestionBankTransfer.status.in_(qb.ACTIVE),
-               QuestionBankRecord.status == "saved")).all()
+               QuestionBankRecord.status == "saved",
+               # koleksi sistem (soal contoh seed, owner kosong) bukan konten untuk pengguna
+               ~((QuestionBankRecord.kind == "collection") & QuestionBankRecord.owner_id.is_(None)))).all()
     resources: list[AnalyticsResource] = []
     # Media Library hanya analitik: setiap entri berstatus "resource" dan TIDAK membawa tautan ke Learning
     # Workspace atau halaman belajar mana pun (akses belajar hanya lewat Learning Center > Learning Materials).

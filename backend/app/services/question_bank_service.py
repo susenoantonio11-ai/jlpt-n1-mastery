@@ -1075,7 +1075,8 @@ def sync_media_library(db: Session, *, rows: list[QBRecord] | None = None, dry_r
     now = datetime.now(UTC)
     for x in rows:
         t = existing.get(x.id)
-        eligible = x.question_count > 0 and x.publish_status != "archived"
+        # Koleksi milik sistem (soal contoh seed untuk deploy/perbaikan) tidak pernah tampil di Media Library
+        eligible = x.question_count > 0 and x.publish_status != "archived" and not x.system_owned
         if not eligible:
             report["skipped_empty"] += 1
             if t is None or t.status not in ACTIVE:
@@ -1087,7 +1088,7 @@ def sync_media_library(db: Session, *, rows: list[QBRecord] | None = None, dry_r
             t.status, t.snapshot, t.last_error = "not_transferred", None, None
             db.add(QuestionBankTransferEvent(transfer_id=t.id, record_id=x.id, destination="media_library",
                                              action=AUTO_SYNC, from_status=before, to_status="not_transferred",
-                                             source_version=x.version, error="Record has no questions or is archived"))
+                                             source_version=x.version, error="Record has no questions, is archived, or is a system collection"))
             continue
         if x.id in withdrawn:
             report["skipped_withdrawn_by_admin"] += 1

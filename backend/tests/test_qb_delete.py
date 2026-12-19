@@ -85,3 +85,57 @@ def test_delete_empty_collection_and_storage_failure_is_reported(client, db):
     db.expire_all()
     assert db.get(QuestionBankRecord, uuid.UUID(rid)) is None
     assert client.get(f"{QB}/records").json()["total"] == 0
+
+
+def test_stale_in_progress_session_does_not_block_and_is_closed_as_abandoned(client, mock_ai, db):
+    """Sesi in_progress yang ditinggalkan (>1 jam tanpa aktivitas) tidak memblokir Delete: ditutup sebagai abandoned,
+    baris sesi dan jawabannya tetap ada."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.enums import ExamStatus
+    from app.models.learning import ExamSession
+    _admin(client)
+    mid, rid, doc = _saved_item(client, level=2)
+    client.post(f"{QB}/transfers", json={"record_ids": [rid], "destination": "learning_material",
+                                         "idempotency_key": _key()})
+    _learner(client)
+    cat = client.get(f"{LM}/catalog", params={"level": 2}).json()
+    one = [c for c, n in cat["categories"].items() if n][0]
+    sid = client.post(f"{LM}/session", json={"level": 2, "categories": [one]}).json()["session_id"]
+    s = db.get(ExamSession, uuid.UUID(sid))
+    s.started_at = datetime.now(UTC) - timedelta(hours=3)
+    db.commit()
+    _login(client, "admin@example.com")
+    pv = client.get(f"{QB}/records/{rid}/delete-preview").json()
+    assert pv["in_progress_sessions"] == 0 and pv["stale_sessions"] == 1 and pv["can_delete"] is True, pv
+    assert any("abandoned" in w for w in pv["warnings"])
+    r = client.request("DELETE", f"{QB}/records/{rid}", json={"confirm": True, "withdraw": True})
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    s = db.get(ExamSession, uuid.UUID(sid))
+    assert s is not None and s.status == ExamStatus.ABANDONED and s.submitted_at is not None
+    log = db.scalar(select(AuditLog).where(AuditLog.action == "question_bank.deleted"))
+    assert log.meta["abandoned_sessions"] == [sid]
+
+
+def test_system_sample_collection_hidden_from_media_library_but_deletable(client, db):
+    """Koleksi sistem (soal contoh seed tanpa owner) tidak tampil di Media Library, tapi tetap bisa dihapus admin."""
+    from tests.test_questions import _payload
+    _admin(client)
+    client.post("/api/v1/questions", json=_payload())
+    rec = db.scalar(select(QuestionBankRecord).where(QuestionBankRecord.kind == "collection"))
+    for q in db.scalars(select(Question)):
+        q.owner_id = None
+    rec.owner_id, rec.collection_key, rec.title = None, "system:sample", "System sample questions"
+    db.commit()
+    rid = str(rec.id)
+    row = next(x for x in client.get(f"{QB}/records").json()["items"] if x["id"] == rid)
+    assert row["system_owned"] is True
+    _learner(client)
+    a = client.get("/api/v1/media/analytics").json()
+    assert a["total_resources"] == 0 and a["total_questions"] == 0
+    assert "System sample questions" not in client.get("/api/v1/media/analytics").text
+    _login(client, "admin@example.com")
+    pv = client.get(f"{QB}/records/{rid}/delete-preview").json()
+    assert pv["can_delete"] is True
+    assert client.request("DELETE", f"{QB}/records/{rid}", json={"confirm": True}).status_code == 200

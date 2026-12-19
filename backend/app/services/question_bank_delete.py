@@ -3,7 +3,9 @@
 Aturan pengaman:
 - Record yang masih tayang di Learning Material ditolak, kecuali admin mencentang "cabut dulu" (withdraw=true):
   materi di-unpublish lewat jalur transfer yang sama (tercatat), baru dihapus.
-- Soal yang masih ada di sesi yang sedang berjalan memblokir penghapusan (learner sedang mengerjakannya).
+- Soal yang masih ada di sesi yang sedang berjalan memblokir penghapusan (learner sedang mengerjakannya, ada aktivitas
+  dalam 1 jam terakhir). Sesi in_progress yang sudah ditinggalkan tidak memblokir: ditutup sebagai abandoned
+  (jawaban tetap ada di riwayat).
 - Baris tabel questions TIDAK dihapus: soal di-soft-delete (deleted_at) supaya riwayat sesi, jawaban, dan bookmark
   tetap utuh. Media Library otomatis ikut berhenti menampilkan record ini.
 - File dihapus hanya bila tidak dipakai materi lain atau soal di luar record ini. Dokumen di-soft-delete (deleted_at),
@@ -13,7 +15,7 @@ Aturan pengaman:
 """
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import func, select, update
@@ -29,6 +31,10 @@ from app.services import audit
 from app.services import question_bank_service as qb
 
 log = logging.getLogger(__name__)
+
+# Sesi in_progress dianggap masih dikerjakan bila ada aktivitas (mulai atau jawaban) dalam jendela ini.
+# Sesi yang lebih lama dari itu ditinggalkan pelajar: tidak memblokir, ditutup sebagai abandoned saat record dihapus.
+ACTIVE_SESSION_WINDOW = timedelta(hours=1)
 
 
 def _err(status: int, code: str, message: str) -> HTTPException:
@@ -78,6 +84,23 @@ def _files(db: Session, r: QuestionBankRecord, qids: list[uuid.UUID]) -> list[De
     return out
 
 
+def _open_sessions(db: Session, qids: list[uuid.UUID]) -> tuple[list[uuid.UUID], list[uuid.UUID]]:
+    """Sesi in_progress yang memakai soal ini, dipisah (aktif, ditinggalkan) menurut aktivitas terakhir."""
+    last_answer = (select(UserAnswer.exam_session_id.label("sid"), func.max(UserAnswer.answered_at).label("at"))
+                   .group_by(UserAnswer.exam_session_id).subquery())
+    rows = db.execute(
+        select(ExamSession.id, ExamSession.started_at, last_answer.c.at)
+        .join(ExamSessionQuestion, ExamSessionQuestion.session_id == ExamSession.id)
+        .outerjoin(last_answer, last_answer.c.sid == ExamSession.id)
+        .where(ExamSessionQuestion.question_id.in_(qids), ExamSession.status == ExamStatus.IN_PROGRESS)
+        .distinct()).all()
+    cutoff = datetime.now(UTC) - ACTIVE_SESSION_WINDOW
+    active, stale = [], []
+    for sid, started, answered in rows:
+        (active if max(started, answered or started) >= cutoff else stale).append(sid)
+    return active, stale
+
+
 def preview(db: Session, rid: uuid.UUID) -> DeletePreview:
     r = qb.get_record(db, rid)
     if r.status != "saved":
@@ -85,14 +108,12 @@ def preview(db: Session, rid: uuid.UUID) -> DeletePreview:
     rows = qb._rows(db, [r])
     name = rows[0].name if rows else (r.title or "")
     qids = _question_ids(db, r)
-    sessions = in_progress = answers = bookmarks = 0
+    sessions = in_progress = stale_sessions = answers = bookmarks = 0
     if qids:
         sessions = db.scalar(select(func.count(func.distinct(ExamSessionQuestion.session_id)))
                              .where(ExamSessionQuestion.question_id.in_(qids))) or 0
-        in_progress = db.scalar(select(func.count(func.distinct(ExamSession.id)))
-                                .join(ExamSessionQuestion, ExamSessionQuestion.session_id == ExamSession.id)
-                                .where(ExamSessionQuestion.question_id.in_(qids),
-                                       ExamSession.status == ExamStatus.IN_PROGRESS)) or 0
+        active, stale = _open_sessions(db, qids)
+        in_progress, stale_sessions = len(active), len(stale)
         answers = db.scalar(select(func.count()).select_from(UserAnswer).where(UserAnswer.question_id.in_(qids))) or 0
         bookmarks = db.scalar(select(func.count()).select_from(Bookmark).where(Bookmark.question_id.in_(qids))) or 0
     states = {t.destination: t.status for t in db.scalars(
@@ -100,8 +121,11 @@ def preview(db: Session, rid: uuid.UUID) -> DeletePreview:
     lm_active = states.get("learning_material") in qb.ACTIVE
     blockers, warnings = [], []
     if in_progress:
-        blockers.append(f"{in_progress} learner session(s) in progress still use these questions. Try again after "
-                        "they finish.")
+        blockers.append(f"{in_progress} learner session(s) were active in the last hour and still use these "
+                        "questions. Try again after they finish.")
+    if stale_sessions:
+        warnings.append(f"{stale_sessions} unfinished session(s) have been idle for over an hour. They will be closed "
+                        "as abandoned. Their answers stay in learner history.")
     if lm_active:
         warnings.append("This record is live in Learning Materials. It will be withdrawn (unpublished) first.")
     if states.get("media_library") in qb.ACTIVE:
@@ -115,7 +139,7 @@ def preview(db: Session, rid: uuid.UUID) -> DeletePreview:
     return DeletePreview(record_id=r.id, name=name, kind=r.kind, question_count=len(qids),
                          learning_material=states.get("learning_material", "not_transferred"),
                          media_library=states.get("media_library", "not_transferred"),
-                         sessions=sessions, in_progress_sessions=in_progress, answers=answers, bookmarks=bookmarks,
+                         sessions=sessions, in_progress_sessions=in_progress, stale_sessions=stale_sessions, answers=answers, bookmarks=bookmarks,
                          files=files, blockers=blockers, warnings=warnings, requires_withdraw=lm_active,
                          can_delete=not blockers)
 
@@ -135,7 +159,13 @@ def delete(db: Session, admin: User, rid: uuid.UUID, *, withdraw: bool) -> tuple
                                           idempotency_key=f"delete-{uuid.uuid4().hex}"))
     now = datetime.now(UTC)
     qids = _question_ids(db, r)
+    abandoned: list[uuid.UUID] = []
     if qids:
+        _, abandoned = _open_sessions(db, qids)
+        if abandoned:
+            db.execute(update(ExamSession).where(ExamSession.id.in_(abandoned),
+                                                 ExamSession.status == ExamStatus.IN_PROGRESS)
+                       .values(status=ExamStatus.ABANDONED, submitted_at=now))
         db.execute(update(Question).where(Question.id.in_(qids)).values(deleted_at=now))
     purge: list[tuple[str, str, str]] = []
     m = db.get(LearningMaterial, r.material_id) if r.material_id else None
@@ -146,7 +176,8 @@ def delete(db: Session, admin: User, rid: uuid.UUID, *, withdraw: bool) -> tuple
     snapshot["files"] = [{"kind": f.kind, "name": f.name, "shared": f.shared} for f in pv.files]
     audit.record(db, "question_bank.deleted", admin.id, "question_bank_record", str(r.id),
                  meta={**snapshot, "question_ids": [str(q) for q in qids][:500],
-                       "material_id": str(m.id) if m else None, "withdrawn": pv.requires_withdraw})
+                       "material_id": str(m.id) if m else None, "withdrawn": pv.requires_withdraw,
+                       "abandoned_sessions": [str(x) for x in abandoned]})
     # Record (+ transfer, revisi, tautan koleksi) dan materi dihapus. Riwayat tetap ada di audit log.
     db.delete(r)
     db.flush()
