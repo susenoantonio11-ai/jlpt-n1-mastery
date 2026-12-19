@@ -147,13 +147,30 @@ export const candidateScreeningSchema = z
   .passthrough();
 export type CandidateScreening = z.infer<typeof candidateScreeningSchema>;
 
-export const passageSchema = z.object({
-  id: z.string(),
-  page: z.number().nullable(),
-  text: z.string(),
-  role: z.string().nullable().optional(),
-  question_ids: z.array(z.string()).optional(),
-});
+export const passageSchema = z
+  .object({
+    id: z.string(),
+    page: z.number().nullable(),
+    text: z.string(),
+    role: z.string().nullable().optional(),
+    question_ids: z.array(z.string()).optional(),
+    // bacaan bersama tersimpan (tabel reading_passages); kosong untuk job lama
+    record_id: z.string().optional(),
+    passage_order: z.number().nullable().optional(),
+    page_start: z.number().nullable().optional(),
+    page_end: z.number().nullable().optional(),
+    jlpt_level: z.number().nullable().optional(),
+    review_status: z.enum(["needs_review", "reviewed"]).optional(),
+    review_flags: z.array(z.string()).optional(),
+    text_edited: z.boolean().optional(),
+    origin: z.string().optional(),
+    ocr_confidence: z.number().nullable().optional(),
+    source_refs: z.array(z.record(z.string(), z.unknown())).optional(),
+    question_count: z.number().optional(),
+    question_order: z.number().nullable().optional(),
+  })
+  .passthrough();
+export type SharedPassage = z.infer<typeof passageSchema>;
 
 export const audioSegmentSchema = z.object({
   id: z.string(),
@@ -249,6 +266,8 @@ export const candidateSchema = z.object({
   duplicate_question_id: z.string().nullable(),
   screening: candidateScreeningSchema.nullable().optional(),
   passage: passageSchema.nullable().optional(),
+  passage_record_id: z.string().nullable().optional(),
+  question_order: z.number().nullable().optional(),
 });
 export type Candidate = z.infer<typeof candidateSchema>;
 

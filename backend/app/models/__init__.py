@@ -1,6 +1,6 @@
 from app.models.content import (  # noqa: F401
     Document, ExtractedGrammar, JlptLevel, VocabExample, VocabSet, ExtractedQuestion, ExtractionJob, GrammarPattern, GrammarRelation, GrammarUserState, Kanji, Question,
-    QuestionExplanation, QuestionOption, Tag, Vocabulary, question_grammar, question_kanji,
+    QuestionExplanation, QuestionOption, ReadingPassage, Tag, Vocabulary, question_grammar, question_kanji,
     question_tags, question_vocabulary,
 )
 from app.models.learning import (  # noqa: F401

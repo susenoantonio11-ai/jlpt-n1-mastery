@@ -147,6 +147,15 @@ def _fingerprints(db: Session, mats: list[LearningMaterial]) -> dict[uuid.UUID, 
                           .where(col.in_(ids)).group_by(col))
         for sid, n, mx in rows:
             stats[f"{tag}:{sid}"] = [n, mx.isoformat() if mx else None]
+    if doc_ids:
+        # Bacaan bersama 読解: edit bacaan sekali mengubah isi semua soalnya
+        from app.models import ReadingPassage
+        rows = db.execute(select(ReadingPassage.source_document_id, func.count(), func.max(ReadingPassage.updated_at))
+                          .where(ReadingPassage.source_document_id.in_(doc_ids), ReadingPassage.deleted_at.is_(None))
+                          .join(Question, Question.passage_id == ReadingPassage.id)
+                          .group_by(ReadingPassage.source_document_id))
+        for sid, n, mx in rows:
+            stats[f"p:{sid}"] = [n, mx.isoformat() if mx else None]
     if med_ids:
         # Paket Choukai: teks soal, pembahasan, kunci, dan rentang klip hidup di choukai_questions
         from app.models.choukai import ChoukaiExam, ChoukaiQuestion
@@ -165,6 +174,8 @@ def _fingerprints(db: Session, mats: list[LearningMaterial]) -> dict[uuid.UUID, 
             "q": sorted([[k, stats.get(k)] for k in [f"d:{x}" for x in ds] + [f"m:{x}" for x in ms]]),
             **({"ck": sorted([[f"c:{x}", stats[f"c:{x}"]] for x in ms if f"c:{x}" in stats])}
                if any(f"c:{x}" in stats for x in ms) else {}),
+            **({"pk": sorted([[f"p:{x}", stats[f"p:{x}"]] for x in ds if f"p:{x}" in stats])}
+               if any(f"p:{x}" in stats for x in ds) else {}),
         }
         out[m.id] = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
     return out

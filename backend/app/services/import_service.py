@@ -846,14 +846,31 @@ def _duplicate_of(db: Session, user: User, data: CandidateData | None) -> uuid.U
     return None
 
 
-def candidate_out(db: Session, user: User, c: ExtractedQuestion, job: ExtractionJob | None = None) -> CandidateOut:
-    from app.services import import_screening
+def candidate_out(db: Session, user: User, c: ExtractedQuestion, job: ExtractionJob | None = None,
+                  passages: dict | None = None) -> CandidateOut:
+    """passages: {passage_id: (record, kandidat tertaut berurutan)} dari reading_passages.job_passages (tanpa N+1)."""
+    from app.services import import_screening, reading_passages
     data, invalid = _candidate_data(c)
     ans = c.detected.get("answer") or {}
     sc = c.detected.get("screening")
-    if job is None and sc and sc.get("passage_id"):
-        job = db.get(ExtractionJob, c.job_id)
-    passage = import_screening.passage_text(job, (sc or {}).get("passage_id")) if job is not None else None
+    passage = None
+    if c.passage_id is not None:
+        if passages is None or c.passage_id not in passages:
+            from app.models import ReadingPassage
+            rec = db.get(ReadingPassage, c.passage_id)
+            linked = list(db.scalars(select(ExtractedQuestion).where(ExtractedQuestion.passage_id == c.passage_id)
+                                     .order_by(ExtractedQuestion.question_order, ExtractedQuestion.sequence_no)))
+        else:
+            rec, linked = passages[c.passage_id]
+        if rec is not None and rec.deleted_at is None:
+            passage = reading_passages.passage_dict(rec, linked)
+            passage["question_order"] = c.question_order
+    elif sc and sc.get("passage_id"):
+        if job is None:
+            job = db.get(ExtractionJob, c.job_id)
+        legacy = import_screening.passage_text(job, sc.get("passage_id"))
+        if legacy and legacy.get("text"):
+            passage = {k: legacy.get(k) for k in ("id", "page", "text", "role", "features", "question_ids")}
     return CandidateOut(
         id=c.id, sequence_no=c.sequence_no, number=c.detected.get("number"), section=c.detected.get("section"),
         page=c.page_number, source_excerpt=c.source_excerpt, data=data, raw=c.detected, invalid_reason=invalid,
@@ -861,15 +878,17 @@ def candidate_out(db: Session, user: User, c: ExtractedQuestion, job: Extraction
         confidence=c.confidence, uncertain_spans=c.uncertain_spans or [], review_status=c.review_status,
         question_id=c.question_id, edited=c.edited is not None,
         duplicate_question_id=_duplicate_of(db, user, data) if c.review_status == ReviewStatus.PENDING else None,
-        screening=sc,
-        passage={k: passage.get(k) for k in ("id", "page", "text", "role", "features", "question_ids")} if passage else None,
+        screening=sc, passage=passage, passage_record_id=c.passage_id, question_order=c.question_order,
     )
 
 
 def list_candidates(db: Session, user: User, job_id: uuid.UUID) -> list[CandidateOut]:
+    from app.services import reading_passages
     job, _ = own_job(db, user, job_id)
+    recs, linked = reading_passages.job_passages(db, job.id)
+    ctx = {pid: (recs[pid], linked.get(pid, [])) for pid in recs}
     cands = db.scalars(select(ExtractedQuestion).where(ExtractedQuestion.job_id == job.id).order_by(ExtractedQuestion.sequence_no))
-    return [candidate_out(db, user, c, job) for c in cands]
+    return [candidate_out(db, user, c, job, passages=ctx) for c in cands]
 
 
 def _own_candidate(db: Session, user: User, cid: uuid.UUID) -> tuple[ExtractedQuestion, ExtractionJob, Document]:
@@ -924,8 +943,16 @@ def approve(db: Session, user: User, ids: list[uuid.UUID], tags: list[str]) -> A
         except HTTPException as e:
             skipped.append({"id": str(cid), "reason": e.detail.get("message") if isinstance(e.detail, dict) else str(e.detail)})
             continue
+        from app.services import reading_passages
+        shared, problem = reading_passages.approve_problem(db, c)
+        if problem:
+            skipped.append({"id": str(cid), "reason": problem})
+            continue
         sc = c.detected.get("screening") or {}
-        if not data.passage_ja and sc.get("passage_id"):
+        if shared is not None:
+            # Bacaan bersama: soal menautkan passage_id, teks bacaan TIDAK disalin ke setiap soal
+            data = data.model_copy(update={"passage_ja": None})
+        elif not data.passage_ja and sc.get("passage_id"):
             # bacaan bersama dari screening (disimpan sekali per job) ikut ke soal agar learner bisa membacanya
             p = import_screening.passage_text(job, sc["passage_id"])
             if p and p.get("role") in ("reading", "text_grammar"):
@@ -941,6 +968,9 @@ def approve(db: Session, user: User, ids: list[uuid.UUID], tags: list[str]) -> A
         q = question_service.create_question(db, user, qin, source_type=SourceType.DOCUMENT, source_document_id=doc.id,
                                              source_page=c.page_number, answer_origin=origin)
         q.folder_id = doc.folder_id  # soal masuk ke folder yang sama dengan dokumennya
+        q.source_question_number = (str(c.detected.get("number") or "")[:16]) or None
+        if shared is not None:
+            q.passage_id, q.question_order = shared.id, c.question_order
         if audio is not None:
             # 聴解: audio master yang dikonfirmasi admin + rentang waktu (tanpa menyalin file audio)
             q.audio_asset_id = audio.id

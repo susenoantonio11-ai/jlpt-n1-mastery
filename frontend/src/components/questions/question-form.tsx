@@ -263,7 +263,15 @@ export function QuestionForm({ initial, aiSlot }: { initial?: QuestionDetail; ai
             )}
             {(f.category === "reading" || f.category === "listening" || f.passage_ja) && (
               <Field label={f.category === "listening" ? tx("qf.transkrip_audio_opsional") : tx("qf.teks_bacaan_opsional")} htmlFor="passage">
-                <Textarea id="passage" lang="ja" rows={6} value={f.passage_ja} onChange={(e) => set({ passage_ja: e.target.value })} />
+                {initial?.shared_passage ? (
+                  <>
+                    {/* Bacaan bersama: dibaca saja di sini, diedit sekali dari kartu bacaan supaya berlaku ke semua soal */}
+                    <Textarea id="passage" lang="ja" rows={6} value={f.passage_ja} readOnly className="bg-muted/50" />
+                    <p className="text-muted-foreground text-xs" data-testid="shared-passage-note">{tx("scr.pg.formNote")}</p>
+                  </>
+                ) : (
+                  <Textarea id="passage" lang="ja" rows={6} value={f.passage_ja} onChange={(e) => set({ passage_ja: e.target.value })} />
+                )}
               </Field>
             )}
             <Field label={tx("qf.teks_soal")} htmlFor="stem" error={errors.stem_ja && tx(errors.stem_ja as I18nKey)} required>

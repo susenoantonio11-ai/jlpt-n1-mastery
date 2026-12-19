@@ -68,6 +68,52 @@ class ExtractionJob(TimestampMixin, Base):
     __table_args__ = (sa.CheckConstraint("progress_pct BETWEEN 0 AND 100", name="progress_range"),)
 
 
+class ReadingPassage(TimestampMixin, Base):
+    """Bacaan bersama (Shared Passage) 読解: teks bacaan disimpan SATU KALI, semua soal yang merujuknya ditautkan lewat
+    passage_id (kandidat import di extracted_questions dan soal tersimpan di questions). Jumlah soal per bacaan dinamis.
+    File asli (PDF/gambar) tetap di object storage; tabel ini hanya teks + metadata + provenance."""
+    __tablename__ = "reading_passages"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    job_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("extraction_jobs.id", ondelete="SET NULL"), index=True)
+    source_document_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("documents.id", ondelete="SET NULL"),
+                                                                 index=True)
+    passage_key: Mapped[str | None] = mapped_column(sa.String(24), comment="Id screening di dalam job, mis. P9")
+    jlpt_level: Mapped[int | None] = mapped_column(sa.SmallInteger)
+    section: Mapped[str] = mapped_column(sa.String(16), nullable=False, server_default="reading", default="reading")
+    role: Mapped[str] = mapped_column(sa.String(24), nullable=False, server_default="reading", default="reading",
+                                      comment="reading | text_grammar | possible_reading")
+    title: Mapped[str | None] = mapped_column(sa.String(200))
+    passage_text: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    passage_order: Mapped[int | None] = mapped_column(sa.Integer, comment="Urutan bacaan di dokumen")
+    page_start: Mapped[int | None] = mapped_column(sa.Integer)
+    page_end: Mapped[int | None] = mapped_column(sa.Integer)
+    source_refs: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]",
+                                              comment="[{unit, line, page, bbox?}] potongan sumber teks bacaan")
+    features: Mapped[dict | None] = mapped_column(JSONB, comment="chars, sentences, paragraphs, cues")
+    ocr_confidence: Mapped[float | None] = mapped_column(sa.Float)
+    review_status: Mapped[str] = mapped_column(sa.String(16), nullable=False, server_default="needs_review",
+                                               default="needs_review", comment="needs_review | reviewed")
+    review_flags: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]",
+                                               comment="Kode alasan Needs Review, mis. passage_boundary_uncertain")
+    text_edited: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False, server_default=sa.false(),
+                                              comment="Teks sudah diedit admin: screening ulang tidak menimpanya")
+    origin: Mapped[str] = mapped_column(sa.String(16), nullable=False, server_default="screening", default="screening",
+                                        comment="screening | ai_dedupe | legacy_backfill | split | manual")
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+    __table_args__ = (
+        sa.Index("uq_reading_passages_job_key", "job_id", "passage_key", unique=True,
+                 postgresql_where=sa.text("job_id IS NOT NULL AND passage_key IS NOT NULL")),
+        sa.CheckConstraint("review_status IN ('needs_review','reviewed')", name="reading_passage_review_status"),
+        sa.CheckConstraint("page_start IS NULL OR page_end IS NULL OR page_end >= page_start",
+                           name="reading_passage_page_range"),
+    )
+
+
 class ExtractedQuestion(TimestampMixin, Base):
     """Kandidat soal hasil deteksi AI. Belum masuk bank soal sebelum di-approve user."""
     __tablename__ = "extracted_questions"
@@ -85,6 +131,11 @@ class ExtractedQuestion(TimestampMixin, Base):
     review_status: Mapped[ReviewStatus] = mapped_column(str_enum(ReviewStatus, "review_status"), default=ReviewStatus.PENDING, nullable=False)
     reviewed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     question_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("questions.id", ondelete="SET NULL"))
+    passage_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("reading_passages.id", ondelete="SET NULL"),
+                                                         index=True)
+    question_order: Mapped[int | None] = mapped_column(sa.SmallInteger, comment="Urutan soal di dalam bacaan (1..N)")
+    passage_link_source: Mapped[str | None] = mapped_column(
+        sa.String(16), comment="screening | admin. Tautan dari admin tidak diubah screening ulang")
 
     __table_args__ = (
         sa.UniqueConstraint("job_id", "sequence_no", name="uq_extracted_questions_job_seq"),
@@ -110,7 +161,12 @@ class Question(TimestampMixin, Base):
     prompt_ja: Mapped[str | None] = mapped_column(sa.Text, comment="Instruksi soal, mis. ＿＿の言葉の読み方として最もよいもの")
     stem_ja: Mapped[str] = mapped_column(sa.Text, nullable=False)
     target_text: Mapped[str | None] = mapped_column(sa.String(64), comment="Bagian bergaris bawah yang diuji")
+    # Bacaan milik soal ini saja (data lama tetap utuh). Soal yang tertaut bacaan bersama memakai passage_id.
     passage_ja: Mapped[str | None] = mapped_column(sa.Text)
+    passage_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("reading_passages.id", ondelete="SET NULL"),
+                                                         index=True)
+    question_order: Mapped[int | None] = mapped_column(sa.SmallInteger, comment="Urutan soal di dalam bacaan (1..N)")
+    source_question_number: Mapped[str | None] = mapped_column(sa.String(16), comment="Nomor soal tercetak di dokumen")
     audio_storage_key: Mapped[str | None] = mapped_column(sa.String(512))
     audio_asset_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("media_assets.id", ondelete="SET NULL"))
     folder_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("media_folders.id", ondelete="SET NULL"), index=True)
@@ -139,6 +195,17 @@ class Question(TimestampMixin, Base):
     options: Mapped[list["QuestionOption"]] = relationship(
         back_populates="question", cascade="all, delete-orphan", order_by="QuestionOption.position"
     )
+    passage: Mapped["ReadingPassage | None"] = relationship(lazy="selectin")
+
+    @property
+    def effective_passage_ja(self) -> str | None:
+        """Teks bacaan yang dilihat learner/admin: bacaan bersama bila tertaut (satu sumber, edit sekali berlaku ke
+        semua soal), selain itu passage_ja milik soal (data lama tetap terbaca)."""
+        p = self.passage
+        if p is not None and p.deleted_at is None and p.passage_text:
+            from app.services.underline import plain
+            return plain(p.passage_text)
+        return self.passage_ja
     grammar_patterns: Mapped[list["GrammarPattern"]] = relationship(secondary="question_grammar", back_populates="questions")
 
     __table_args__ = (

@@ -189,7 +189,9 @@ class CandidateOut(BaseModel):
     edited: bool
     duplicate_question_id: uuid.UUID | None
     screening: dict | None = None        # grup section, bukti, review flags, passage_id, kebutuhan audio
-    passage: dict | None = None          # bacaan bersama (disimpan sekali per job, dirujuk banyak soal)
+    passage: dict | None = None          # bacaan bersama (disimpan sekali di reading_passages, dirujuk banyak soal)
+    passage_record_id: uuid.UUID | None = None
+    question_order: int | None = None    # urutan soal di dalam bacaan (1..N)
 
 
 class CandidateList(BaseModel):
@@ -219,3 +221,27 @@ class AcknowledgePagesIn(BaseModel):
 class ReprocessIn(BaseModel):
     scope: Literal["failed", "scans"] = "failed"
     pages: list[int] | None = Field(default=None, max_length=500)
+
+
+# ------------------------------------------------------------------ bacaan bersama 読解 (Shared Passage)
+
+class PassagePatch(BaseModel):
+    text: str | None = Field(default=None, max_length=20000)
+    title: str | None = Field(default=None, max_length=200)
+    review_status: Literal["needs_review", "reviewed"] | None = None
+    clear_flags: list[str] | None = Field(default=None, max_length=20)
+
+
+class PassageLinkIn(BaseModel):
+    candidate_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+
+
+class PassageSplitIn(BaseModel):
+    candidate_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+    split_at: int | None = Field(default=None, ge=1, le=20000)
+    confirm: bool = False
+
+
+class PassageMergeIn(BaseModel):
+    passage_ids: list[uuid.UUID] = Field(min_length=2, max_length=20)
+    confirm: bool = False

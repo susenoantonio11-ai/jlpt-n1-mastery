@@ -24,7 +24,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-SCREENING_VERSION = "jlpt-screening-v1"
+SCREENING_VERSION = "jlpt-screening-v2"
 
 GROUPS: tuple[str, ...] = ("moji_goi", "grammar", "reading", "listening")
 GROUP_LABEL: dict[str, tuple[str, str]] = {
@@ -315,6 +315,7 @@ class Result:
     flags: list[dict]
     confidence: float
     passage_id: str | None = None
+    passage_order: int | None = None     # urutan soal di dalam bacaan (1..N, dinamis)
     requires_audio: bool = False
     audio_track_refs: list[str] = field(default_factory=list)
 
@@ -337,6 +338,7 @@ def screen(units: list[dict], cands: list[Cand], level: int | None) -> tuple[dic
     sections: list[dict] = []
     results: dict[str, Result] = {}
     pass_links: dict[str, list[str]] = {}
+    cand_pages: dict[str, int | None] = {}
     mondai_since_heading = 0
 
     def start_section(code: str, e: Event):
@@ -365,9 +367,16 @@ def screen(units: list[dict], cands: list[Cand], level: int | None) -> tuple[dic
                 prompt = e.text
                 open_passage = None
             elif e.kind == "passage":
+                if open_passage is not None and not pass_links[open_passage["id"]]:
+                    # Lanjutan bacaan yang sama: belum ada soal, 大問/instruksi/heading baru, di antara dua blok
+                    # (biasanya bacaan panjang N1 yang terpotong pergantian halaman). Disatukan, bukan passage baru.
+                    _extend_passage(open_passage, e)
+                    continue
                 pid = f"P{len(passages) + 1}"
-                open_passage = {"id": pid, "page": e.page, "unit": e.unit, "line": e.line, "text": e.text,
-                                "features": e.data, "mondai": mondai, "prompt": prompt}
+                open_passage = {"id": pid, "page": e.page, "page_end": e.page, "pages": [e.page] if e.page else [],
+                                "unit": e.unit, "line": e.line, "text": e.text, "features": e.data, "mondai": mondai,
+                                "prompt": prompt, "refs": [{"unit": e.unit, "line": e.line, "page": e.page}],
+                                "flags": []}
                 passages.append(open_passage)
                 pass_links[pid] = []
             continue
@@ -492,9 +501,15 @@ def screen(units: list[dict], cands: list[Cand], level: int | None) -> tuple[dic
         score -= 0.10 * sum(1 for f in flags if f["code"] in ("section_conflict", "section_uncertain", "possible_reading",
                                                                  "heading_superseded", "section_from_passage"))
         conf = round(max(0.05, min(0.97, score)), 2)
-        results[c.id] = Result(group, category, qtype, evidence, flags, conf,
-                               passage_id=open_passage["id"] if open_passage is not None and group != "listening" else None,
+        linked_pid = open_passage["id"] if open_passage is not None and group != "listening" else None
+        if linked_pid is None and group == "reading" and qtype in ("comprehension", "integrated", "info_retrieval"):
+            flags.append(_flag("question_without_passage", "Soal 読解 ini tidak tertaut ke bacaan mana pun. Tautkan ke "
+                                                           "bacaan yang benar atau periksa batas bacaan."))
+        results[c.id] = Result(group, category, qtype, evidence, flags, conf, passage_id=linked_pid,
+                               passage_order=len(pass_links[linked_pid]) if linked_pid else None,
                                requires_audio=requires_audio, audio_track_refs=tracks)
+        if linked_pid:
+            cand_pages[c.id] = c.page
 
     if sections and sections[-1]["end_page"] is None:
         sections[-1]["end_page"] = max((u.get("pages") or [0])[-1] for u in units) if units else None
@@ -504,14 +519,80 @@ def screen(units: list[dict], cands: list[Cand], level: int | None) -> tuple[dic
         ids = pass_links.get(p["id"], [])
         if not ids:
             continue
-        kept.append({"id": p["id"], "page": p["page"], "text": p["text"][:20000], "features": p["features"],
-                     "role": p.get("role", "context"), "mondai": p["mondai"], "question_ids": ids})
+        kept.append({"id": p["id"], "page": p["page"], "page_end": p.get("page_end") or p["page"],
+                     "pages": p.get("pages") or [], "refs": p.get("refs") or [], "text": p["text"][:20000],
+                     "features": p["features"], "role": p.get("role", "context"), "mondai": p["mondai"],
+                     "question_ids": ids, "flags": list(p.get("flags") or [])})
+    _passage_flags(kept, units, results, cand_pages)
     groups: dict[str, int] = {}
     for r in results.values():
         groups[r.group or "unclassified"] = groups.get(r.group or "unclassified", 0) + 1
     summary = {"version": SCREENING_VERSION, "sections": sections, "passages": kept, "group_counts": groups,
                "flag_counts": _flag_counts(results)}
     return results, summary
+
+
+def _extend_passage(p: dict, e: Event) -> None:
+    """Satukan blok lanjutan ke passage terbuka. Provenance tiap potongan disimpan (unit, baris, halaman)."""
+    p["text"] = f"{p['text']}\n{e.text}"
+    p["refs"].append({"unit": e.unit, "line": e.line, "page": e.page})
+    if e.page and e.page not in p["pages"]:
+        if p["pages"] and e.page > max(p["pages"]) + 1:
+            p["flags"].append("passage_boundary_uncertain")   # loncat halaman: bisa jadi dua bacaan berbeda
+        p["pages"].append(e.page)
+    p["page_end"] = max([x for x in p["pages"] if x] or [p.get("page_end") or 0]) or p.get("page_end")
+    f = _passage_features([ln for ln in p["text"].splitlines() if ln.strip()])
+    p["features"] = f
+
+
+# Kode review tingkat passage (selain flag per soal). Ambigu = Needs Review, tidak ditebak.
+PASSAGE_FLAG_MESSAGES = {
+    "passage_boundary_uncertain": "Batas bacaan tidak pasti (potongan teks melompati halaman atau peran bacaan belum jelas).",
+    "question_grouping_uncertain": "Ada soal yang letaknya jauh dari bacaan. Pastikan soal ini memang merujuk bacaan ini.",
+    "passage_text_incomplete": "Ada halaman di sekitar bacaan yang gagal/terlewat dibaca. Teks bacaan mungkin terpotong.",
+    "possible_duplicate_passage": "Teks bacaan ini sangat mirip dengan bacaan lain di dokumen yang sama. Tidak digabung otomatis.",
+    "question_without_passage": "Soal 読解 tidak tertaut ke bacaan mana pun.",
+    "reading_section_conflict": "Soal-soal yang tertaut ke bacaan ini berada di section berbeda atau bertentangan dengan heading.",
+}
+
+
+def similarity(a: str, b: str) -> float:
+    """Kemiripan dua teks bacaan setelah normalisasi (0..1). Dipakai bersama bukti struktur, bukan satu-satunya."""
+    from difflib import SequenceMatcher
+    na, nb = norm(a), norm(b)
+    if not na or not nb:
+        return 0.0
+    if na == nb:
+        return 1.0
+    short, long_ = sorted((na, nb), key=len)
+    if len(short) >= 80 and short in long_:
+        return 0.95
+    return SequenceMatcher(None, na[:4000], nb[:4000], autojunk=False).ratio()
+
+
+def _passage_flags(kept: list[dict], units: list[dict], results: dict[str, Result],
+                   cand_pages: dict[str, int | None]) -> None:
+    bad_pages = {p for u in units if u.get("status") in ("failed", "skipped", "pending") for p in (u.get("pages") or [])}
+    for p in kept:
+        fl = set(p["flags"])
+        if p.get("role") == "possible_reading":
+            fl.add("passage_boundary_uncertain")
+        start, end = p.get("page") or 0, p.get("page_end") or p.get("page") or 0
+        qpages = [cand_pages.get(q) for q in p["question_ids"] if cand_pages.get(q)]
+        if any(qp > end + 1 or qp < start for qp in qpages):
+            fl.add("question_grouping_uncertain")
+        if bad_pages & set(range(max(1, start - 1), max([end, *qpages]) + 1)):
+            fl.add("passage_text_incomplete")
+        groups = {results[q].group for q in p["question_ids"] if q in results}
+        if len(groups) > 1 or any(f["code"] in ("section_conflict", "heading_superseded")
+                                  for q in p["question_ids"] if q in results for f in results[q].flags):
+            fl.add("reading_section_conflict")
+        p["flags"] = sorted(fl)
+    for i, a in enumerate(kept):
+        for b in kept[i + 1:]:
+            if similarity(a["text"], b["text"]) >= 0.85:
+                a["flags"] = sorted(set(a["flags"]) | {"possible_duplicate_passage"})
+                b["flags"] = sorted(set(b["flags"]) | {"possible_duplicate_passage"})
 
 
 def _flag_counts(results: dict[str, Result]) -> dict[str, int]:

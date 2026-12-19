@@ -271,6 +271,11 @@ export function QuestionDetailView() {
                   }
                 />
               )}
+              {q.shared_passage && (
+                <p className="text-muted-foreground text-xs" data-testid="shared-passage-badge">
+                  {tx("scr.pg.qdetail", { order: q.shared_passage.question_order ?? "?", n: q.shared_passage.question_count })}
+                </p>
+              )}
               {q.passage_ja && (
                 <div lang="ja" data-collect-block className="bg-muted/50 max-h-96 overflow-y-auto rounded-md p-4 text-base leading-loose whitespace-pre-wrap">
                   {passageTokens ? <FuriganaText tokens={passageTokens} inline /> : q.passage_ja}

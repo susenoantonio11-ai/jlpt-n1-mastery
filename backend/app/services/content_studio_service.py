@@ -327,11 +327,40 @@ def _screening_checks(db: Session, admin: User, files) -> list[GateCheck]:
                      else f"{no_audio_q} saved listening (聴解) question(s) have no linked audio. Link the audio and "
                           "time range before publishing."))
         out.append(GateCheck(id="listening_audio", ok=ok, blocking=True, message=msg))
+    if doc_ids:
+        out.extend(_passage_checks(db, admin, doc_ids))
     if open_flags:
         out.append(GateCheck(id="screening", ok=False, blocking=False,
                              message=f"{open_flags} question(s) still have screening warnings (section, underline, "
                                      "audio link or OCR). Check them in the import review."))
     return out
+
+
+def _passage_checks(db: Session, admin: User, doc_ids: list) -> list[GateCheck]:
+    """Bacaan bersama 読解: soal tersimpan wajib tertaut ke bacaan yang ada dan sudah direview (blocking)."""
+    from app.models import Question, ReadingPassage
+    bad = db.scalar(select(func.count()).select_from(Question)
+                    .outerjoin(ReadingPassage, ReadingPassage.id == Question.passage_id)
+                    .where(Question.source_document_id.in_(doc_ids), Question.deleted_at.is_(None),
+                           Question.owner_id == admin.id, Question.passage_id.is_not(None),
+                           (ReadingPassage.id.is_(None)) | (ReadingPassage.deleted_at.is_not(None))
+                           | (ReadingPassage.review_status != "reviewed"))) or 0
+    total = db.scalar(select(func.count()).select_from(ReadingPassage).where(
+        ReadingPassage.source_document_id.in_(doc_ids), ReadingPassage.deleted_at.is_(None),
+        ReadingPassage.owner_id == admin.id)) or 0
+    if not total and not bad:
+        return []
+    open_ = db.scalar(select(func.count()).select_from(ReadingPassage).where(
+        ReadingPassage.source_document_id.in_(doc_ids), ReadingPassage.deleted_at.is_(None),
+        ReadingPassage.owner_id == admin.id, ReadingPassage.review_status != "reviewed")) or 0
+    if bad:
+        msg = (f"{bad} saved reading (読解) question(s) point to a shared passage that is missing or not reviewed. "
+               "Review the passage in the import review before publishing.")
+    elif open_:
+        msg = f"All saved questions use reviewed passages. {open_} of {total} shared passage(s) still need review."
+    else:
+        msg = f"All {total} shared reading passage(s) were reviewed once and linked to their questions."
+    return [GateCheck(id="shared_passages", ok=not bad, blocking=True, message=msg)]
 
 
 def detail(db: Session, admin: User, mid: uuid.UUID) -> StudioDetail:

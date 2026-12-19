@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
     Bookmark, Document, GrammarPattern, MediaAsset, MediaFolder, Question, QuestionExplanation, QuestionOption, QuestionRevision,
-    StudyNote, Tag, User, UserAnswer, question_grammar, question_tags,
+    ReadingPassage, StudyNote, Tag, User, UserAnswer, question_grammar, question_tags,
 )
 from app.models.enums import (
     AnswerOrigin, Category, ContentOrigin, ExplanationKind, MediaKind, SourceType, VerificationStatus,
@@ -135,6 +135,8 @@ def list_questions(
             Question.code.ilike(pat, escape="\\"),
             Question.prompt_ja.ilike(pat, escape="\\"),
             Question.passage_ja.ilike(pat, escape="\\"),
+            exists().where(ReadingPassage.id == Question.passage_id,
+                           ReadingPassage.passage_text.ilike(pat, escape="\\")),
             Question.target_text.ilike(pat, escape="\\"),
             exists().where(QuestionOption.question_id == Question.id, QuestionOption.text_ja.ilike(pat, escape="\\")),
             exists().where(QuestionExplanation.question_id == Question.id,
@@ -263,7 +265,8 @@ def question_detail(db: Session, user: User, q: Question) -> QuestionDetail:
         is_bookmarked=db.get(Bookmark, (user.id, q.id)) is not None, has_note=bool(notes),
         grammar=[GrammarBrief.model_validate(g) for g in q.grammar_patterns],
         tags=_tags_for(db, user, [q.id]).get(q.id, []), attempts=int(attempts), correct=int(correct),
-        created_at=q.created_at, updated_at=q.updated_at, prompt_ja=q.prompt_ja, passage_ja=q.passage_ja,
+        created_at=q.created_at, updated_at=q.updated_at, prompt_ja=q.prompt_ja, passage_ja=q.effective_passage_ja,
+        shared_passage=shared_passage_brief(db, q),
         source_page=q.source_page, options=q.options, explanations=expls,
         notes=[NoteOut.model_validate(n) for n in notes], has_audio=q.audio_asset_id is not None,
         audio_start_ms=q.audio_start_ms, audio_end_ms=q.audio_end_ms,
@@ -285,7 +288,8 @@ def snapshot(db: Session, q: Question) -> dict:
     expls = db.scalars(select(QuestionExplanation).where(QuestionExplanation.question_id == q.id)).all()
     return {
         "category": q.category.value, "question_type": q.question_type, "prompt_ja": q.prompt_ja,
-        "stem_ja": q.stem_ja, "target_text": q.target_text, "passage_ja": q.passage_ja, "difficulty": q.difficulty,
+        "stem_ja": q.stem_ja, "target_text": q.target_text, "passage_ja": q.passage_ja,
+        "passage_id": str(q.passage_id) if q.passage_id else None, "difficulty": q.difficulty,
         "answer_origin": q.answer_origin.value, "verification_status": q.verification_status.value,
         "options": [{"position": o.position, "text_ja": o.text_ja, "is_correct": o.is_correct} for o in q.options],
         "grammar": [g.pattern for g in q.grammar_patterns],
@@ -369,7 +373,10 @@ def _apply(db: Session, user: User, q: Question, data: QuestionIn, *, answer_ori
     q.prompt_ja = data.prompt_ja
     q.stem_ja = data.stem_ja
     q.target_text = data.target_text
-    q.passage_ja = data.passage_ja
+    if q.passage_id is None:
+        q.passage_ja = data.passage_ja
+    # Soal yang tertaut bacaan bersama: bacaan diedit sekali dari kartu bacaan (berlaku ke semua soalnya), bukan
+    # disalin ke soal ini. passage_ja lama dibiarkan sebagai snapshot.
     q.difficulty = data.difficulty
 
     old = [(o.text_ja, o.is_correct) for o in q.options]
@@ -431,8 +438,8 @@ def create_question(db: Session, user: User, data: QuestionIn, *, source_type: S
 
 def update_question(db: Session, user: User, qid: uuid.UUID, data: QuestionIn) -> Question:
     q = get_owned(db, user, qid)
-    before = (q.prompt_ja, q.stem_ja, q.passage_ja, q.target_text, [o.text_ja for o in sorted(q.options, key=lambda o: o.position)])
-    after = (data.prompt_ja, data.stem_ja, data.passage_ja, data.target_text, [o.text_ja for o in data.options])
+    before = (q.prompt_ja, q.stem_ja, q.effective_passage_ja if q.passage_id else q.passage_ja, q.target_text, [o.text_ja for o in sorted(q.options, key=lambda o: o.position)])
+    after = (data.prompt_ja, data.stem_ja, q.effective_passage_ja if q.passage_id else data.passage_ja, data.target_text, [o.text_ja for o in data.options])
     if before != after:
         from app.services.ai_service import invalidate_generated
         invalidate_generated(db, q)
@@ -460,7 +467,7 @@ def duplicate_question(db: Session, user: User, qid: uuid.UUID) -> Question:
     correct = next((o.position for o in src.options if o.is_correct), None)
     data = QuestionIn(
         category=src.category, question_type=src.question_type, prompt_ja=src.prompt_ja, stem_ja=src.stem_ja,
-        target_text=src.target_text, passage_ja=src.passage_ja,
+        target_text=src.target_text, passage_ja=src.effective_passage_ja if src.owner_id != user.id else src.passage_ja,
         options=[{"text_ja": o.text_ja} for o in src.options], correct_position=correct,
         difficulty=src.difficulty, grammar_ids=[g.id for g in src.grammar_patterns],
         tags=_tags_for(db, user, [src.id]).get(src.id, []), change_note=f"Duplikat dari {src.code}",
@@ -470,6 +477,8 @@ def duplicate_question(db: Session, user: User, qid: uuid.UUID) -> Question:
     q = create_question(db, user, data, source_type=src.source_type if src.source_type != SourceType.SEED else SourceType.MANUAL,
                         source_document_id=src.source_document_id, source_page=src.source_page,
                         answer_origin=src.answer_origin)
+    if src.owner_id == user.id and src.passage_id:
+        q.passage_id = src.passage_id   # duplikat milik sendiri tetap memakai bacaan bersama yang sama
     q.verification_status = src.verification_status
     # Salin pengayaan lain (mis. hasil AI) apa adanya, termasuk asal dan status verifikasinya
     for e in db.scalars(select(QuestionExplanation).where(QuestionExplanation.question_id == src.id,
@@ -656,3 +665,15 @@ def bank_summary(db: Session, user: User) -> BankSummaryOut:
         bookmarked_questions=sum(a["bookmarked"] for a in totals),
         needs_classification=sum(a["unclassified"] for a in totals),
     )
+
+
+def shared_passage_brief(db: Session, q: Question) -> dict | None:
+    """Ringkasan bacaan bersama untuk detail soal: jumlah soal tertaut + urutan soal ini."""
+    p = q.passage
+    if p is None or p.deleted_at is not None:
+        return None
+    n = db.scalar(select(func.count()).select_from(Question).where(Question.passage_id == p.id,
+                                                                    Question.deleted_at.is_(None))) or 0
+    return {"id": str(p.id), "key": p.passage_key, "page_start": p.page_start, "page_end": p.page_end,
+            "review_status": p.review_status, "question_count": int(n), "question_order": q.question_order,
+            "source_question_number": q.source_question_number, "job_id": str(p.job_id) if p.job_id else None}

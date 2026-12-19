@@ -12,7 +12,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Kanji, KanjiNote, MediaAsset, MediaFolder, Question, QuestionExplanation, QuestionOption, StudyCard, User
@@ -171,8 +171,12 @@ def vocabulary_detail(db: Session, user: User, word: str) -> VocabDetail:
 
 def _question_texts(db: Session, user: User) -> dict[uuid.UUID, str]:
     texts: dict[uuid.UUID, list[str]] = {}
-    for qid, *parts in db.execute(select(Question.id, Question.stem_ja, Question.prompt_ja, Question.passage_ja,
-                                         Question.target_text).where(visible_clause(user.id))):
+    from app.models import ReadingPassage
+    passage = func.coalesce(ReadingPassage.passage_text, Question.passage_ja)   # bacaan bersama atau milik soal
+    for qid, *parts in db.execute(select(Question.id, Question.stem_ja, Question.prompt_ja, passage,
+                                         Question.target_text)
+                                  .outerjoin(ReadingPassage, ReadingPassage.id == Question.passage_id)
+                                  .where(visible_clause(user.id))):
         texts[qid] = [p for p in parts if p]
     if texts:
         for qid, t in db.execute(select(QuestionOption.question_id, QuestionOption.text_ja)

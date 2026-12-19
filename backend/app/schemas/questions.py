@@ -202,7 +202,8 @@ class QuestionDetail(QuestionListItem):
     audio: MediaRef | None = None
     image: MediaRef | None = None
     prompt_ja: str | None
-    passage_ja: str | None
+    passage_ja: str | None               # bacaan efektif: bacaan bersama bila tertaut, selain itu milik soal
+    shared_passage: dict | None = None   # {id, key, question_count, question_order, ...} bila tertaut bacaan bersama
     source_page: int | None
     options: list[OptionOut]
     reading: str | None
