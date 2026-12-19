@@ -4091,7 +4091,7 @@
   },
   "mla": {
     "title": "Media Library",
-    "sub": "Dashboard analitik baca-saja untuk semua resource yang ditransfer dari Question Bank.",
+    "sub": "Ringkasan baca-saja seluruh file dan soal di Question Bank: sebaran per JLPT level dan learning category.",
     "resources": "Total Resources",
     "questions": "Total Soal",
     "levels": "JLPT Level",
@@ -4119,12 +4119,17 @@
     "inLC": "Ada di Learning Center",
     "notInLC": "Hanya analitik",
     "open": "Buka di Learning Center",
-    "empty": "Belum ada resource yang ditransfer ke Media Library.",
+    "empty": "Question Bank belum berisi soal.",
     "emptyFiltered": "Tidak ada resource untuk filter ini.",
     "updated": "Terakhir diperbarui {date}",
     "error": "Media Library gagal dimuat.",
     "q": "{n} soal",
-    "levelList": "Resources N{level}"
+    "levelList": "Resources N{level}",
+    "noLevel": "Tanpa level",
+    "noLevelList": "Resources tanpa JLPT level",
+    "noLevelHint": "Admin belum menetapkan JLPT level untuk resource ini",
+    "collection": "Koleksi",
+    "file": "File"
   },
   "lmx": {
     "title": "Learning Materials",

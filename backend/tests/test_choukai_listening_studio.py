@@ -70,7 +70,7 @@ def test_question_bank_first_publication_to_listening_studio(client, local_stora
     exam_id = ck["exam_id"]
     _keys(client, exam_id)
 
-    # Save -> Question Bank. Belum terlihat di Listening Studio maupun Media Library.
+    # Save -> Question Bank. Belum terlihat di Listening Studio, tetapi sebarannya langsung ada di Media Library.
     r = client.post(f"{CS}/items/{mid}/save")
     assert r.status_code == 200, r.text
     rid = r.json()["record_id"]
@@ -80,14 +80,16 @@ def test_question_bank_first_publication_to_listening_studio(client, local_stora
     assert client.get(f"{CK}/catalog/{exam_id}").status_code == 404
     assert client.get(f"{CK}/exams/{exam_id}/learning").status_code == 404
     assert client.post(f"{CK}/exams/{exam_id}/attempts", json={"mode": "exam"}).status_code == 404
-    assert client.get("/api/v1/media/analytics").json()["total_resources"] == 0
+    assert client.get("/api/v1/media/analytics").json()["total_resources"] == 1  # cermin otomatis
 
-    # Publish dari Question Bank ke dua tujuan terpisah
+    # Publish dari Question Bank ke Learning Material (transfer eksplisit). Media Library sudah tersinkron.
     _login(client, "admin@example.com")
-    for dest in ("learning_material", "media_library"):
-        out = client.post(f"{QB}/transfers", json={"record_ids": [rid], "destination": dest,
-                                                    "idempotency_key": _key()}).json()
-        assert out["transferred"] == 1, out
+    out = client.post(f"{QB}/transfers", json={"record_ids": [rid], "destination": "learning_material",
+                                               "idempotency_key": _key()}).json()
+    assert out["transferred"] == 1, out
+    out = client.post(f"{QB}/transfers", json={"record_ids": [rid], "destination": "media_library",
+                                               "idempotency_key": _key()}).json()
+    assert out["results"][0]["status"] == "transferred", out
 
     _login(client, "learner@example.com")
     cat = client.get(f"{CK}/catalog").json()

@@ -216,7 +216,8 @@ class AnalyticsResource(BaseModel):
     """Satu resource yang sudah ditransfer ke Media Library. Hanya judul dan JUMLAH, tanpa isi soal."""
     record_id: uuid.UUID
     title: str
-    jlpt_level: int
+    jlpt_level: int | None  # None = record Question Bank belum diberi level
+    kind: Literal["material", "collection"] = "material"  # material = file, collection = soal tanpa file
     learning_groups: list[str]
     category_counts: dict[str, int]
     question_total: int
@@ -237,6 +238,7 @@ class MediaAnalytics(BaseModel):
     by_group: list[GroupBucket]
     library_studio: dict[str, dict[str, int]]   # grammar|kanji|vocabulary -> {"1".."5": jumlah soal}
     resources: list[AnalyticsResource]
+    unleveled_questions: int = 0  # soal di record tanpa level (bucket level 0 di by_level)
     last_updated: datetime | None
     filters: dict[str, str | int | None]
 

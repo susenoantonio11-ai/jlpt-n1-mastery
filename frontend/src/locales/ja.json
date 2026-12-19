@@ -4091,7 +4091,7 @@
   },
   "mla": {
     "title": "メディアライブラリ",
-    "sub": "Question Bank から転送されたリソースの閲覧専用ダッシュボード。",
+    "sub": "Question Bank のすべてのファイルと問題の分布（JLPTレベル別・学習カテゴリ別）を閲覧専用で表示します。",
     "resources": "リソース数",
     "questions": "問題数",
     "levels": "JLPTレベル",
@@ -4119,12 +4119,17 @@
     "inLC": "Learning Center で利用可",
     "notInLC": "集計のみ",
     "open": "Learning Center で開く",
-    "empty": "Media Library に転送されたリソースはまだありません。",
+    "empty": "Question Bank にはまだ問題がありません。",
     "emptyFiltered": "この条件のリソースはありません。",
     "updated": "最終更新 {date}",
     "error": "Media Library を読み込めませんでした。",
     "q": "{n} 問",
-    "levelList": "N{level} のリソース"
+    "levelList": "N{level} のリソース",
+    "noLevel": "レベル未設定",
+    "noLevelList": "JLPTレベル未設定のリソース",
+    "noLevelHint": "管理者がまだこのリソースのJLPTレベルを設定していません",
+    "collection": "コレクション",
+    "file": "ファイル"
   },
   "lmx": {
     "title": "学習教材",

@@ -4091,7 +4091,7 @@
   },
   "mla": {
     "title": "Media Library",
-    "sub": "Read-only analytics of every resource transferred from the Question Bank.",
+    "sub": "Read-only overview of every file and question in the Question Bank: spread per JLPT level and learning category.",
     "resources": "Resources",
     "questions": "Questions",
     "levels": "JLPT levels",
@@ -4119,12 +4119,17 @@
     "inLC": "In Learning Center",
     "notInLC": "Analytics only",
     "open": "Open in Learning Center",
-    "empty": "No resource has been transferred to the Media Library yet.",
+    "empty": "The Question Bank has no questions yet.",
     "emptyFiltered": "No resource for this filter.",
     "updated": "Last updated {date}",
     "error": "Could not load the Media Library.",
     "q": "{n} questions",
-    "levelList": "Resources at N{level}"
+    "levelList": "Resources at N{level}",
+    "noLevel": "No level",
+    "noLevelList": "Resources without a JLPT level",
+    "noLevelHint": "The admin has not set a JLPT level for this resource yet",
+    "collection": "Collection",
+    "file": "File"
   },
   "lmx": {
     "title": "Learning Materials",

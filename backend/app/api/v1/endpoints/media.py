@@ -31,7 +31,7 @@ def published(user: CurrentUser, db: DbSession, q: str | None = Query(default=No
 
 
 @router.get("/analytics", response_model=MediaAnalytics)
-def analytics(user: CurrentUser, db: DbSession, level: int | None = Query(default=None, ge=1, le=5),
+def analytics(user: CurrentUser, db: DbSession, level: int | None = Query(default=None, ge=0, le=5),
               group: Literal["language_knowledge", "grammar", "reading", "listening"] | None = None):
     """Media Library: dashboard analitik BACA-SAJA dari resources yang ditransfer dari Question Bank.
     Hanya agregat jumlah dan judul. Tidak ada teks soal, pilihan, kunci, pembahasan, transkrip, atau file."""
