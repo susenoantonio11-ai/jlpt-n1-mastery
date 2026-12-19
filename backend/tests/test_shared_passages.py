@@ -318,3 +318,21 @@ def test_pending_candidates_of_rejected_review_status_untouched_on_rescreen(clie
     db.expire_all()
     c0 = db.get(ExtractedQuestion, uuid.UUID(cands[0]["id"]))
     assert c0.review_status == ReviewStatus.REJECTED and c0.passage_id == pid_before
+
+
+def test_backfill_orders_by_printed_number_not_save_order(client, no_ai, db):
+    register_admin(client)
+    doc = _upload(client, name="lama2.txt", data="問題1 テスト".encode()).json()
+    ids = []
+    for no in ("63", "61", "62"):                       # disimpan tidak berurutan
+        body = {"category": "reading", "question_type": "comprehension", "prompt_ja": None, "stem_ja": f"問{no}",
+                "target_text": None, "passage_ja": PASSAGE, "options": [{"text_ja": x} for x in "abcd"],
+                "correct_position": 1, "difficulty": 3}
+        q = db.get(Question, uuid.UUID(client.post("/api/v1/questions", json=body).json()["id"]))
+        q.source_document_id, q.source_page, q.source_question_number = uuid.UUID(doc["id"]), 4, no
+        db.commit()
+        ids.append(q.id)
+    rp.backfill(db)
+    db.commit()
+    linked = list(db.scalars(select(Question).where(Question.passage_id.is_not(None)).order_by(Question.question_order)))
+    assert [q.source_question_number for q in linked] == ["61", "62", "63"]

@@ -641,6 +641,8 @@ def backfill(db: Session, *, owner_id: uuid.UUID | None = None, rescreen_jobs: b
             if len(g["qs"]) < 2:
                 report["singletons_left"] += 1
                 continue
+            # Urutan soal mengikuti nomor tercetak (dari kandidat import asalnya), bukan urutan penyimpanan
+            g["qs"].sort(key=lambda q: (q.source_page or 0, _printed_no(origin_cand.get(q.id), q), q.code))
             jobs = {origin_cand[q.id].job_id for q in g["qs"] if q.id in origin_cand}
             flags = [] if doc_id else ["question_grouping_uncertain"]
             rec = ReadingPassage(owner_id=owner, job_id=next(iter(jobs)) if len(jobs) == 1 else None,
@@ -666,6 +668,12 @@ def backfill(db: Session, *, owner_id: uuid.UUID | None = None, rescreen_jobs: b
                                             "status": rec.review_status})
     db.flush()
     return report
+
+
+def _printed_no(c: ExtractedQuestion | None, q: Question) -> int:
+    raw = q.source_question_number or ((c.detected or {}).get("number") if c is not None else None) or ""
+    digits = "".join(ch for ch in str(raw) if ch.isdigit())
+    return int(digits) if digits else 10**6
 
 
 def rollback_backfill(db: Session, owner_id: uuid.UUID | None = None) -> dict:
