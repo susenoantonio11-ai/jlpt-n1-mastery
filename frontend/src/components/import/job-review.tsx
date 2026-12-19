@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -62,6 +62,7 @@ import {
   ScreeningPanel,
   UnderlinedText,
 } from "@/components/import/screening";
+import { PassageGroupCard, passageRecordOf, passagesOf } from "@/components/import/passage-groups";
 
 type Filter = "pending" | "approved" | "rejected" | "all";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -183,6 +184,17 @@ export function JobReview() {
       ? [...list].sort((a, b) => order.indexOf(groupOf(a)) - order.indexOf(groupOf(b)) || a.sequence_no - b.sequence_no)
       : list;
   }, [cands, filter, group]);
+  // Bacaan bersama: satu kartu per bacaan, soal-soalnya (yang terlihat di filter ini) di dalamnya
+  const allPassages = useMemo(() => passagesOf(cands ?? []), [cands]);
+  const byPassage = useMemo(() => {
+    const m = new Map<string, Candidate[]>();
+    for (const c of visible) {
+      const pid = passageRecordOf(c);
+      if (pid) m.set(pid, [...(m.get(pid) ?? []), c]);
+    }
+    for (const list of m.values()) list.sort((a, b) => (a.question_order ?? 1e6) - (b.question_order ?? 1e6) || a.sequence_no - b.sequence_no);
+    return m;
+  }, [visible]);
   const counts = useMemo(() => {
     const c = { pending: 0, approved: 0, rejected: 0, all: cands?.length ?? 0 };
     cands?.forEach((x) => (c[x.review_status] += 1));
@@ -430,28 +442,49 @@ export function JobReview() {
             </p>
           ) : (
             <div className="space-y-3">
-              {visible.map((c, i) => (
-                <Fragment key={c.id}>
-                  {c.screening && (i === 0 || groupOf(visible[i - 1]) !== groupOf(c)) && <GroupHeader group={groupOf(c)} />}
+              {visible.map((c, i) => {
+                const pid = passageRecordOf(c);
+                const firstOfPassage = pid ? byPassage.get(pid)?.[0]?.id === c.id : false;
+                if (pid && !firstOfPassage) return null;   // sudah tampil di kartu bacaannya
+                const card = (x: Candidate, header?: ReactNode) => (
                   <CandidateCard
-                  cand={c}
-                  audios={audios}
-                  busy={busy}
-                  checked={selected.has(c.id)}
-                  onCheck={(on) =>
-                    setSelected((s) => {
-                      const n = new Set(s);
-                      if (on) n.add(c.id);
-                      else n.delete(c.id);
-                      return n;
-                    })
-                  }
-                  onApprove={() => void approve([c.id])}
-                  onReject={() => void reject([c.id])}
-                  onSaved={replace}
+                    cand={x}
+                    audios={audios}
+                    busy={busy}
+                    checked={selected.has(x.id)}
+                    header={header}
+                    inGroup={!!header}
+                    onCheck={(on) =>
+                      setSelected((s) => {
+                        const n = new Set(s);
+                        if (on) n.add(x.id);
+                        else n.delete(x.id);
+                        return n;
+                      })
+                    }
+                    onApprove={() => void approve([x.id])}
+                    onReject={() => void reject([x.id])}
+                    onSaved={replace}
                   />
-                </Fragment>
-              ))}
+                );
+                return (
+                  <Fragment key={c.id}>
+                    {c.screening && (i === 0 || groupOf(visible[i - 1]) !== groupOf(c)) && <GroupHeader group={groupOf(c)} />}
+                    {pid && c.passage ? (
+                      <PassageGroupCard
+                        key={`${pid}-${c.passage.text.length}-${c.passage.review_status}`}
+                        passage={c.passage}
+                        cands={byPassage.get(pid) ?? [c]}
+                        allPassages={allPassages}
+                        renderQuestion={(x, header) => card(x, header)}
+                        onChanged={() => Promise.all([loadCandidates(), load()]).then(() => undefined)}
+                      />
+                    ) : (
+                      card(c)
+                    )}
+                  </Fragment>
+                );
+              })}
             </div>
           )}
         </>
@@ -508,11 +541,15 @@ function CandidateCard({
   onApprove,
   onReject,
   onSaved,
+  header,
+  inGroup = false,
 }: {
   cand: Candidate;
   audios: PackageAudio[] | null;
   busy: boolean;
   checked: boolean;
+  header?: ReactNode;
+  inGroup?: boolean;
   onCheck: (on: boolean) => void;
   onApprove: () => void;
   onReject: () => void;
@@ -529,6 +566,7 @@ function CandidateCard({
   return (
     <Card className={cand.review_status === "rejected" ? "opacity-60" : undefined}>
       <CardContent className="space-y-3">
+        {header}
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {pending && d && (
             <input type="checkbox" checked={checked} onChange={(e) => onCheck(e.target.checked)} aria-label={tx("imx.pilih_kandidat")} />
@@ -544,7 +582,7 @@ function CandidateCard({
           {cand.review_status === "rejected" && <Badge variant="secondary">{tx("imx.ditolak")}</Badge>}
         </div>
 
-        <CandidateScreeningInfo cand={cand} />
+        <CandidateScreeningInfo cand={cand} hidePassage={inGroup} />
 
         {cand.duplicate_question_id && pending && (
           <Alert>
@@ -569,6 +607,7 @@ function CandidateCard({
           <CandidateEditor
             cand={cand}
             data={d}
+            shared={inGroup}
             onCancel={() => setEditing(false)}
             onSaved={(c) => {
               onSaved(c);
@@ -582,7 +621,7 @@ function CandidateCard({
                 {d.prompt_ja}
               </p>
             )}
-            {d.passage_ja && (
+            {d.passage_ja && !inGroup && !cand.passage_record_id && (
               <div lang="ja" className="bg-muted/50 max-h-60 overflow-auto rounded-md p-3 text-sm whitespace-pre-wrap">
                 <Highlight text={d.passage_ja} spans={spans} />
               </div>
@@ -716,11 +755,13 @@ function FigurePreview({ cand, data }: { cand: Candidate; data: CandidateData })
 function CandidateEditor({
   cand,
   data,
+  shared = false,
   onCancel,
   onSaved,
 }: {
   cand: Candidate;
   data: CandidateData;
+  shared?: boolean;
   onCancel: () => void;
   onSaved: (c: Candidate) => void;
 }) {
@@ -795,10 +836,17 @@ function CandidateEditor({
         <Label>{tx("imx.instruksi")}</Label>
         <Input lang="ja" value={f.prompt_ja ?? ""} onChange={(e) => set("prompt_ja", e.target.value)} />
       </div>
-      <div className="space-y-1">
-        <Label>{tx("imx.bacaan_opsional")}</Label>
-        <Textarea lang="ja" rows={3} value={f.passage_ja ?? ""} onChange={(e) => set("passage_ja", e.target.value)} />
-      </div>
+      {shared || cand.passage_record_id ? (
+        // Bacaan bersama tidak disalin ke soal: diedit sekali di kartu bacaan
+        <p className="text-muted-foreground rounded-md border border-dashed p-2 text-xs" data-testid="shared-passage-hint">
+          {tx("scr.pg.sharedHint")}
+        </p>
+      ) : (
+        <div className="space-y-1">
+          <Label>{tx("imx.bacaan_opsional")}</Label>
+          <Textarea lang="ja" rows={3} value={f.passage_ja ?? ""} onChange={(e) => set("passage_ja", e.target.value)} />
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
         <div className="space-y-1">
           <Label>{tx("imx.teks_soal")}</Label>

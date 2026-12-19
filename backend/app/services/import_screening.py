@@ -2,8 +2,10 @@
 
 - run(): pass 2 setelah semua halaman selesai (dipanggil _finalize) dan lewat endpoint rescreen (idempotent).
 - Hasil disimpan di JSONB yang sudah ada: extraction_jobs.meta["screening"] dan extracted_questions.detected
-  ["screening"]. Tidak ada tabel atau migrasi baru. Kandidat yang sudah disimpan/ditolak atau sudah diedit admin
-  tidak diubah isinya (hanya ringkasan dihitung ulang).
+  ["screening"]. Kandidat yang sudah disimpan/ditolak atau sudah diedit admin tidak diubah isinya (hanya ringkasan
+  dihitung ulang).
+- Bacaan bersama 読解 disimpan SATU KALI di tabel reading_passages (reading_passages.sync_from_screening), kandidat
+  ditautkan lewat extracted_questions.passage_id. Meta job hanya menyimpan ringkasan + record_id, bukan teksnya.
 - Manifest halaman dihitung dari unit job setiap kali dibaca, jadi selalu sesuai status nyata.
 - Audio paket (聴解): daftar audio/video di paket materi yang sama + transcript segments untuk player review.
 """
@@ -107,10 +109,16 @@ def run(db: Session, job: ExtractionJob, doc: Document | None = None) -> dict:
             c.confidence = r.confidence
         c.detected = d
         flag_modified(c, "detected")
+    if doc is None:
+        doc = db.get(Document, job.document_id)
     meta = dict(job.meta or {})
     summary["level"] = level
     summary["screened_at"] = datetime.now(UTC).isoformat()
     meta["screening"] = summary
+    if doc is not None:
+        from app.services import reading_passages
+        by_key = reading_passages.sync_from_screening(db, job, doc, rows, results, summary)
+        meta = reading_passages.strip_meta_text(meta, by_key)
     job.meta = meta
     flag_modified(job, "meta")
     db.flush()
@@ -123,6 +131,7 @@ def manifest(job: ExtractionJob, doc: Document) -> dict:
 
 
 def passage_text(job: ExtractionJob, passage_id: str | None) -> dict | None:
+    """Bacaan versi lama (sebelum tabel reading_passages): teksnya ada di meta job. Job baru memakai record."""
     if not passage_id:
         return None
     for p in ((job.meta or {}).get("screening") or {}).get("passages", []):

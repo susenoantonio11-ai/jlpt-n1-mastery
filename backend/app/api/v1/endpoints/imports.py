@@ -7,11 +7,11 @@ from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.core.config import get_settings
 from app.schemas.imports import (
     AcknowledgePagesIn, ApproveIn, ApproveOut, BlobRegisterIn, CandidateData, CandidateList, CandidateOut, DocumentMoveIn, DocumentOut,
-    ImportConfig, ImportSummary, JobOut,
+    ImportConfig, ImportSummary, JobOut, PassageLinkIn, PassageMergeIn, PassagePatch, PassageSplitIn,
     RejectIn, ReprocessIn, StartJobIn,
 )
 from app.services import import_service as svc
-from app.services import import_screening, ocr_dispatch
+from app.services import import_screening, ocr_dispatch, reading_passages
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -209,3 +209,61 @@ def reject(body: RejectIn, user: AdminUser, db: DbSession):
     n = svc.reject(db, user, body.ids)
     db.commit()
     return {"rejected": n}
+
+
+# ------------------------------------------------------------------ bacaan bersama 読解 (Shared Passage), admin saja
+
+@router.get("/jobs/{job_id}/passages")
+def list_passages(job_id: uuid.UUID, user: AdminUser, db: DbSession, page: int = 1, size: int = 50):
+    """Satu baris per bacaan (bukan per soal): urutan, halaman, level, jumlah soal tertaut, status review."""
+    return reading_passages.list_grouped(db, user, job_id, max(1, page), min(max(1, size), 200))
+
+
+@router.get("/passages/{pid}")
+def get_passage(pid: uuid.UUID, user: AdminUser, db: DbSession):
+    """Bacaan sekali + soal-soal tertaut berurutan (question_order 1..N)."""
+    return reading_passages.get_passage(db, user, pid)
+
+
+@router.patch("/passages/{pid}")
+def update_passage(pid: uuid.UUID, body: PassagePatch, user: AdminUser, db: DbSession):
+    """Edit bacaan sekali: berlaku ke semua soal yang tertaut. Tandai reviewed setelah tautan valid."""
+    reading_passages.update_passage(db, user, pid, text=body.text, title=body.title, review_status=body.review_status,
+                                    clear_flags=body.clear_flags)
+    db.commit()
+    return reading_passages.get_passage(db, user, pid)
+
+
+@router.post("/passages/{pid}/link")
+def link_passage(pid: uuid.UUID, body: PassageLinkIn, user: AdminUser, db: DbSession):
+    reading_passages.link(db, user, pid, body.candidate_ids)
+    db.commit()
+    return reading_passages.get_passage(db, user, pid)
+
+
+@router.post("/passages/{pid}/unlink")
+def unlink_passage(pid: uuid.UUID, body: PassageLinkIn, user: AdminUser, db: DbSession):
+    reading_passages.unlink(db, user, pid, body.candidate_ids)
+    db.commit()
+    return reading_passages.get_passage(db, user, pid)
+
+
+@router.post("/passages/{pid}/reorder")
+def reorder_passage(pid: uuid.UUID, body: PassageLinkIn, user: AdminUser, db: DbSession):
+    reading_passages.reorder(db, user, pid, body.candidate_ids)
+    db.commit()
+    return reading_passages.get_passage(db, user, pid)
+
+
+@router.post("/passages/{pid}/split")
+def split_passage(pid: uuid.UUID, body: PassageSplitIn, user: AdminUser, db: DbSession):
+    new = reading_passages.split(db, user, pid, body.candidate_ids, body.split_at, body.confirm)
+    db.commit()
+    return reading_passages.get_passage(db, user, new.id)
+
+
+@router.post("/passages/merge")
+def merge_passages(body: PassageMergeIn, user: AdminUser, db: DbSession):
+    target = reading_passages.merge(db, user, body.passage_ids, body.confirm)
+    db.commit()
+    return reading_passages.get_passage(db, user, target.id)

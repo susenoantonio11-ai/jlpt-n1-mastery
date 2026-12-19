@@ -438,6 +438,7 @@ const FLAG_KEYS = new Set([
   "low_ocr",
   "option_count",
   "no_answer_key",
+  "question_without_passage",
 ]);
 const EV_KEYS = [
   "n1_reading_fallback",
@@ -451,7 +452,7 @@ const EV_KEYS = [
 ];
 
 /** Grup, bukti, flag, dan bacaan bersama untuk satu kandidat. */
-export function CandidateScreeningInfo({ cand }: { cand: Candidate }) {
+export function CandidateScreeningInfo({ cand, hidePassage = false }: { cand: Candidate; hidePassage?: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const sc = cand.screening;
@@ -511,7 +512,7 @@ export function CandidateScreeningInfo({ cand }: { cand: Candidate }) {
             ))}
         </ul>
       )}
-      {p && (
+      {p && !hidePassage && (
         <div className="rounded-md border">
           <button
             type="button"

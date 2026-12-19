@@ -388,7 +388,7 @@ def session_out(db: Session, user: User, s: ExamSession) -> SessionOut:
             position=it.position, question_id=q.id, code=q.code, section=it.section, marked=it.marked_for_review,
             category=q.category, question_type=q.question_type, prompt_ja=q.prompt_ja,
             # Skrip audio 聴解 tidak dikirim sebelum jawaban dibuka (Exam Mode ditegakkan di server)
-            passage_ja=q.passage_ja if (q.category != Category.LISTENING or revealed) else None,
+            passage_ja=q.effective_passage_ja if (q.category != Category.LISTENING or revealed) else None,
             stem_ja=q.stem_ja, target_text=q.target_text,
             options=[OptionPublic(id=o.id, position=o.position, text_ja=o.text_ja) for o in sorted(q.options, key=lambda o: o.position)],
             furigana=furi.get(q.id), answer=ans, revealed=revealed,

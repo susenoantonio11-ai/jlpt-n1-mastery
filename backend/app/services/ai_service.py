@@ -105,7 +105,7 @@ def _upsert(db: Session, user: User, q: Question, kind: ExplanationKind, content
 
 def generate_furigana(db: Session, user: User, qid: uuid.UUID) -> Question:
     q = get_visible(db, user, qid)
-    content = furigana.for_question(q.prompt_ja, q.stem_ja, q.passage_ja, [o.text_ja for o in q.options])
+    content = furigana.for_question(q.prompt_ja, q.stem_ja, q.effective_passage_ja, [o.text_ja for o in q.options])
     _upsert(db, user, q, ExplanationKind.FURIGANA, content, ContentOrigin.ANALYZER, language="ja", protect_human=False)
     db.flush()
     return q
@@ -129,7 +129,7 @@ def enrich(db: Session, user: User, qid: uuid.UUID) -> dict:
     image = _image_attachment(db, q)
     image_note = next((e.content.get("text") for e in _expls(db, q) if e.kind == ExplanationKind.IMAGE_DESCRIPTION), None)
     audio = db.get(MediaAsset, q.audio_asset_id) if q.audio_asset_id else None
-    content = question_block(prompt=q.prompt_ja, passage=q.passage_ja, stem=q.stem_ja, target=q.target_text,
+    content = question_block(prompt=q.prompt_ja, passage=q.effective_passage_ja, stem=q.stem_ja, target=q.target_text,
                              options=opts, answer_position=pos, answer_status=status, category=q.category.value,
                              image_attached=image is not None, image_note=image_note,
                              transcript=audio.transcript_ja if audio else None)
@@ -317,7 +317,7 @@ def tutor_message(db: Session, user: User, *, text: str, conversation_id: uuid.U
         q = db.get(Question, c.question_id)
         if q is not None and q.deleted_at is None:
             pos, status = _answer(q)
-            parts.append(question_block(prompt=q.prompt_ja, passage=q.passage_ja, stem=q.stem_ja, target=q.target_text,
+            parts.append(question_block(prompt=q.prompt_ja, passage=q.effective_passage_ja, stem=q.stem_ja, target=q.target_text,
                                         options=[o.text_ja for o in sorted(q.options, key=lambda o: o.position)],
                                         answer_position=pos, answer_status=status))
     for m in history:

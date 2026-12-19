@@ -99,6 +99,18 @@ export const questionDetailSchema = questionListItemSchema.extend({
   image: mediaRef.nullable().optional(),
   prompt_ja: z.string().nullable(),
   passage_ja: z.string().nullable(),
+  // Bacaan bersama 読解: passage_ja di atas berisi teks bacaan itu (satu sumber untuk semua soalnya)
+  shared_passage: z
+    .object({
+      id: z.string(),
+      key: z.string().nullable(),
+      question_count: z.number(),
+      question_order: z.number().nullable(),
+      review_status: z.string(),
+    })
+    .passthrough()
+    .nullable()
+    .optional(),
   source_page: z.number().nullable(),
   options: z.array(z.object({ id: z.string(), position: z.number(), text_ja: z.string(), is_correct: z.boolean() })),
   reading: z.string().nullable(),
