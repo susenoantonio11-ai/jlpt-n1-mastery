@@ -4,7 +4,7 @@ import logging
 
 import anthropic
 
-from app.ai.providers.base import Attachment, LLMProviderError, LLMUsage, T
+from app.ai.providers.base import AUDIO_UNSUPPORTED_MSG, Attachment, LLMProviderError, LLMUsage, T
 
 log = logging.getLogger("app.ai.anthropic")
 DEFAULT_MODEL = "claude-opus-5-5"
@@ -23,8 +23,7 @@ class AnthropicProvider:
         content: list[dict] = []
         for a in attachments or []:
             if a.mime_type.startswith("audio/"):
-                raise LLMProviderError("Provider AI ini belum mendukung transkripsi audio. Pakai Gemini.",
-                                       code="ai_unsupported")
+                raise LLMProviderError(AUDIO_UNSUPPORTED_MSG, code="ai_unsupported")
             data = base64.standard_b64encode(a.data).decode()
             if a.mime_type == "application/pdf":
                 content.append({"type": "document", "source": {"type": "base64", "media_type": a.mime_type, "data": data}})

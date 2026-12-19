@@ -6,7 +6,7 @@ from app.api.deps import AdminUser, DbSession
 from app.core import secret_box
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
-from app.schemas.ai_keys import AIKeyIn, AIKeysOut, AIKeyStatus, AIKeyVerifyOut, OpenAIConfigIn, PreferredIn, Provider
+from app.schemas.ai_keys import AIKeyIn, AIKeysOut, AIKeyStatus, AIKeyVerifyOut, AIUsageOut, AIUsageRow, OpenAIConfigIn, PreferredIn, Provider
 from app.services import ai_keys
 
 router = APIRouter(prefix="/admin/ai-keys", tags=["admin"])
@@ -25,6 +25,29 @@ def _out(db) -> AIKeysOut:
 @router.get("", response_model=AIKeysOut)
 def list_keys(_: AdminUser, db: DbSession):
     return _out(db)
+
+
+@router.get("/usage", response_model=AIUsageOut)
+def usage(_: AdminUser, db: DbSession, days: int = 30):
+    """Ringkasan pemakaian AI per fitur dan model (dari pencatatan terpusat, tanpa isi prompt)."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import Integer, cast, func, select
+
+    from app.ai.metering import USAGE_ACTION
+    from app.models import AuditLog
+    days = max(1, min(days, 365))
+    m = AuditLog.meta
+    purpose, prov, model = m["purpose"].astext, m["provider"].astext, m["model"].astext
+    ok = m["ok"].astext == "true"
+    q = (select(purpose, prov, model, func.count(), func.count().filter(~ok),
+                func.coalesce(func.sum(cast(m["in"].astext, Integer)), 0),
+                func.coalesce(func.sum(cast(m["out"].astext, Integer)), 0))
+         .where(AuditLog.action == USAGE_ACTION, AuditLog.created_at >= datetime.now(UTC) - timedelta(days=days))
+         .group_by(purpose, prov, model).order_by(func.count().desc()))
+    rows = [AIUsageRow(purpose=p or "-", provider=pv or "-", model=md or "-", calls=c, errors=e, input_tokens=i,
+                       output_tokens=o) for p, pv, md, c, e, i, o in db.execute(q).all()]
+    return AIUsageOut(days=days, rows=rows)
 
 
 @router.put("/preferred", response_model=AIKeysOut)

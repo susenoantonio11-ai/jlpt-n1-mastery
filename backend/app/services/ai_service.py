@@ -11,7 +11,10 @@ from app.ai.enrichment import (
     ASSIST_PROMPT_VERSION, ASSIST_SYSTEM, ENRICH_PROMPT_VERSION, ENRICH_SYSTEM, TUTOR_PROMPT_VERSION, TUTOR_SYSTEM,
     AssistResult, Enrichment, TutorReply, question_block,
 )
-from app.ai.providers import Attachment, LLMProviderError, get_provider
+from app.ai.providers import (
+    AI_NOT_CONFIGURED_MSG, Attachment, LLMProviderError, ai_context, get_provider,
+)
+from app.ai.providers.base import AUDIO_UNSUPPORTED_MSG
 from app.ai.transcription import TRANSCRIBE_PROMPT_VERSION, TRANSCRIBE_SYSTEM, Transcript
 from app.core.config import get_settings
 from app.models import AuditLog, GrammarPattern, MediaAsset, Question, QuestionExplanation, User
@@ -32,7 +35,7 @@ def _err(status: int, code: str, message: str, headers: dict | None = None) -> H
 def ensure_ai(db: Session, user: User) -> None:
     s = get_settings()
     if s.resolved_ai_provider == "none":
-        raise _err(503, "ai_not_configured", "Fitur AI belum aktif. Pemilik aplikasi perlu mengisi API key di server.")
+        raise _err(503, "ai_not_configured", AI_NOT_CONFIGURED_MSG)
     limit = s.ai_daily_limit_per_user
     if limit > 0:
         since = datetime.now(UTC) - timedelta(days=1)
@@ -45,16 +48,18 @@ def ensure_ai(db: Session, user: User) -> None:
 def _call(db: Session, user: User, *, system: str, content: str, schema, prompt_version: str, purpose: str,
           attachments: list[Attachment] | None = None, upload_large: tuple[str, bytes] | None = None):
     ensure_ai(db, user)
-    prov = get_provider()
+    audio = upload_large is not None or any(a.mime_type.startswith("audio/") for a in attachments or [])
+    prov = get_provider("audio" if audio else None)
     try:
-        if upload_large is not None:
-            # File besar (audio) diupload dulu ke provider lalu dirujuk lewat URI
-            if not hasattr(prov, "upload_file"):
-                raise LLMProviderError("Provider AI ini tidak mendukung file sebesar ini.", code="ai_unsupported")
-            mime, data = upload_large
-            attachments = [Attachment(mime, file_uri=prov.upload_file(mime, data))]
-        result, usage = prov.generate_structured(system=system, user_content=content, schema=schema,
-                                                 prompt_version=prompt_version, attachments=attachments)
+        with ai_context(user_id=user.id, purpose=purpose):
+            if upload_large is not None:
+                # File besar (audio) diupload dulu ke provider lalu dirujuk lewat URI
+                if not hasattr(prov, "upload_file"):
+                    raise LLMProviderError(AUDIO_UNSUPPORTED_MSG, code="ai_unsupported")
+                mime, data = upload_large
+                attachments = [Attachment(mime, file_uri=prov.upload_file(mime, data))]
+            result, usage = prov.generate_structured(system=system, user_content=content, schema=schema,
+                                                     prompt_version=prompt_version, attachments=attachments)
     except LLMProviderError as e:
         status = 429 if e.code == "ai_rate_limited" else 503 if e.retryable or e.code == "ai_not_configured" else 502
         headers = {"Retry-After": "30"} if status == 429 else None

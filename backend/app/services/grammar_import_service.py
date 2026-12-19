@@ -26,6 +26,7 @@ from app.ai.grammar_study import (
     GrammarExtraction, enrich_prompt, extract_prompt_scan, extract_prompt_text,
 )
 from app.ai.providers import Attachment, LLMProviderError, get_provider
+from app.ai.metering import ai_context
 from app.core.config import get_settings
 from app.models import Document, ExtractedGrammar, ExtractionJob, GrammarPattern, User
 from app.models.enums import (
@@ -143,7 +144,8 @@ def step(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
             try:
                 if u["kind"] == "scan" and data is None and not u.get("ocr_done"):
                     data = _load_bytes(doc)
-                res = _process_unit(job, doc, u, data)
+                with ai_context(user_id=user.id, purpose="grammar_extract"):
+                    res = _process_unit(job, doc, u, data)
             except LLMProviderError as e:
                 if _handle_llm_error(job, meta, e, u):
                     stop = True
@@ -170,7 +172,8 @@ def step(db: Session, user: User, job_id: uuid.UUID) -> ExtractionJob:
             job.error_message = None
             _save_progress(db, job, units, meta)
         if job.status != JobStatus.FAILED and not stop and all(x["status"] != "pending" for x in units):
-            stop = _enrich(db, user, job, meta, started)
+            with ai_context(user_id=user.id, purpose="grammar_enrich"):
+                stop = _enrich(db, user, job, meta, started)
             if not stop and job.status != JobStatus.FAILED:
                 _finalize(db, job, doc)
         if job.status == JobStatus.FAILED:

@@ -56,3 +56,23 @@ dengan key khusus. **Jangan hilangkan master key**: tanpa itu key di database ti
 - `.pre-commit-config.yaml` (opsional) menjalankan gitleaks sebelum commit di laptop.
 - `.gitignore` menolak `.env`, `*.secret`, private key, dan file kredensial.
 - Audit log mencatat siapa mengganti key dan 4 karakter terakhirnya, tidak pernah key utuh.
+
+## Satu lapisan AI untuk semua fitur
+Semua fitur yang memakai model AI lewat API key memanggil `app.ai.providers.get_provider()`, jadi memakai key,
+provider, dan model yang sama dari Setting. Setiap panggilan dibungkus `MeteredProvider` (`app/ai/metering.py`) yang
+mencatat fitur, provider, model, token, durasi, dan status ke `audit_logs` (`ai.usage`), tanpa key, prompt, atau isi.
+Ringkasannya tampil di kartu Pengaturan AI. Fitur untuk learner tetap dibatasi `AI_DAILY_LIMIT_PER_USER`.
+
+| Fitur | Purpose | Catatan |
+| --- | --- | --- |
+| Content Studio "Proses dengan AI" (soal) | `content_studio_extract` | admin, tanpa batas harian |
+| Content Studio grammar (ekstraksi + pelengkap) | `grammar_extract`, `grammar_enrich` | admin |
+| Penjelasan soal / AI Assistant | `enrich`, `assist` | jawaban saran AI ditandai `ai_suggested`, perlu verifikasi |
+| Manabi Sensei (tutor) | `tutor` | |
+| Analisis Mock Exam | `mock_analysis` | koreksi tetap memakai kunci tersimpan |
+| Grammar Library, Kanji Library, Collect, terjemahan kosakata/kanji | `grammar_assist`, `kanji`, `collect`, `vocab_translate`, `kanji_translate` | |
+| Transkripsi audio Media Library | `transcribe` | otomatis memakai Gemini bila key Gemini ada, walau provider aktif lain |
+
+Bukan model berkunci: transkripsi Whisper, OCR PP-OCRv6, dan segmentasi topik berjalan lokal di AI Worker. Pilihan
+"Otomatis (seleksi pintar)" di Mock Exam dan Latihan Adaptif di Learning Center memakai aturan, bukan model AI.
+"Sertakan jawaban saran AI" hanya menyaring soal yang kuncinya disarankan AI saat ekstraksi.

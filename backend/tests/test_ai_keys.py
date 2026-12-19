@@ -141,3 +141,36 @@ def test_openai_compat_provider_fallbacks_and_pdf_to_image():
     assert seen[0]["response_format"]["type"] == "json_schema" and seen[1]["response_format"]["type"] == "json_object"
     img = seen[1]["messages"][1]["content"][0]
     assert img["type"] == "image_url" and img["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+def test_central_metering_and_audio_routing(client, monkeypatch):
+    """Semua fitur lewat satu lapisan: pemakaian tercatat tanpa isi, audio diarahkan ke Gemini bila ada key-nya."""
+    register_admin(client)
+    monkeypatch.setattr(get_settings(), "ai_provider", "mock")
+    get_provider.cache_clear()
+    from pydantic import BaseModel
+
+    from app.ai.providers import ai_context
+
+    class Out(BaseModel):
+        answer: str = "x"
+
+    p = get_provider()
+    try:
+        with ai_context(purpose="unit_test"):
+            p.generate_structured(system="s", user_content="RAHASIA-ISI", schema=Out, prompt_version="t1")
+    except Exception:  # mock provider mungkin tidak kenal skema ini: tetap harus tercatat
+        pass
+    with engine.begin() as c:
+        rows = c.execute(text("SELECT metadata::text FROM audit_logs WHERE action='ai.usage'")).scalars().all()
+    assert rows and "unit_test" in rows[0] and "RAHASIA-ISI" not in rows[0]
+    r = client.get("/api/v1/admin/ai-keys/usage")
+    assert r.status_code == 200 and r.json()["rows"][0]["purpose"] == "unit_test"
+    # Awan AI aktif + key Gemini ada: teks ke Awan AI, audio ke Gemini
+    monkeypatch.setattr(get_settings(), "ai_provider", "auto")
+    client.put("/api/v1/admin/ai-keys/gemini", json={"api_key": KEY})
+    client.put("/api/v1/admin/ai-keys/openai", json={"api_key": "sk-awan_test_only_" + "x" * 30})
+    client.put("/api/v1/admin/ai-keys/preferred", json={"provider": "openai"})
+    assert get_provider().name == "openai" and get_provider("audio").name == "gemini"
+    client.delete("/api/v1/admin/ai-keys/gemini")
+    assert get_provider("audio").name == "openai"  # tanpa Gemini: provider aktif menolak audio dengan pesan jelas

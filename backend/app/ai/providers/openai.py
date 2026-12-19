@@ -15,7 +15,7 @@ import time
 import httpx
 from pydantic import ValidationError
 
-from app.ai.providers.base import Attachment, LLMProviderError, LLMUsage, T, schema_for
+from app.ai.providers.base import AUDIO_UNSUPPORTED_MSG, Attachment, LLMProviderError, LLMUsage, T, schema_for
 
 log = logging.getLogger("app.ai.openai_compat")
 DEFAULT_BASE_URL = "https://my.awan.co.id/api/v1"
@@ -106,8 +106,7 @@ class OpenAICompatProvider:
         content: list[dict] = []
         for a in attachments or []:
             if a.mime_type.startswith("audio/") or a.file_uri:
-                raise LLMProviderError("Provider AI ini belum mendukung transkripsi audio. Pakai Gemini.",
-                                       code="ai_unsupported")
+                raise LLMProviderError(AUDIO_UNSUPPORTED_MSG, code="ai_unsupported")
             mime, data = a.mime_type, a.data
             if mime == "application/pdf":
                 try:
