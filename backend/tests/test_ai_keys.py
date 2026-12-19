@@ -171,6 +171,52 @@ def test_central_metering_and_audio_routing(client, monkeypatch):
     client.put("/api/v1/admin/ai-keys/gemini", json={"api_key": KEY})
     client.put("/api/v1/admin/ai-keys/openai", json={"api_key": "sk-awan_test_only_" + "x" * 30})
     client.put("/api/v1/admin/ai-keys/preferred", json={"provider": "openai"})
-    assert get_provider().name == "openai" and get_provider("audio").name == "gemini"
+    # Default: transkripsi memakai key dan provider yang sama (Awan AI)
+    assert get_provider().name == "openai" and get_provider("audio").name == "openai"
+    r = client.put("/api/v1/admin/ai-keys/transcribe", json={"provider": "gemini"})
+    assert r.json()["transcribe_provider"] == "gemini" and get_provider("audio").name == "gemini"
     client.delete("/api/v1/admin/ai-keys/gemini")
-    assert get_provider("audio").name == "openai"  # tanpa Gemini: provider aktif menolak audio dengan pesan jelas
+    assert get_provider("audio").name == "openai"  # pilihan Gemini tanpa key: kembali ke provider aktif
+
+
+def test_openai_compat_transcribes_audio_with_same_key():
+    import json as _json
+
+    import httpx
+
+    from app.ai.providers.base import Attachment
+    from app.ai.providers.openai import OpenAICompatProvider
+    from app.ai.transcription import Transcript
+
+    calls = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(req.url.path)
+        assert req.headers["authorization"] == "Bearer k"
+        if req.url.path.endswith("/audio/transcriptions"):
+            assert b"whisper-x" in req.content and b'name="language"' in req.content
+            return httpx.Response(200, json={"text": "a", "segments": [{"start": 0.0, "end": 1.5, "text": "すみません"}]})
+        body = _json.loads(req.content)
+        assert "すみません" in body["messages"][1]["content"][-1]["text"]
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": _json.dumps({
+            "segments": [{"start": 0.0, "end": 1.5, "speaker": "男", "text_ja": "すみません"}],
+            "vocabulary": [], "summary_id": "ok"})}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+
+    prov = OpenAICompatProvider("k", "sonnet-5", "https://my.awan.co.id/api/v1", transcribe_model="whisper-x",
+                                client=httpx.Client(transport=httpx.MockTransport(handler)))
+    out, _ = prov.generate_structured(system="s", user_content="u", schema=Transcript, prompt_version="t",
+                                      attachments=[Attachment("audio/mpeg", b"ID3fake")])
+    assert out.segments[0].speaker == "男" and calls[0].endswith("/audio/transcriptions")
+
+    def no_audio(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": {"message": "not found"}})
+
+    prov2 = OpenAICompatProvider("k", base_url="https://my.awan.co.id/api/v1",
+                                 client=httpx.Client(transport=httpx.MockTransport(no_audio)))
+    import pytest as _pytest
+
+    from app.ai.providers.base import LLMProviderError
+    with _pytest.raises(LLMProviderError) as e:
+        prov2.generate_structured(system="s", user_content="u", schema=Transcript, prompt_version="t",
+                                  attachments=[Attachment("audio/mpeg", b"x")])
+    assert e.value.code == "ai_unsupported" and "Whisper lokal" in e.value.message

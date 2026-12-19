@@ -12,7 +12,7 @@
 ## Provider
 | Provider | Endpoint | Catatan |
 | --- | --- | --- |
-| Google Gemini | Generative Language API | satu-satunya yang mendukung transkripsi audio |
+| Google Gemini | Generative Language API | audio langsung (Files API) |
 | Anthropic Claude | Messages API (SDK resmi) | |
 | Awan AI / OpenAI-compatible | `{base_url}/chat/completions` | default `https://my.awan.co.id/api/v1`, model `sonnet-5`; base URL dan model diatur di Setting, jadi gateway OpenAI-compatible lain (OpenAI, OpenRouter) juga bisa |
 
@@ -71,7 +71,7 @@ Ringkasannya tampil di kartu Pengaturan AI. Fitur untuk learner tetap dibatasi `
 | Manabi Sensei (tutor) | `tutor` | |
 | Analisis Mock Exam | `mock_analysis` | koreksi tetap memakai kunci tersimpan |
 | Grammar Library, Kanji Library, Collect, terjemahan kosakata/kanji | `grammar_assist`, `kanji`, `collect`, `vocab_translate`, `kanji_translate` | |
-| Transkripsi audio Media Library | `transcribe` | otomatis memakai Gemini bila key Gemini ada, walau provider aktif lain |
+| Transkripsi audio Media Library | `transcribe` | default memakai provider dan key yang sama. Awan AI/OpenAI-compatible: ASR `{base_url}/audio/transcriptions` (model transkripsi bisa diatur, default `whisper-1`) lalu model chat merapikan ke segmen + kosakata. Gemini hanya bila admin memilihnya khusus transkripsi. Anthropic tidak bisa audio |
 
 Bukan model berkunci: transkripsi Whisper, OCR PP-OCRv6, dan segmentasi topik berjalan lokal di AI Worker. Pilihan
 "Otomatis (seleksi pintar)" di Mock Exam dan Latihan Adaptif di Learning Center memakai aturan, bukan model AI.

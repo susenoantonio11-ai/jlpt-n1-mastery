@@ -20,6 +20,8 @@ from app.ai.providers.base import AUDIO_UNSUPPORTED_MSG, Attachment, LLMProvider
 log = logging.getLogger("app.ai.openai_compat")
 DEFAULT_BASE_URL = "https://my.awan.co.id/api/v1"
 DEFAULT_MODEL = "sonnet-5"
+DEFAULT_TRANSCRIBE_MODEL = "whisper-1"
+MAX_AUDIO_MB = 25  # batas umum endpoint /audio/transcriptions OpenAI-compatible
 _FORMATS = ("json_schema", "json_object", "prompt")
 
 
@@ -38,9 +40,10 @@ class OpenAICompatProvider:
     name = "openai"
 
     def __init__(self, api_key: str, model: str | None = None, base_url: str | None = None, timeout: int = 120,
-                 client: httpx.Client | None = None):
+                 client: httpx.Client | None = None, transcribe_model: str | None = None):
         self._key = api_key
         self.model = model or DEFAULT_MODEL
+        self.transcribe_model = transcribe_model or DEFAULT_TRANSCRIBE_MODEL
         self.base_url = (base_url or DEFAULT_BASE_URL).rstrip("/")
         self._timeout = timeout
         self._client = client
@@ -101,11 +104,63 @@ class OpenAICompatProvider:
                     continue
                 raise
 
+    def asr(self, mime_type: str, data: bytes, filename: str = "audio") -> list[dict]:
+        """Speech-to-text lewat {base}/audio/transcriptions (key yang sama). Return segmen {start,end,text}."""
+        if len(data) > MAX_AUDIO_MB * 1024 * 1024:
+            raise LLMProviderError(f"Audio lebih dari {MAX_AUDIO_MB} MB. Potong per soal atau per mondai.",
+                                   code="audio_too_long")
+        ext = {"audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/mp4": "m4a",
+               "audio/x-m4a": "m4a", "audio/aac": "aac", "audio/ogg": "ogg", "audio/webm": "webm",
+               "audio/flac": "flac"}.get(mime_type, "mp3")
+        client = self._client or httpx.Client(timeout=max(self._timeout, 280))
+        try:
+            r = client.post(f"{self.base_url}/audio/transcriptions", headers={"Authorization": f"Bearer {self._key}"},
+                            files={"file": (f"{filename}.{ext}", data, mime_type)},
+                            data={"model": self.transcribe_model, "language": "ja", "response_format": "verbose_json",
+                                  "timestamp_granularities[]": "segment"})
+        except httpx.HTTPError as e:
+            raise LLMProviderError("Tidak bisa terhubung ke layanan transkripsi.", retryable=True,
+                                   code="ai_network") from e
+        finally:
+            if self._client is None:
+                client.close()
+        if r.status_code in (404, 405):
+            raise LLMProviderError(
+                f"Layanan AI di {self.base_url} tidak menyediakan transkripsi audio (/audio/transcriptions). "
+                "Pakai Whisper lokal di Choukai Studio, atau pilih Gemini untuk transkripsi di Setting > Pengaturan AI.",
+                code="ai_unsupported")
+        if r.status_code in (401, 403):
+            raise LLMProviderError("API key ditolak oleh layanan transkripsi.", code="ai_auth")
+        if r.status_code == 429:
+            raise LLMProviderError("Batas pemakaian transkripsi tercapai. Coba lagi nanti.", retryable=True,
+                                   code="ai_rate_limited")
+        if r.status_code >= 400:
+            raise LLMProviderError(f"Transkripsi audio ditolak ({r.status_code}). Periksa model transkripsi "
+                                   f"'{self.transcribe_model}'.", code="ai_bad_request")
+        try:
+            body = r.json()
+        except ValueError:
+            return [{"start": 0.0, "end": 0.0, "text": r.text.strip()}]
+        segs = [{"start": float(s.get("start") or 0), "end": float(s.get("end") or 0), "text": (s.get("text") or "").strip()}
+                for s in body.get("segments") or [] if (s.get("text") or "").strip()]
+        return segs or [{"start": 0.0, "end": float(body.get("duration") or 0), "text": (body.get("text") or "").strip()}]
+
     def generate_structured(self, *, system: str, user_content: str, schema: type[T], prompt_version: str,
                             attachments: list[Attachment] | None = None) -> tuple[T, LLMUsage]:
+        audio = [a for a in attachments or [] if a.mime_type.startswith("audio/")]
+        if audio:
+            # Dua tahap dengan key yang sama: ASR (/audio/transcriptions) lalu model chat merapikan ke skema
+            segs = []
+            for a in audio:
+                segs += self.asr(a.mime_type, a.data)
+            asr_json = json.dumps(segs, ensure_ascii=False)[:120_000]
+            user_content = (f"{user_content}\n\nAudio sudah diubah ke teks oleh mesin ASR. Segmen ASR (JSON, detik):\n"
+                            f"{asr_json}\n\nPakai timestamp ASR. Perbaiki salah dengar yang jelas, beri label penutur, "
+                            "dan isi field lain sesuai skema.")
+            attachments = [a for a in attachments or [] if not a.mime_type.startswith("audio/")]
         content: list[dict] = []
         for a in attachments or []:
-            if a.mime_type.startswith("audio/") or a.file_uri:
+            if a.file_uri:
                 raise LLMProviderError(AUDIO_UNSUPPORTED_MSG, code="ai_unsupported")
             mime, data = a.mime_type, a.data
             if mime == "application/pdf":

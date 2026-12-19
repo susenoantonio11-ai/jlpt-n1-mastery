@@ -28,6 +28,8 @@ const keysOut = z.object({
   provider_locked: z.boolean(),
   openai_base_url: z.string(),
   openai_model: z.string(),
+  openai_transcribe_model: z.string(),
+  transcribe_provider: z.enum(["active", "gemini"]),
   keys: z.array(keyStatus),
 });
 const verifyOut = z.object({ ok: z.boolean(), message: z.string() });
@@ -58,7 +60,7 @@ const PURPOSE: Record<string, string> = {
   kanji: "Kanji Library: penjelasan kanji",
   assist: "AI Assistant soal",
   tutor: "Manabi Sensei",
-  transcribe: "Transkripsi audio",
+  transcribe: "Transkripsi audio (Media Library)",
   mock_analysis: "Analisis Mock Exam",
   vocab_translate: "Terjemahan kosakata",
   kanji_translate: "Terjemahan kanji",
@@ -81,7 +83,8 @@ export function AiKeysCard() {
   const [provider, setProvider] = useState<Provider>("gemini");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [cfg, setCfg] = useState<{ base_url: string; model: string } | null>(null);
+  type Cfg = { base_url: string; model: string; transcribe_model: string };
+  const [cfg, setCfg] = useState<Cfg | null>(null);
   const [usage, setUsage] = useState<UsageOut | null>(null);
 
   useEffect(() => {
@@ -122,6 +125,28 @@ export function AiKeysCard() {
     } finally {
       setBusy(null);
     }
+  }
+
+  async function onTranscribe(p: string) {
+    setBusy("transcribe");
+    try {
+      setData(await api("/admin/ai-keys/transcribe", keysOut, { method: "PUT", body: { provider: p } }));
+      toast.success("Provider transkripsi diperbarui");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal mengubah provider transkripsi");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function editCfg(patch: Partial<Cfg>) {
+    if (!data) return;
+    setCfg({
+      base_url: cfg?.base_url ?? data.openai_base_url,
+      model: cfg?.model ?? data.openai_model,
+      transcribe_model: cfg?.transcribe_model ?? data.openai_transcribe_model,
+      ...patch,
+    });
   }
 
   async function onSaveConfig(e: FormEvent) {
@@ -206,6 +231,24 @@ export function AiKeysCard() {
                   </option>
                 ))}
               </select>
+              <Label htmlFor="ai-transcribe" className="mt-2">
+                Transkripsi audio (Media Library)
+              </Label>
+              <select
+                id="ai-transcribe"
+                className="border-input bg-transparent dark:bg-input/30 h-9 w-full rounded-md border px-3 text-sm shadow-xs outline-none sm:w-80"
+                value={data.transcribe_provider}
+                disabled={!!busy}
+                onChange={(e) => onTranscribe(e.target.value)}
+              >
+                <option value="active">Sama dengan provider di atas (satu key)</option>
+                <option value="gemini" disabled={!data.keys.find((k) => k.provider === "gemini")?.configured}>
+                  Gemini khusus transkripsi
+                </option>
+              </select>
+              <p className="text-muted-foreground text-xs">
+                Transkripsi Choukai Studio tetap memakai Whisper lokal di server (gratis, tanpa key).
+              </p>
               {data.provider_locked && (
                 <p className="text-muted-foreground text-xs">Provider dikunci oleh AI_PROVIDER di env server.</p>
               )}
@@ -252,7 +295,7 @@ export function AiKeysCard() {
                   id="ai-base"
                   spellCheck={false}
                   value={cfg?.base_url ?? data.openai_base_url}
-                  onChange={(e) => setCfg({ base_url: e.target.value, model: cfg?.model ?? data.openai_model })}
+                  onChange={(e) => editCfg({ base_url: e.target.value })}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -261,13 +304,23 @@ export function AiKeysCard() {
                   id="ai-model"
                   spellCheck={false}
                   value={cfg?.model ?? data.openai_model}
-                  onChange={(e) => setCfg({ base_url: cfg?.base_url ?? data.openai_base_url, model: e.target.value })}
+                  onChange={(e) => editCfg({ model: e.target.value })}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <Label htmlFor="ai-tmodel">Model transkripsi audio</Label>
+                <Input
+                  id="ai-tmodel"
+                  spellCheck={false}
+                  value={cfg?.transcribe_model ?? data.openai_transcribe_model}
+                  onChange={(e) => editCfg({ transcribe_model: e.target.value })}
                 />
               </div>
             </div>
             <p className="text-muted-foreground text-xs">
               Default Awan AI: https://my.awan.co.id/api/v1 dengan model sonnet-5. Untuk PDF scan, model harus menerima gambar
-              (vision). Tombol Uji memeriksa hal ini.
+              (vision). Transkripsi memakai endpoint /audio/transcriptions dengan key yang sama. Tombol Uji memeriksa
+              keduanya.
             </p>
             <div className="flex justify-end">
               <Button type="submit" variant="outline" disabled={!!busy || !cfg}>

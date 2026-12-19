@@ -53,11 +53,14 @@ def _call(db: Session, user: User, *, system: str, content: str, schema, prompt_
     try:
         with ai_context(user_id=user.id, purpose=purpose):
             if upload_large is not None:
-                # File besar (audio) diupload dulu ke provider lalu dirujuk lewat URI
-                if not hasattr(prov, "upload_file"):
-                    raise LLMProviderError(AUDIO_UNSUPPORTED_MSG, code="ai_unsupported")
                 mime, data = upload_large
-                attachments = [Attachment(mime, file_uri=prov.upload_file(mime, data))]
+                if prov.name == "openai":
+                    attachments = [Attachment(mime, data)]  # OpenAI-compatible: dikirim ke /audio/transcriptions
+                elif not hasattr(prov, "upload_file"):
+                    raise LLMProviderError(AUDIO_UNSUPPORTED_MSG, code="ai_unsupported")
+                else:
+                    # File besar (audio) diupload dulu ke provider (Gemini Files API) lalu dirujuk lewat URI
+                    attachments = [Attachment(mime, file_uri=prov.upload_file(mime, data))]
             result, usage = prov.generate_structured(system=system, user_content=content, schema=schema,
                                                      prompt_version=prompt_version, attachments=attachments)
     except LLMProviderError as e:
