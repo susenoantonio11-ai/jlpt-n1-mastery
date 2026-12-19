@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, BarChart3, ChevronRight, CircleAlert, Database, FileText, Layers, Library, X } from "lucide-react";
+import { BarChart3, ChevronRight, CircleAlert, Database, FileText, Layers, Library, X } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { VkOrnaments } from "@/components/cards/vk-dashboard";
 import { SceneBackdrop } from "@/components/theme/scene-backdrop";
@@ -199,13 +198,10 @@ export function MediaAnalyticsDashboard() {
                         {r.source_note && ` · ${r.source_note}`}
                       </p>
                     </div>
-                    {r.in_learning_center && r.material_id ? (
-                      <Link href={`/practice/materials/${r.material_id}`} className="cs-icon-btn" aria-label={`${t("mla.open")}: ${r.title}`} title={t("mla.open")}>
-                        <ArrowRight className="size-4" aria-hidden />
-                      </Link>
-                    ) : (
-                      <span className="text-[0.68rem] text-[var(--cs-muted)]">{t("mla.notInLC")}</span>
-                    )}
+                    {/* Media Library hanya analitik: semua entri berstatus resource, tanpa tautan ke Learning Workspace */}
+                    <span className="shrink-0 text-[0.68rem] text-[var(--cs-muted)]" data-testid="mla-resource-status">
+                      {t("mla.resourceStatus")}
+                    </span>
                   </li>
                 ))}
               </ul>

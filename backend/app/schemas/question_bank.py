@@ -250,9 +250,9 @@ class AnalyticsResource(BaseModel):
     question_total: int
     source_note: str | None
     file_types: list[str]
-    in_learning_center: bool
-    material_id: uuid.UUID | None
     transferred_at: datetime | None
+    # Tanpa in_learning_center/material_id: Media Library tidak boleh mengarah ke Learning Workspace.
+    status: Literal["resource"] = "resource"
 
 
 class MediaAnalytics(BaseModel):

@@ -111,7 +111,9 @@ def test_collection_needs_level_then_transfers_and_learner_can_study(client, moc
     assert sess.status_code == 200, sess.text
     a = client.get("/api/v1/media/analytics").json()
     res = next(r for r in a["resources"] if r["record_id"] == rid)
-    assert res["in_learning_center"] is True and res["material_id"] is None
+    # Sudah di Learning Center, tetapi di Media Library tetap hanya resource tanpa tautan workspace
+    assert res["status"] == "resource" and "material_id" not in res and "in_learning_center" not in res
+    assert "/practice/materials" not in client.get("/api/v1/media/analytics").text
 
     # Withdraw: hilang lagi dari Learning Center
     _login(client, "admin@example.com")

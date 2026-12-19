@@ -43,6 +43,9 @@ Admin only (`AdminUser`, 403 `admin_required` untuk non-admin):
 
 Semua user login (baca-saja):
 - `GET /media/analytics?level&group` agregat dari snapshot transfer media_library. Tanpa teks soal, kunci, transkrip, file.
+  Setiap resource berstatus `"resource"` saja, tanpa `material_id`/tautan: Media Library tidak pernah mengarah ke
+  Learning Workspace atau halaman belajar lain (akses belajar hanya lewat Learning Center > Learning Materials).
+  Cek e2e: `BASE_URL=... node e2e/media-library-readonly.mjs`.
 - `GET /learning-materials/catalog?level` jumlah soal siap belajar per kategori dari materi yang ditransfer.
 - `POST /learning-materials/session {level, categories[1..5], restart}` sesi mode Learning HANYA kategori terpilih
   (mesin sesi Practice yang sama, resume otomatis).
