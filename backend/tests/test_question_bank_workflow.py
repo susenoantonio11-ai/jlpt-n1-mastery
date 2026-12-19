@@ -360,3 +360,36 @@ def test_media_library_includes_collections_unleveled_and_respects_withdraw(clie
     rep = qb.sync_media_library(db, dry_run=True)
     assert rep["changed"] == 0 and rep["unchanged"] == 2  # idempotent
     db.rollback()
+
+
+def test_failed_pages_do_not_block_transfer_to_learning_material(client, mock_ai, db):
+    """Halaman gagal OCR memblokir publish Content Studio, tapi soal di Question Bank sudah direview: transfer ke
+    Learning Material tetap jalan (dengan peringatan) dan materi tampil di Learning Center."""
+    from app.models import ExtractionJob
+    from app.models.enums import ImportTarget
+    _admin(client)
+    mid, rid, doc = _saved_item(client, level=1, title="N1.000001")
+    row = db.scalar(select(ExtractionJob).where(ExtractionJob.document_id == uuid.UUID(doc["id"]),
+                                                ExtractionJob.target == ImportTarget.QUESTIONS))
+    units = list(row.pages)
+    units.append({"index": len(units), "kind": "scan", "pages": [7], "status": "failed", "error": "OCR gagal",
+                  "questions": 0, "method": "local_ocr", "text": ""})
+    row.pages = units
+    db.commit()
+    gate = next(c for c in client.get(f"{CS}/items/{mid}").json()["checklist"] if c["id"] == "pages")
+    assert gate["ok"] is False and gate["blocking"]
+    assert client.post(f"{CS}/items/{mid}/publish").status_code == 422  # Content Studio tetap ketat
+
+    body = {"record_ids": [rid], "destination": "learning_material", "idempotency_key": _key()}
+    pv = client.post(f"{QB}/transfers/preview", json=body).json()
+    assert pv["ready"] == 1 and pv["blocked"] == 0, pv
+    out = client.post(f"{QB}/transfers", json=body).json()
+    assert out["transferred"] == 1, out
+    db.expire_all()
+    assert db.get(LearningMaterial, uuid.UUID(mid)).publish_status == "published"
+    log = db.scalar(select(AuditLog).where(AuditLog.action == "content.published"))
+    assert log.meta["waived"] == ["pages"]
+    _learner(client)
+    items = client.get(LM, params={"level": 1}).json()
+    ids = [x["id"] for x in (items["items"] if isinstance(items, dict) else items)]
+    assert mid in ids

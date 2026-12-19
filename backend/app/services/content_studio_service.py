@@ -501,18 +501,21 @@ def process(db: Session, admin: User, mid: uuid.UUID, body: ProcessIn) -> Proces
     return ProcessOut(item=detail(db, admin, m.id), started=started)
 
 
-def publish(db: Session, admin: User, mid: uuid.UUID) -> LearningMaterial:
+def publish(db: Session, admin: User, mid: uuid.UUID, *, waive: frozenset[str] = frozenset()) -> LearningMaterial:
+    """waive: id gate blocking yang boleh dilewati pemanggil tepercaya (transfer Question Bank yang sudah dikonfirmasi
+    admin, lihat question_bank_service.TRANSFER_WAIVABLE). Content Studio sendiri selalu memanggil tanpa waive."""
     d = detail(db, admin, mid)
     m = own_material(db, admin, mid)
     if m.publish_status == "published":
         return m  # idempotent
-    failing = [c.message for c in d.checklist if c.blocking and not c.ok]
+    failing = [c.message for c in d.checklist if c.blocking and not c.ok and c.id not in waive]
+    waived = [c.id for c in d.checklist if c.blocking and not c.ok and c.id in waive]
     if failing:
         raise HTTPException(422, detail={"code": "publish_gate", "message": "This content is not ready to publish.",
                                          "checks": failing})
     m.publish_status, m.published_at, m.published_by = "published", datetime.now(UTC), admin.id
     audit.record(db, "content.published", admin.id, "learning_material", str(m.id),
-                 meta={"title": d.title, "questions": d.gradable_count, "files": len(d.files)})
+                 meta={"title": d.title, "questions": d.gradable_count, "files": len(d.files), "waived": waived})
     db.flush()
     return m
 

@@ -758,6 +758,11 @@ def _transfer_row(db: Session, rid: uuid.UUID, dest: str) -> QuestionBankTransfe
                                                         QuestionBankTransfer.destination == dest))
 
 
+# Gate Content Studio yang TIDAK memblokir transfer Question Bank ke Learning Material. "pages": halaman dokumen yang
+# gagal/terlewat saat ekstraksi. Soal di record sudah tersimpan dan direview di Question Bank; halaman itu hanya tidak
+# menyumbang soal. Transfer tetap jalan, peringatannya ditampilkan di dialog konfirmasi dan dicatat di audit.
+TRANSFER_WAIVABLE = frozenset({"pages"})
+
 COLLECTION_BLOCK = ("This collection is not linked to a file, so it cannot be transferred. Its questions stay in "
                     "the Question Bank and in existing practice history.")
 
@@ -783,7 +788,7 @@ def _check(db: Session, r: QuestionBankRecord, m: LearningMaterial | None, dest:
         return ["This content is archived in Content Studio. Restore it first."]
     if dest == "learning_material":
         d = cs.detail(db, db.get(User, m.owner_id), m.id)
-        return [c.message for c in d.checklist if c.blocking and not c.ok]
+        return [c.message for c in d.checklist if c.blocking and not c.ok and c.id not in TRANSFER_WAIVABLE]
     out = []
     if not o.jlpt_level:
         out.append("No JLPT level. Choose N5 to N1 first (levels are never guessed from file names).")
@@ -792,6 +797,16 @@ def _check(db: Session, r: QuestionBankRecord, m: LearningMaterial | None, dest:
     if view.pending.get(m.id):
         out.append(f"{view.pending[m.id]} extracted question(s) are still waiting for review.")
     return out
+
+
+def _waived_notes(db: Session, m: LearningMaterial) -> list[str]:
+    """Peringatan gate yang dilewati transfer (tidak memblokir), untuk dialog konfirmasi."""
+    from app.services import content_studio_service as cs
+    if m.publish_status == "published":
+        return []
+    d = cs.detail(db, db.get(User, m.owner_id), m.id)
+    return [c.message.replace(" before publishing", "") + " Transfer continues with the questions already saved."
+            for c in d.checklist if c.blocking and not c.ok and c.id in TRANSFER_WAIVABLE]
 
 
 def preview(db: Session, ids: list[uuid.UUID], dest: str) -> TransferPreview:
@@ -814,6 +829,8 @@ def preview(db: Session, ids: list[uuid.UUID], dest: str) -> TransferPreview:
         else:
             warns_info = []
         unverified = x.question_count - x.gradable_count
+        if dest == "learning_material" and not warns and st != "transferred" and r.material_id in mats:
+            warns_info.extend(_waived_notes(db, mats[r.material_id]))
         if dest == "learning_material" and unverified > 0 and not warns:
             warns_info.append(f"{unverified} question(s) without a verified key will not appear in graded sessions.")
         items.append(TransferPreviewItem(
@@ -873,7 +890,7 @@ def transfer(db: Session, admin: User, body: TransferIn) -> TransferOut:
                     outcome, msg = "failed", t.last_error
                 else:
                     if dest == "learning_material" and m.publish_status != "published":
-                        cs.publish(db, db.get(User, m.owner_id), m.id)
+                        cs.publish(db, db.get(User, m.owner_id), m.id, waive=TRANSFER_WAIVABLE)
                     snap = media_snapshot(x) if dest == "media_library" else _snapshot(m, view)
                     t.status, t.source_version, t.snapshot = "transferred", r.version, snap
                     t.transferred_by, t.transferred_at, t.last_error = admin.id, datetime.now(UTC), None
