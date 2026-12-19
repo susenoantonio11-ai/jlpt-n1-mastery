@@ -24,6 +24,8 @@ class AIKeysOut(BaseModel):
     provider_locked: bool  # AI_PROVIDER di env server bukan auto: pilihan admin diabaikan
     openai_base_url: str  # gateway OpenAI-compatible (default Awan AI)
     openai_model: str
+    openai_transcribe_model: str
+    transcribe_provider: Literal["active", "gemini"]
     keys: list[AIKeyStatus]
 
 
@@ -40,6 +42,11 @@ class PreferredIn(BaseModel):
 class OpenAIConfigIn(BaseModel):
     base_url: str | None = Field(default=None, max_length=300)  # kosong = default (env lalu Awan AI)
     model: str | None = Field(default=None, max_length=120)
+    transcribe_model: str | None = Field(default=None, max_length=120)
+
+
+class TranscribeIn(BaseModel):
+    provider: Literal["active", "gemini"]
 
 
 class AIKeyVerifyOut(BaseModel):

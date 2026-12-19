@@ -26,7 +26,9 @@ PROVIDERS = ("gemini", "anthropic", "openai")
 PREFERRED = "ai.preferred_provider"  # pilihan admin untuk mode auto (bukan rahasia, tetap disimpan terenkripsi)
 OPENAI_BASE = "ai.openai_base_url"
 OPENAI_MODEL = "ai.openai_model"
-_CONFIG_NAMES = [PREFERRED, OPENAI_BASE, OPENAI_MODEL]
+OPENAI_TRANSCRIBE_MODEL = "ai.openai_transcribe_model"
+TRANSCRIBE_PROVIDER = "ai.transcribe_provider"  # active (default, key yang sama) | gemini
+_CONFIG_NAMES = [PREFERRED, OPENAI_BASE, OPENAI_MODEL, OPENAI_TRANSCRIBE_MODEL, TRANSCRIBE_PROVIDER]
 # PNG 16x16 merah polos, untuk menguji apakah model di gateway OpenAI-compatible menerima gambar
 _PROBE_PNG = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGP4z8BAEiJN9aiGUQ1DSgMAkPn/Afnh+ngAAAAASUVORK5CYII="
 _TTL = 15.0
@@ -89,11 +91,41 @@ def preferred_provider() -> str | None:
 
 def openai_config() -> dict[str, str]:
     """Base URL dan model provider OpenAI-compatible: pengaturan admin, lalu env, lalu default Awan AI."""
-    from app.ai.providers.openai import DEFAULT_BASE_URL, DEFAULT_MODEL
+    from app.ai.providers.openai import DEFAULT_BASE_URL, DEFAULT_MODEL, DEFAULT_TRANSCRIBE_MODEL
     s = get_settings()
     db = _db_keys()
     return {"base_url": (db.get(OPENAI_BASE) or s.openai_base_url or DEFAULT_BASE_URL).rstrip("/"),
-            "model": db.get(OPENAI_MODEL) or s.openai_model or DEFAULT_MODEL}
+            "model": db.get(OPENAI_MODEL) or s.openai_model or DEFAULT_MODEL,
+            "transcribe_model": db.get(OPENAI_TRANSCRIBE_MODEL) or DEFAULT_TRANSCRIBE_MODEL}
+
+
+def transcribe_provider() -> str:
+    return "gemini" if _db_keys().get(TRANSCRIBE_PROVIDER) == "gemini" else "active"
+
+
+def _put_config(db: Session, name: str, value: str | None, user_id: uuid.UUID | None) -> None:
+    from app.models import AppSecret
+    row = db.get(AppSecret, name)
+    if not value:
+        if row is not None:
+            db.delete(row)
+        return
+    if row is None:
+        row = AppSecret(name=name)
+        db.add(row)
+    row.ciphertext = secret_box.encrypt(value)
+    row.last4 = ""
+    row.key_id = secret_box.key_id()
+    row.updated_by = user_id
+
+
+def set_transcribe_provider(db: Session, provider: str, user_id: uuid.UUID | None) -> None:
+    from app.services import audit
+    if provider not in ("active", "gemini"):
+        raise ValueError("Pilihan transkripsi tidak dikenal")
+    _put_config(db, TRANSCRIBE_PROVIDER, None if provider == "active" else provider, user_id)
+    audit.record(db, "ai_provider.transcribe", user_id=user_id, entity_type="app_secret", entity_id=TRANSCRIBE_PROVIDER,
+                 meta={"provider": provider})
 
 
 def validate_base_url(url: str) -> str:
@@ -107,24 +139,13 @@ def validate_base_url(url: str) -> str:
     return u
 
 
-def set_openai_config(db: Session, base_url: str | None, model: str | None, user_id: uuid.UUID | None) -> None:
-    from app.models import AppSecret
+def set_openai_config(db: Session, base_url: str | None, model: str | None, user_id: uuid.UUID | None,
+                      transcribe_model: str | None = None) -> None:
     from app.services import audit
-    for name, value in ((OPENAI_BASE, base_url), (OPENAI_MODEL, model)):
-        row = db.get(AppSecret, name)
-        if not value:
-            if row is not None:
-                db.delete(row)
-            continue
-        if row is None:
-            row = AppSecret(name=name)
-            db.add(row)
-        row.ciphertext = secret_box.encrypt(value)
-        row.last4 = ""
-        row.key_id = secret_box.key_id()
-        row.updated_by = user_id
+    for name, value in ((OPENAI_BASE, base_url), (OPENAI_MODEL, model), (OPENAI_TRANSCRIBE_MODEL, transcribe_model)):
+        _put_config(db, name, value, user_id)
     audit.record(db, "ai_provider.openai_config", user_id=user_id, entity_type="app_secret", entity_id=OPENAI_BASE,
-                 meta={"base_url": base_url or None, "model": model or None})
+                 meta={"base_url": base_url or None, "model": model or None, "transcribe_model": transcribe_model or None})
 
 
 def set_preferred(db: Session, provider: str | None, user_id: uuid.UUID | None) -> None:
@@ -277,7 +298,39 @@ def _verify_openai_compat(key: str, timeout: float) -> tuple[bool, str]:
             False: "PERHATIAN: model ini menolak input gambar, jadi hanya halaman teks yang bisa diproses AI. "
                    "Pilih model yang mendukung vision.",
             None: "Dukungan gambar belum bisa dipastikan."}[vision]
-    return True, f"API key valid untuk model '{model}'. {note}"
+    audio = probe_audio(key, base, cfg["transcribe_model"], timeout)
+    anote = {True: f"Transkripsi audio ({cfg['transcribe_model']}) tersedia dengan key yang sama.",
+             False: f"Layanan ini TIDAK menyediakan transkripsi audio dengan model '{cfg['transcribe_model']}'. "
+                    "Transkripsi Choukai tetap bisa memakai Whisper lokal di server.",
+             None: "Dukungan transkripsi audio belum bisa dipastikan."}[audio]
+    return True, f"API key valid untuk model '{model}'. {note} {anote}"
+
+
+def _silent_wav(seconds: float = 1.0, rate: int = 16000) -> bytes:
+    import io
+    import wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x00\x00" * int(seconds * rate))
+    return buf.getvalue()
+
+
+def probe_audio(key: str, base: str, model: str, timeout: float = 15.0) -> bool | None:
+    """Kirim 1 detik hening ke /audio/transcriptions: 200 = didukung, 404/405 atau model ditolak = tidak."""
+    try:
+        r = httpx.post(f"{base}/audio/transcriptions", headers={"Authorization": f"Bearer {key}"},
+                       files={"file": ("probe.wav", _silent_wav(), "audio/wav")},
+                       data={"model": model, "response_format": "json"}, timeout=timeout * 2)
+    except httpx.HTTPError:
+        return None
+    if r.status_code == 200:
+        return True
+    if r.status_code in (400, 404, 405, 415, 422):
+        return False
+    return None
 
 
 def probe_vision(key: str, base: str, model: str, timeout: float = 15.0) -> bool | None:

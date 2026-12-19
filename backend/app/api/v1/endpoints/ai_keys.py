@@ -6,7 +6,7 @@ from app.api.deps import AdminUser, DbSession
 from app.core import secret_box
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
-from app.schemas.ai_keys import AIKeyIn, AIKeysOut, AIKeyStatus, AIKeyVerifyOut, AIUsageOut, AIUsageRow, OpenAIConfigIn, PreferredIn, Provider
+from app.schemas.ai_keys import AIKeyIn, AIKeysOut, AIKeyStatus, AIKeyVerifyOut, AIUsageOut, AIUsageRow, OpenAIConfigIn, PreferredIn, Provider, TranscribeIn
 from app.services import ai_keys
 
 router = APIRouter(prefix="/admin/ai-keys", tags=["admin"])
@@ -15,10 +15,12 @@ router = APIRouter(prefix="/admin/ai-keys", tags=["admin"])
 def _out(db) -> AIKeysOut:
     ai_keys.invalidate()
     prov = get_settings().resolved_ai_provider
+    cfg = ai_keys.openai_config()
     return AIKeysOut(active_provider=prov, active_model=None if prov == "none" else get_provider().model,
                      encryption=secret_box.key_mode(), preferred_provider=ai_keys.preferred_provider(),
                      provider_locked=get_settings().ai_provider != "auto",
-                     openai_base_url=ai_keys.openai_config()["base_url"], openai_model=ai_keys.openai_config()["model"],
+                     openai_base_url=cfg["base_url"], openai_model=cfg["model"],
+                     openai_transcribe_model=cfg["transcribe_model"], transcribe_provider=ai_keys.transcribe_provider(),
                      keys=[AIKeyStatus(**k.__dict__) for k in ai_keys.status(db)])
 
 
@@ -50,6 +52,13 @@ def usage(_: AdminUser, db: DbSession, days: int = 30):
     return AIUsageOut(days=days, rows=rows)
 
 
+@router.put("/transcribe", response_model=AIKeysOut)
+def set_transcribe(body: TranscribeIn, user: AdminUser, db: DbSession):
+    ai_keys.set_transcribe_provider(db, body.provider, user.id)
+    db.commit()
+    return _out(db)
+
+
 @router.put("/preferred", response_model=AIKeysOut)
 def set_preferred(body: PreferredIn, user: AdminUser, db: DbSession):
     ai_keys.set_preferred(db, body.provider, user.id)
@@ -65,9 +74,11 @@ def set_openai_config(body: OpenAIConfigIn, user: AdminUser, db: DbSession):
     except ValueError as e:
         raise HTTPException(422, detail={"code": "invalid_base_url", "message": str(e)}) from None
     model = (body.model or "").strip() or None
-    if model and not re.fullmatch(r"[A-Za-z0-9._:/@-]{1,120}", model):
-        raise HTTPException(422, detail={"code": "invalid_model", "message": "Nama model tidak valid."})
-    ai_keys.set_openai_config(db, base, model, user.id)
+    tmodel = (body.transcribe_model or "").strip() or None
+    for m in (model, tmodel):
+        if m and not re.fullmatch(r"[A-Za-z0-9._:/@-]{1,120}", m):
+            raise HTTPException(422, detail={"code": "invalid_model", "message": "Nama model tidak valid."})
+    ai_keys.set_openai_config(db, base, model, user.id, tmodel)
     db.commit()
     return _out(db)
 

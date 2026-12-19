@@ -48,8 +48,8 @@ class LLMProvider(Protocol):
 
 AI_NOT_CONFIGURED_MSG = ("Fitur AI belum aktif: API key AI belum diisi. Admin bisa mengisinya di Setting > "
                          "Pengaturan AI (Gemini, Anthropic, atau Awan AI).")
-AUDIO_UNSUPPORTED_MSG = ("Transkripsi audio dengan AI butuh API key Gemini. Provider aktif hanya bisa memproses teks dan "
-                         "gambar. Isi key Gemini di Setting > Pengaturan AI, atau pakai transkripsi Whisper di server.")
+AUDIO_UNSUPPORTED_MSG = ("Provider AI aktif (Anthropic) tidak bisa mentranskripsi audio. Pakai Awan AI / OpenAI-compatible "
+                         "atau Gemini untuk transkripsi di Setting > Pengaturan AI, atau Whisper lokal di Choukai Studio.")
 
 
 class NotConfiguredProvider:
