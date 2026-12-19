@@ -26,6 +26,9 @@ NETWORK="${NETWORK:-manabi_app}"
 REPO="${REPO:-susenoantonio11-ai/jlpt-n1-mastery}"
 PG_CONTAINER="${PG_CONTAINER:-manabi-postgres}"
 KEEP_IMAGES="${KEEP_IMAGES:-5}"
+# Token GitHub baca-saja untuk API check-run (wajib bila repo private). Satu baris, chmod 600, di luar repo,
+# tidak pernah dicetak. Bila file tidak ada, API dipanggil tanpa token (hanya berhasil untuk repo publik).
+GH_TOKEN_FILE="${GH_TOKEN_FILE:-/etc/manabi-deploy.github-token}"
 STATE="${STATE:-/var/lib/manabi-deploy/$SUFFIX}"
 BACKUP_DIR="${BACKUP_DIR:-/opt/manabi-backups/db}"
 WORKER_MEM="${WORKER_MEM:-2500m}"
@@ -49,9 +52,16 @@ current() { cat "$STATE/current" 2>/dev/null || true; }
 previous() { cat "$STATE/previous" 2>/dev/null || true; }
 
 ci_green() {
-  # Semua check run commit ini selesai dan sukses (repo publik: API tanpa token).
+  # Semua check run commit ini selesai dan sukses. Dengan token bila ada (repo private), tanpa token bila publik.
   sha="$1"
-  json=$(curl -fsS "https://api.github.com/repos/$REPO/commits/$sha/check-runs?per_page=100") || return 1
+  url="https://api.github.com/repos/$REPO/commits/$sha/check-runs?per_page=100"
+  if [ -r "$GH_TOKEN_FILE" ]; then
+    # Header dibaca curl dari stdin agar token tidak muncul di daftar proses.
+    json=$(printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' < "$GH_TOKEN_FILE")" |
+      curl -fsS -H @- -H "Accept: application/vnd.github+json" "$url") || { log "API check-run gagal (token?)"; return 1; }
+  else
+    json=$(curl -fsS "$url") || { log "API check-run gagal (repo private tanpa $GH_TOKEN_FILE?)"; return 1; }
+  fi
   # Hanya check GitHub Actions (backend, frontend, deploy-config). Check pihak lain (mis. sisa integrasi
   # Vercel yang sudah dijeda) tidak boleh menahan deploy VPS.
   total=$(printf '%s' "$json" | python3 -c '
