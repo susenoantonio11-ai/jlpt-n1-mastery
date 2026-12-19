@@ -155,7 +155,8 @@ export const mediaAnalyticsSchema = z.object({
     z.object({
       record_id: z.string(),
       title: z.string(),
-      jlpt_level: z.number(),
+      jlpt_level: z.number().nullable(),
+      kind: z.enum(["material", "collection"]).default("material"),
       learning_groups: z.array(z.string()),
       category_counts: z.record(z.string(), z.number()),
       question_total: z.number(),
@@ -166,6 +167,7 @@ export const mediaAnalyticsSchema = z.object({
       transferred_at: z.string().nullable(),
     }),
   ),
+  unleveled_questions: z.number().default(0),
   last_updated: z.string().nullable(),
 });
 export type MediaAnalytics = z.infer<typeof mediaAnalyticsSchema>;

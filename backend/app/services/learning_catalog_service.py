@@ -36,31 +36,42 @@ LIBRARY_STUDIO = ("grammar", "kanji", "vocabulary")
 MAX_SESSION_QUESTIONS = 200
 
 
+NO_LEVEL = 0  # bucket "No level": record Question Bank yang belum diberi level (level tidak pernah ditebak)
+LEVEL_KEYS = (1, 2, 3, 4, 5, NO_LEVEL)
+
+
 def media_analytics(db: Session, *, level: int | None = None, group: str | None = None) -> MediaAnalytics:
+    """Agregat Media Library dari proyeksi media_library. Proyeksi disinkron otomatis dengan Question Bank, jadi
+    jumlah resource = jumlah record (file + koleksi) dan jumlah soal = total soal di Question Bank."""
     qb.backfill(db)
+    qb.sync_media_library(db)
     rows = db.execute(
-        select(QuestionBankTransfer, QuestionBankRecord.material_id, LearningMaterial.publish_status)
+        select(QuestionBankTransfer, QuestionBankRecord.material_id, QuestionBankRecord.kind,
+               LearningMaterial.publish_status)
         .join(QuestionBankRecord, QuestionBankRecord.id == QuestionBankTransfer.record_id)
-        .join(LearningMaterial, LearningMaterial.id == QuestionBankRecord.material_id)
+        .outerjoin(LearningMaterial, LearningMaterial.id == QuestionBankRecord.material_id)
         .where(QuestionBankTransfer.destination == "media_library", QuestionBankTransfer.status.in_(qb.ACTIVE),
                QuestionBankRecord.status == "saved")).all()
     lm_on = set(db.scalars(select(QuestionBankTransfer.record_id).where(
         QuestionBankTransfer.destination == "learning_material", QuestionBankTransfer.status.in_(qb.ACTIVE))))
     resources: list[AnalyticsResource] = []
-    for t, material_id, pub in rows:
+    for t, material_id, kind, pub in rows:
         s = t.snapshot or {}
-        lv = s.get("jlpt_level")
-        if not lv:
-            continue
         counts = {c: int(n) for c, n in (s.get("category_counts") or {}).items() if n}
+        if not counts:
+            continue
+        lv = s.get("jlpt_level") or None
+        open_lc = t.record_id in lm_on and pub == "published" and material_id is not None
         resources.append(AnalyticsResource(
-            record_id=t.record_id, title=s.get("title") or "", jlpt_level=lv,
+            record_id=t.record_id, title=s.get("title") or "", jlpt_level=lv, kind=kind or "material",
             learning_groups=s.get("learning_groups") or qb.groups_of(counts), category_counts=counts,
             question_total=sum(counts.values()), source_note=s.get("source_note"),
             file_types=[s["file_type"]] if s.get("file_type") else [],
-            in_learning_center=t.record_id in lm_on and pub == "published",
-            material_id=material_id if (t.record_id in lm_on and pub == "published") else None,
+            in_learning_center=open_lc, material_id=material_id if open_lc else None,
             transferred_at=t.transferred_at))
+
+    def lv_of(r: AnalyticsResource) -> int:
+        return r.jlpt_level or NO_LEVEL
 
     def in_group(r: AnalyticsResource) -> bool:
         return not group or group in r.learning_groups
@@ -72,28 +83,29 @@ def media_analytics(db: Session, *, level: int | None = None, group: str | None 
 
     # Crossfilter: diagram level difilter kategori, diagram kategori difilter level
     by_level = []
-    for lv in (1, 2, 3, 4, 5):
-        rs = [r for r in resources if r.jlpt_level == lv and in_group(r)]
+    for lv in LEVEL_KEYS:
+        rs = [r for r in resources if lv_of(r) == lv and in_group(r)]
         by_level.append(LevelBucket(level=lv, resources=len(rs), questions=sum(group_count(r) for r in rs)))
-    lv_rows = [r for r in resources if level is None or r.jlpt_level == level]
+    lv_rows = [r for r in resources if level is None or lv_of(r) == level]
     by_group = []
     for g, cats in qb.GROUPS.items():
         rs = [r for r in lv_rows if any(r.category_counts.get(c) for c in cats)]
         by_group.append(GroupBucket(group=g, resources=len(rs),
                                     questions=sum(r.category_counts.get(c, 0) for r in rs for c in cats)))
     shown = [r for r in lv_rows if in_group(r)]
-    studio: dict[str, dict[str, int]] = {k: {str(lv): 0 for lv in (1, 2, 3, 4, 5)} for k in LIBRARY_STUDIO}
+    studio: dict[str, dict[str, int]] = {k: {str(lv): 0 for lv in LEVEL_KEYS} for k in LIBRARY_STUDIO}
     for r in resources:
         for k in LIBRARY_STUDIO:
-            studio[k][str(r.jlpt_level)] += r.category_counts.get(k, 0)
+            studio[k][str(lv_of(r))] += r.category_counts.get(k, 0)
     total_q = sum(group_count(r) for r in shown)
-    shown.sort(key=lambda r: (r.jlpt_level, r.title.lower()))
+    shown.sort(key=lambda r: (r.jlpt_level or 9, r.title.lower()))
     cats_present = {g.group for g in by_group if g.questions}
     return MediaAnalytics(
         total_resources=len(shown), total_questions=total_q,
-        levels_covered=sorted({r.jlpt_level for r in resources}), categories_covered=len(cats_present),
+        levels_covered=sorted({r.jlpt_level for r in resources if r.jlpt_level}), categories_covered=len(cats_present),
         library_studio_total=sum(sum(v.values()) for v in studio.values()), by_level=by_level, by_group=by_group,
         library_studio=studio, resources=shown,
+        unleveled_questions=sum(r.question_total for r in resources if not r.jlpt_level),
         last_updated=max((r.transferred_at for r in resources if r.transferred_at), default=None),
         filters={"level": level, "group": group})
 

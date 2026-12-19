@@ -86,7 +86,7 @@ def test_save_is_idempotent_and_keeps_provenance(client, mock_ai, db):
     row = lst["items"][0]
     assert row["name"] == "N2 Bunpo 01" and row["jlpt_level"] == 2 and row["review_state"] == "approved"
     assert row["transfers"]["learning_material"]["status"] == "not_transferred"
-    assert row["transfers"]["media_library"]["status"] == "not_transferred"
+    assert row["transfers"]["media_library"]["status"] == "transferred"  # Media Library = cermin otomatis
     assert client.get(f"{CS}/items/{mid}").json()["question_bank_id"] == rid
 
 
@@ -136,15 +136,14 @@ def test_transfers_are_separate_idempotent_and_go_outdated(client, mock_ai, db):
     assert row["transfers"]["learning_material"]["status"] == "not_transferred"
     assert db.get(LearningMaterial, uuid.UUID(mid)).publish_status == "draft"
 
-    # Sumber berubah (soal diedit di luar Question Bank) -> OUTDATED, lalu re-sync eksplisit
+    # Sumber berubah (soal diedit di luar Question Bank): Media Library ikut tersinkron otomatis (versi baru)
     q = db.scalar(select(Question).where(Question.deleted_at.is_(None)).limit(1))
     q.stem_ja = q.stem_ja + "。"
     db.commit()
+    client.get(f"{QB}/records")
     row = client.get(f"{QB}/records/{rid}").json()
-    assert row["version"] == 2 and row["transfers"]["media_library"]["status"] == "outdated"
-    out = client.post(f"{QB}/transfers", json={**body, "idempotency_key": _key()}).json()
-    assert out["results"][0]["outcome"] == "resynced"
-    assert client.get(f"{QB}/records/{rid}").json()["transfers"]["media_library"]["source_version"] == 2
+    assert row["version"] == 2 and row["transfers"]["media_library"]["status"] == "transferred"
+    assert row["transfers"]["media_library"]["source_version"] == 2
 
     # Learning Material: publish gate Content Studio dipakai, lalu materi published untuk learner
     out = client.post(f"{QB}/transfers", json={"record_ids": [rid], "destination": "learning_material",
@@ -152,7 +151,7 @@ def test_transfers_are_separate_idempotent_and_go_outdated(client, mock_ai, db):
     assert out["transferred"] == 1, out
     assert db.get(LearningMaterial, uuid.UUID(mid)).publish_status == "published"
     events = db.scalar(select(func.count()).select_from(QuestionBankTransferEvent))
-    assert events == 4  # transfer, unchanged, resync, transfer LM (replay tidak membuat event)
+    assert events == 4  # transfer, unchanged, auto_sync, transfer LM (replay tidak membuat event)
     assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == "question_bank.transferred")) == 2
 
     # Withdraw Learning Material = unpublish; unpublish dari Content Studio juga menandai not_transferred
@@ -167,31 +166,29 @@ def test_transfer_failure_is_recorded_and_retry_safe(client, mock_ai, db):
     _admin(client)
     mid, rid, _ = _saved_item(client)
     client.patch(f"{QB}/records/{rid}", json={"jlpt_level": None})
-    body = {"record_ids": [rid, str(uuid.uuid4())], "destination": "media_library", "idempotency_key": _key()}
+    body = {"record_ids": [rid, str(uuid.uuid4())], "destination": "learning_material", "idempotency_key": _key()}
     out = client.post(f"{QB}/transfers", json=body).json()
     assert out["failed"] == 1 and [r["outcome"] for r in out["results"]] == ["failed", "not_found"]
-    assert "JLPT level" in out["results"][0]["message"]
     row = client.get(f"{QB}/records/{rid}").json()
-    assert row["transfers"]["media_library"]["status"] == "failed"
-    assert row["transfers"]["media_library"]["attempts"] == 1
+    assert row["transfers"]["learning_material"]["status"] == "failed"
+    assert row["transfers"]["learning_material"]["attempts"] == 1
     client.patch(f"{QB}/records/{rid}", json={"jlpt_level": 3})
     out = client.post(f"{QB}/transfers", json={**body, "idempotency_key": _key()}).json()
     assert out["transferred"] == 1
-    assert db.scalar(select(func.count()).select_from(QuestionBankTransfer)) == 1
+    # Media Library tidak mensyaratkan level: tetap transferred (disinkron otomatis), satu baris per tujuan
+    client.get(f"{QB}/records")  # list menyinkronkan Media Library
+    assert db.scalar(select(func.count()).select_from(QuestionBankTransfer)) == 2
 
 
-def test_media_library_analytics_counts_only_transferred_and_no_payload(client, mock_ai, db):
+def test_media_library_analytics_mirrors_question_bank_and_no_payload(client, mock_ai, db):
     _admin(client)
     _, rid1, _ = _saved_item(client, level=2, title="A")
-    a = client.get("/api/v1/media/analytics").json()
-    assert a["total_resources"] == 0 and a["total_questions"] == 0  # belum ditransfer
-    client.post(f"{QB}/transfers", json={"record_ids": [rid1], "destination": "media_library",
-                                         "idempotency_key": _key()})
+    qb_total = client.get(f"{QB}/records").json()["summary"]["total_questions"]
     _learner(client)
     a = client.get("/api/v1/media/analytics").json()
     assert a["total_resources"] == 1 and a["levels_covered"] == [2]
     n2 = next(b for b in a["by_level"] if b["level"] == 2)
-    assert n2["resources"] == 1 and n2["questions"] == a["total_questions"] > 0
+    assert n2["resources"] == 1 and n2["questions"] == a["total_questions"] == qb_total > 0
     assert sum(g["questions"] for g in a["by_group"]) == a["total_questions"]
     assert a["last_updated"] is not None
     # Crossfilter level: N1 kosong
@@ -311,3 +308,55 @@ def test_learning_center_setup_count_mode_materials_and_search(client, mock_ai, 
     assert client.post(f"{LM}/session", json={**body, "count": 1, "material_ids": [mid]}).json()["resumed"] is True
     assert client.post(f"{LM}/session", json={**body, "count": 2, "material_ids": [mid]}).json()["resumed"] is False
     assert client.post(f"{LM}/session", json={**body, "difficulty": [9]}).status_code == 422
+
+
+def test_media_library_includes_collections_unleveled_and_respects_withdraw(client, mock_ai, db):
+    """Konsep: sebaran SELURUH Question Bank terlihat di Media Library, termasuk koleksi tanpa file dan record tanpa
+    level (bucket level 0). Withdraw admin dihormati, transfer ulang memulihkan. Tanpa data sensitif."""
+    from tests.test_questions import _payload
+    _admin(client)
+    _, rid_file, _ = _saved_item(client, level=2, title="File N2")
+    q = client.post("/api/v1/questions", json=_payload()).json()
+    rid_coll = str(db.scalar(select(QuestionBankRecord.id).where(QuestionBankRecord.kind == "collection")))
+    lst = client.get(f"{QB}/records").json()
+    assert lst["total"] == 2
+    assert all(x["transfers"]["media_library"]["status"] == "transferred" for x in lst["items"])
+    qb_total = lst["summary"]["total_questions"]
+
+    _learner(client)
+    a = client.get("/api/v1/media/analytics").json()
+    assert a["total_resources"] == 2 and a["total_questions"] == qb_total
+    assert sum(b["questions"] for b in a["by_level"]) == qb_total
+    no_lv = next(b for b in a["by_level"] if b["level"] == 0)
+    assert no_lv["resources"] == 1 and no_lv["questions"] == a["unleveled_questions"] == 1
+    assert a["levels_covered"] == [2]
+    coll = next(r for r in a["resources"] if r["record_id"] == rid_coll)
+    assert coll["kind"] == "collection" and coll["jlpt_level"] is None and coll["in_learning_center"] is False
+    f0 = client.get("/api/v1/media/analytics", params={"level": 0}).json()
+    assert f0["total_resources"] == 1 and f0["total_questions"] == 1
+    body = client.get("/api/v1/media/analytics").text
+    for leak in ("stem_ja", q["stem_ja"], "is_correct", "explanation", "storage_key"):
+        assert leak not in body
+    # Question Bank tetap admin only
+    assert client.get(f"{QB}/records").status_code == 403
+
+    # Level diberi admin -> Media Library ikut pindah bucket otomatis
+    _login(client, "admin@example.com")
+    client.patch(f"{QB}/records/{rid_coll}", json={"jlpt_level": 1})
+    a = client.get("/api/v1/media/analytics").json()
+    assert a["levels_covered"] == [1, 2] and a["unleveled_questions"] == 0
+
+    # Withdraw admin dihormati oleh auto-sync, transfer ulang memulihkan
+    client.post(f"{QB}/transfers", json={"record_ids": [rid_coll], "destination": "media_library",
+                                         "idempotency_key": _key(), "action": "withdraw"})
+    assert client.get("/api/v1/media/analytics").json()["total_resources"] == 1
+    client.get(f"{QB}/records")
+    assert qb.sync_media_library(db)["skipped_withdrawn_by_admin"] == 1
+    out = client.post(f"{QB}/transfers", json={"record_ids": [rid_coll], "destination": "media_library",
+                                               "idempotency_key": _key()}).json()
+    assert out["transferred"] == 1, out
+    assert client.get("/api/v1/media/analytics").json()["total_resources"] == 2
+    db.rollback()
+    rep = qb.sync_media_library(db, dry_run=True)
+    assert rep["changed"] == 0 and rep["unchanged"] == 2  # idempotent
+    db.rollback()

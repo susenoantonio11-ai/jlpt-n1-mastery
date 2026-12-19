@@ -77,3 +77,25 @@ Content Studio menandai transfer Learning Material `not_transferred`. `/media/li
 OUTDATED setelah soal diedit lalu re-sync, kegagalan parsial + retry aman, agregasi Media Library hanya yang ditransfer
 dan tanpa kebocoran payload, Learning Materials sesuai kategori terpilih + resume, backfill dry-run dan idempotent,
 endpoint publish lama.
+
+## Media Library = cermin otomatis seluruh Question Bank (Desember 2026)
+
+Keputusan pemilik: sebaran data di Question Bank harus terlihat juga di Media Library agar user selain admin bisa
+melihat sebaran seluruh file dan soal. Sebelumnya Media Library hanya menghitung record yang ditransfer manual, punya
+JLPT level, dan terikat file, sehingga koleksi (soal tanpa file, file sumber terhapus, soal contoh sistem) dan record
+tanpa level tidak pernah muncul (produksi: 6 record / 315 soal di Question Bank, 0 di Media Library).
+
+- `question_bank_service.sync_media_library()` membuat/menyinkronkan transfer `media_library` untuk SETIAP record
+  berstatus saved yang punya soal: file maupun koleksi, dengan atau tanpa level. Dipanggil saat Question Bank list dan
+  `GET /media/analytics` dibuka. Idempotent (tanpa perubahan sumber tidak ada tulisan), event `auto_sync`, audit
+  `question_bank.media_library_sync`.
+- Snapshot (`media_snapshot`) memakai angka yang SAMA dengan kolom Questions di Question Bank (semua soal, bukan hanya
+  yang berkunci). `verified_total` disimpan terpisah. Tanpa teks soal, pilihan, kunci, pembahasan, transkrip, file.
+- Record tanpa level masuk bucket level `0` ("Tanpa level") di `by_level` dan `library_studio`, filter `?level=0`.
+  Level tidak pernah ditebak dari nama file: begitu admin memberi level di Question Bank, Media Library ikut pindah.
+- Record kosong atau diarsipkan dicabut otomatis. Withdraw manual admin dihormati (tidak dikirim ulang) sampai admin
+  menekan Transfer to Media Library lagi. Transfer manual ke Media Library kini juga menerima koleksi dan record tanpa level.
+- Learning Material tidak berubah: tetap transfer eksplisit + publish gate; koleksi tetap tidak bisa dibuka learner.
+- Akses: `/media` dan `GET /media/analytics` untuk semua user login (baca-saja). Question Bank tetap admin only.
+- Backfill/rekonsiliasi: `python -m scripts.sync_media_library` (dry-run), `--apply --export FILE` (simpan status
+  sebelum perubahan), `--rollback FILE --apply`. Tes: `test_media_library_includes_collections_unleveled_and_respects_withdraw`.
