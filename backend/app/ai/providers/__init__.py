@@ -6,19 +6,33 @@ from app.ai.providers.base import (  # noqa: F401
 from app.core.config import get_settings
 
 
-@lru_cache
-def get_provider() -> "LLMProvider":
+@lru_cache(maxsize=8)
+def _build(name: str, key: str) -> "LLMProvider":
     s = get_settings()
-    name = s.resolved_ai_provider
     if name == "gemini":
         from app.ai.providers.gemini import GeminiProvider
-        return GeminiProvider(s.gemini_api_key.get_secret_value().strip(), s.ai_model, s.ai_fallback_model,
-                              s.ai_timeout_seconds)
+        return GeminiProvider(key, s.ai_model, s.ai_fallback_model, s.ai_timeout_seconds)
     if name == "mock":
         from app.ai.providers.mock import MockProvider
         return MockProvider()
     if name == "anthropic":
         from app.ai.providers.anthropic import AnthropicProvider
-        return AnthropicProvider(s.anthropic_api_key.get_secret_value().strip(), s.ai_model, s.ai_timeout_seconds,
-                                 effort=s.ai_effort)
+        return AnthropicProvider(key, s.ai_model, s.ai_timeout_seconds, effort=s.ai_effort)
     return NotConfiguredProvider()
+
+
+def get_provider() -> "LLMProvider":
+    """Provider aktif. Key dibaca ulang (Postgres terenkripsi lalu env) sehingga key yang baru diisi admin
+    langsung dipakai tanpa restart. Instance dicache per (provider, key)."""
+    s = get_settings()
+    name = s.resolved_ai_provider
+    key = (s.ai_key(name) or "") if name in ("gemini", "anthropic") else ""
+    return _build(name, key)
+
+
+def _clear() -> None:
+    from app.services import ai_keys
+    ai_keys.invalidate()
+
+
+get_provider.cache_clear = _clear  # type: ignore[attr-defined]  # kompatibel dengan test lama
