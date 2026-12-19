@@ -162,9 +162,54 @@ def result_out(db: Session, tr: Transcript) -> TranscriptOut:
         o = SegmentOut.model_validate(s)
         o.topic_id = seg_topic.get(s.id)
         segs.append(o)
+    meta = tr.processing_metadata or {}
     return TranscriptOut(id=tr.id, job_id=tr.job_id, media_id=tr.media_id, language=tr.language,
-                         full_text=tr.full_text, processing_metadata=tr.processing_metadata or {},
-                         created_at=tr.created_at, updated_at=tr.updated_at, segments=segs)
+                         full_text=tr.full_text, processing_metadata=meta,
+                         created_at=tr.created_at, updated_at=tr.updated_at, segments=segs,
+                         verified=bool(meta.get("verified_at")), verified_at=meta.get("verified_at"),
+                         edited_segments=sum(1 for s in segs if s.original_text))
+
+
+# ---------------------------------------------------------------- verifikasi manusia
+VERIFIED_KEYS = ("verified_at", "verified_by")
+
+
+def _clear_verified(tr: Transcript) -> None:
+    meta = dict(tr.processing_metadata or {})
+    if any(k in meta for k in VERIFIED_KEYS):
+        for k in VERIFIED_KEYS:
+            meta.pop(k, None)
+        tr.processing_metadata = meta
+
+
+def set_verified(db: Session, user: User, job_id: uuid.UUID, verified: bool) -> tuple[Transcript, bool]:
+    """Tandai transkrip Whisper sudah diperiksa dan dikoreksi manusia. Transkrip terverifikasi menjadi skrip
+    audio (media.transcript_ja), kecuali admin sudah menulis skrip sendiri. Kembalikan (transkrip, skrip_disalin)."""
+    tr = transcript_of(db, user, job_id)
+    meta = dict(tr.processing_metadata or {})
+    copied = False
+    if not verified:
+        _clear_verified(tr)
+        db.flush()
+        return tr, copied
+    meta["verified_at"] = _now().isoformat()
+    meta["verified_by"] = str(user.id)
+    tr.processing_metadata = meta
+    a = db.get(MediaAsset, tr.media_id)
+    if a is not None and a.transcript_origin != "user":
+        segs = _segments(db, tr)
+        a.transcript_segments = [{"start": s.start_time, "end": s.end_time, "speaker": None, "text_ja": s.text}
+                                 for s in segs]
+        a.transcript_ja = "\n".join(s.text for s in segs)[:20000]
+        job = db.get(TranscriptionJob, tr.job_id)
+        a.transcript_origin = "verified"
+        a.transcript_model = f"whisper-{job.model_name if job else '?'}+koreksi"[:64]
+        copied = True
+    from app.services import audit
+    audit.record(db, "transcript.verify", user_id=user.id, entity_type="transcript", entity_id=str(tr.id),
+                 meta={"copied_to_media": copied})
+    db.flush()
+    return tr, copied
 
 
 def topics_out(db: Session, tr: Transcript) -> list[TopicOut]:
@@ -196,6 +241,7 @@ def patch_segment(db: Session, user: User, job_id: uuid.UUID, segment_id: uuid.U
         s.language = tt.script_language(text) or s.language
         db.flush()
         _refresh_full_text(db, tr)
+        _clear_verified(tr)  # isi berubah: perlu diperiksa ulang
     db.flush()
     return s
 

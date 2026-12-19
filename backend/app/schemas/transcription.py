@@ -46,6 +46,7 @@ class TranscriptionOptions(BaseModel):
     default_model: str
     worker_last_seen: datetime | None
     max_video_mb: int
+    llm_transcribe: bool = False  # True hanya bila admin memilih Gemini untuk transkripsi dan kuncinya ada
 
 
 class SegmentOut(BaseModel):
@@ -71,6 +72,14 @@ class TranscriptOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     segments: list[SegmentOut]
+    verified: bool = False
+    verified_at: str | None = None
+    edited_segments: int = 0
+    copied_to_media: bool | None = None
+
+
+class TranscriptVerifyIn(BaseModel):
+    verified: bool = True
 
 
 class TopicOut(BaseModel):

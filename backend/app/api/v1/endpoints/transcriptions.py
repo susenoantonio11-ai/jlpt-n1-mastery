@@ -14,7 +14,7 @@ from fastapi import APIRouter, Query, Response, status
 from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.schemas.transcription import (
     SegmentOut, SegmentPatch, TopicMerge, TopicOut, TopicPatch, TopicsOut, TopicSplit, TranscriptionCreate,
-    TranscriptionJobOut, TranscriptionOptions, TranscriptOut,
+    TranscriptionJobOut, TranscriptionOptions, TranscriptOut, TranscriptVerifyIn,
 )
 from app.services import transcript_export as ex
 from app.services import transcription_dispatch as dsp
@@ -29,8 +29,12 @@ LANG_LABEL = {"id": "Bahasa Indonesia", "ja": "Bahasa Jepang", "mixed": "Campura
 
 @router.get("/options", response_model=TranscriptionOptions)
 def options(user: CurrentUser, db: DbSession):
+    from app.core.config import get_settings
+    from app.services import ai_keys
+    gemini = ai_keys.transcribe_provider() == "gemini" and bool(get_settings().ai_key("gemini"))
     return TranscriptionOptions(languages=["auto", "id", "ja"], models=["small", "medium"], default_model="small",
-                                worker_last_seen=svc.worker_last_seen(db), max_video_mb=VIDEO_MAX_MB)
+                                worker_last_seen=svc.worker_last_seen(db), max_video_mb=VIDEO_MAX_MB,
+                                llm_transcribe=gemini)
 
 
 @router.post("", response_model=TranscriptionJobOut, status_code=status.HTTP_202_ACCEPTED)
@@ -99,6 +103,16 @@ def patch_segment(job_id: uuid.UUID, segment_id: uuid.UUID, body: SegmentPatch, 
     s = svc.patch_segment(db, user, job_id, segment_id, body.text)
     db.commit()
     return SegmentOut.model_validate(s)
+
+
+@router.post("/{job_id}/verify", response_model=TranscriptOut)
+def verify(job_id: uuid.UUID, body: TranscriptVerifyIn, user: AdminUser, db: DbSession):
+    """Tandai transkrip sudah diperiksa manusia (atau batalkan). Mengedit segmen membatalkan tanda ini."""
+    tr, copied = svc.set_verified(db, user, job_id, body.verified)
+    db.commit()
+    out = svc.result_out(db, tr)
+    out.copied_to_media = copied
+    return out
 
 
 @router.post("/{job_id}/retry", response_model=TranscriptionJobOut)

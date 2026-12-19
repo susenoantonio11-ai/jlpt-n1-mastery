@@ -171,10 +171,14 @@ def test_central_metering_and_audio_routing(client, monkeypatch):
     client.put("/api/v1/admin/ai-keys/gemini", json={"api_key": KEY})
     client.put("/api/v1/admin/ai-keys/openai", json={"api_key": "sk-awan_test_only_" + "x" * 30})
     client.put("/api/v1/admin/ai-keys/preferred", json={"provider": "openai"})
-    # Default: transkripsi memakai key dan provider yang sama (Awan AI)
+    # Default: transkripsi Media Library memakai Whisper lokal, bukan LLM
+    assert client.get("/api/v1/admin/ai-keys").json()["transcribe_provider"] == "whisper"
     assert get_provider().name == "openai" and get_provider("audio").name == "openai"
+    opts = client.get("/api/v1/media/transcriptions/options").json()
+    assert opts["llm_transcribe"] is False
     r = client.put("/api/v1/admin/ai-keys/transcribe", json={"provider": "gemini"})
     assert r.json()["transcribe_provider"] == "gemini" and get_provider("audio").name == "gemini"
+    assert client.get("/api/v1/media/transcriptions/options").json()["llm_transcribe"] is True
     client.delete("/api/v1/admin/ai-keys/gemini")
     assert get_provider("audio").name == "openai"  # pilihan Gemini tanpa key: kembali ke provider aktif
 

@@ -31,7 +31,7 @@ const keysOut = z.object({
   openai_transcribe_model: z.string(),
   openai_model_overrides: z.record(z.string(), z.string()),
   model_groups: z.record(z.string(), z.string()),
-  transcribe_provider: z.enum(["active", "gemini"]),
+  transcribe_provider: z.enum(["whisper", "gemini", "active"]),
   keys: z.array(keyStatus),
 });
 const verifyOut = z.object({ ok: z.boolean(), message: z.string() });
@@ -298,17 +298,18 @@ export function AiKeysCard() {
               <select
                 id="ai-transcribe"
                 className="border-input bg-transparent dark:bg-input/30 h-9 w-full rounded-md border px-3 text-sm shadow-xs outline-none sm:w-80"
-                value={data.transcribe_provider}
+                value={data.transcribe_provider === "active" ? "whisper" : data.transcribe_provider}
                 disabled={!!busy}
                 onChange={(e) => onTranscribe(e.target.value)}
               >
-                <option value="active">Sama dengan provider di atas (satu key)</option>
+                <option value="whisper">Whisper lokal di server (default, tanpa key)</option>
                 <option value="gemini" disabled={!data.keys.find((k) => k.provider === "gemini")?.configured}>
-                  Gemini khusus transkripsi
+                  Gemini (opsional, perlu key Gemini)
                 </option>
               </select>
               <p className="text-muted-foreground text-xs">
-                Transkripsi Choukai Studio tetap memakai Whisper lokal di server (gratis, tanpa key).
+                Awan AI tidak punya model audio, jadi transkripsi memakai Whisper lokal. Hasilnya diperiksa dan
+                dikoreksi admin lalu ditandai &quot;Terverifikasi&quot; di panel transkrip.
               </p>
               {data.provider_locked && (
                 <p className="text-muted-foreground text-xs">Provider dikunci oleh AI_PROVIDER di env server.</p>

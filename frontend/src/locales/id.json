@@ -1753,7 +1753,10 @@
     "choukaiFullTitle": "Punya satu audio choukai utuh (mis. 60 menit)?",
     "choukaiFullBody": "Tidak perlu memotong per soal. Upload audio utuhnya (15 menit atau lebih) ke folder di Media Library: sistem mentranskripsi, mendeteksi Mondai dan nomor soal, lalu memasukkan setiap soal ke Question Bank sebagai klip dari audio yang sama. Halaman ini hanya untuk audio per soal yang sudah terpotong.",
     "choukaiFullUpload": "Upload audio utuh di Media Library",
-    "choukaiFullMaterials": "Lihat materi Choukai"
+    "choukaiFullMaterials": "Lihat materi Choukai",
+    "belum_ada_transkrip_whisper": "Belum ada transkrip. Buat transkrip dengan Whisper lokal di tab Transkrip (gratis, tanpa kuota). Hasilnya bisa dikoreksi lalu ditandai terverifikasi.",
+    "terverifikasi": "Terverifikasi manusia",
+    "whisper_belum_dicek": "Whisper, belum diverifikasi"
   },
   "gr": {
     "dikuasai": "dikuasai ·",
@@ -3089,7 +3092,14 @@
       "segments": "{n} segmen",
       "original": "Teks asli model: {text}",
       "confidence": "Keyakinan model {pct}%",
-      "follow": "Ikuti pemutaran"
+      "follow": "Ikuti pemutaran",
+      "verify": "Tandai terverifikasi",
+      "unverify": "Batalkan verifikasi",
+      "verified": "Terverifikasi",
+      "notVerified": "Belum diverifikasi",
+      "verifiedToast": "Transkrip terverifikasi dan dipakai sebagai skrip audio.",
+      "verifiedKept": "Transkrip terverifikasi. Skrip yang kamu tulis sendiri tidak ditimpa.",
+      "reviewHint": "Whisper tidak pernah 100% akurat. Dengarkan, perbaiki segmen yang salah ({n} sudah diedit), lalu tandai terverifikasi. Mengedit lagi membatalkan tanda ini."
     },
     "topics": {
       "empty": "Belum ada topik. Aktifkan segmentasi topik lalu jalankan transkripsi ulang.",

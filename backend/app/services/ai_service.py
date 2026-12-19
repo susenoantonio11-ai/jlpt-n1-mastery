@@ -194,8 +194,13 @@ def transcribe(db: Session, user: User, asset_id: uuid.UUID, overwrite: bool = F
     from app.models.enums import MediaKind
     from app.services.media_service import own_asset
     from app.services.storage import StorageError, get_storage
+    from app.services import ai_keys
+    cfg = get_settings()
+    if cfg.resolved_ai_provider != "mock" and (ai_keys.transcribe_provider() != "gemini" or not cfg.ai_key("gemini")):
+        raise _err(409, "use_whisper", "Transkripsi audio memakai Whisper lokal (tanpa kunci AI). Gunakan panel "
+                                       "Transkripsi Whisper. Gemini hanya dipakai bila admin memilihnya di Setting.")
     a = own_asset(db, user, asset_id, MediaKind.AUDIO)
-    if a.transcript_ja and a.transcript_origin != "ai_generated" and not overwrite:
+    if a.transcript_ja and a.transcript_origin not in ("ai_generated",) and not overwrite:
         raise _err(409, "transcript_exists", "Audio ini sudah punya skrip yang kamu tulis. Pilih timpa untuk membuat transkrip AI.")
     if a.size_bytes > MAX_TRANSCRIBE_MB * 1024 * 1024 or (a.duration_seconds or 0) > 40 * 60:
         raise _err(413, "audio_too_long", f"Audio terlalu panjang untuk ditranskripsi sekaligus (maks {MAX_TRANSCRIBE_MB} MB "
